@@ -60,11 +60,19 @@ capture money-reconciliation-negative fail node scripts/gates/money-reconciliati
 log "gate: money-reconciliation — NEGATIVE FIXTURE (reconciles, but 20% seller fee — must fail)"
 capture money-reconciliation-wrong-rate fail node scripts/gates/money-reconciliation.mjs gates/fixtures/negative/quote.wrong-seller-fee-rate.json
 
-log "gate: unverified-cannot-publish — verified supplier (must pass)"
+# PUBLICATION-REGLE — the two lines below replay a phone-verified onboarding
+# over supplier-service, which is not deployed and which the offer Worker never
+# calls; they say nothing about the live Worker. Who may publish there is the
+# line after them, on the REAL offer Worker: the founder's key alone, for a
+# supplier whose code he minted and did not revoke.
+log "gate: unverified-cannot-publish — reference library (supplier-service, not deployed): phone-verified onboarding, verified supplier (must pass)"
 capture unverified-cannot-publish-positive pass node scripts/gates/unverified-cannot-publish.mjs gates/fixtures/publish.verified-supplier.json
 
-log "gate: unverified-cannot-publish — NEGATIVE FIXTURE (unverified supplier publishing, must REFUSE CLOSED)"
+log "gate: unverified-cannot-publish — reference library (supplier-service, not deployed): phone-verified onboarding, NEGATIVE FIXTURE (unverified supplier publishing, must REFUSE CLOSED)"
 capture unverified-cannot-publish-negative fail node scripts/gates/unverified-cannot-publish.mjs gates/fixtures/negative/publish.unverified-supplier.json
+
+log "gate: PUBLICATION-REGLE — who may publish, on the REAL offer Worker: the founder only, for a supplier whose code he minted and did not revoke (must pass)"
+capture publication-regle-seam pass pnpm --filter @boutik/offer-service run test test/publication-regle.e2e.test.ts
 
 log "gate: premium-frame-assets — canonical EXIF-free price-free assets (must pass)"
 capture premium-frame-positive pass node scripts/gates/premium-frame-assets.mjs gates/fixtures/assets.premium-frame.json
@@ -81,17 +89,28 @@ capture projection-identity-positive pass node scripts/gates/projection-identity
 log "gate: projection-identity-free — NEGATIVE FIXTURE (supplier identity + pickup leak, must fail)"
 capture projection-identity-negative fail node scripts/gates/projection-identity-free.mjs gates/fixtures/negative/projection.identity-leak.json
 
-log "gate: readiness — happy path with live challenge (must pass)"
+# READINESS-REGLE — the four lines below replay fixtures over the REFERENCE
+# LIBRARY (services/fulfillment-service), which the deployed offer Worker does
+# not import: the live rule is the Worker's own FulfillmentDO, and a seller
+# confirming with ANY challenge there left all four green. They stay, labelled
+# for what they prove. The rule as deployed is the line after them: the REAL
+# offer Worker on miniflare, the book and Séra's door asked after every act.
+# `run test <file>` goes through the package's pretest, so the Worker is
+# bundled from the source being judged, never a bundle an earlier line left.
+log "gate: readiness — REFERENCE LIBRARY (fulfillment-service, not the deployed Worker): happy path with live challenge (must pass)"
 capture readiness-positive pass node scripts/gates/readiness-gate.mjs gates/fixtures/readiness.happy.json
 
-log "gate: readiness — NEGATIVE FIXTURE (pickup task before readiness, must REFUSE CLOSED)"
+log "gate: readiness — REFERENCE LIBRARY (fulfillment-service, not the deployed Worker): NEGATIVE FIXTURE (pickup task before readiness, must REFUSE CLOSED)"
 capture readiness-pickup-before-negative fail node scripts/gates/readiness-gate.mjs gates/fixtures/negative/readiness.pickup-before.json
 
-log "gate: readiness — NEGATIVE FIXTURE (buyerDropCode in readiness payload, must REFUSE CLOSED)"
+log "gate: readiness — REFERENCE LIBRARY (fulfillment-service, not the deployed Worker): NEGATIVE FIXTURE (buyerDropCode in readiness payload, must REFUSE CLOSED)"
 capture readiness-drop-code-negative fail node scripts/gates/readiness-gate.mjs gates/fixtures/negative/readiness.with-drop-code.json
 
-log "gate: readiness — NEGATIVE FIXTURE (expired challenge, must REFUSE CLOSED)"
+log "gate: readiness — REFERENCE LIBRARY (fulfillment-service, not the deployed Worker): NEGATIVE FIXTURE (expired challenge, must REFUSE CLOSED)"
 capture readiness-expired-negative fail node scripts/gates/readiness-gate.mjs gates/fixtures/negative/readiness.expired-challenge.json
+
+log "gate: READINESS-REGLE — « Produit prêt » on the REAL offer Worker: no readiness and no Séra fact before acceptance + a live challenge; a drop code or unknown field, an expired and a wrong challenge refused by name with nothing moved; a package readied under one challenge, one confirmation per order (must pass)"
+capture readiness-regle-seam pass pnpm --filter @boutik/offer-service run test test/readiness-regle.e2e.test.ts
 
 log "mock certification — all three in-repo mocks 8/8 via the pinned @platform/certification suite (must pass)"
 capture certify-mocks pass node scripts/certify-mocks.mjs
