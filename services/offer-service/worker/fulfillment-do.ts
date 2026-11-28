@@ -13,6 +13,7 @@ import { restockOnRefusal } from '../src/offer-core.js';
 import { OPAQUE_MEDIA_REF, SERVICE_NAME } from '../src/supply-endpoint.js';
 import { resolveOfferStore, type OfferStore } from '../src/offer-store.js';
 import offerRouter from './offer-do.js';
+import { estRestauration, repondreRestauration } from './restauration.js';
 
 /**
  * ═══════════════════════════════════════════════════════════════════════════
@@ -1083,6 +1084,7 @@ export class FulfillmentDO {
   }
 
   async fetch(request: Request): Promise<Response> {
+    if (estRestauration(request)) return repondreRestauration(request, this.state);
     const { pathname } = new URL(request.url);
 
     /** REGISTER, FIRST-WINS. A replay answers `duplicate` with the ORIGINAL

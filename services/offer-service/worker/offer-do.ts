@@ -3,6 +3,7 @@ import { buildFullInventory, buildSupplierList } from '../src/supplier-list.js';
 import { restaurerApresAcces, retirerPourAcces } from '../src/retrait-acces.js';
 import { stockDueMs } from '../src/stock-freeze.js';
 import { activeHolds, decideHold, decideHoldRelease, heldUnits, holdForOrder, stockHoldTtlMs, type StockHolds } from '../src/stock-hold.js';
+import { estRestauration, repondreRestauration } from './restauration.js';
 
 /**
  * OfferDO — the DURABLE offer authority (BOUTIK-OFFER-DURABLE-1). One DO instance
@@ -106,6 +107,7 @@ export class OfferDO {
   }
 
   async fetch(request: Request): Promise<Response> {
+    if (estRestauration(request)) return repondreRestauration(request, this.state);
     const { pathname } = new URL(request.url);
 
     // ── offer-instance ops (idFromName(offerId)) ─────────────────────────────

@@ -6,6 +6,7 @@ import { handleSupplyGrouping } from '../src/supply-grouping.js';
 import { stockDueMs } from '../src/stock-freeze.js';
 import type { AttestedSuppliersEnv } from '../src/attested-suppliers.js';
 import { resolveOfferStore } from '../src/offer-store.js';
+import { tientRestauration } from './restauration.js';
 import {
   isWrite,
   rejectUnauthorizedBearer,
@@ -327,6 +328,14 @@ interface Env extends SupplyReadAuthEnv, AttestedSuppliersEnv {
   FULFILLMENT_OPS_SECRET?: string;
   /** Set only while the founder's key changes: opens exactly the doors FULFILLMENT_OPS_SECRET opens. */
   FULFILLMENT_OPS_SECRET_NEXT?: string;
+  /**
+   * RESTAURATION-1 — the key of the rewind door (POST /ops/restauration). The
+   * restauration workflow puts a fresh value on at the start of ONE run and
+   * deletes it at that run's end. It has NO `_NEXT` twin: it is never changed in
+   * place, so a twin could only ever be a second key someone forgot to take
+   * off. UNSET or empty ⇒ the door is 401 to everyone.
+   */
+  RESTAURATION_CLE?: string;
   /** AUDIO-READ — media-service's `AudioRead` entrypoint (service binding, no
    *  URL): the only road to a buyer's voice note. */
   MEDIA_AUDIO?: { fetch(request: Request): Promise<Response> };
@@ -454,6 +463,7 @@ const ROUTES = new Set([
   '/fulfillment/accept', '/fulfillment/refuse', '/fulfillment/ready/challenge', '/fulfillment/ready',
   '/fulfillment/ramassage/verify', '/fulfillment/retour/verify',
   '/offers', '/offers/assets', '/offers/delete',
+  '/ops/restauration',
   '/health',
 ]);
 const ROUTE_PROJECTION = /^\/supply-projection\/[^/]+$/;
@@ -480,15 +490,103 @@ function journalRequete(request: Request, debut: number, issue: { reponse: Respo
   const route = routeDe(url.pathname);
   const orderId = request.method === 'GET' && route === '/fulfillment/order-evidence' ? url.searchParams.get('orderId') : null;
   const status = reponse?.status ?? 500;
+  const restauration = VUE_RESTAURATION.get(request);
   const fields = {
     route,
     method: METHODES.has(request.method) ? request.method : 'OTHER',
     status,
     durationMs: Date.now() - debut,
     ...(orderId !== null && ORDER_ID_MINTED.test(orderId) ? { orderId } : {}),
+    ...(restauration !== undefined ? { classe: restauration.classe, action: restauration.action } : {}),
     ...('erreur' in issue ? { error: nomDErreur(issue.erreur) } : {}),
   };
   createLogger({ service: SERVICE_NAME, correlationId })[niveauDe(status)]('request', fields);
+}
+
+/**
+ * ═══ RESTAURATION-1 — THE REWIND DOOR: POST /ops/restauration ═══
+ *
+ * Execution Contract §7.4 (« point-in-time recovery · … · Durable Object
+ * recovery … A backup never restored in a drill does not count ») and §8 item
+ * 6 (« Restore has been tested in a drill »). One object of one book, behind
+ * the founder's one-run key: `regarder` reads its bookmark, `restaurer` asks
+ * Cloudflare to bring it back to one on its next start, `redemarrer` restarts
+ * it. The object side is worker/restauration.ts; the plain-words page is
+ * docs/runbooks/RESTAURATION.md.
+ *
+ * The books it reaches: the SQLite Durable Object bindings of wrangler.toml,
+ * minus the ones left out here, each with its reason; the e2e holds this list
+ * plus those left out equal to wrangler.toml. Left out (the coordinator's
+ * safest default while the founder decides):
+ *   - FULFILLMENT, the paid-order book: a rewind forgets the paid orders
+ *     registered after the moment, every road here then answers « unknown »
+ *     for them and Shop+ never sends them again, so they could be neither
+ *     prepared nor refunded from Boutik+. It would also bring back as live an
+ *     order the supplier refused (its buyer already refunded by Shop+), cut
+ *     and re-made codes and erased suppliers, and forget first codes given
+ *     after the moment.
+ * Both classes still carry the object side (worker/restauration.ts).
+ */
+const CLASSES_RESTAURATION = ['OFFER'] as const;
+const ACTIONS_RESTAURATION = ['regarder', 'restaurer', 'redemarrer'] as const;
+const CHAMPS_RESTAURATION = new Set(['classe', 'nom', 'action', 'instant', 'marque']);
+const MARQUE_RESTAURATION = /^[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{32}$/;
+const INSTANT_RESTAURATION = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
+/** Cloudflare keeps 30 days of a book's history, and a clock may run up to a minute ahead. */
+const TRENTE_JOURS_MS = 30 * 86_400_000;
+const AVANCE_MAX_MS = 60_000;
+/** What the request line may say of a door call that passed the key and every field — never the name. */
+const VUE_RESTAURATION = new WeakMap<Request, { classe: string; action: string }>();
+
+const champRestauration = (raison: 'champ_invalide' | 'champ_inconnu', champ: string): Response =>
+  Response.json({ ok: false, raison, champ }, { status: 400 });
+
+function instantRestaurable(v: unknown, maintenant: number): boolean {
+  if (typeof v !== 'string' || !INSTANT_RESTAURATION.test(v)) return false;
+  const t = Date.parse(v);
+  // The round trip refuses a day the calendar does not have (30 February, 24:00), which Date rolls over.
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 19) === v.slice(0, 19)
+    && t <= maintenant + AVANCE_MAX_MS && t >= maintenant - TRENTE_JOURS_MS;
+}
+
+async function porteRestauration(request: Request, env: Env): Promise<Response> {
+  // ONE key, never a `_NEXT`: a twin of a key that lives for one run could only
+  // be a second door left set (see RESTAURATION_CLE in Env). Any method but
+  // POST meets the same one 401, so the door says nothing more to it.
+  const refus = await rejectUnauthorizedBearer(request, request.method === 'POST' ? env.RESTAURATION_CLE : undefined, undefined);
+  if (refus) return refus;
+  const corps = (await request.json().catch(() => null)) as unknown;
+  if (corps === null || typeof corps !== 'object' || Array.isArray(corps)) {
+    return Response.json({ ok: false, raison: 'corps_invalide' }, { status: 400 });
+  }
+  const c = corps as Record<string, unknown>;
+  const inconnu = Object.keys(c).find((k) => !CHAMPS_RESTAURATION.has(k));
+  if (inconnu !== undefined) return champRestauration('champ_inconnu', inconnu);
+  const classe = CLASSES_RESTAURATION.find((k) => k === c['classe']);
+  if (classe === undefined) return champRestauration('champ_invalide', 'classe');
+  const nom = c['nom'];
+  if (typeof nom !== 'string' || nom.length === 0 || nom.length > 200) return champRestauration('champ_invalide', 'nom');
+  const action = ACTIONS_RESTAURATION.find((a) => a === c['action']);
+  if (action === undefined) return champRestauration('champ_invalide', 'action');
+  if ('instant' in c && (action !== 'regarder' || !instantRestaurable(c['instant'], Date.now()))) {
+    return champRestauration('champ_invalide', 'instant');
+  }
+  const marque = c['marque'];
+  if (action === 'restaurer' ? !(typeof marque === 'string' && MARQUE_RESTAURATION.test(marque)) : 'marque' in c) {
+    return champRestauration('champ_invalide', 'marque');
+  }
+  VUE_RESTAURATION.set(request, { classe, action });
+
+  const ns = env[classe] as DurableObjectNamespace | undefined;
+  if (ns === undefined) return Response.json({ ok: false, raison: 'classe_indisponible' }, { status: 503 });
+  const corpsObjet = action === 'restaurer' ? { marque } : 'instant' in c ? { instant: c['instant'] } : {};
+  try {
+    return await ns.get(ns.idFromName(nom)).fetch(`https://do/__restauration/${action}`, { method: 'POST', body: JSON.stringify(corpsObjet) });
+  } catch {
+    // A restart resets the object in the middle of the call: the broken call IS the restart.
+    if (action === 'redemarrer') return Response.json({ ok: true, redemarre: true }, { status: 202 });
+    return Response.json({ ok: false, raison: 'objet_indisponible' }, { status: 503 });
+  }
 }
 
 export default {
@@ -496,7 +594,11 @@ export default {
     const debut = Date.now();
     let reponse: Response;
     try {
-      reponse = request.method === 'OPTIONS'
+      // RESTAURATION-1 — before every key, route and preflight: no road from
+      // outside reaches an object's rewind, whatever a route forwards.
+      reponse = tientRestauration(request.url)
+        ? withCors(Response.json({ ok: false, raison: 'introuvable' }, { status: 404 }))
+        : request.method === 'OPTIONS'
         ? new Response(null, { status: 204, headers: CORS_HEADERS })
         : withCors(await handle(request, env));
     } catch (erreur) {
@@ -517,6 +619,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     // oracle for order ids, and an unset secret refuses everything (the
     // emitter's outbox absorbs that as retry-hourly, by design).
     const { pathname: fp } = new URL(request.url);
+    if (fp === '/ops/restauration') return porteRestauration(request, env);
     if (fp === SUPPLY_GROUPING) {
       // Gated before any store is touched: the 401 is never an existence oracle.
       const refused = await rejectUnauthorizedSupplyRead(request, env);
