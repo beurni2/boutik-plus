@@ -225,7 +225,9 @@ export class R2MediaStore implements MediaStore {
   async read(key: string): Promise<{ readonly bytes: Uint8Array; readonly contentType: string } | null> {
     const object = await this.bucket.get(key);
     if (object === null || object.body === null) return null;
-    const bytes = new Uint8Array(await new Response(object.body).arrayBuffer());
+    // The stream is a valid body on workerd; the cast is only for the supplier app's
+    // test build, which compiles this file without the DOM types and their BodyInit.
+    const bytes = new Uint8Array(await new Response(object.body as unknown as ConstructorParameters<typeof Response>[0]).arrayBuffer());
     return { bytes, contentType: object.httpMetadata?.contentType ?? 'application/octet-stream' };
   }
 
