@@ -1,4 +1,4 @@
-import { rejectUnauthorizedWriteAgainst } from '@boutik/service-auth';
+import { rejectUnauthorizedBearer, rejectUnauthorizedWriteAgainst } from '@boutik/service-auth';
 
 /**
  * MEDIA-UPLOAD-ROUTE-1 — media-service's binding of THE shared write gate
@@ -33,6 +33,14 @@ export interface MediaWriteAuthEnv {
   readonly MEDIA_REVOKE_SECRET?: string;
   /** Set only while the revoke key changes: opens exactly the door MEDIA_REVOKE_SECRET opens. */
   readonly MEDIA_REVOKE_SECRET_NEXT?: string;
+  /**
+   * CORBEILLE-PHOTO-1 — the photo bin's way back (`POST /ops/restauration`).
+   * ONE key and NO `_NEXT` on purpose: restauration-photo.yml makes it for one
+   * run, puts it, and takes it off at the end, so it is never changed in place;
+   * a twin would only be a second standing door someone could leave set.
+   * Unset or empty ⇒ every call is 401.
+   */
+  readonly RESTAURATION_CLE?: string;
 }
 
 /** WRITE gate for media-service. `null` iff authorised; else the one identical 401. */
@@ -52,4 +60,13 @@ export async function rejectUnauthorizedRevoke(
   env: MediaWriteAuthEnv,
 ): Promise<Response | null> {
   return rejectUnauthorizedWriteAgainst(request, env.MEDIA_REVOKE_SECRET, env.MEDIA_REVOKE_SECRET_NEXT);
+}
+
+/** RESTAURATION gate — `Authorization: Bearer <RESTAURATION_CLE>`, constant-time,
+ *  POST only. `null` iff authorised; anything else is the one identical 401. */
+export async function rejectUnauthorizedRestauration(
+  request: Request,
+  env: MediaWriteAuthEnv,
+): Promise<Response | null> {
+  return rejectUnauthorizedBearer(request, request.method === 'POST' ? env.RESTAURATION_CLE : undefined, undefined);
 }

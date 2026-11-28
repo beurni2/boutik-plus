@@ -52,6 +52,22 @@ export interface MediaStore {
    * has none), which is where the photograph's one-time vignette token lives.
    */
   stat(key: string): Promise<{ readonly uploadedAt: Date; readonly meta: Readonly<Record<string, string>> } | null>;
+  /**
+   * CORBEILLE-PHOTO-1 — the bytes and stored type at a key, or `null`. Only the
+   * bin moves bytes this way (into it on a take-down, back out of it through
+   * the founder's door); no route answers what it reads.
+   */
+  read(key: string): Promise<{ readonly bytes: Uint8Array; readonly contentType: string } | null>;
+  /** One page of the keys under `prefix` that sort after `apres`, in key
+   *  order, each with its write time; `plusLoin` says more remain. */
+  list(prefix: string, limit: number, apres?: string): Promise<MediaListPage>;
+  /** Deletes up to 1000 keys in one call (R2's own bound per delete). */
+  removeMany(keys: readonly string[]): Promise<void>;
+}
+
+export interface MediaListPage {
+  readonly entries: readonly { readonly key: string; readonly uploadedAt: Date }[];
+  readonly plusLoin: boolean;
 }
 
 export class MediaStoreError extends Error {
@@ -89,6 +105,23 @@ export class InMemoryMediaStore implements MediaStore {
     const o = this.objects.get(key);
     return o === undefined ? null : { uploadedAt: o.uploadedAt, meta: o.meta };
   }
+
+  async read(key: string): Promise<{ readonly bytes: Uint8Array; readonly contentType: string } | null> {
+    const o = this.objects.get(key);
+    return o === undefined ? null : { bytes: o.bytes, contentType: o.contentType };
+  }
+
+  async list(prefix: string, limit: number, apres?: string): Promise<MediaListPage> {
+    const cles = [...this.objects.keys()].filter((k) => k.startsWith(prefix) && (apres === undefined || k > apres)).sort();
+    return {
+      entries: cles.slice(0, limit).map((key) => ({ key, uploadedAt: this.objects.get(key)!.uploadedAt })),
+      plusLoin: cles.length > limit,
+    };
+  }
+
+  async removeMany(keys: readonly string[]): Promise<void> {
+    for (const k of keys) this.objects.delete(k);
+  }
 }
 
 /**
@@ -124,7 +157,13 @@ export interface R2BucketLike {
    *  bucket). An out-of-bounds range makes real R2 THROW rather than answer;
    *  an absent key is `null` with or without a range. */
   get(key: string, options?: { range?: R2RangeLike }): Promise<R2ObjectBodyLike | null>;
-  delete(key: string): Promise<void>;
+  /** One key, or up to 1000 in one call. */
+  delete(key: string | string[]): Promise<void>;
+  /** CORBEILLE-PHOTO-1 — R2 lists in key order after `startAfter`, at most 1000 per call, each object with its `uploaded` time. */
+  list(options: { prefix?: string; limit?: number; startAfter?: string }): Promise<{
+    objects: { key: string; uploaded: Date }[];
+    truncated: boolean;
+  }>;
   /** R2's metadata-only probe, carrying the object's `uploaded` time. OPTIONAL
    *  in this structural type on purpose: it is what `stat` prefers (no body, no
    *  egress), but a binding without it must still answer the question rather
@@ -180,6 +219,23 @@ export class R2MediaStore implements MediaStore {
     if (object === null) return null;
     await object.body?.cancel().catch(() => undefined); // never leave egress open
     return { uploadedAt: new Date(0), meta: {} };
+  }
+
+  /** The type falls back as the read route's does, so a copy keeps exactly what the route would have said. */
+  async read(key: string): Promise<{ readonly bytes: Uint8Array; readonly contentType: string } | null> {
+    const object = await this.bucket.get(key);
+    if (object === null || object.body === null) return null;
+    const bytes = new Uint8Array(await new Response(object.body).arrayBuffer());
+    return { bytes, contentType: object.httpMetadata?.contentType ?? 'application/octet-stream' };
+  }
+
+  async list(prefix: string, limit: number, apres?: string): Promise<MediaListPage> {
+    const page = await this.bucket.list({ prefix, limit, ...(apres !== undefined ? { startAfter: apres } : {}) });
+    return { entries: page.objects.map((o) => ({ key: o.key, uploadedAt: o.uploaded })), plusLoin: page.truncated };
+  }
+
+  async removeMany(keys: readonly string[]): Promise<void> {
+    if (keys.length > 0) await this.bucket.delete([...keys]);
   }
 }
 

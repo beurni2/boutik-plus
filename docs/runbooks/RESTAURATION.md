@@ -142,3 +142,66 @@ Putting the key on and taking it off each make a new version of the service, so 
 ---
 
 *Why this page exists:* the Execution Contract asks for a way back for every stored book (§7.4 « point-in-time recovery · … · Durable Object recovery »). The rollback page puts back code; this page puts back data — one object, one moment, by the founder's own hand.
+
+---
+
+## 7. Photos — the hidden bin of `media-service`
+
+This section says how to look into the hidden photo bin, and how to bring product photos back from it, in plain words.
+
+- **Trigger:** product photos were taken down by mistake, or a disaster made you rewind the offer book and the photos of that moment must come back with it.
+- **Owner:** the founder. Every run waits for his tap.
+- **Version:** 1 — 2026-11-28 (CORBEILLE-PHOTO-1).
+
+### What goes in the bin, and for how long
+
+- A product photo that is taken down or replaced is not erased at once. It goes to a hidden bin in the same private storage, with its small tile picture. Today two actions take photos down: « Supprimer ce produit » in Produits, and « Oui, tout effacer » when you erase a supplier. **Erasing a supplier sends every photo of that supplier to the bin too**, where it waits 30 days like any other.
+- **No screen, no link and no address can open the bin.** A photo taken down stops showing exactly as before. Only the workflow below can look into the bin.
+- A photo waits there **30 days**. Then the service's daily sweep (every day at 03:17 UTC) erases it for good.
+- **Voice notes and product videos are never kept.** A product video that is taken down is erased for good at once, as before.
+- A photo that comes back can never be given a new small tile picture. It keeps the one it had, if it had one.
+
+### A photo that must not wait 30 days
+
+Some photos must not be kept: one that shows a face or a phone number, or the photos of a supplier who asked to be forgotten. Erase them from the bin by hand: Cloudflare dashboard → R2 → `beurni-boutik-product-media` → Objects → the folder `corbeille/` → each photo's own key after `corbeille/` (it looks like `corbeille/media/00000000-0000-4000-8000-000000000000`), and its small picture (the same key ending in `~t`) → Delete. A photo erased by hand can never come back.
+
+### Before you start
+
+- **`regarder` first is always safe.** It only counts. It changes nothing.
+- **To undo a disaster that touched the offer book, rewind the offer book first** (sections 1 to 5). Then bring the photos back with `ramener` and **the same moment** as `depuis`.
+- A moment is written in UTC, like `2026-11-20T10:00:00Z`, and must be within the last 30 days. The bin keeps nothing older.
+
+### Step by step
+
+On GitHub, **Actions → restauration-photo → Run workflow**, on the branch **main**. Pick the **action**. You approve the run (it waits for you, like every release). **Never press « Re-run »: start a new run.** The run refuses a Re-run of `ramener`.
+
+**Step 1 — Look first (`regarder`).** Leave **depuis** empty. The run prints how many photos and small pictures wait in the bin, and when the oldest and the newest were put there. If it says « The count is not complete », the bin holds more than one look reads (10,000 entries): the numbers are the least it holds.
+
+**Step 2 — Bring back (`ramener`).** Put the moment in **depuis**. The run brings back, page by page, every photo put in the bin at or after that moment, with its small picture. It prints how many came back, and how many were left in the bin.
+
+- **It brings back every photo taken down or replaced since that moment, including photos you took down on purpose after it.** Take those down again afterwards.
+- **It never overwrites a live photo.** If something is already at a photo's place, that photo stays in the bin and is counted as « left in the bin ».
+- A small picture whose place is already taken stays in the bin, until the sweep erases it.
+- A small picture is only ever brought back with its photo. If its photo is no longer in the bin, `regarder` still counts it, but `ramener` never brings it back alone.
+- **A replaced photo comes back as its file only.** The offer book decides which photo a product shows. After the offer book's rewind, the product points to its old photo again, and that photo is back.
+- Each call brings back at most 4 photos, so one run of 250 calls brings back up to 1,000 photos with their small pictures. If more wait, the run goes red with « More photos wait in the bin ». A new run with the same `depuis` starts again from the beginning. The photos already brought back have left the bin and older ones are passed over, so it reaches further and never brings a photo back twice.
+
+### What the run's red lines mean
+
+- **« This is a Re-run of ramener »:** the run stopped before any key existed. Nothing was touched.
+- **« The Worker's address is not set »:** the repository secret `EXPO_PUBLIC_MEDIA_BASE` is empty. Nothing was changed.
+- **« The key could not be put »:** nothing was changed. If a rollback of `media-service` is live, release the fix from main first, then start a new run.
+- **« The door still answers 401 » after 90 seconds:** either the key never reached the service, or the live service is a release from before the bin, which answers 401 to every POST it does not know: release it from main first. Nothing was changed.
+- **« The Worker did not answer »:** nothing answered at the service's address for 90 seconds. Nothing was changed.
+- **« The look was refused »** or **« ramener stopped »** (a 400: `champ_invalide`, `champ_inconnu` or `corps_invalide`, then the field): the service refused the request, for example a `depuis` older than 30 days, more than a minute ahead, or given with `regarder`. « ramener stopped » also says how many photos came back before it. A new run with the same `depuis` starts again from the beginning. The photos already brought back have left the bin and older ones are passed over, so it reaches further and never brings a photo back twice.
+- **« The answer could not be read »:** the service answered something the run does not understand. Start a new run with the same `depuis`.
+
+### The key, and the service's versions
+
+The same rules as section 5, on `media-service`. Each run makes its own key, puts it on `media-service`, uses it, and **always takes it off at the end**. If the last step cannot prove the key is gone, remove `RESTAURATION_CLE` by hand: Cloudflare dashboard → Workers & Pages → `media-service` → Settings → Variables and Secrets → `RESTAURATION_CLE` → delete.
+
+While a rolled-back version of `media-service` is live, Cloudflare refuses every key change: a run can neither put its key on nor take it off, and a key left on a rolled-back version is removed by hand, as above.
+
+Every run adds two versions to the list the « rollback » workflow shows. For a rollback of `media-service` after a run, **paste a version id from that list**: « the version before the current one » is the version that still holds the run's key. If you ever land on it, remove `RESTAURATION_CLE` by hand as above. **Never put `RESTAURATION_CLE` back by hand**, even when the rollback says to put a key of `media-service` again by hand: this key only ever lives for one run.
+
+A rollback to a release from before the bin erases nothing from the bin until a newer release is back. While such a release is live, a photo taken down is erased for good, as before the bin.

@@ -37,6 +37,13 @@ bucket_name = "beurni-boutik-product-media"
 #   4. `wrangler secret delete X_NEXT`.
 # Unset or empty never matches. Step 4 is part of the change: while X_NEXT is
 # set, two values open the same doors (the deploy names any X_NEXT still set).
+# RESTAURATION_CLE (the photo bin's door) has no _NEXT: it lives for one run of restauration-photo.yml.
+
+# THE DAILY SWEEP (CORBEILLE-PHOTO-1). A photo taken down or replaced waits in
+# the bin 30 days; at 03:17 UTC each day (after midnight in Ouagadougou, off the
+# round hour) the Worker erases every copy older than that (worker/index.ts).
+[triggers]
+crons = ["17 3 * * *"]
 
 # THE LOG. One JSON line per request, written by the Worker itself and never
 # carrying a person's data or a media key (see `journalRequete` in

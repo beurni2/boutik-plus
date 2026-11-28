@@ -2,7 +2,8 @@ import { CORRELATION_HEADER, createLogger, makeHealthFetch, type LogSink } from 
 import { isOpaqueMediaKey, MEDIA_KEY_PREFIX } from '../src/media-key.js';
 import { resolveMediaStore, type R2BucketLike, type R2RangeLike } from '../src/media-store.js';
 import { ProductMediaService, THUMB_WRITE_WINDOW_MS, thumbKeyFor } from '../src/media.js';
-import { rejectUnauthorizedRevoke, rejectUnauthorizedWrite, type MediaWriteAuthEnv } from './auth.js';
+import { CORBEILLE_JOURS_MS, effacerLaCorbeille, estCleDeCorbeille, ramenerDeLaCorbeille, regarderLaCorbeille } from '../src/corbeille.js';
+import { rejectUnauthorizedRestauration, rejectUnauthorizedRevoke, rejectUnauthorizedWrite, type MediaWriteAuthEnv } from './auth.js';
 
 /**
  * BOUTIK-MEDIA-1 — THE MEDIA READ ROUTE, `GET /media/{token}`.
@@ -666,6 +667,71 @@ export async function handleMediaRevoke(request: Request, env: MediaWorkerEnv): 
 }
 
 /**
+ * CORBEILLE-PHOTO-1 — `POST /ops/restauration`, the one way back from the photo
+ * bin, for the founder's restauration-photo workflow. Behind its own key
+ * (`RESTAURATION_CLE`, made for one run; see auth.ts), checked FIRST, before
+ * the write gate and before any field is read. Body `{ action, depuis?, suite? }`:
+ *   · `regarder` → counts only (photographs, vignettes, oldest and newest bin
+ *     time, whether the count is complete). Never a key.
+ *   · `ramener` → one step of the way back: at most 4 photographs put in the
+ *     bin at or after `depuis` return to their live keys, never over a live
+ *     object; `suite`, a bin key the last step answered, goes on after it.
+ * Every refusal is a 400 before the bucket is touched, one shape each.
+ */
+export const RESTAURATION_PATH = '/ops/restauration';
+const ACTIONS_RESTAURATION = new Set(['regarder', 'ramener']);
+const CHAMPS_RESTAURATION = new Set(['action', 'depuis', 'suite']);
+const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
+/** A clock a little ahead of the Worker's is still « now ». */
+const AVANCE_MAX_MS = 60_000;
+/** R2's own bound on a key: anything longer is refused before its shape is read. */
+const SUITE_MAX = 1024;
+/** The action of an accepted call, for its request line (set only once the key and every field have passed). */
+const ACTION_RESTAURATION = new WeakMap<Request, string>();
+
+const refusRestauration = (raison: 'champ_invalide' | 'champ_inconnu', champ: string): Response =>
+  Response.json({ ok: false, raison, champ }, { status: 400 });
+
+/** An ISO moment that is a real one (30 February is not), within the bin's 30 days and not more than 60 s ahead. */
+function depuisValable(v: unknown, maintenant: number): v is string {
+  if (typeof v !== 'string' || !INSTANT.test(v)) return false;
+  const t = Date.parse(v);
+  if (!Number.isFinite(t) || new Date(t).toISOString().slice(0, 19) !== v.slice(0, 19)) return false;
+  return t <= maintenant + AVANCE_MAX_MS && t >= maintenant - CORBEILLE_JOURS_MS;
+}
+
+async function handleRestauration(request: Request, env: MediaWorkerEnv & MediaWriteAuthEnv): Promise<Response> {
+  const denied = await rejectUnauthorizedRestauration(request, env);
+  if (denied) return denied;
+
+  const corps = (await request.json().catch(() => null)) as unknown;
+  if (typeof corps !== 'object' || corps === null || Array.isArray(corps)) {
+    return Response.json({ ok: false, raison: 'corps_invalide' }, { status: 400 });
+  }
+  const champs = corps as Record<string, unknown>;
+  const inconnu = Object.keys(champs).find((k) => !CHAMPS_RESTAURATION.has(k));
+  if (inconnu !== undefined) return refusRestauration('champ_inconnu', inconnu);
+  const { action, depuis, suite } = champs;
+  if (typeof action !== 'string' || !ACTIONS_RESTAURATION.has(action)) return refusRestauration('champ_invalide', 'action');
+  if (action === 'regarder' ? depuis !== undefined : !depuisValable(depuis, Date.now())) return refusRestauration('champ_invalide', 'depuis');
+  if (
+    suite !== undefined &&
+    (action === 'regarder' || typeof suite !== 'string' || suite.length === 0 || suite.length > SUITE_MAX || !estCleDeCorbeille(suite))
+  ) {
+    return refusRestauration('champ_invalide', 'suite');
+  }
+  ACTION_RESTAURATION.set(request, action);
+
+  const store = resolveMediaStore(env);
+  if (store === null) return storageUnbound();
+  if (action === 'regarder') return Response.json({ ok: true, ...(await regarderLaCorbeille(store)) });
+  // The same origin the read route caches under, as revoke purges it.
+  const purge = makeEdgeCachePurge(new URL(request.url).origin);
+  const page = await ramenerDeLaCorbeille(store, Date.parse(depuis as string), suite as string | undefined, purge);
+  return Response.json({ ok: true, ...page });
+}
+
+/**
  * The preflight answers before the write gate ON PURPOSE (mirrors offer-service):
  * browsers strip custom headers from OPTIONS, so it can never carry the key;
  * it grants nothing by itself, and must succeed for the authed POST behind it
@@ -690,7 +756,7 @@ function withCors(res: Response): Response {
 const CORRELATION_ID_MAX = 64;
 
 /** Every route this Worker answers, by its template: never a key, never the raw path. */
-const ROUTES = new Set([UPLOAD_PATH, VIDEO_UPLOAD_PATH, AUDIO_UPLOAD_PATH, THUMB_UPLOAD_PATH, REVOKE_PATH, '/health']);
+const ROUTES = new Set([UPLOAD_PATH, VIDEO_UPLOAD_PATH, AUDIO_UPLOAD_PATH, THUMB_UPLOAD_PATH, REVOKE_PATH, RESTAURATION_PATH, '/health']);
 const ROUTE_CLE = /^\/media\/[^/]+$/;
 const routeDe = (pathname: string): string =>
   ROUTES.has(pathname) ? pathname : ROUTE_CLE.test(pathname) ? '/media/:key' : 'unmatched';
@@ -714,6 +780,7 @@ function journalRequete(request: Request, debut: number, issue: { reponse: Respo
     status,
     durationMs: Date.now() - debut,
     ...('erreur' in issue ? { error: issue.erreur instanceof Error ? issue.erreur.name : 'error' } : {}),
+    ...(ACTION_RESTAURATION.has(request) ? { action: ACTION_RESTAURATION.get(request) } : {}),
   });
 }
 
@@ -732,10 +799,25 @@ export default {
     journalRequete(request, debut, { reponse });
     return reponse;
   },
+
+  /** CORBEILLE-PHOTO-1 — the daily sweep (wrangler.toml `[triggers]`): one line of counts, never a key. */
+  async scheduled(controller: { readonly scheduledTime: number }, env: MediaWorkerEnv): Promise<void> {
+    const logger = createLogger({ service: SERVICE_NAME, correlationId: crypto.randomUUID() });
+    const store = resolveMediaStore(env);
+    if (store === null) {
+      logger.error('corbeille', { reason: 'storage_unbound' });
+      return;
+    }
+    logger.info('corbeille', { ...(await effacerLaCorbeille(store, controller.scheduledTime)) });
+  },
 };
 
 async function handle(request: Request, env: MediaWorkerEnv & MediaWriteAuthEnv, ctx?: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
     const { pathname } = new URL(request.url);
+
+    // CORBEILLE-PHOTO-1 — the photo bin's door, before every gate: it answers
+    // only to its own one-run key, whatever the method.
+    if (pathname === RESTAURATION_PATH) return handleRestauration(request, env);
 
     // MEDIA-KEY-SPLIT — the REVOKE gate first, on its exact path, BEFORE the
     // write gate can ever see the request: revoke answers to the founder-only
