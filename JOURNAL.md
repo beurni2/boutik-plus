@@ -3,6 +3,27 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-11-28 · RESTAURATION-1 + CORBEILLE-PHOTO-1 + AVERT-EFFACER-1 — MERGED; offer, photo and web services DEPLOYED; supplier app PUBLISHED
+
+**Founder.** His three answers to the batch 9 report, as recorded in the entry below, then « and go you can all merge them » (2026-11-28 22:27 UTC). He approved each deploy in the `production` environment and wrote « all done » (23:05 UTC) and « done » (23:13 UTC).
+
+**His ruling beside the canon.** The master reference §9.1 says « Ops never edits the ledger. No human ever "just fixes" money. » A rewind brings a whole book back to an earlier moment by hand. By his ruling it stays as built: a disaster tool only, started by his own approval alone, with the workflow run and the service log as its record. No second approver is added.
+
+**The warning's review.** One fresh-context pass on the reword, handled once, not re-verified: 0 blocker, 0 major, 1 minor, 1 note. It checked the words against the code: both erase paths in the offer book collect every media ref (both hero pictures, the proof, the detail photos, the video); the console takes each one down; the photo service copies only `image/*` objects (photos and their tiles) to the bin and erases videos at once; the bin keeps exactly 30 days and is swept daily. Copy-lint 990 entries, 0 violations; the walk red on the old catalog; 21 of 21 console walks. *Minor:* the words are true only once the photo service with the bin is live, so the console must never go out first. Handled: the web deploy was dispatched only after media-deploy 19 was green with its provenance check; a rollback of the photo service to before the bin needs the console rolled back with it. *Note:* « tout de suite » is his own word (« erase videos at once »); an edge or browser copy can still answer for up to an hour after any take-down, photos and videos alike, as the 2026-08-11 entry records. Kept as a deliberate choice; the words are unchanged.
+
+**Merge.** PR #16 merged as `4efc437` (merge commit, the branch shas kept). On main: ci 421 green on its first attempt · expo-preview 276 green, the supplier app published from main's newest commit.
+
+**Deployed from main at `4efc437`, in this order.**
+- media-deploy 19 (id 46198225716) green: it waited for the founder's approval, the guard passed, wrangler reported « schedule: 17 3 * * * » (the daily bin sweep), no key change open, and « PROVENANCE OK — live media Worker is 4efc437be8af884f40b66e80f35ebafba3468aae speaking canon 3.26.0. »
+- offer-deploy 57 (id 46198228368) green: guard passed, the Séra intake key and the supplier attestations written as before, and « PROVENANCE OK — live Worker is 4efc437be8af884f40b66e80f35ebafba3468aae speaking canon 3.26.0. »
+- web-deploy 98 (id 46199899268) green, after media-deploy: never-ships list clean, offline shell registered, « web-size OK — console first load: 527.7 KB gzip (540316 B) … within the signed ceiling of 530.0 KB (542720 B) »; 2 404 B of room left.
+
+**Not checked.** The live services were not called from here. No restore and no photo `ramener` has been run; each is started only on the founder's own word naming it. The first daily sweep runs at 03:17 UTC and has nothing to erase for 30 days.
+
+**Still open.** The console has 2 404 B of room under its size ceiling. Other items as named in the slice entries below.
+
+---
+
 ## 2026-11-28 · AVERT-EFFACER-1 — the console's warning before erasing a supplier says his photos wait 30 days · coordinator · on the branch; the founder's « go » for batch 9 (22:27 UTC) covers its merge and release
 
 **Founder.** His three answers to the batch 9 report (2026-11-28): « Yes, my tap alone » (22:25 UTC) — a rewind stays a disaster-only tool started by his tap alone, the run and the service log its record, his ruling beside the canon line « Ops never edits the ledger »; « Say photos wait 30 days » (22:26 UTC) — this entry; « No, erase videos at once » (22:26 UTC) — videos stay as built.
