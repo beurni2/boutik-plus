@@ -41,7 +41,7 @@ log "typecheck (all workspace packages, incl. the Expo app shell)"
 capture typecheck pass pnpm typecheck
 
 log "tests (money gate, correlation hello-world, flags, service health, app catalog)"
-capture tests pass pnpm test
+capture tests pass pnpm test --log-order=stream
 
 log "consumption baseline — pinned computeWaterfall reproduces the §5.4 worked baseline"
 capture baseline-check pass node scripts/baseline-check.mjs
