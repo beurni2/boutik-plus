@@ -1,6 +1,8 @@
 import { execSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
 
 /**
  * SERVICE-PROVENANCE-1 — THE PROOF THAT MATTERS: the esbuild `--define` plumbing
@@ -13,16 +15,21 @@ import { describe, expect, it } from 'vitest';
  * is asserted against the artifact, not against the source.
  *
  * This runs the REAL `bundle:worker` script — not a hand-copied esbuild command —
- * so a change to the script's flags is caught here. It rewrites
- * `dist/worker/worker.mjs`, which is harmless: `pretest` regenerates it and no
- * other test imports the bundle (they import `worker/index.ts` directly).
+ * so a change to the script's flags is caught here. It writes to its own file:
+ * the e2e files read `dist/worker/worker.mjs` when they load, in parallel with
+ * this one, and a rewrite in place let one of them load it empty or half written.
  */
 
 const CWD = new URL('..', import.meta.url).pathname;
-const BUNDLE = `${CWD}dist/worker/worker.mjs`;
+/** The bundle `pretest` builds and the e2e files read. */
+const PARTAGE = `${CWD}dist/worker/worker.mjs`;
+const ICI = mkdtempSync(join(tmpdir(), 'provenance-bundle-'));
+const BUNDLE = join(ICI, 'worker.mjs');
+afterAll(() => rmSync(ICI, { recursive: true, force: true }));
 
 function bundleWith(env: Record<string, string>): string {
-  execSync('pnpm bundle:worker', { cwd: CWD, env: { ...process.env, ...env }, stdio: 'pipe' });
+  // The script's own command, its outfile moved: esbuild keeps the last --outfile given.
+  execSync(`pnpm bundle:worker --outfile="${BUNDLE}"`, { cwd: CWD, env: { ...process.env, ...env }, stdio: 'pipe' });
   return readFileSync(BUNDLE, 'utf8');
 }
 
@@ -39,6 +46,13 @@ describe('the deploy stamp reaches the real bundle', () => {
     // and the deployed Worker would answer `dev` forever.
     expect(out).not.toContain('__BOUTIK_RELEASE__');
     expect(out).not.toContain('__BOUTIK_CANON__');
+  });
+
+  it('leaves the bundle the other test files read untouched (they load it while this file runs)', () => {
+    const avant = statSync(PARTAGE);
+    bundleWith({ BOUTIK_RELEASE: 'bbbbbbbbbbbb2222', BOUTIK_CANON: '1.1.1' });
+    expect(readFileSync(PARTAGE, 'utf8')).not.toContain('bbbbbbbbbbbb2222');
+    expect(statSync(PARTAGE).mtimeMs).toBe(avant.mtimeMs);
   });
 
   it('an UNSTAMPED bundle falls back to `dev` — never a stale value from a previous build', () => {

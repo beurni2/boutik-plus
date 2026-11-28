@@ -1,0 +1,300 @@
+name: restauration-photo
+
+# RESTAURATION-PHOTO — look into the hidden photo bin of media-service, or
+# bring photos back from it.
+#
+#   · regarder → counts the photos and vignettes in the bin, with the oldest
+#                and newest time one was put there. Changes nothing: always
+#                the first run.
+#   · ramener  → brings back every photo taken down or replaced at or after
+#                « depuis », with its vignette, page by page. It never
+#                overwrites a live photo: one that has something at its place
+#                stays in the bin and is counted.
+#
+# A photo taken down or replaced waits in the bin 30 days, then the Worker's
+# daily sweep erases it. Voice notes and product videos are never kept. To
+# undo a disaster, the offer book is rewound first (restauration.yml), then
+# this runs with ramener and the same moment as depuis. The page
+# docs/runbooks/RESTAURATION.md says all of it in plain words.
+#
+# The door is POST /ops/restauration on media-service. Its key is made for
+# THIS run only: put on the Worker at the start, used in that one step, and
+# always taken off by the last step, which goes red if it cannot prove the key
+# is gone. No other key is written, and the run writes nothing else.
+#
+# Only from main, only main's newest commit with ci green on it, and only once
+# the founder approves the run (`production`). A page mark the door answers
+# names a place in the bin: it is masked at once, written only into the next
+# call's body, and never printed.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "regarder counts what is in the photo bin and changes nothing · ramener brings back every photo taken down since depuis"
+        required: true
+        type: choice
+        options:
+          - regarder
+          - ramener
+      depuis:
+        description: "With ramener only: a UTC moment like 2026-11-27T08:00:00Z, at most 30 days back (the same moment the offer book was rewound to)"
+        required: false
+        type: string
+
+# `actions: read` is for the guard alone: it asks GitHub whether ci passed on
+# this commit.
+permissions:
+  contents: read
+  actions: read
+
+# Its own group, never a release's nor the offer book's: one run at a time,
+# never cut off.
+concurrency:
+  group: restauration-photo
+  cancel-in-progress: false
+
+jobs:
+  restauration-photo:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # A run that hangs is stopped; the last step still takes the key off.
+    timeout-minutes: 30
+    # Nothing is read or brought back until the founder approves this run.
+    environment: production
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # Only main's newest commit, with ci green on it, can touch the live bin.
+      - name: Only main's newest commit, green in ci, can touch the live bin
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/deploy-only-main.sh
+      # GitHub's « Re-run » replays the same inputs, so a re-run ramener is
+      # refused here, before any key exists: a new run is a new decision.
+      - name: A Re-run of ramener is refused before any key exists
+        env:
+          ACTION: ${{ inputs.action }}
+        run: |
+          set -euo pipefail
+          if [ "$ACTION" = "ramener" ] && [ "${GITHUB_RUN_ATTEMPT:-}" != "1" ]; then
+            echo "::error title=This is a Re-run of ramener::Nothing was touched. Start a new run: Re-run replays the same inputs."
+            exit 1
+          fi
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0 (what the moving v4 resolves to)
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+      # The deploy tool comes from the lock file (wrangler 4.130.0); the
+      # platform-contracts grant is the scoped one ci.yml explains (a temp
+      # gitconfig only this step reads, deleted after; nothing written when
+      # the secret is unset).
+      - name: Install (frozen lockfile) with a scoped platform-contracts grant, discarded after
+        env:
+          GIT_CONFIG_GLOBAL: ${{ runner.temp }}/platform-contracts.gitconfig
+          PLATFORM_CONTRACTS_READ_TOKEN: ${{ secrets.PLATFORM_CONTRACTS_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -n "${PLATFORM_CONTRACTS_READ_TOKEN}" ]; then
+            B="https://x-access-token:${PLATFORM_CONTRACTS_READ_TOKEN}@github.com/beurni2/platform-contracts"
+            git config --global url."$B".insteadOf "https://github.com/beurni2/platform-contracts"
+            git config --global --add url."$B".insteadOf "git@github.com:beurni2/platform-contracts"
+            git config --global --add url."$B".insteadOf "ssh://git@github.com/beurni2/platform-contracts"
+          fi
+          trap 'rm -f "$GIT_CONFIG_GLOBAL"' EXIT
+          pnpm install --frozen-lockfile
+      # The key lives in this one shell: made here, masked here, piped onto the
+      # Worker (never an argument, which `ps` would show), used here, and never
+      # handed to a later step. The address is the one media-deploy checks.
+      - name: One key for this run, then the act
+        id: cle
+        working-directory: services/media-service
+        # Inside the job's 30 min: a hang here fails this step only, and the
+        # last step then runs as after any failed step. 250 calls of about a
+        # second each fit with room.
+        timeout-minutes: 20
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          MEDIA_BASE: ${{ secrets.EXPO_PUBLIC_MEDIA_BASE }}
+          ACTION: ${{ inputs.action }}
+          DEPUIS: ${{ inputs.depuis }}
+        run: |
+          set -euo pipefail
+          if [ -z "$MEDIA_BASE" ]; then
+            echo "::error title=The Worker's address is not set::EXPO_PUBLIC_MEDIA_BASE is empty. Nothing was changed."
+            exit 1
+          fi
+          CLE=$(openssl rand -hex 32)
+          echo "::add-mask::$CLE"
+          # Refused while the newest version is not the live one (after a rollback).
+          printf '%s' "$CLE" | pnpm exec wrangler secret put RESTAURATION_CLE || { echo "::error title=The key could not be put::Nothing was changed. While a rolled-back version is live Cloudflare refuses every key change (code 10215): release the fix from main first, then start a new run (docs/runbooks/RESTAURATION.md)."; exit 1; }
+
+          CORPS="$RUNNER_TEMP/restauration-photo-corps.json"
+          REPONSE="$RUNNER_TEMP/restauration-photo-reponse.json"
+          PAGE="$RUNNER_TEMP/restauration-photo-page.txt"
+          trap 'rm -f "$CORPS" "$REPONSE" "$PAGE"' EXIT
+          # corps ACTION DEPUIS: the body of an act's first call. A depuis is
+          # sent exactly as given: the door refuses a wrong one.
+          corps() {
+            node -e '
+              const [action, depuis] = process.argv.slice(1);
+              const corps = { action };
+              if (depuis) corps.depuis = depuis;
+              process.stdout.write(JSON.stringify(corps));
+            ' "$1" "$2" > "$CORPS"
+          }
+          # appeler: one call to the door with the body in $CORPS; prints the HTTP code (000: no answer).
+          appeler() {
+            rm -f "$REPONSE"
+            printf 'Authorization: Bearer %s' "$CLE" | curl -sS -m 30 -o "$REPONSE" -w '%{http_code}' -X POST -H @- -H 'Content-Type: application/json' --data-binary @"$CORPS" "${MEDIA_BASE%/}/ops/restauration"
+          }
+          # Only a count, a moment, true/false or a machine word ever comes out of an answer.
+          lire() {
+            node -e '
+              let b = {};
+              try { b = Object(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))); } catch {}
+              const v = b[process.argv[2]];
+              if ((Number.isSafeInteger(v) && v >= 0) || typeof v === "boolean") process.stdout.write(String(v));
+              else if (typeof v === "string" && /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z|[a-z_]{1,40})$/.test(v)) process.stdout.write(v);
+            ' "$REPONSE" "$1"
+          }
+          # The HTTP code and the answer's own words: « 400 champ_invalide depuis ».
+          pourquoi() {
+            local DIT="$1" MOT
+            for CHAMP in raison champ; do
+              MOT=$(lire "$CHAMP")
+              [ -z "$MOT" ] || DIT="$DIT $MOT"
+            done
+            printf '%s' "$DIT"
+          }
+          # One ramener answer: its counts go to $PAGE with « oui » while a page
+          # mark came back. The mark is masked at once and written only into the
+          # next body, so it never passes through this script's text.
+          PAGE_SUIVANTE='
+            const fs = require("fs");
+            const [reponse, corps, page] = process.argv.slice(1);
+            let b = null;
+            try { b = JSON.parse(fs.readFileSync(reponse, "utf8")); } catch {}
+            const entier = (v) => Number.isSafeInteger(v) && v >= 0;
+            if (b === null || typeof b !== "object" || b.ok !== true || !entier(b.ramenees) || !entier(b.dejaLa)) process.exit(1);
+            let encore = "non";
+            if (b.suite !== undefined) {
+              if (typeof b.suite !== "string" || b.suite.length === 0 || b.suite.length > 1024 || /[\r\n]/.test(b.suite)) process.exit(1);
+              console.log("::add-mask::" + b.suite.replace(/%/g, "%25"));
+              const suivant = JSON.parse(fs.readFileSync(corps, "utf8"));
+              suivant.suite = b.suite;
+              fs.writeFileSync(corps, JSON.stringify(suivant));
+              encore = "oui";
+            }
+            fs.writeFileSync(page, b.ramenees + " " + b.dejaLa + " " + encore + "\n");
+          '
+
+          # A new key reaches the Worker within seconds: ask with regarder,
+          # which changes nothing, until the door stops answering 401.
+          corps regarder ""
+          FIN=$(( $(date +%s) + 90 ))
+          while :; do
+            CODE=$(appeler) || CODE=000
+            [ "$CODE" != "401" ] && [ "$CODE" != "000" ] && break
+            if [ "$(date +%s)" -ge "$FIN" ]; then
+              if [ "$CODE" = "401" ]; then
+                echo "::error title=The door still answers 401::after 90 s. Either the key did not take, or the live Worker is a release from before the door, which answers 401 to every POST it does not know: then release it from main first. Nothing was changed."
+              else
+                echo "::error title=The Worker did not answer::for 90 s, at the address in EXPO_PUBLIC_MEDIA_BASE. Nothing was changed."
+              fi
+              exit 1
+            fi
+            sleep 5
+          done
+
+          case "$ACTION" in
+            regarder)
+              corps regarder "$DEPUIS"
+              CODE=$(appeler) || CODE=000
+              if [ "$CODE" != "200" ]; then
+                echo "::error title=The look was refused::regarder answered $(pourquoi "$CODE"). Nothing was changed."
+                exit 1
+              fi
+              echo "photos in the bin: $(lire photos)"
+              echo "vignettes in the bin: $(lire vignettes)"
+              PLUS_ANCIENNE=$(lire plusAncienne)
+              if [ -n "$PLUS_ANCIENNE" ]; then
+                echo "oldest in the bin: $PLUS_ANCIENNE"
+                echo "newest in the bin: $(lire plusRecente)"
+              fi
+              if [ "$(lire complet)" != "true" ]; then
+                echo "::warning title=The count is not complete::the bin holds more than one look reads (10 pages of 1000 entries). The numbers above are the least it holds."
+              fi
+              ;;
+            ramener)
+              # Each call brings back at most 4 photos, so one run of 250 calls
+              # brings back up to 1,000 photos with their small pictures. More
+              # than that: the run says so, and a new run starts again from the
+              # beginning, where the photos already brought back are gone.
+              PLAFOND=250
+              RAMENEES=0
+              DEJA_LA=0
+              N=0
+              corps ramener "$DEPUIS"
+              while :; do
+                N=$(( N + 1 ))
+                CODE=$(appeler) || CODE=000
+                if [ "$CODE" != "200" ]; then
+                  echo "::error title=ramener stopped::call $N answered $(pourquoi "$CODE"). Before it $RAMENEES photo(s) came back and $DEJA_LA were left in the bin because something is live at their place. A new run with the same depuis starts again from the beginning. The photos already brought back have left the bin and older ones are passed over, so it reaches further and never brings a photo back twice. It never overwrites a live photo."
+                  exit 1
+                fi
+                if ! node -e "$PAGE_SUIVANTE" "$REPONSE" "$CORPS" "$PAGE"; then
+                  echo "::error title=The answer could not be read::call $N answered 200 without its counts, or with a page mark that is not one line of 1 to 1024 characters. Before it $RAMENEES photo(s) came back. A new run with the same depuis starts again from the beginning. The photos already brought back have left the bin and older ones are passed over, so it reaches further and never brings a photo back twice."
+                  exit 1
+                fi
+                read -r R D ENCORE < "$PAGE"
+                RAMENEES=$(( RAMENEES + R ))
+                DEJA_LA=$(( DEJA_LA + D ))
+                [ "$ENCORE" = "oui" ] || break
+                if [ "$N" -ge "$PLAFOND" ]; then
+                  echo "::error title=More photos wait in the bin::after $PLAFOND calls. $RAMENEES photo(s) came back and $DEJA_LA were left in the bin because something is live at their place. Each call brings back at most 4 photos, so one run of 250 calls brings back up to 1,000 photos with their small pictures. A new run with the same depuis starts again from the beginning. The photos already brought back have left the bin and older ones are passed over, so it reaches further and never brings a photo back twice."
+                  exit 1
+                fi
+              done
+              echo "photos brought back: $RAMENEES"
+              echo "left in the bin because something is live at their place: $DEJA_LA"
+              ;;
+          esac
+      # ALWAYS, whatever happened above. If the key step never ran, no key was
+      # put. Otherwise the Worker's key list is read into a file (a list that
+      # cannot be read is red, never « absent »), the key is deleted if the list
+      # holds it, the list is read again, and the run is red if it cannot be
+      # read or still holds the key.
+      - name: Take the run's key off the Worker, whatever happened
+        if: always()
+        working-directory: services/media-service
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLE_ETAPE: ${{ steps.cle.outcome }}
+        run: |
+          set -uo pipefail
+          if [ "$CLE_ETAPE" = "skipped" ]; then
+            echo "The key step never ran, so this run put no key: nothing to take off."
+            exit 0
+          fi
+          A_LA_MAIN="Remove it by hand now: Cloudflare dashboard, Workers & Pages, media-service, Settings, Variables and Secrets, RESTAURATION_CLE, delete (docs/runbooks/RESTAURATION.md)."
+          LISTE="$RUNNER_TEMP/restauration-photo-liste.json"
+          trap 'rm -f "$LISTE"' EXIT
+          if ! pnpm exec wrangler secret list > "$LISTE"; then
+            echo "::error title=The key list could not be read::so RESTAURATION_CLE may still be on the Worker. $A_LA_MAIN"
+            exit 1
+          fi
+          if grep -qw RESTAURATION_CLE "$LISTE"; then
+            printf 'y\n' | pnpm exec wrangler secret delete RESTAURATION_CLE || { echo "::error title=The key is still on the Worker::taking RESTAURATION_CLE off failed. $A_LA_MAIN"; exit 1; }
+            if ! pnpm exec wrangler secret list > "$LISTE"; then
+              echo "::error title=The key list could not be read::after the delete, so RESTAURATION_CLE may still be on the Worker. $A_LA_MAIN"
+              exit 1
+            fi
+            if grep -qw RESTAURATION_CLE "$LISTE"; then
+              echo "::error title=The key is still on the Worker::RESTAURATION_CLE is still listed after the delete. $A_LA_MAIN"
+              exit 1
+            fi
+            echo "RESTAURATION_CLE: taken off the Worker (the list read after the delete says so)"
+          else
+            echo "RESTAURATION_CLE: not on the Worker, nothing to take off"
+          fi

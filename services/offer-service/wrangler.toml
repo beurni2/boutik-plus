@@ -134,6 +134,7 @@ entrypoint = "AudioRead"
 # set, two values open the same doors (the deploy names any X_NEXT still set).
 # PROGRESS_WRITE_SECRET and SERA_INTAKE_SECRET are SENT from here, not checked:
 # their _NEXT belongs on the Worker that checks them, never on this one.
+# RESTAURATION_CLE is checked too, with no _NEXT: one run puts it on and takes it off (see RESTAURATION_CLE in worker/index.ts).
 
 # THE LOG. One JSON line per request and one per delivery fault, written by the
 # Worker itself and never carrying a person's data (see `journalRequete` in

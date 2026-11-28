@@ -129,6 +129,16 @@ export function thumbKeyFor(parentKey: string): string {
   return `${assertOpaqueMediaKey(parentKey)}~t`;
 }
 
+/**
+ * CORBEILLE-PHOTO-1 — the hidden bin (founder, 2026-11-28: « A photo you take
+ * down or replace goes to a bin no one can open, and is erased after 30 days »).
+ * R2 keeps no old versions, so the bin is a copy under this prefix of the same
+ * private bucket. No route can name it: every key a route takes must be the
+ * opaque `media/…` shape, and R2 keys are literal.
+ */
+export const CORBEILLE_PREFIX = 'corbeille/';
+export const corbeilleDe = (key: string): string => `${CORBEILLE_PREFIX}${key}`;
+
 export type ThumbRejectReason = RejectReason | 'no_parent' | 'wrong_token' | 'already_set' | 'window_closed';
 
 /** Where the photograph's one-time vignette token lives in its R2 custom metadata. */
@@ -762,6 +772,7 @@ export class ProductMediaService {
    * holds no index that could do it for them.
    */
   async revoke(key: string): Promise<void> {
+    await this.garderEnCorbeille(assertOpaqueMediaKey(key));
     await this.store.remove(assertOpaqueMediaKey(key));
     // THUMB-PRODUIT-1 — the vignette dies WITH its photograph. A revoke that
     // left it behind would keep serving a recognisable 320 px copy of the image
@@ -782,10 +793,30 @@ export class ProductMediaService {
     assertOpaqueMediaKey(oldKey);
     const outcome = await this.upload(bytes, at);
     if (!outcome.ok) return outcome; // refused → old image survives
+    await this.garderEnCorbeille(oldKey);
     await this.store.remove(oldKey);
     await this.store.remove(thumbKeyFor(oldKey)); // THUMB-PRODUIT-1, same reason as revoke
     await this.purge?.(oldKey); // same bounded-latency property as revoke
     await this.purge?.(`${oldKey}?v=thumb`);
     return outcome;
+  }
+
+  /**
+   * CORBEILLE-PHOTO-1 — BEFORE anything is removed, the photograph and its
+   * vignette are copied into the bin: bytes and type only, never the custom
+   * metadata, so the one-time vignette token stays behind. Copy first: a crash
+   * between the copy and the remove leaves two copies, never none, and a copy
+   * that fails fails the call before the live photograph is touched.
+   *
+   * IMAGES ONLY. A voice note says how to find someone's home, and a product
+   * video is erased for good as before: neither is ever kept.
+   */
+  private async garderEnCorbeille(key: string): Promise<void> {
+    for (const k of [key, thumbKeyFor(key)]) {
+      const objet = await this.store.read(k);
+      if (objet !== null && objet.contentType.startsWith('image/')) {
+        await this.store.put(corbeilleDe(k), objet.bytes, objet.contentType);
+      }
+    }
   }
 }
