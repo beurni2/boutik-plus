@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -248,7 +248,7 @@ interface Scene {
 }
 
 /** Runs one step's own script under bash, the stand-ins first on PATH. */
-function jouer(script: string, scene: Scene = {}): Jeu {
+async function jouer(script: string, scene: Scene = {}): Promise<Jeu> {
   expect(script, 'the step has a script').not.toBe('');
   const ici = mkdtempSync(join(tmpdir(), 'restauration-photo-jeu-'));
   try {
@@ -267,25 +267,29 @@ function jouer(script: string, scene: Scene = {}): Jeu {
     writeFileSync(horloge, '1764000000');
     const journal = join(ici, 'journal');
     writeFileSync(journal, '');
-    let code = 0;
-    let sortie = '';
-    try {
-      sortie = execFileSync('bash', ['-c', script], {
-        cwd: ici,
-        env: {
-          PATH: `${bin}:${process.env['PATH'] ?? ''}`, HOME: ici, RUNNER_TEMP: ici,
-          FAUX_JOURNAL: journal, FAUX_PORTE: porte, FAUX_LISTES: listes, FAUX_HORLOGE: horloge, FAUX_ADRESSE: ADRESSE,
-          ...scene.env,
+    // Run without holding vitest's worker: while bash runs, the worker can still answer
+    // its main process, which drops a worker silent for 60 s (this file's runs take about
+    // a minute on GitHub's runner). stdin is closed at once, as the blocking call did.
+    const { code, sortie } = await new Promise<{ code: number; sortie: string }>((resolve) => {
+      const enfant = execFile(
+        'bash',
+        ['-c', script],
+        {
+          cwd: ici,
+          env: {
+            PATH: `${bin}:${process.env['PATH'] ?? ''}`, HOME: ici, RUNNER_TEMP: ici,
+            FAUX_JOURNAL: journal, FAUX_PORTE: porte, FAUX_LISTES: listes, FAUX_HORLOGE: horloge, FAUX_ADRESSE: ADRESSE,
+            ...scene.env,
+          },
+          encoding: 'utf8',
+          maxBuffer: 16 * 1024 * 1024,
         },
-        encoding: 'utf8',
-        stdio: 'pipe',
-        maxBuffer: 16 * 1024 * 1024,
-      });
-    } catch (err) {
-      const e = err as { status?: number; stdout?: string; stderr?: string };
-      code = e.status ?? 1;
-      sortie = `${e.stdout ?? ''}${e.stderr ?? ''}`;
-    }
+        (err, stdout, stderr) => {
+          resolve(err === null ? { code: 0, sortie: stdout } : { code: typeof err.code === 'number' ? err.code : 1, sortie: `${stdout}${stderr}` });
+        },
+      );
+      enfant.stdin?.end();
+    });
     return { code, sortie, journal: readFileSync(journal, 'utf8').split('\n').filter(Boolean) };
   } finally {
     rmSync(ici, { recursive: true, force: true });
@@ -296,7 +300,7 @@ const POSE = 'pnpm exec wrangler secret put RESTAURATION_CLE (a 64-hex key on st
 const ligneDe = (sortie: string, debut: string): string => sortie.split('\n').find((l) => l.startsWith(debut)) ?? '';
 
 /** The key-and-act step run for one act, the door answering as given. */
-function agir(action: string, extra: { depuis?: string; env?: Record<string, string> } = {}, porte: Scene['porte'] = {}): Jeu {
+async function agir(action: string, extra: { depuis?: string; env?: Record<string, string> } = {}, porte: Scene['porte'] = {}): Promise<Jeu> {
   const { acte } = lesEtapes();
   return jouer(scriptDe(acte), {
     env: { MEDIA_BASE: BASE, ACTION: action, DEPUIS: extra.depuis ?? '', ...extra.env },
@@ -485,17 +489,17 @@ describe('CORBEILLE-PHOTO-1 — the photo bin workflow, read as text', () => {
 /* ─────────────────────────────── run under bash ─────────────────────────────── */
 
 describe('CORBEILLE-PHOTO-1 — the Re-run refusal, run under bash', () => {
-  const reprendre = (action: string, tentative: string): Jeu =>
+  const reprendre = (action: string, tentative: string): Promise<Jeu> =>
     jouer(scriptDe(lesEtapes().reprise), { env: { ACTION: action, GITHUB_RUN_ATTEMPT: tentative } });
 
-  it('a Re-run of ramener is refused before any key exists; a first ramener and any regarder go on', () => {
-    const rejoue = reprendre('ramener', '2');
+  it('a Re-run of ramener is refused before any key exists; a first ramener and any regarder go on', async () => {
+    const rejoue = await reprendre('ramener', '2');
     expect(rejoue.code, rejoue.sortie).toBe(1);
     expect(rejoue.sortie).toContain('::error title=This is a Re-run of ramener::Nothing was touched. Start a new run: Re-run replays the same inputs.');
     expect(rejoue.journal).toEqual([]);
 
     for (const [action, tentative] of [['ramener', '1'], ['regarder', '1'], ['regarder', '2']] as const) {
-      const j = reprendre(action, tentative);
+      const j = await reprendre(action, tentative);
       expect(j.code, `${action} ${tentative}\n${j.sortie}`).toBe(0);
       expect(j.sortie).not.toContain('Re-run');
       expect(j.journal).toEqual([]);
@@ -504,27 +508,27 @@ describe('CORBEILLE-PHOTO-1 — the Re-run refusal, run under bash', () => {
 });
 
 describe('CORBEILLE-PHOTO-1 — the key and the wait, run under bash', () => {
-  it('a key the deploy tool refuses to put: named, nothing changed, the door never called', () => {
-    const refuse = agir('regarder', { env: { FAUX_POSE: '1' } });
+  it('a key the deploy tool refuses to put: named, nothing changed, the door never called', async () => {
+    const refuse = await agir('regarder', { env: { FAUX_POSE: '1' } });
     expect(refuse.code, refuse.sortie).toBe(1);
     expect(ligneDe(refuse.sortie, '::error title=The key could not be put::')).toContain('Nothing was changed.');
     expect(refuse.journal).toEqual([POSE]);
 
     // The control: the put accepted, the run reaches the door, waits once, then looks.
-    const pose = agir('regarder');
+    const pose = await agir('regarder');
     expect(pose.code, pose.sortie).toBe(0);
     expect(pose.journal).toEqual([POSE, corpsRegard, corpsRegard]);
   });
 
-  it('an empty address: refused before any key is made', () => {
-    const j = agir('regarder', { env: { MEDIA_BASE: '' } });
+  it('an empty address: refused before any key is made', async () => {
+    const j = await agir('regarder', { env: { MEDIA_BASE: '' } });
     expect(j.code, j.sortie).toBe(1);
     expect(j.sortie).toContain("::error title=The Worker's address is not set::EXPO_PUBLIC_MEDIA_BASE is empty. Nothing was changed.");
     expect(j.journal).toEqual([]);
   });
 
-  it('401 for 90 s: both causes said (the key did not take, or a release from before the door), and no act is asked', () => {
-    const j = agir('ramener', { depuis: DEPUIS }, { regarder: [NON] });
+  it('401 for 90 s: both causes said (the key did not take, or a release from before the door), and no act is asked', async () => {
+    const j = await agir('ramener', { depuis: DEPUIS }, { regarder: [NON] });
     expect(j.code, j.sortie).toBe(1);
     const ligne = ligneDe(j.sortie, '::error title=The door still answers 401::');
     expect(ligne).toContain('after 90 s');
@@ -535,24 +539,24 @@ describe('CORBEILLE-PHOTO-1 — the key and the wait, run under bash', () => {
     expect(j.journal).toEqual([POSE, ...Array.from({ length: 19 }, () => corpsRegard)]);
   });
 
-  it('no answer for 90 s: said as such, never as a 401', () => {
-    const j = agir('regarder', {}, { regarder: ['perdu'] });
+  it('no answer for 90 s: said as such, never as a 401', async () => {
+    const j = await agir('regarder', {}, { regarder: ['perdu'] });
     expect(j.code, j.sortie).toBe(1);
     expect(ligneDe(j.sortie, '::error title=The Worker did not answer::')).toContain('for 90 s, at the address in EXPO_PUBLIC_MEDIA_BASE. Nothing was changed.');
     expect(j.sortie).not.toContain('still answers 401');
     expect(j.journal.filter((l) => l.startsWith('curl'))).toHaveLength(19);
   });
 
-  it('a key that takes after a few tries: the run goes on', () => {
-    const j = agir('regarder', {}, { regarder: [NON, NON, 'perdu', REGARDE] });
+  it('a key that takes after a few tries: the run goes on', async () => {
+    const j = await agir('regarder', {}, { regarder: [NON, NON, 'perdu', REGARDE] });
     expect(j.code, j.sortie).toBe(0);
     expect(j.journal).toEqual([POSE, corpsRegard, corpsRegard, corpsRegard, corpsRegard, corpsRegard]);
   });
 });
 
 describe('CORBEILLE-PHOTO-1 — the acts, run under bash', () => {
-  it('regarder prints the counts and the oldest and newest bin times, and nothing else of the answer', () => {
-    const j = agir('regarder');
+  it('regarder prints the counts and the oldest and newest bin times, and nothing else of the answer', async () => {
+    const j = await agir('regarder');
     expect(j.code, j.sortie).toBe(0);
     expect(j.sortie).toContain('photos in the bin: 3\n');
     expect(j.sortie).toContain('vignettes in the bin: 2\n');
@@ -560,26 +564,26 @@ describe('CORBEILLE-PHOTO-1 — the acts, run under bash', () => {
     expect(j.sortie).toContain('newest in the bin: 2026-11-27T10:00:00.000Z\n');
     expect(j.sortie).not.toContain('The count is not complete');
 
-    const vide = agir('regarder', {}, { regarder: ['200 {"ok":true,"photos":0,"vignettes":0,"complet":true}'] });
+    const vide = await agir('regarder', {}, { regarder: ['200 {"ok":true,"photos":0,"vignettes":0,"complet":true}'] });
     expect(vide.code, vide.sortie).toBe(0);
     expect(vide.sortie).toContain('photos in the bin: 0\n');
     expect(vide.sortie).not.toContain('oldest in the bin');
 
-    const plein = agir('regarder', {}, { regarder: [REGARDE.replace('"complet":true', '"complet":false').replace('"photos":3', '"photos":10000')] });
+    const plein = await agir('regarder', {}, { regarder: [REGARDE.replace('"complet":true', '"complet":false').replace('"photos":3', '"photos":10000')] });
     expect(plein.code, plein.sortie).toBe(0);
     expect(ligneDe(plein.sortie, '::warning title=The count is not complete::')).toContain('The numbers above are the least it holds.');
   });
 
-  it('a look the door refuses is red with its reason; a depuis given with regarder is SENT, so the door refuses it; only machine words come out', () => {
-    const j = agir('regarder', { depuis: DEPUIS }, { regarder: [REGARDE, '400 {"ok":false,"raison":"champ_invalide","champ":"depuis","autre":"qxfuite"}'] });
+  it('a look the door refuses is red with its reason; a depuis given with regarder is SENT, so the door refuses it; only machine words come out', async () => {
+    const j = await agir('regarder', { depuis: DEPUIS }, { regarder: [REGARDE, '400 {"ok":false,"raison":"champ_invalide","champ":"depuis","autre":"qxfuite"}'] });
     expect(j.code, j.sortie).toBe(1);
     expect(ligneDe(j.sortie, '::error title=The look was refused::')).toContain('regarder answered 400 champ_invalide depuis. Nothing was changed.');
     expect(j.sortie).not.toContain('qxfuite');
     expect(j.journal).toEqual([POSE, corpsRegard, `curl {"action":"regarder","depuis":"${DEPUIS}"}`]);
   });
 
-  it('ramener walks the pages: each next call carries the page mark the last answer gave, the totals are printed, and the marks are masked and never printed', () => {
-    const j = agir('ramener', { depuis: DEPUIS }, { ramener: [page(2, 0, SUITE_1), page(1, 1, SUITE_2), page(2, 0)] });
+  it('ramener walks the pages: each next call carries the page mark the last answer gave, the totals are printed, and the marks are masked and never printed', async () => {
+    const j = await agir('ramener', { depuis: DEPUIS }, { ramener: [page(2, 0, SUITE_1), page(1, 1, SUITE_2), page(2, 0)] });
     expect(j.code, j.sortie).toBe(0);
     expect(j.journal).toEqual([POSE, corpsRegard, corpsRamener(), corpsRamener(DEPUIS, SUITE_1), corpsRamener(DEPUIS, SUITE_2)]);
     expect(j.sortie).toContain('photos brought back: 5\n');
@@ -594,31 +598,31 @@ describe('CORBEILLE-PHOTO-1 — the acts, run under bash', () => {
     expect(sortie.indexOf(`::add-mask::${SUITE_1}`)).toBeLessThan(sortie.indexOf('photos brought back: 5'));
   });
 
-  it('a page mark holding a % is masked as %25 (the runner reads %25 back as %)', () => {
-    const j = agir('ramener', { depuis: DEPUIS }, { ramener: [page(0, 0, 'qx%0Asuite'), page(0, 0)] });
+  it('a page mark holding a % is masked as %25 (the runner reads %25 back as %)', async () => {
+    const j = await agir('ramener', { depuis: DEPUIS }, { ramener: [page(0, 0, 'qx%0Asuite'), page(0, 0)] });
     expect(j.code, j.sortie).toBe(0);
     expect(j.sortie.split('\n')).toContain('::add-mask::qx%250Asuite');
     expect(j.journal.at(-1)).toBe(corpsRamener(DEPUIS, 'qx%0Asuite'));
   });
 
-  it('ramener with one page and no mark: one call, the totals', () => {
-    const j = agir('ramener', { depuis: DEPUIS }, { ramener: [page(3, 0)] });
+  it('ramener with one page and no mark: one call, the totals', async () => {
+    const j = await agir('ramener', { depuis: DEPUIS }, { ramener: [page(3, 0)] });
     expect(j.code, j.sortie).toBe(0);
     expect(j.journal).toEqual([POSE, corpsRegard, corpsRamener()]);
     expect(j.sortie).toContain('photos brought back: 3\n');
     expect(j.sortie).toContain('left in the bin because something is live at their place: 0\n');
   });
 
-  it('ramener with no depuis: sent without it, so the door refuses it, red with its reason', () => {
-    const j = agir('ramener', {}, { ramener: ['400 {"ok":false,"raison":"champ_invalide","champ":"depuis"}'] });
+  it('ramener with no depuis: sent without it, so the door refuses it, red with its reason', async () => {
+    const j = await agir('ramener', {}, { ramener: ['400 {"ok":false,"raison":"champ_invalide","champ":"depuis"}'] });
     expect(j.code, j.sortie).toBe(1);
     expect(ligneDe(j.sortie, '::error title=ramener stopped::')).toContain('call 1 answered 400 champ_invalide depuis.');
     expect(j.journal).toEqual([POSE, corpsRegard, corpsRamener('')]);
   });
 
-  it('a call refused or lost partway: red, with what came back before it, and no further call', () => {
+  it('a call refused or lost partway: red, with what came back before it, and no further call', async () => {
     for (const panne of ['500 {"ok":false}', 'perdu', '503 {"service":"media-service","status":"unavailable","reason":"storage_unbound"}', NON]) {
-      const j = agir('ramener', { depuis: DEPUIS }, { ramener: [page(2, 0, SUITE_1), panne] });
+      const j = await agir('ramener', { depuis: DEPUIS }, { ramener: [page(2, 0, SUITE_1), panne] });
       expect(j.code, `${panne}\n${j.sortie}`).toBe(1);
       const ligne = ligneDe(j.sortie, '::error title=ramener stopped::');
       expect(ligne, panne).toContain(`call 2 answered ${panne === 'perdu' ? '000' : panne.slice(0, 3)}`);
@@ -630,7 +634,7 @@ describe('CORBEILLE-PHOTO-1 — the acts, run under bash', () => {
     }
   });
 
-  it('a 200 the run cannot read: red, named, no further call', () => {
+  it('a 200 the run cannot read: red, named, no further call', async () => {
     for (const mauvais of [
       '200 not json',
       '200 {"ok":true}',
@@ -642,7 +646,7 @@ describe('CORBEILLE-PHOTO-1 — the acts, run under bash', () => {
       `200 {"ok":true,"ramenees":1,"dejaLa":0,"suite":"${'a'.repeat(1025)}"}`,
       '200 {"ok":true,"ramenees":1,"dejaLa":0,"suite":"qx\\nsuite"}',
     ]) {
-      const j = agir('ramener', { depuis: DEPUIS }, { ramener: [mauvais] });
+      const j = await agir('ramener', { depuis: DEPUIS }, { ramener: [mauvais] });
       expect(j.code, `${mauvais.slice(0, 80)}\n${j.sortie}`).toBe(1);
       expect(ligneDe(j.sortie, '::error title=The answer could not be read::'), mauvais.slice(0, 80)).toContain('call 1 answered 200');
       expect(ligneDe(j.sortie, '::error title=The answer could not be read::'), mauvais.slice(0, 80)).toContain('A new run with the same depuis starts again from the beginning. The photos already brought back have left the bin and older ones are passed over, so it reaches further and never brings a photo back twice.');
@@ -651,8 +655,8 @@ describe('CORBEILLE-PHOTO-1 — the acts, run under bash', () => {
     }
   });
 
-  it('at most 250 calls in one run: then red, with the totals and the way to go on', () => {
-    const j = agir('ramener', { depuis: DEPUIS }, { ramener: [page(1, 0, SUITE_1)] });
+  it('at most 250 calls in one run: then red, with the totals and the way to go on', async () => {
+    const j = await agir('ramener', { depuis: DEPUIS }, { ramener: [page(1, 0, SUITE_1)] });
     expect(j.code, j.sortie.slice(-2_000)).toBe(1);
     const ligne = ligneDe(j.sortie, '::error title=More photos wait in the bin::');
     expect(ligne).toContain('after 250 calls. 250 photo(s) came back and 0 were left in the bin');
@@ -664,8 +668,8 @@ describe('CORBEILLE-PHOTO-1 — the acts, run under bash', () => {
     expect(ramenes[1]).toBe(corpsRamener(DEPUIS, SUITE_1));
   }, 120_000);
 
-  it('every call carries the run\'s key and goes to this Worker\'s door', () => {
-    for (const j of [agir('regarder'), agir('ramener', { depuis: DEPUIS }, { ramener: [page(1, 0, SUITE_1), page(1, 0)] })]) {
+  it('every call carries the run\'s key and goes to this Worker\'s door', async () => {
+    for (const j of [await agir('regarder'), await agir('ramener', { depuis: DEPUIS }, { ramener: [page(1, 0, SUITE_1), page(1, 0)] })]) {
       const appels = j.journal.filter((l) => l.startsWith('curl'));
       expect(appels.length).toBeGreaterThan(1);
       for (const l of appels) expect(l).not.toMatch(/SANS-CLE|AILLEURS/);
@@ -674,53 +678,53 @@ describe('CORBEILLE-PHOTO-1 — the acts, run under bash', () => {
 });
 
 describe('CORBEILLE-PHOTO-1 — taking the key off, run under bash', () => {
-  const retirer = (cleEtape: string, listes: string[], env: Record<string, string> = {}): Jeu =>
+  const retirer = (cleEtape: string, listes: string[], env: Record<string, string> = {}): Promise<Jeu> =>
     jouer(scriptDe(lesEtapes().dernier), { env: { CLE_ETAPE: cleEtape, ...env }, listes });
   const AMAIN = 'Remove it by hand now: Cloudflare dashboard, Workers & Pages, media-service, Settings, Variables and Secrets, RESTAURATION_CLE, delete (docs/runbooks/RESTAURATION.md).';
 
-  it('the key step never ran: no key was put, said, green, and the deploy tool is never called', () => {
-    const j = retirer('skipped', ['illisible']);
+  it('the key step never ran: no key was put, said, green, and the deploy tool is never called', async () => {
+    const j = await retirer('skipped', ['illisible']);
     expect(j.code, j.sortie).toBe(0);
     expect(j.sortie).toContain('The key step never ran, so this run put no key: nothing to take off.');
     expect(j.journal).toEqual([]);
   });
 
-  it('listed, deleted, gone: green, with the list read again after the delete', () => {
+  it('listed, deleted, gone: green, with the list read again after the delete', async () => {
     for (const etape of ['success', 'failure', 'cancelled']) {
-      const j = retirer(etape, ['avec', 'sans']);
+      const j = await retirer(etape, ['avec', 'sans']);
       expect(j.code, `${etape}\n${j.sortie}`).toBe(0);
       expect(j.sortie).toContain('RESTAURATION_CLE: taken off the Worker (the list read after the delete says so)');
       expect(j.journal).toEqual(['pnpm exec wrangler secret list', 'pnpm exec wrangler secret delete RESTAURATION_CLE (stdin: y)', 'pnpm exec wrangler secret list']);
     }
   });
 
-  it('not listed: nothing to delete, green', () => {
-    const j = retirer('failure', ['sans']);
+  it('not listed: nothing to delete, green', async () => {
+    const j = await retirer('failure', ['sans']);
     expect(j.code, j.sortie).toBe(0);
     expect(j.sortie).toContain('RESTAURATION_CLE: not on the Worker, nothing to take off');
     expect(j.journal).toEqual(['pnpm exec wrangler secret list']);
   });
 
-  it('still listed after the delete: red, with the way to take it off by hand', () => {
-    const j = retirer('success', ['avec', 'avec']);
+  it('still listed after the delete: red, with the way to take it off by hand', async () => {
+    const j = await retirer('success', ['avec', 'avec']);
     expect(j.code, j.sortie).toBe(1);
     expect(ligneDe(j.sortie, '::error title=The key is still on the Worker::')).toBe(`::error title=The key is still on the Worker::RESTAURATION_CLE is still listed after the delete. ${AMAIN}`);
   });
 
-  it('a delete that fails: red, named, with the way by hand', () => {
-    const j = retirer('success', ['avec', 'sans'], { FAUX_EFFACE: '1' });
+  it('a delete that fails: red, named, with the way by hand', async () => {
+    const j = await retirer('success', ['avec', 'sans'], { FAUX_EFFACE: '1' });
     expect(j.code, j.sortie).toBe(1);
     expect(ligneDe(j.sortie, '::error title=The key is still on the Worker::')).toBe(`::error title=The key is still on the Worker::taking RESTAURATION_CLE off failed. ${AMAIN}`);
     expect(j.journal).toEqual(['pnpm exec wrangler secret list', 'pnpm exec wrangler secret delete RESTAURATION_CLE (stdin: y)']);
   });
 
-  it('a list that cannot be read, before or after the delete: red, never read as « absent »', () => {
-    const avant = retirer('success', ['illisible']);
+  it('a list that cannot be read, before or after the delete: red, never read as « absent »', async () => {
+    const avant = await retirer('success', ['illisible']);
     expect(avant.code, avant.sortie).toBe(1);
     expect(ligneDe(avant.sortie, '::error title=The key list could not be read::')).toBe(`::error title=The key list could not be read::so RESTAURATION_CLE may still be on the Worker. ${AMAIN}`);
     expect(avant.journal).toEqual(['pnpm exec wrangler secret list']);
 
-    const apres = retirer('success', ['avec', 'illisible']);
+    const apres = await retirer('success', ['avec', 'illisible']);
     expect(apres.code, apres.sortie).toBe(1);
     expect(ligneDe(apres.sortie, '::error title=The key list could not be read::')).toBe(`::error title=The key list could not be read::after the delete, so RESTAURATION_CLE may still be on the Worker. ${AMAIN}`);
   });

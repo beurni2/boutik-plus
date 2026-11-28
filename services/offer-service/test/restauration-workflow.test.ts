@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -260,7 +260,7 @@ interface Scene {
 }
 
 /** Runs one step's own script under bash, the stand-ins first on PATH. */
-function jouer(script: string, scene: Scene = {}): Jeu {
+async function jouer(script: string, scene: Scene = {}): Promise<Jeu> {
   expect(script, 'the step has a script').not.toBe('');
   const ici = mkdtempSync(join(tmpdir(), 'restauration-jeu-'));
   try {
@@ -281,24 +281,28 @@ function jouer(script: string, scene: Scene = {}): Jeu {
     writeFileSync(evenement, JSON.stringify({ inputs: scene.inputs ?? { classe: 'OFFER', nom: 'offre-essai-restauration', action: 'regarder' } }));
     const journal = join(ici, 'journal');
     writeFileSync(journal, '');
-    let code = 0;
-    let sortie = '';
-    try {
-      sortie = execFileSync('bash', ['-c', script], {
-        cwd: ici,
-        env: {
-          PATH: `${bin}:${process.env['PATH'] ?? ''}`, HOME: ici, RUNNER_TEMP: ici, GITHUB_EVENT_PATH: evenement,
-          FAUX_JOURNAL: journal, FAUX_PORTE: porte, FAUX_LISTES: listes, FAUX_HORLOGE: horloge, FAUX_ADRESSE: ADRESSE,
-          ...scene.env,
+    // Run without holding vitest's worker: while bash runs, the worker can still answer
+    // its main process, which drops a worker silent for 60 s (this file's runs take about
+    // a minute on GitHub's runner). stdin is closed at once, as the blocking call did.
+    const { code, sortie } = await new Promise<{ code: number; sortie: string }>((resolve) => {
+      const enfant = execFile(
+        'bash',
+        ['-c', script],
+        {
+          cwd: ici,
+          env: {
+            PATH: `${bin}:${process.env['PATH'] ?? ''}`, HOME: ici, RUNNER_TEMP: ici, GITHUB_EVENT_PATH: evenement,
+            FAUX_JOURNAL: journal, FAUX_PORTE: porte, FAUX_LISTES: listes, FAUX_HORLOGE: horloge, FAUX_ADRESSE: ADRESSE,
+            ...scene.env,
+          },
+          encoding: 'utf8',
         },
-        encoding: 'utf8',
-        stdio: 'pipe',
-      });
-    } catch (err) {
-      const e = err as { status?: number; stdout?: string; stderr?: string };
-      code = e.status ?? 1;
-      sortie = `${e.stdout ?? ''}${e.stderr ?? ''}`;
-    }
+        (err, stdout, stderr) => {
+          resolve(err === null ? { code: 0, sortie: stdout } : { code: typeof err.code === 'number' ? err.code : 1, sortie: `${stdout}${stderr}` });
+        },
+      );
+      enfant.stdin?.end();
+    });
     return { code, sortie, journal: readFileSync(journal, 'utf8').split('\n').filter(Boolean) };
   } finally {
     rmSync(ici, { recursive: true, force: true });
@@ -309,7 +313,7 @@ const POSE = 'pnpm exec wrangler secret put RESTAURATION_CLE (a 64-hex key on st
 const ligneDe = (sortie: string, debut: string): string => sortie.split('\n').find((l) => l.startsWith(debut)) ?? '';
 
 /** The key-and-act step run for one act, the door answering as given. */
-function agir(action: string, extra: { instant?: string; marque?: string; env?: Record<string, string> } = {}, porte: Scene['porte'] = {}): Jeu {
+async function agir(action: string, extra: { instant?: string; marque?: string; env?: Record<string, string> } = {}, porte: Scene['porte'] = {}): Promise<Jeu> {
   const { acte } = lesEtapes();
   const inputs: Record<string, string> = { classe: 'OFFER', nom: 'offre-essai-restauration', action };
   if (extra.instant) inputs['instant'] = extra.instant;
@@ -527,22 +531,22 @@ describe('RESTAURATION-1 — the rewind workflow, read as text', () => {
 /* ─────────────────────────────── run under bash ─────────────────────────────── */
 
 describe('RESTAURATION-1 — the mask step, run under bash', () => {
-  const masquer = (nom: string, action = 'regarder', tentative = '1'): Jeu =>
+  const masquer = (nom: string, action = 'regarder', tentative = '1'): Promise<Jeu> =>
     jouer(scriptDe(lesEtapes().masque), { inputs: { classe: 'OFFER', nom, action }, env: { GITHUB_RUN_ATTEMPT: tentative } });
 
-  it('masks a good name at once, with % written %25, and touches nothing', () => {
-    const j = masquer('offre%0Aessai');
+  it('masks a good name at once, with % written %25, and touches nothing', async () => {
+    const j = await masquer('offre%0Aessai');
     expect(j.code, j.sortie).toBe(0);
     expect(j.sortie.split('\n')[0]).toBe('::add-mask::offre%250Aessai');
     expect(j.journal).toEqual([]);
-    const long = masquer('n'.repeat(200));
+    const long = await masquer('n'.repeat(200));
     expect(long.code, long.sortie).toBe(0);
     expect(long.sortie).toContain(`::add-mask::${'n'.repeat(200)}`);
   });
 
-  it('refuses a name with a line break, an empty one and one past 200 characters — and never prints it', () => {
+  it('refuses a name with a line break, an empty one and one past 200 characters — and never prints it', async () => {
     for (const nom of ['qxa-ligne\nqxb-ligne', 'qxa-ligne\rqxb-ligne', '', 'qxa-ligne'.repeat(23)]) {
-      const j = masquer(nom);
+      const j = await masquer(nom);
       expect(j.code, JSON.stringify(nom)).toBe(1);
       expect(j.sortie).toContain('::error title=The name was refused::it must be one line of 1 to 200 characters. Nothing was touched.');
       expect(j.sortie).not.toContain('qxa-ligne');
@@ -552,8 +556,8 @@ describe('RESTAURATION-1 — the mask step, run under bash', () => {
     }
   });
 
-  it('refuses a Re-run of restaurer (it replays the same inputs) before any key exists, the name masked first', () => {
-    const rejoue = masquer('offre-essai-restauration', 'restaurer', '2');
+  it('refuses a Re-run of restaurer (it replays the same inputs) before any key exists, the name masked first', async () => {
+    const rejoue = await masquer('offre-essai-restauration', 'restaurer', '2');
     expect(rejoue.code, rejoue.sortie).toBe(1);
     const sortie = rejoue.sortie.split('\n');
     expect(sortie[0]).toBe('::add-mask::offre-essai-restauration');
@@ -561,7 +565,7 @@ describe('RESTAURATION-1 — the mask step, run under bash', () => {
     expect(rejoue.journal).toEqual([]);
 
     for (const [action, tentative] of [['restaurer', '1'], ['regarder', '2'], ['redemarrer', '3']] as const) {
-      const j = masquer('offre-essai-restauration', action, tentative);
+      const j = await masquer('offre-essai-restauration', action, tentative);
       expect(j.code, `${action} ${tentative}\n${j.sortie}`).toBe(0);
       expect(j.sortie).not.toContain('Re-run');
     }
@@ -569,27 +573,27 @@ describe('RESTAURATION-1 — the mask step, run under bash', () => {
 });
 
 describe('RESTAURATION-1 — the key and the wait, run under bash', () => {
-  it('a key the deploy tool refuses to put: named, nothing changed, the door never called', () => {
-    const refuse = agir('regarder', { env: { FAUX_POSE: '1' } });
+  it('a key the deploy tool refuses to put: named, nothing changed, the door never called', async () => {
+    const refuse = await agir('regarder', { env: { FAUX_POSE: '1' } });
     expect(refuse.code, refuse.sortie).toBe(1);
     expect(ligneDe(refuse.sortie, '::error title=The key could not be put::')).toContain('Nothing was changed.');
     expect(refuse.journal).toEqual([POSE]);
 
     // The control: the put accepted, the run reaches the door, waits once, then looks.
-    const pose = agir('regarder');
+    const pose = await agir('regarder');
     expect(pose.code, pose.sortie).toBe(0);
     expect(pose.journal).toEqual([POSE, 'curl regarder', 'curl regarder']);
   });
 
-  it('an empty address: refused before any key is made', () => {
-    const j = agir('regarder', { env: { OFFER_BASE: '' } });
+  it('an empty address: refused before any key is made', async () => {
+    const j = await agir('regarder', { env: { OFFER_BASE: '' } });
     expect(j.code, j.sortie).toBe(1);
     expect(j.sortie).toContain("::error title=The Worker's address is not set::EXPO_PUBLIC_OFFER_BASE is empty. Nothing was changed.");
     expect(j.journal).toEqual([]);
   });
 
-  it('401 for 90 s: both causes said (the key did not take, or a release from before the door), and no act is asked', () => {
-    const j = agir('restaurer', { marque: VOULUE }, { regarder: [NON] });
+  it('401 for 90 s: both causes said (the key did not take, or a release from before the door), and no act is asked', async () => {
+    const j = await agir('restaurer', { marque: VOULUE }, { regarder: [NON] });
     expect(j.code, j.sortie).toBe(1);
     const ligne = ligneDe(j.sortie, '::error title=The door still answers 401::');
     expect(ligne).toContain('after 90 s');
@@ -600,36 +604,36 @@ describe('RESTAURATION-1 — the key and the wait, run under bash', () => {
     expect(j.journal).toEqual([POSE, ...Array.from({ length: 19 }, () => 'curl regarder')]);
   });
 
-  it('no answer for 90 s: said as such, never as a 401', () => {
-    const j = agir('regarder', {}, { regarder: ['perdu'] });
+  it('no answer for 90 s: said as such, never as a 401', async () => {
+    const j = await agir('regarder', {}, { regarder: ['perdu'] });
     expect(j.code, j.sortie).toBe(1);
     expect(ligneDe(j.sortie, '::error title=The Worker did not answer::')).toContain('for 90 s');
     expect(j.sortie).not.toContain('still answers 401');
     expect(j.journal.filter((l) => l.startsWith('curl'))).toHaveLength(19);
   });
 
-  it('a key that takes after a few tries: the run goes on', () => {
-    const j = agir('regarder', {}, { regarder: [NON, NON, 'perdu', REGARDE] });
+  it('a key that takes after a few tries: the run goes on', async () => {
+    const j = await agir('regarder', {}, { regarder: [NON, NON, 'perdu', REGARDE] });
     expect(j.code, j.sortie).toBe(0);
     expect(j.journal).toEqual([POSE, 'curl regarder', 'curl regarder', 'curl regarder', 'curl regarder', 'curl regarder']);
   });
 });
 
 describe('RESTAURATION-1 — the acts, run under bash', () => {
-  it('regarder prints the bookmark now, and the one of the moment asked', () => {
-    const j = agir('regarder');
+  it('regarder prints the bookmark now, and the one of the moment asked', async () => {
+    const j = await agir('regarder');
     expect(j.code, j.sortie).toBe(0);
     expect(j.sortie).toContain(`maintenant (this book now): ${AVANT}`);
 
     const instant = '2026-11-27T08:00:00Z';
-    const a = agir('regarder', { instant }, { regarder: [REGARDE, `200 {"ok":true,"maintenant":"${AVANT}","aInstant":"${RETOUR}"}`] });
+    const a = await agir('regarder', { instant }, { regarder: [REGARDE, `200 {"ok":true,"maintenant":"${AVANT}","aInstant":"${RETOUR}"}`] });
     expect(a.code, a.sortie).toBe(0);
     expect(a.sortie).toContain(`aInstant (this book at ${instant}): ${RETOUR}`);
     expect(a.journal).toEqual([POSE, 'curl regarder', `curl regarder instant=${instant}`]);
   });
 
-  it('a look the door refuses is red with its reason, and only machine words ever come out of an answer', () => {
-    const j = agir('regarder', { marque: VOULUE }, { regarder: [REGARDE, '400 {"ok":false,"raison":"champ_invalide","champ":"marque","nom":"qxfuite"}'] });
+  it('a look the door refuses is red with its reason, and only machine words ever come out of an answer', async () => {
+    const j = await agir('regarder', { marque: VOULUE }, { regarder: [REGARDE, '400 {"ok":false,"raison":"champ_invalide","champ":"marque","nom":"qxfuite"}'] });
     expect(j.code, j.sortie).toBe(1);
     expect(ligneDe(j.sortie, '::error title=The look was refused::')).toContain('regarder answered 400 champ_invalide marque. Nothing was changed.');
     expect(j.sortie).not.toContain('qxfuite');
@@ -637,8 +641,8 @@ describe('RESTAURATION-1 — the acts, run under bash', () => {
     expect(j.journal).toEqual([POSE, 'curl regarder', `curl regarder marque=${VOULUE}`]);
   });
 
-  it('restaurer: the bookmark now is read and printed first, then the rewind, the undo line, the restart and a new look', () => {
-    const j = agir('restaurer', { marque: VOULUE });
+  it('restaurer: the bookmark now is read and printed first, then the rewind, the undo line, the restart and a new look', async () => {
+    const j = await agir('restaurer', { marque: VOULUE });
     expect(j.code, j.sortie).toBe(0);
     const s = j.sortie;
     const avant = s.indexOf(`maintenant (this book just before the rewind): ${AVANT}`);
@@ -650,16 +654,16 @@ describe('RESTAURATION-1 — the acts, run under bash', () => {
     expect(j.journal).toEqual([POSE, 'curl regarder', 'curl regarder', `curl restaurer marque=${VOULUE}`, 'curl redemarrer', 'curl regarder']);
   });
 
-  it('restaurer: no bookmark-shaped answer to the look just before — nothing is asked', () => {
+  it('restaurer: no bookmark-shaped answer to the look just before — nothing is asked', async () => {
     for (const regard of ['200 {"ok":true}', '200 {"ok":true,"maintenant":"pas-une-marque"}', '200 null', '503 {"ok":false,"raison":"objet_indisponible"}']) {
-      const j = agir('restaurer', { marque: VOULUE }, { regarder: [REGARDE, regard] });
+      const j = await agir('restaurer', { marque: VOULUE }, { regarder: [REGARDE, regard] });
       expect(j.code, `${regard}\n${j.sortie}`).toBe(1);
       expect(ligneDe(j.sortie, '::error title=Nothing was set::')).toContain('with no bookmark to come back to: the rewind was not asked.');
       expect(j.journal, regard).toEqual([POSE, 'curl regarder', 'curl regarder']);
     }
   });
 
-  it('restaurer: a 4xx, 501 restauration_indisponible and 503 classe_indisponible say « Nothing was set »; every other answer says « may be set », with the bookmark from just before and no restart', () => {
+  it('restaurer: a 4xx, 501 restauration_indisponible and 503 classe_indisponible say « Nothing was set »; every other answer says « may be set », with the bookmark from just before and no restart', async () => {
     const jusquAuRewind = [POSE, 'curl regarder', 'curl regarder', `curl restaurer marque=${VOULUE}`];
     for (const [reponse, mot] of [
       ['400 {"ok":false,"raison":"champ_invalide","champ":"marque"}', 'restaurer answered 400 champ_invalide marque: the door refused it before the book was touched.'],
@@ -668,7 +672,7 @@ describe('RESTAURATION-1 — the acts, run under bash', () => {
       ['501 {"ok":false,"raison":"restauration_indisponible"}', 'restaurer answered 501 restauration_indisponible: the rewind was refused before it was set.'],
       ['503 {"ok":false,"raison":"classe_indisponible"}', 'restaurer answered 503 classe_indisponible: the rewind was refused before it was set.'],
     ] as const) {
-      const j = agir('restaurer', { marque: VOULUE }, { restaurer: [reponse] });
+      const j = await agir('restaurer', { marque: VOULUE }, { restaurer: [reponse] });
       expect(j.code, `${reponse}\n${j.sortie}`).toBe(1);
       expect(ligneDe(j.sortie, '::error title=Nothing was set::'), reponse).toContain(mot);
       expect(j.sortie, reponse).not.toContain('may be set');
@@ -686,7 +690,7 @@ describe('RESTAURATION-1 — the acts, run under bash', () => {
       '200 not json',
       'perdu',
     ]) {
-      const j = agir('restaurer', { marque: VOULUE }, { restaurer: [reponse] });
+      const j = await agir('restaurer', { marque: VOULUE }, { restaurer: [reponse] });
       expect(j.code, `${reponse}\n${j.sortie}`).toBe(1);
       if (reponse.startsWith('200')) {
         // A 200 is a rewind SET: the undo bookmark is missing, so it stops before the restart.
@@ -703,9 +707,9 @@ describe('RESTAURATION-1 — the acts, run under bash', () => {
     }
   });
 
-  it('restaurer: a 200 whose undo bookmark is missing or not in its shape stops before the restart, names the way back, and says the key coming off can be that restart', () => {
+  it('restaurer: a 200 whose undo bookmark is missing or not in its shape stops before the restart, names the way back, and says the key coming off can be that restart', async () => {
     for (const reponse of ['200 {"ok":true}', '200 {"ok":true,"retour":"0000007c"}', `200 {"ok":true,"retour":"${RETOUR.toUpperCase()}"}`]) {
-      const j = agir('restaurer', { marque: VOULUE }, { restaurer: [reponse] });
+      const j = await agir('restaurer', { marque: VOULUE }, { restaurer: [reponse] });
       expect(j.code, `${reponse}\n${j.sortie}`).toBe(1);
       expect(ligneDe(j.sortie, '::error title=The rewind is set but no undo bookmark came back::'), reponse).toContain(
         `so the book was not restarted. The rewind happens at the book's next restart, and taking this run's key off at its end makes a new version of the Worker, which can be that restart. To cancel the rewind, run again with action restaurer and marque ${AVANT}.`,
@@ -715,9 +719,9 @@ describe('RESTAURATION-1 — the acts, run under bash', () => {
     }
   });
 
-  it('restaurer: a restart that fails after the rewind is set gives both ways out, and says the key coming off can be that restart', () => {
+  it('restaurer: a restart that fails after the rewind is set gives both ways out, and says the key coming off can be that restart', async () => {
     for (const redemarre of ['500 {"ok":false}', 'perdu', '503 {"ok":false,"raison":"objet_indisponible"}']) {
-      const j = agir('restaurer', { marque: VOULUE }, { redemarrer: [redemarre] });
+      const j = await agir('restaurer', { marque: VOULUE }, { redemarrer: [redemarre] });
       expect(j.code, `${redemarre}\n${j.sortie}`).toBe(1);
       const ligne = ligneDe(j.sortie, '::error title=The rewind is set but the book did not restart::');
       expect(ligne, redemarre).toContain("The rewind happens at the book's next restart, and taking this run's key off at its end makes a new version of the Worker, which can be that restart.");
@@ -727,12 +731,12 @@ describe('RESTAURATION-1 — the acts, run under bash', () => {
     }
   });
 
-  it('restaurer: a slow restart is read again for 30 s; a book that never answers is named with the undo line', () => {
-    const lent = agir('restaurer', { marque: VOULUE }, { regarder: [REGARDE, REGARDE, 'perdu', '503 {"ok":false,"raison":"objet_indisponible"}', REGARDE] });
+  it('restaurer: a slow restart is read again for 30 s; a book that never answers is named with the undo line', async () => {
+    const lent = await agir('restaurer', { marque: VOULUE }, { regarder: [REGARDE, REGARDE, 'perdu', '503 {"ok":false,"raison":"objet_indisponible"}', REGARDE] });
     expect(lent.code, lent.sortie).toBe(0);
     expect(lent.journal.slice(4)).toEqual(['curl redemarrer', 'curl regarder', 'curl regarder', 'curl regarder']);
 
-    const muet = agir('restaurer', { marque: VOULUE }, { regarder: [REGARDE, REGARDE, 'perdu'] });
+    const muet = await agir('restaurer', { marque: VOULUE }, { regarder: [REGARDE, REGARDE, 'perdu'] });
     expect(muet.code, muet.sortie).toBe(1);
     const ligne = ligneDe(muet.sortie, '::error title=The book restarted but could not be read::');
     expect(ligne).toContain('for 30 s. Run again with action regarder to read it.');
@@ -741,17 +745,17 @@ describe('RESTAURATION-1 — the acts, run under bash', () => {
     expect(muet.journal.slice(5)).toEqual(Array.from({ length: 11 }, () => 'curl regarder'));
   });
 
-  it('redemarrer alone restarts the book; a refused restart is red', () => {
-    const j = agir('redemarrer');
+  it('redemarrer alone restarts the book; a refused restart is red', async () => {
+    const j = await agir('redemarrer');
     expect(j.code, j.sortie).toBe(0);
     expect(j.journal).toEqual([POSE, 'curl regarder', 'curl redemarrer']);
-    const non = agir('redemarrer', {}, { redemarrer: ['400 {"ok":false,"raison":"champ_inconnu","champ":"x"}'] });
+    const non = await agir('redemarrer', {}, { redemarrer: ['400 {"ok":false,"raison":"champ_inconnu","champ":"x"}'] });
     expect(non.code, non.sortie).toBe(1);
     expect(ligneDe(non.sortie, '::error title=The restart was refused::')).toContain('redemarrer answered 400 champ_inconnu x.');
   });
 
-  it('every call carries the run\'s key, goes to this Worker\'s door, and sends the name only in its body', () => {
-    for (const j of [agir('regarder'), agir('restaurer', { marque: VOULUE }), agir('redemarrer')]) {
+  it('every call carries the run\'s key, goes to this Worker\'s door, and sends the name only in its body', async () => {
+    for (const j of [await agir('regarder'), await agir('restaurer', { marque: VOULUE }), await agir('redemarrer')]) {
       const appels = j.journal.filter((l) => l.startsWith('curl'));
       expect(appels.length).toBeGreaterThan(1);
       for (const l of appels) expect(l).not.toMatch(/SANS-CLE|AILLEURS|CORPS-FAUX/);
@@ -761,27 +765,27 @@ describe('RESTAURATION-1 — the acts, run under bash', () => {
 });
 
 describe('RESTAURATION-1 — taking the key off, run under bash', () => {
-  const retirer = (cleEtape: string, listes: string[], env: Record<string, string> = {}): Jeu =>
+  const retirer = (cleEtape: string, listes: string[], env: Record<string, string> = {}): Promise<Jeu> =>
     jouer(scriptDe(lesEtapes().dernier), { env: { CLE_ETAPE: cleEtape, ...env }, listes });
 
-  it('the key step never ran: no key was put, said, green, and the deploy tool is never called', () => {
-    const j = retirer('skipped', ['illisible']);
+  it('the key step never ran: no key was put, said, green, and the deploy tool is never called', async () => {
+    const j = await retirer('skipped', ['illisible']);
     expect(j.code, j.sortie).toBe(0);
     expect(j.sortie).toContain('The key step never ran, so this run put no key: nothing to take off.');
     expect(j.journal).toEqual([]);
   });
 
-  it('listed, deleted, gone: green, with the list read again after the delete', () => {
+  it('listed, deleted, gone: green, with the list read again after the delete', async () => {
     for (const etape of ['success', 'failure', 'cancelled']) {
-      const j = retirer(etape, ['avec', 'sans']);
+      const j = await retirer(etape, ['avec', 'sans']);
       expect(j.code, `${etape}\n${j.sortie}`).toBe(0);
       expect(j.sortie).toContain('RESTAURATION_CLE: taken off the Worker (the list read after the delete says so)');
       expect(j.journal).toEqual(['pnpm exec wrangler secret list', 'pnpm exec wrangler secret delete RESTAURATION_CLE (stdin: y)', 'pnpm exec wrangler secret list']);
     }
   });
 
-  it('not listed: nothing to delete, green', () => {
-    const j = retirer('failure', ['sans']);
+  it('not listed: nothing to delete, green', async () => {
+    const j = await retirer('failure', ['sans']);
     expect(j.code, j.sortie).toBe(0);
     expect(j.sortie).toContain('RESTAURATION_CLE: not on the Worker, nothing to take off');
     expect(j.journal).toEqual(['pnpm exec wrangler secret list']);
@@ -789,26 +793,26 @@ describe('RESTAURATION-1 — taking the key off, run under bash', () => {
 
   const AMAIN = 'Remove it by hand now: Cloudflare dashboard, Workers & Pages, offer-service, Settings, Variables and Secrets, RESTAURATION_CLE, delete (docs/runbooks/RESTAURATION.md).';
 
-  it('still listed after the delete: red, with the way to take it off by hand', () => {
-    const j = retirer('success', ['avec', 'avec']);
+  it('still listed after the delete: red, with the way to take it off by hand', async () => {
+    const j = await retirer('success', ['avec', 'avec']);
     expect(j.code, j.sortie).toBe(1);
     expect(ligneDe(j.sortie, '::error title=The key is still on the Worker::')).toBe(`::error title=The key is still on the Worker::RESTAURATION_CLE is still listed after the delete. ${AMAIN}`);
   });
 
-  it('a delete that fails: red, named, with the way by hand', () => {
-    const j = retirer('success', ['avec', 'sans'], { FAUX_EFFACE: '1' });
+  it('a delete that fails: red, named, with the way by hand', async () => {
+    const j = await retirer('success', ['avec', 'sans'], { FAUX_EFFACE: '1' });
     expect(j.code, j.sortie).toBe(1);
     expect(ligneDe(j.sortie, '::error title=The key is still on the Worker::')).toBe(`::error title=The key is still on the Worker::taking RESTAURATION_CLE off failed. ${AMAIN}`);
     expect(j.journal).toEqual(['pnpm exec wrangler secret list', 'pnpm exec wrangler secret delete RESTAURATION_CLE (stdin: y)']);
   });
 
-  it('a list that cannot be read, before or after the delete: red, never read as « absent »', () => {
-    const avant = retirer('success', ['illisible']);
+  it('a list that cannot be read, before or after the delete: red, never read as « absent »', async () => {
+    const avant = await retirer('success', ['illisible']);
     expect(avant.code, avant.sortie).toBe(1);
     expect(ligneDe(avant.sortie, '::error title=The key list could not be read::')).toBe(`::error title=The key list could not be read::so RESTAURATION_CLE may still be on the Worker. ${AMAIN}`);
     expect(avant.journal).toEqual(['pnpm exec wrangler secret list']);
 
-    const apres = retirer('success', ['avec', 'illisible']);
+    const apres = await retirer('success', ['avec', 'illisible']);
     expect(apres.code, apres.sortie).toBe(1);
     expect(ligneDe(apres.sortie, '::error title=The key list could not be read::')).toBe(`::error title=The key list could not be read::after the delete, so RESTAURATION_CLE may still be on the Worker. ${AMAIN}`);
   });
