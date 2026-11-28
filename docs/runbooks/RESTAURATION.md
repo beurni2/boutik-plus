@@ -149,7 +149,7 @@ Putting the key on and taking it off each make a new version of the service, so 
 
 This section says how to look into the hidden photo bin, and how to bring product photos back from it, in plain words.
 
-- **Trigger:** product photos were taken down by mistake, or a disaster made you rewind the offer book and the photos of that moment must come back with it.
+- **Trigger:** a disaster made you rewind the offer book, and the photos of that moment must come back with it.
 - **Owner:** the founder. Every run waits for his tap.
 - **Version:** 1 — 2026-11-28 (CORBEILLE-PHOTO-1).
 
@@ -158,6 +158,7 @@ This section says how to look into the hidden photo bin, and how to bring produc
 - A product photo that is taken down or replaced is not erased at once. It goes to a hidden bin in the same private storage, with its small tile picture. Today two actions take photos down: « Supprimer ce produit » in Produits, and « Oui, tout effacer » when you erase a supplier. **Erasing a supplier sends every photo of that supplier to the bin too**, where it waits 30 days like any other.
 - **No screen, no link and no address can open the bin.** A photo taken down stops showing exactly as before. Only the workflow below can look into the bin.
 - A photo waits there **30 days**. Then the service's daily sweep (every day at 03:17 UTC) erases it for good.
+- The daily sweep reads at most 10,000 bin entries a day. Past that, older copies are erased on later days, and that day's « corbeille » line in the service's log says `"complet":false`.
 - **Voice notes and product videos are never kept.** A product video that is taken down is erased for good at once, as before.
 - A photo that comes back can never be given a new small tile picture. It keeps the one it had, if it had one.
 
@@ -169,6 +170,7 @@ Some photos must not be kept: one that shows a face or a phone number, or the ph
 
 - **`regarder` first is always safe.** It only counts. It changes nothing.
 - **To undo a disaster that touched the offer book, rewind the offer book first** (sections 1 to 5). Then bring the photos back with `ramener` and **the same moment** as `depuis`.
+- **Before `ramener`, erase by hand from the bin every photo that must never come back:** one that shows a face or a phone number, or the photos of a supplier who asked to be forgotten. The way is in « A photo that must not wait 30 days » above.
 - A moment is written in UTC, like `2026-11-20T10:00:00Z`, and must be within the last 30 days. The bin keeps nothing older.
 
 ### Step by step
@@ -179,7 +181,7 @@ On GitHub, **Actions → restauration-photo → Run workflow**, on the branch **
 
 **Step 2 — Bring back (`ramener`).** Put the moment in **depuis**. The run brings back, page by page, every photo put in the bin at or after that moment, with its small picture. It prints how many came back, and how many were left in the bin.
 
-- **It brings back every photo taken down or replaced since that moment, including photos you took down on purpose after it.** Take those down again afterwards.
+- **It brings back every photo taken down since that moment, not only the ones the offer book's rewind brought back: the photos of every product deleted and of every supplier erased since then.** A photo whose product is not back in the offer book cannot be taken down again from any screen. So use `ramener` only when the offer book's rewind brought back every product deleted since that moment.
 - **It never overwrites a live photo.** If something is already at a photo's place, that photo stays in the bin and is counted as « left in the bin ».
 - A small picture whose place is already taken stays in the bin, until the sweep erases it.
 - A small picture is only ever brought back with its photo. If its photo is no longer in the bin, `regarder` still counts it, but `ramener` never brings it back alone.

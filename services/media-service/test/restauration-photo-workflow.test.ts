@@ -167,7 +167,7 @@ const ADRESSE = 'https://media-service.exemple/ops/restauration';
 const DEPUIS = '2026-11-27T08:00:00Z';
 const REGARDE = '200 {"ok":true,"photos":3,"vignettes":2,"complet":true,"plusAncienne":"2026-11-20T10:00:00.000Z","plusRecente":"2026-11-27T10:00:00.000Z"}';
 const NON = '401 {"error":"unauthorized"}';
-/** A page mark as the door would send it: base64, and a sentinel no line of the run may print. */
+/** Page marks: the door sends a bin key (`corbeille/` and a key) and the run only checks one line of 1 to 1024 characters, so these are sentinels no line of the run may print. */
 const SUITE_1 = 'cXhzdWl0ZS11bg==';
 const SUITE_2 = 'cXhzdWl0ZS1kZXV4';
 const page = (ramenees: number, dejaLa: number, suite?: string): string =>

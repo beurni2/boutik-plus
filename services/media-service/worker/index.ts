@@ -1,8 +1,8 @@
 import { CORRELATION_HEADER, createLogger, makeHealthFetch, type LogSink } from '@boutik/observability';
 import { isOpaqueMediaKey, MEDIA_KEY_PREFIX } from '../src/media-key.js';
 import { resolveMediaStore, type R2BucketLike, type R2RangeLike } from '../src/media-store.js';
-import { ProductMediaService, THUMB_WRITE_WINDOW_MS, thumbKeyFor } from '../src/media.js';
-import { CORBEILLE_JOURS_MS, effacerLaCorbeille, estCleDeCorbeille, ramenerDeLaCorbeille, regarderLaCorbeille } from '../src/corbeille.js';
+import { CORBEILLE_PREFIX, ProductMediaService, THUMB_WRITE_WINDOW_MS, thumbKeyFor } from '../src/media.js';
+import { CORBEILLE_JOURS_MS, effacerLaCorbeille, ramenerDeLaCorbeille, regarderLaCorbeille } from '../src/corbeille.js';
 import { rejectUnauthorizedRestauration, rejectUnauthorizedRevoke, rejectUnauthorizedWrite, type MediaWriteAuthEnv } from './auth.js';
 
 /**
@@ -675,7 +675,7 @@ export async function handleMediaRevoke(request: Request, env: MediaWorkerEnv): 
  *     time, whether the count is complete). Never a key.
  *   · `ramener` → one step of the way back: at most 4 photographs put in the
  *     bin at or after `depuis` return to their live keys, never over a live
- *     object; `suite`, a bin key the last step answered, goes on after it.
+ *     object; `suite`, the mark the last step answered, goes on after it.
  * Every refusal is a 400 before the bucket is touched, one shape each.
  */
 export const RESTAURATION_PATH = '/ops/restauration';
@@ -684,7 +684,7 @@ const CHAMPS_RESTAURATION = new Set(['action', 'depuis', 'suite']);
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
 /** A clock a little ahead of the Worker's is still « now ». */
 const AVANCE_MAX_MS = 60_000;
-/** R2's own bound on a key: anything longer is refused before its shape is read. */
+/** R2's own bound on a key: a mark is one. */
 const SUITE_MAX = 1024;
 /** The action of an accepted call, for its request line (set only once the key and every field have passed). */
 const ACTION_RESTAURATION = new WeakMap<Request, string>();
@@ -714,9 +714,15 @@ async function handleRestauration(request: Request, env: MediaWorkerEnv & MediaW
   const { action, depuis, suite } = champs;
   if (typeof action !== 'string' || !ACTIONS_RESTAURATION.has(action)) return refusRestauration('champ_invalide', 'action');
   if (action === 'regarder' ? depuis !== undefined : !depuisValable(depuis, Date.now())) return refusRestauration('champ_invalide', 'depuis');
+  // A mark is the last bin key a step examined (even one put there by hand), and it is only ever where the
+  // next list starts after: inside `corbeille/` it can do no more. The prefix alone is never a mark.
   if (
     suite !== undefined &&
-    (action === 'regarder' || typeof suite !== 'string' || suite.length === 0 || suite.length > SUITE_MAX || !estCleDeCorbeille(suite))
+    (action === 'regarder' ||
+      typeof suite !== 'string' ||
+      suite.length <= CORBEILLE_PREFIX.length ||
+      suite.length > SUITE_MAX ||
+      !suite.startsWith(CORBEILLE_PREFIX))
   ) {
     return refusRestauration('champ_invalide', 'suite');
   }

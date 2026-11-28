@@ -45,9 +45,6 @@ function genre(key: string): { vive: string; photo: boolean } | null {
   return isOpaqueMediaKey(parent) && thumbKeyFor(parent) === vive ? { vive, photo: false } : null;
 }
 
-/** A photograph's or a vignette's bin key: the only place a `ramener` page may resume after. */
-export const estCleDeCorbeille = (key: string): boolean => key.startsWith(CORBEILLE_PREFIX) && genre(key) !== null;
-
 /** The daily sweep: every copy written more than 30 days before `scheduledTime` is erased, the rest counted. */
 export async function effacerLaCorbeille(
   store: MediaStore,

@@ -736,6 +736,35 @@ describe('the door: one key made for one run, closed when unset, before the writ
     await attendEnCorbeille(b, p);
   }, LIMITE);
 
+  it('the key is checked before the body is read: no key, a wrong key or no key set is 401 whatever the body (ask the bucket)', async () => {
+    const b = await ouvrir();
+    const p = await b.avecVignette(0x2e);
+    await b.retirer(p.ref);
+    await attendEnCorbeille(b, p);
+    const sansCle = await ouvrir({ cles: {} });
+    const q = await sansCle.avecVignette(0x2f);
+    await sansCle.retirer(q.ref);
+    await attendEnCorbeille(sansCle, q);
+
+    const cas: readonly [string, Banc, { cle?: string | null; brut: string }][] = [
+      ['no key, the body {bad', b, { cle: null, brut: '{bad' }],
+      ['no key, a field the door does not know', b, { cle: null, brut: '{"classe":"x"}' }],
+      ['a wrong key, an array', b, { cle: 'test-pas-la-bonne-cle', brut: '[]' }],
+      ['RESTAURATION_CLE unset, an action the door does not know', sansCle, { brut: '{"action":"effacer"}' }],
+    ];
+    const vus: { dit: string; status: number; json: unknown }[] = [];
+    for (const [dit, ou, o] of cas) {
+      const r = await ou.porte(null, o);
+      vus.push({ dit, status: r.status, json: r.json });
+    }
+    expect(vus).toEqual(cas.map(([dit]) => ({ dit, status: 401, json: NON })));
+
+    await attendEnCorbeille(b, p);
+    expect(await b.corbeille()).toEqual([`corbeille/${p.ref}`, `corbeille/${p.ref}~t`]);
+    await attendEnCorbeille(sansCle, q);
+    expect(await sansCle.corbeille()).toEqual([`corbeille/${q.ref}`, `corbeille/${q.ref}~t`]);
+  }, LONG);
+
   it('each 400 has its one shape, and nothing is touched (ask the bucket)', async () => {
     const b = await ouvrir();
     const p = await b.avecVignette(0x2d);
@@ -775,10 +804,9 @@ describe('the door: one key made for one run, closed when unset, before the writ
       ['suite empty', { action: 'ramener', depuis: bon, suite: '' }, invalide('suite')],
       ['suite not a string', { action: 'ramener', depuis: bon, suite: 4 }, invalide('suite')],
       ['suite past 1024 characters', { action: 'ramener', depuis: bon, suite: 'a'.repeat(1025) }, invalide('suite')],
-      ['suite not a bin key', { action: 'ramener', depuis: bon, suite: 'abc' }, invalide('suite')],
+      ['suite outside the bin', { action: 'ramener', depuis: bon, suite: 'abc' }, invalide('suite')],
       ['suite a live key, without the bin prefix', { action: 'ramener', depuis: bon, suite: p.ref }, invalide('suite')],
       ['suite the bin prefix alone', { action: 'ramener', depuis: bon, suite: 'corbeille/' }, invalide('suite')],
-      ['suite the bin prefix and no key', { action: 'ramener', depuis: bon, suite: 'corbeille/x' }, invalide('suite')],
     ];
     for (const [dit, envoi, attendu] of cas) {
       const r = 'brut' in envoi && typeof envoi['brut'] === 'string' && Object.keys(envoi).length === 1
@@ -787,6 +815,11 @@ describe('the door: one key made for one run, closed when unset, before the writ
       expect(r.status, dit).toBe(400);
       expect(r.json, dit).toEqual(attendu);
     }
+
+    // Any key inside the bin is a mark, even one whose shape the door does not know: it sorts after the copy, so nothing is reached.
+    const autre = await b.porte({ action: 'ramener', depuis: bon, suite: 'corbeille/x' });
+    expect(autre.status, autre.texte).toBe(200);
+    expect(autre.json).toEqual({ ok: true, ramenees: 0, dejaLa: 0 });
 
     await attendEnCorbeille(b, p);
     expect(await b.corbeille()).toEqual([`corbeille/${p.ref}`, `corbeille/${p.ref}~t`]);
