@@ -80,7 +80,7 @@ const cfg = unstable_readConfig({ config: TOML });
 const SQLITE = new Set((cfg.migrations ?? []).flatMap((m) => m.new_sqlite_classes ?? []));
 const LIAISONS = cfg.durable_objects.bindings.filter((b) => SQLITE.has(b.class_name));
 const DURABLES = Object.fromEntries(LIAISONS.map((b) => [b.name, { className: b.class_name, useSQLite: true }]));
-/** The books the door never reaches, each with its reason (the coordinator's safest default while the founder decides). */
+/** The books the door never reaches, each with its reason (the founder's choice, batch 9, 2026-11-28). */
 const HORS_PORTE: Record<string, string> = {
   FULFILLMENT: 'a rewind forgets paid orders that Boutik+ then can neither prepare nor refund, and brings back refused orders, cut codes and erased suppliers',
 };

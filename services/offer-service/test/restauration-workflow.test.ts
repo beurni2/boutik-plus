@@ -339,7 +339,7 @@ describe('RESTAURATION-1 — the rewind workflow, read as text', () => {
     expect(propriete(classe, 'type')).toBe('choice');
     expect(propriete(classe, 'required')).toBe('true');
     expect(options(classe)).toEqual(classesDeLaPorte());
-    // The safest default: the paid-order book is left out (worker/index.ts names why).
+    // The founder's choice: the paid-order book is left out (worker/index.ts names why).
     expect(options(classe)).toEqual(['OFFER']);
 
     const nom = e.get('nom')!;

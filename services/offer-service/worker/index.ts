@@ -516,8 +516,8 @@ function journalRequete(request: Request, debut: number, issue: { reponse: Respo
  *
  * The books it reaches: the SQLite Durable Object bindings of wrangler.toml,
  * minus the ones left out here, each with its reason; the e2e holds this list
- * plus those left out equal to wrangler.toml. Left out (the coordinator's
- * safest default while the founder decides):
+ * plus those left out equal to wrangler.toml. Left out (the founder's choice,
+ * batch 9, 2026-11-28):
  *   - FULFILLMENT, the paid-order book: a rewind forgets the paid orders
  *     registered after the moment, every road here then answers « unknown »
  *     for them and Shop+ never sends them again, so they could be neither

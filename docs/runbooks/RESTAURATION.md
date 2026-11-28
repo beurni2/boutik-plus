@@ -44,7 +44,7 @@ A rewind of **`index`** forgets the offers created after the moment and brings b
 
 **Never rewind `index` while an offer created after the moment still exists.**
 
-**The paid-order book is never rewound on this road.** It holds the paid orders and the supplier codes. Rewinding it would forget every paid order registered after the moment: Boutik+ would no longer know those orders, Shop+ would not send them again, and nobody could prepare them or refund them from Boutik+. It would also bring back as live an order a supplier refused, whose buyer Shop+ has already refunded; open again every code you cut, and every old code you replaced, since the moment; bring back every supplier you erased; and forget every first code you gave since then. The service refuses it. You can decide to open it later.
+**The paid-order book is never rewound on this road.** It holds the paid orders and the supplier codes. Rewinding it would forget every paid order registered after the moment: Boutik+ would no longer know those orders, Shop+ would not send them again, and nobody could prepare them or refund them from Boutik+. It would also bring back as live an order a supplier refused, whose buyer Shop+ has already refunded; open again every code you cut, and every old code you replaced, since the moment; bring back every supplier you erased; and forget every first code you gave since then. The service refuses it: that is your choice (batch 9). You can open it later.
 
 ### So, after a rewind, before anyone works again
 
