@@ -3,6 +3,84 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-11-28 · CORBEILLE-PHOTO-1 — a product photo taken down or replaced waits 30 days in a hidden bin, and can be brought back by the founder's own run · lane B · on the branch, NOT merged, NOT deployed
+
+**Founder.** His choice on the card « Choose how a deleted product photo can be brought back » (2026-11-28 19:08 UTC): « Hidden bin, kept 30 days — A photo you take down or replace goes to a bin no one can open, and is erased after 30 days, the same window as the ledgers. Voice notes are never kept. »
+
+**Lane.** Lane B, slice B14, one local commit `ae540e6` on `244601a`, integrated unchanged by fast-forward. The coordinator's own commit `5d3f69a`: the bin's read compiles in the supplier app's test build (a type-only widening with its reason; the full board found it). After the verifier, one fix commit `49495ce` on `ae540e6`, integrated as `c1959b5` (cherry-picked over the coordinator's two commits, no conflict).
+
+**Spec.**
+- Execution Contract §7.4: « Backup frequency · RPO/RTO · point-in-time recovery · R2 versioning/retention · restore drills · … A backup never restored in a drill does not count. » §5: « Each runbook: trigger · owner · step-by-step recovery · version. »
+- R2 keeps no old versions of an object, and a delete is final; so the bin is a copy under its own prefix in the same private bucket.
+- The founder's ruling of 2026-07-24 on take-downs (« bounded-latency revocation »): the live photo still dies at once, the cache purges still run, the read route still never serves it.
+- Ten Laws #2 and #5: the bin moves bytes and nothing else; no money, stock, offer or readiness fact, no event.
+
+**What changed.**
+- *The copy.* On a take-down or a replace, a photograph and its small tile picture are copied into the bin FIRST (bytes and type only, never the custom metadata, so the tile's one-time token stays behind), THEN removed, then purged from the cache as before. A copy that fails fails the call and the live photo stays. Voice notes and product videos are erased at once, as before, never copied.
+- *Never served.* Every key a route takes must still be the opaque `media/…` shape, and storage keys are literal: the read route, the tile read, the tile write's parent, the take-down door and the voice-note door answer a bin key exactly as they answer a key that never existed, plain, percent-encoded or with dot segments, with or without a byte range; nothing is cached.
+- *The daily sweep.* One daily schedule (03:17 UTC) erases every bin copy written more than 30 × 24 h before the event's own time, at most 10 pages of 1 000 a run; one log line of counts, never a key.
+- *The way back.* `POST /ops/restauration` on the media service, behind `RESTAURATION_CLE` alone (made for one run, deleted after it; no second key; unset or empty never opens), checked before the write gate and before any field is read. `regarder` counts only; `ramener` brings back, at most 4 photographs per call, every photo put in the bin at or after `depuis`, never over a live object (counted « déjà là »), with both cache entries purged; it lists up to 1 000 entries after the bin key it last examined, so copies it passes over cost no call. One invocation stays at 37 bucket and cache calls or fewer. The 400 shapes are the batch's three, in field order.
+- *The workflow.* `restauration-photo.yml`: main only, the release guard first, the founder's approval, a Re-run of `ramener` refused, a key made for the run and always taken off by the last step (red with the by-hand way out if it cannot prove the key is gone), at most 250 calls, each page mark masked and never printed.
+- *The runbook.* A new section 7 of `docs/runbooks/RESTAURATION.md`: what waits and for how long, the supplier erase sends photos to the bin too, how to erase a photo from the bin by hand, offer book first then photos with the same moment, never over a live photo, what a rollback to a release from before the bin means.
+
+**Evidence.**
+- Lane: every new test red first for the right reason (66 of 66), then green; the seam test drives the real Worker on workerd with a real bucket and asks the bucket, the cache and the log; a replace is driven through the media service over the real bucket (it has no route). Mutations, each anchor matched once, red, restored byte-identical: delete before copy; the image-only check removed; both read walls removed (33 roads red, every other door held by its own check); the empty-slot check removed; 29 days for 30; the door acting before its key; then, after the review amend, the page mark ignored, passed-over copies counted, the mark's shape check removed. Media service 283 of 283 (214 earlier tests untouched); typecheck clean. After the verifier: the key checked after the body is read (the four new cases red, and one earlier door case), the whole mark check removed, the prefix test alone removed, the bare prefix accepted; each red, anchor matched once, restored byte-identical; media service 284 of 284, typecheck 0, the twelve gates the slice touches OK.
+- Coordinator: diffs read line by line; one amend sent before the verifier (the way back could stall behind copies it leaves in the bin, while the run promised it would go on: fixed in the mechanism, with tests red on the earlier code); media service re-run 283 of 283. After the fix round, its diff read line by line; on `c1959b5` media service 284 of 284 (seven next-key cases were first red here only because this checkout's shared key package was built before batch 8; rebuilt, green), supplier-app and media-service typecheck clean. Full board on `5d3f69a` in a fresh clone with Séra, platform and the older platform beside it, each sibling built as ci.yml builds it, no cached task: « ALL GATES GREEN », 135 gates; supplier-app 1470, offer-service 657, media-service 283. Again on `c1959b5` after the fix round, Shop+ beside it too: « ALL GATES GREEN », 135 gates, 21 test tasks none cached; supplier-app 1470, offer-service 657, media-service 284.
+
+**Verifier.** One fresh-context pass, handled once, never re-verified: 0 blocker, 2 should-fix, 4 nits, 4 notes. Fixed here: the runbook asked to take photos down again after the way back, which no screen can do (it now says the way back brings back every photo taken down since the moment, to use it only when the offer book's rewind brought back every product deleted since then, and to erase by hand first any photo that must never come back); no case showed the key checked before the body (four added); the sweep's daily bound stated; a page mark is now any key inside the bin, so a copy put there by hand cannot stop a run; a stale comment. Notes journalled in the private batch record.
+
+**Journalled, not changed.** A take-down of a video or a voice note reads its bytes (at most 12 MB) to learn its type before dropping them. A photo counted « déjà là » is looked at again by each new run. Each day's sweep starts from the first bin key and younger copies use up its reads: past about 10 000 copies in the bin at once, day after day, the copies that sort last can wait longer than 30 days; at today's volume it holds.
+
+**Not checked.** Cloudflare was not called from here. Appearance is not touched: no screen changed.
+
+**Still open.** For the founder: whether product videos should wait in the bin too; the supplier console's erase warning says the photos « seront effacés » and « on ne peut pas revenir en arrière », while they now wait 30 days hidden.
+
+---
+
+## 2026-11-28 · RESTAURATION-1 — the offer book can be brought back to an earlier moment, behind a key that lives for one run · lane B · on the branch, NOT merged, NOT deployed
+
+**Founder.** The batch 9 plan he approved: « Every ledger gets a way to restore it to an earlier moment, using Cloudflare's own 30-day restore, behind your key. We practise it once on a copy. » « once you done with this batch, release all of them and automatically start working on the next batch » (2026-11-28 10:25 UTC). His card (19:08 UTC): « Séra riders yes, Boutik+ orders no » — the paid-order book is never rewound.
+
+**Lane.** Lane B, slice B13, one local commit `244601a` on `c682bc9` (main after the batch 8 merge), integrated unchanged by fast-forward. The coordinator's own commit `caaef8f` says the paid-order book is left out by the founder's choice (it said a default awaiting it).
+
+**Spec.**
+- Execution Contract §7.4: « point-in-time recovery · … · Durable Object recovery · … A backup never restored in a drill does not count. » §8 item 6: « Restore has been tested in a drill. » §5: « Each runbook: trigger · owner · step-by-step recovery · version. »
+- Ten Laws #2 and #3: the door rewinds storage only; it writes no money record, no stock fact, no custody or readiness fact, no event.
+
+**What changed.**
+- *The books.* The offer book and the paid-order book each answer three restore requests themselves (look, rewind, restart), first in their fetch and only on their own side. The Worker answers 404 to every request whose path holds that side's prefix, as sent or with each segment decoded once, before every gate and route.
+- *The door.* `POST /ops/restauration`, behind `RESTAURATION_CLE` alone (one run, no second key, fail-closed), first in the Worker's handling, before the write gate. It reaches the offer book only. The paid-order book is never reachable: a rewind would forget paid orders that Boutik+ could then neither prepare nor refund, and bring back refused orders, cut codes and erased suppliers. Every field is checked before any book is touched; the log line names the book and the act only once every field passed, never the object.
+- *The workflow.* `restauration.yml`: main only, the release guard first, the founder's approval, the name masked, the cancel point printed before a rewind, a Re-run of a rewind refused, a key that cannot be put stops with a named error, the key always taken off.
+- *The runbook.* `docs/runbooks/RESTAURATION.md`: a rewind is for a disaster that damaged a whole book; what an offer-book rewind brings back and the steps to redo after it (delete offers added since before an index rewind; subtract waiting parcels when recounting stock; never cut a code to stop a sale, delete the product instead).
+
+**Evidence.**
+- Lane: every new test red first for the right reason, then green; on the real Worker in Miniflare (each book's look count pinned before and after) and on the workflow (its key steps also run under bash). Mutations of the guard, the key, the field checks, the class list (the paid-order book put back: 5 red) and a pass-through placed before the guard each turn the suite red, each restored byte-identical. Slice 54 of 54; offer-service 657 of 657.
+- Coordinator: diffs read line by line; slice tests re-run; full board on `244601a` in a fresh clone: « ALL GATES GREEN », 135 gates. Again on `c1959b5` with the photo bin: green (above).
+
+**Verifier.** One fresh-context pass, handled once, never re-verified: 0 blocker, 2 should-fix, 3 nits, 5 notes. Fixed here: the paid-order book closed at the door; the runbook's truth for the offer book's steps to redo; the nits. Notes journalled in the private batch record.
+
+**Not checked.** Cloudflare was not called from here: whether the restore is available on this account is proven only by the founder's practice run (platform).
+
+**Still open.** Nothing in this slice beyond his release.
+
+---
+
+## 2026-11-28 · CLE-SUIVANTE-1 + REMBOURSEMENT-HORS-CARNET-1 — MERGED; offer, photo and web services DEPLOYED
+
+**Founder.** « once you done with this batch, release all of them and automatically start working on the next batch » (2026-11-28 10:25 UTC); he approved each deploy in the `production` environment and wrote « i have approved everything » (19:14 UTC).
+
+**Merge.** PR #15 merged as `c682bc9` (merge commit, the branch shas kept). ci 412 on main green; expo-preview 274 green.
+
+**Services, from main at `c682bc9`, after his approval.** offer-deploy 56 (id 46138111536) green · media-deploy 18 (id 46138113825) green · web-deploy 97 (id 46138116199) green, 19:08–19:09 UTC.
+
+**Seen on main.** The first scheduled live-watch (run 1, id 46154387075, 14:23 UTC) was red, as built: the live offer and photo services still ran the release before the merge while the deploys waited for his approval. Its next run is 05:30 UTC. Scheduled ci 413 green.
+
+**Not checked.** The live services were not called from here.
+
+**Still open.** As named in the slice entries below.
+
+---
+
 ## 2026-11-28 · REMBOURSEMENT-HORS-CARNET-1 — an order not in the book shows its refund on the founder's console until the provider confirms it; the red banner counts only refunds it can send him to · lane B · on the branch, NOT merged, NOT deployed
 
 **Founder.** « you can start the next batch » (2026-11-28 06:17 UTC), and his choice on the card « How should money taken on a failed order get back to the buyer? »: « Refund it automatically » — « When the provider says it took money for an order we already closed as failed, Shop+ refunds every franc, like a refused delivery. Your console shows it until the refund is confirmed. »
