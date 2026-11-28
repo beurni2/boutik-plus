@@ -515,7 +515,7 @@ describe('OPÉRATIONS — the supplier whose access was cut', () => {
     // NOTHING LEFT THE APP on the first press — the assertion that matters.
     expect(w.calls.some((c) => c.path === '/fulfillment/supplier/effacer'), 'one press must not erase').toBe(false);
     // …and he is told what the second press will do, with the way out present.
-    expect(screen.shows('Ses produits et ses photos seront effacés. On ne peut pas revenir en arrière.')).toBe(true);
+    expect(screen.shows('Ses produits et ses vidéos seront effacés tout de suite, sans retour. Ses photos restent cachées 30 jours, puis elles sont effacées.')).toBe(true);
     expect(screen.canPress('Non, garder'), 'the way out must be reachable').toBe(true);
 
     // Backing out really disarms — the tree survives and the door closes.

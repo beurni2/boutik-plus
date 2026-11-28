@@ -4669,7 +4669,7 @@
   },
   {
     "key": "operations.supprimer_def_avert",
-    "fr": "Ses produits et ses photos seront effacés. On ne peut pas revenir en arrière.",
+    "fr": "Ses produits et ses vidéos seront effacés tout de suite, sans retour. Ses photos restent cachées 30 jours, puis elles sont effacées.",
     "register": "neutral",
     "screenClass": "status"
   },

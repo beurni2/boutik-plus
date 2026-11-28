@@ -3,6 +3,16 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-11-28 · AVERT-EFFACER-1 — the console's warning before erasing a supplier says his photos wait 30 days · coordinator · on the branch; the founder's « go » for batch 9 (22:27 UTC) covers its merge and release
+
+**Founder.** His three answers to the batch 9 report (2026-11-28): « Yes, my tap alone » (22:25 UTC) — a rewind stays a disaster-only tool started by his tap alone, the run and the service log its record, his ruling beside the canon line « Ops never edits the ledger »; « Say photos wait 30 days » (22:26 UTC) — this entry; « No, erase videos at once » (22:26 UTC) — videos stay as built.
+
+**Spec.** Execution Contract §10.5, the French Voice; Ten Laws #6: every string in the catalog with its register.
+
+**What changed.** `operations.supprimer_def_avert`, shown after the first press of « Supprimer définitivement »: from « Ses produits et ses photos seront effacés. On ne peut pas revenir en arrière. » to « Ses produits et ses vidéos seront effacés tout de suite, sans retour. Ses photos restent cachées 30 jours, puis elles sont effacées. » True to what the erase does: it hands every product's photo, proof, detail and video refs to the take-down door, which copies images to the bin and erases a video at once. The console walk reads the new words.
+
+**Evidence.** French Voice copy-lint OK on the supplier-app catalog (990 entries, 0 violations). The walk « the erase is ARMED first » red on the old catalog, green on the new; the console walk 21 of 21, the catalog and inline-string tests 125 of 125 with it; supplier-app typecheck clean.
+
 ## 2026-11-28 · CORBEILLE-PHOTO-1 — a product photo taken down or replaced waits 30 days in a hidden bin, and can be brought back by the founder's own run · lane B · on the branch, NOT merged, NOT deployed
 
 **Founder.** His choice on the card « Choose how a deleted product photo can be brought back » (2026-11-28 19:08 UTC): « Hidden bin, kept 30 days — A photo you take down or replace goes to a bin no one can open, and is erased after 30 days, the same window as the ledgers. Voice notes are never kept. »
