@@ -21,8 +21,11 @@ import { READINESS_CHALLENGE_TTL_MS as REFERENCE_TTL_MS } from '@boutik/fulfillm
  * code IS the identity (derived server-side, never claimed), and supplier B's
  * code opens exactly nothing of supplier A's.
  *
- * The suite runs its own Miniflare with a 300 ms challenge TTL (the test
- * knob) so expiry is proven against a real clock, not a mocked one.
+ * The suite runs its own Miniflare with a 3 s challenge TTL (the test
+ * knob) so expiry is proven against a real clock, not a mocked one. Eleven
+ * cases act between a challenge and its « prêt »; at 300 ms the busiest of
+ * them (eight calls) outlived its challenge under a full board's load, so
+ * the knob leaves room for a slow machine and the expiry case waits it out.
  */
 
 const SCRIPT = 'dist/worker/worker.mjs';
@@ -31,7 +34,7 @@ const WRITE_SECRET = 'test-offer-write-secret-0002';
 const FULFILL_SECRET = 'test-fulfillment-write-secret-0002';
 const OPS_SECRET = 'test-fulfillment-ops-secret-0002';
 const SUPPLY_SECRET = 'test-supply-read-secret-0002';
-const TTL_MS = 300;
+const TTL_MS = 3_000;
 const T0 = '2026-08-02T08:00:00.000Z';
 const PV_A = 'pv-ready-001';
 const PV_B = 'pv-ready-002';
@@ -484,7 +487,7 @@ describe('B6.2 — the challenge and « Produit prêt » through the code door',
     expect(ok.json['status']).toBe('ready');
   });
 
-  it('AN EXPIRED CHALLENGE REFUSES BY NAME — real clock, 300 ms TTL — and a fresh challenge revives the road', async () => {
+  it('AN EXPIRED CHALLENGE REFUSES BY NAME — real clock, 3 s TTL — and a fresh challenge revives the road', async () => {
     const { codeA, challenge } = await acceptAndChallenge('ord-r-expire-1');
     await new Promise((r) => setTimeout(r, TTL_MS + 150));
     const res = await act('/fulfillment/ready', readyPayload('ord-r-expire-1', challenge), codeA);
