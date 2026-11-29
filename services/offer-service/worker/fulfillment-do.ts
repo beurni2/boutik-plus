@@ -853,10 +853,9 @@ export class FulfillmentDO {
       const seraRow = (row as { target?: string }).target === 'sera';
       const rayonRow = (row as { target?: string }).target === 'rayon';
       /**
-       * MESSAGES-PARTAGES — a readiness fact that does not fit the canon is
-       * parked here and never sent. Séra refuses a field it does not know, so
-       * a drifted fact could only ever be refused; parked, it stays visible
-       * in storage with its reason instead of retrying against a 400.
+       * MESSAGES-PARTAGES — a readiness fact outside the canon shape is never
+       * sent: it parks here as `not_canonical`, visible in storage with its
+       * reason, and the walk moves on to the next row.
        */
       if (seraRow && !ReadinessMessageV1Schema.safeParse(row.event).success) {
         await this.state.storage.put(key, { ...row, status: 'unsendable', reason: 'not_canonical', attempts: row.attempts + 1 });

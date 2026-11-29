@@ -1,8 +1,11 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { deserialize } from 'node:v8';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -26,14 +29,28 @@ import {
  * message before it sends.
  *
  * WHAT RUNS: the bundled offer Worker (dist/worker/worker.mjs) on workerd, no
- * Worker code stubbed. Séra is a local http origin that records every request
- * verbatim, on the network, and holds the bounds of Séra's real doors: its
- * intake key or 401, a body that fits the canon or 400, and an answer built
- * from the canon type. Shop+'s progress leg is left unbound: those rows wait.
+ * Worker code stubbed. Shop+'s progress leg is left unbound: those rows wait.
+ *
+ * SÉRA HERE IS A STAND-IN, not Séra: a local http origin that records every
+ * request verbatim, on the network. It checks exactly two things: its intake
+ * key (else 401) and that the body fits the canon shape (else 400). It builds
+ * its answer from the canon type, and its code-check verdict compares the
+ * said code with one fixed code per door. It does NOT check what Séra's
+ * real readiness door also refuses: an `asOf` that is not a date (400) or
+ * lies in the future (422 `as_of_in_future`). And it is stricter than Séra's
+ * real doors at the release this branch runs against, which still let an
+ * unknown field through; Séra's own slice of this work changes that. The test
+ * against Séra's real service is
+ * apps/supplier-app/test/pret-ramassage-retour.e2e.test.ts.
  *
  * SENDS: the readiness fact and the two code-check asks, composed by the
  * Worker's own code; the bytes that crossed are parsed with the canon shape,
  * and the same bytes with one unknown field must fail it.
+ *
+ * SENDS FROM A STORED ROW: the sender's own check is the only thing between a
+ * row outside the canon and the wire, so it is proven called on rows planted
+ * in the Worker's own persisted storage (one field forged at the same length,
+ * through SQLite, with the anchor counted), then revived on a fresh boot.
  *
  * RECEIVES: Séra's answer to each code check, `delivery.validated.v1`,
  * `delivery.refused.v1` in its four forms, the stock hold and its release.
@@ -108,28 +125,45 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => seraServer.listen(0, '127.0.0.1', resolve));
   seraBase = `http://127.0.0.1:${(seraServer.address() as AddressInfo).port}`;
 
-  mf = new Miniflare({
+  mf = demarrer(persist, { sera: true });
+  code = await monde(mf, [[PV, 50], [PV_HOLD, 1], [PV_HOLD_NEG, 1], [PV_REL, 1], [PV_PINS, 1]]);
+}, 60_000);
+
+/** The offer Worker on `dir`, with Séra's door wired or not, its log lines collected when asked. */
+function demarrer(dir: string, opts: { sera: boolean; lignes?: string[] }): Miniflare {
+  const lignes = opts.lignes;
+  return new Miniflare({
     modules: true,
     scriptPath: SCRIPT,
     durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
-    durableObjectsPersist: persist,
+    durableObjectsPersist: dir,
     bindings: {
       OFFER_WRITE_SECRET: WRITE_SECRET,
       FULFILLMENT_WRITE_SECRET: FULFILL_SECRET,
       FULFILLMENT_OPS_SECRET: OPS_SECRET,
       SUPPLY_READ_SECRET: READ_SECRET,
-      SERA_INTAKE_BASE: seraBase,
-      SERA_INTAKE_SECRET: SERA_SECRET,
+      ...(opts.sera ? { SERA_INTAKE_BASE: seraBase, SERA_INTAKE_SECRET: SERA_SECRET } : {}),
     },
+    ...(lignes !== undefined
+      ? {
+          handleStructuredLogs: ({ message }: { message: string }) => {
+            lignes.push(message);
+          },
+        }
+      : {}),
   });
-  const minted = await appel('POST', '/fulfillment/supplier-code', OPS_SECRET, { supplierId: SUPPLIER });
+}
+
+/** His code minted first, then his products seeded: the world every door here needs. */
+async function monde(m: Miniflare, produits: readonly (readonly [string, number])[]): Promise<string> {
+  const minted = await appelSur(m, 'POST', '/fulfillment/supplier-code', OPS_SECRET, { supplierId: SUPPLIER });
   expect(minted.status, JSON.stringify(minted.json)).toBe(200);
-  code = minted.json['code'] as string;
-  for (const [pv, available] of [[PV, 50], [PV_HOLD, 1], [PV_HOLD_NEG, 1], [PV_REL, 1], [PV_PINS, 1]] as const) {
-    const seeded = await appel('POST', '/offers', OPS_SECRET, offre(pv, available));
+  for (const [pv, available] of produits) {
+    const seeded = await appelSur(m, 'POST', '/offers', OPS_SECRET, offre(pv, available));
     expect(seeded.status, JSON.stringify(seeded.json)).toBe(200);
   }
-}, 60_000);
+  return minted.json['code'] as string;
+}
 
 const persist = mkdtempSync(join(tmpdir(), 'messages-partages-'));
 let mf: Miniflare;
@@ -160,7 +194,11 @@ function offre(pv: string, available: number) {
 }
 
 async function appel(method: 'GET' | 'POST', path: string, bearer: string, body?: unknown): Promise<{ status: number; json: Json }> {
-  const res = await mf.dispatchFetch(`http://o${path}`, {
+  return appelSur(mf, method, path, bearer, body);
+}
+
+async function appelSur(m: Miniflare, method: 'GET' | 'POST', path: string, bearer: string, body?: unknown): Promise<{ status: number; json: Json }> {
+  const res = await m.dispatchFetch(`http://o${path}`, {
     method,
     headers: { Authorization: `Bearer ${bearer}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -169,10 +207,10 @@ async function appel(method: 'GET' | 'POST', path: string, bearer: string, body?
 }
 
 /** Shop+'s paid order, on the intake it already uses. */
-async function commande(orderId: string, pv = PV): Promise<void> {
-  const r = await appel('POST', '/fulfillment/order-confirmed', FULFILL_SECRET, {
+async function commande(orderId: string, pv = PV, m = mf, correlation = `corr-${orderId}`): Promise<void> {
+  const r = await appelSur(m, 'POST', '/fulfillment/order-confirmed', FULFILL_SECRET, {
     name: 'order.confirmed.v1',
-    envelope: { command_id: `ord-confirm-${orderId}`, correlation_id: `corr-${orderId}`, aggregateVersion: 5, actor: 'shop-plus:order-emitter', serverTime: T0, version: 'v1' },
+    envelope: { command_id: `ord-confirm-${orderId}`, correlation_id: correlation, aggregateVersion: 5, actor: 'shop-plus:order-emitter', serverTime: T0, version: 'v1' },
     payload: { orderId, productVersionId: pv, offerVersion: 'ov-1', paymentMode: 'FULL_PREPAY', paidAt: T0, zoneTo: 'Gounghin, Ouagadougou', sellerBasePrice: 10_000 },
   });
   expect(r.status, JSON.stringify(r.json)).toBe(200);
@@ -250,6 +288,217 @@ describe('SENDS — each message leaves exactly as its canon shape says, on the 
       const enTrop = CodeCheckAskV1Schema.safeParse({ ...ask, extra: 'x' });
       expect(enTrop.success).toBe(false);
       expect(enTrop.error?.issues).toContainEqual(expect.objectContaining({ code: 'unrecognized_keys', keys: ['extra'] }));
+    }, 30_000);
+  }
+});
+
+/* ─────────────── SENDS FROM A STORED ROW — the sender's own check, proven called ─────────────── */
+
+const dossiers: string[] = [];
+function dossier(tag: string): string {
+  const d = mkdtempSync(join(tmpdir(), `messages-partages-${tag}-`));
+  dossiers.push(d);
+  return d;
+}
+const vivants = new Set<Miniflare>();
+afterAll(async () => {
+  await Promise.all([...vivants].map((m) => m.dispose()));
+  vivants.clear();
+  for (const d of dossiers) rmSync(d, { recursive: true, force: true });
+});
+function allumer(dir: string, opts: { sera: boolean; lignes?: string[] }): Miniflare {
+  const m = demarrer(dir, opts);
+  vivants.add(m);
+  return m;
+}
+async function eteindre(m: Miniflare): Promise<void> {
+  vivants.delete(m);
+  await m.dispose();
+}
+
+const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+/** Poll until the condition holds or the time runs out; the assertions after it decide. */
+async function attendreQue(cond: () => boolean, ms: number): Promise<void> {
+  const fin = Date.now() + ms;
+  while (!cond() && Date.now() < fin) await pause(100);
+  await pause(250);
+}
+const lignesDe = (recues: readonly string[]): Json[] =>
+  recues.flatMap((t) => {
+    try {
+      const v = JSON.parse(t) as unknown;
+      return typeof v === 'object' && v !== null ? [v as Json] : [];
+    } catch {
+      return [];
+    }
+  });
+
+function fichiersSous(dir: string): string[] {
+  const trouves: string[] = [];
+  const marcher = (d: string): void => {
+    for (const nom of readdirSync(d)) {
+      const p = join(d, nom);
+      if (statSync(p).isDirectory()) marcher(p);
+      else trouves.push(p);
+    }
+  };
+  marcher(dir);
+  return trouves;
+}
+/** The Durable Objects' own SQLite files, as workerd persists them (the alarm book aside). */
+const magasins = (dir: string): string[] => fichiersSous(dir).filter((f) => f.endsWith('.sqlite') && !f.includes('metadata'));
+/** workerd keeps the key as TEXT and the value as a BLOB; a forge must keep both types, or the Worker no longer finds the row. */
+type RangeeKV = { key: string; value: Uint8Array };
+
+/** One stored row, decoded as the runtime wrote it. Read with the Worker stopped. */
+function lireRangee(dir: string, cle: string): Json | undefined {
+  for (const f of magasins(dir)) {
+    const db = new DatabaseSync(f);
+    try {
+      for (const r of db.prepare('select key, value from _cf_KV').all() as unknown as RangeeKV[]) {
+        if (r.key === cle) return deserialize(Buffer.from(r.value)) as Json;
+      }
+    } finally {
+      db.close();
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Forge ONE stored row: `from` becomes `to` in its key and its value, at the
+ * same length so the encoded value stays valid. Through SQLite, never raw
+ * bytes (a raw edit breaks the WAL), with the Worker stopped. Returns how many
+ * rows had that key and how often `from` was found in each part, so the
+ * caller proves the anchor matched.
+ */
+function forger(dir: string, cle: string, from: string, to: string): { rangees: number; cle: number; valeur: number } {
+  if (from.length !== to.length) throw new Error('a forgery must not change length');
+  const compte = { rangees: 0, cle: 0, valeur: 0 };
+  for (const f of magasins(dir)) {
+    const db = new DatabaseSync(f);
+    try {
+      for (const r of db.prepare('select key, value from _cf_KV').all() as unknown as RangeeKV[]) {
+        if (r.key !== cle) continue;
+        const v = Buffer.from(r.value).toString('latin1');
+        compte.rangees += 1;
+        compte.cle += r.key.split(from).length - 1;
+        compte.valeur += v.split(from).length - 1;
+        db.prepare('update _cf_KV set key = ?, value = ? where key = ?').run(
+          r.key.split(from).join(to),
+          Buffer.from(v.split(from).join(to), 'latin1'),
+          r.key,
+        );
+      }
+    } finally {
+      db.close();
+    }
+  }
+  return compte;
+}
+
+describe('SENDS FROM A STORED ROW — the readiness fact', () => {
+  it('a stored readiness row whose `supplierRef` became `supplierRex` is never sent: nothing reaches Séra, the row parks not_canonical, one error line says so', async () => {
+    const dir = dossier('pret');
+    const orderId = `ord-quote-${randomUUID()}`;
+    const cle = `progressoutbox:${orderId}:sera_ready`;
+
+    // 1 · The row, composed by the Worker's own code while Séra's door is not wired: it waits.
+    const avant: string[] = [];
+    let m = allumer(dir, { sera: false, lignes: avant });
+    const sonCode = await monde(m, [[PV, 5]]);
+    await commande(orderId, PV, m);
+    expect((await appelSur(m, 'POST', '/fulfillment/accept', sonCode, { orderId })).status).toBe(200);
+    const defi = await appelSur(m, 'POST', '/fulfillment/ready/challenge', sonCode, { orderId });
+    expect(defi.status, JSON.stringify(defi.json)).toBe(200);
+    const corps = {
+      orderId, photoRef: PHOTO, readinessChallenge: defi.json['challenge'], qty: 1, variant: PV, availableConfirmed: true, at: new Date().toISOString(),
+    };
+    const pret = await appelSur(m, 'POST', '/fulfillment/ready', sonCode, corps);
+    expect(pret.status, JSON.stringify(pret.json)).toBe(200);
+    const nonCablee = (l: Json): boolean => l['msg'] === 'outbox_undelivered' && l['outbox'] === 'sera' && l['orderId'] === orderId;
+    await attendreQue(() => lignesDe(avant).some(nonCablee), 10_000);
+    await eteindre(m);
+    const rangee = lireRangee(dir, cle);
+    expect(rangee).toMatchObject({ status: 'pending', target: 'sera', event: { orderId, ready: true, asOf: pret.json['confirmedAt'], supplierRef: SUPPLIER } });
+    const essais = rangee!['attempts'] as number;
+    expect(essais).toBeGreaterThanOrEqual(1);
+
+    // 2 · The forge: one field renamed at the same length; the anchor matched once.
+    expect(forger(dir, cle, 'supplierRef', 'supplierRex'), 'the anchor must match exactly once').toEqual({ rangees: 1, cle: 0, valeur: 1 });
+    const forge = lireRangee(dir, cle)!['event'] as Json;
+    expect(forge).toEqual({ orderId, ready: true, asOf: pret.json['confirmedAt'], supplierRex: SUPPLIER });
+    expect(ReadinessMessageV1Schema.safeParse(forge).success, 'the planted row must be outside the canon').toBe(false);
+
+    // 3 · Revived with Séra's door wired. His replayed confirmation re-arms the walk.
+    const apres: string[] = [];
+    m = allumer(dir, { sera: true, lignes: apres });
+    const rejoue = await appelSur(m, 'POST', '/fulfillment/ready', sonCode, corps);
+    expect(rejoue.json['status'], JSON.stringify(rejoue.json)).toBe('already_ready');
+    const sienne = (): Json[] => lignesDe(apres).filter(nonCablee);
+    await attendreQue(() => sienne().length > 0 || versSera.some((r) => r.body.includes(orderId)), 15_000);
+    expect(versSera.filter((r) => r.body.includes(orderId)), 'a stored fact outside the canon must never reach Séra').toEqual([]);
+    expect(sienne()).toEqual([{
+      ts: expect.any(String),
+      level: 'error',
+      correlation_id: `corr-${orderId}`,
+      service: 'offer-service',
+      msg: 'outbox_undelivered',
+      outbox: 'sera',
+      orderId,
+      attempts: essais + 1,
+      reason: 'not_canonical',
+      parked: true,
+    }]);
+    await eteindre(m);
+    // The Worker itself read the forged row: it wrote it back, forged field and all, parked.
+    expect(lireRangee(dir, cle)).toMatchObject({
+      status: 'unsendable', reason: 'not_canonical', attempts: essais + 1, target: 'sera', event: { orderId, supplierRex: SUPPLIER },
+    });
+    expect(lireRangee(dir, `progresspending:${orderId}:sera_ready`), 'its pointer is dropped').toBeUndefined();
+  }, 90_000);
+});
+
+describe('SENDS FROM A STORED ROW — the two code-check asks', () => {
+  // Same length: the first and last letters become spaces, so the id is no longer trimmed.
+  const AVANT = 'xord-mp-espacex';
+  const ESPACEE = ' ord-mp-espace ';
+  const TEMOIN = 'ord-mp-temoin';
+  const dir = dossier('ask');
+  let m: Miniflare;
+  let sonCode = '';
+
+  beforeAll(async () => {
+    m = allumer(dir, { sera: true });
+    sonCode = await monde(m, [[PV, 5]]);
+    // Its own correlation id, so the id it carries appears once in the record.
+    await commande(AVANT, PV, m, 'corr-mp-a-forger');
+    await commande(TEMOIN, PV, m);
+    await eteindre(m);
+    expect(forger(dir, `order:${AVANT}`, AVANT, ESPACEE), 'the anchor must match exactly once').toEqual({ rangees: 1, cle: 1, valeur: 1 });
+    expect(lireRangee(dir, `order:${ESPACEE}`)).toMatchObject({ orderId: ESPACEE, supplierId: SUPPLIER, supplierResolved: true });
+    expect(lireRangee(dir, `order:${AVANT}`)).toBeUndefined();
+    m = allumer(dir, { sera: true });
+    // Read back through the Worker: his own list carries the spaced id, and the old one is gone.
+    const siennes = await appelSur(m, 'GET', '/fulfillment/mine', sonCode);
+    expect(siennes.status, JSON.stringify(siennes.json)).toBe(200);
+    expect(((siennes.json['orders'] as Json[]).map((o) => o['orderId']) as string[]).sort()).toEqual([ESPACEE, TEMOIN].sort());
+  }, 60_000);
+
+  for (const [porte, door, chemin, champDit, dit] of [
+    ['pickup', '/fulfillment/ramassage/verify', '/intake/ramassage/verify', 'codeRamassage', CODE_RAMASSAGE],
+    ['return', '/fulfillment/retour/verify', '/intake/retour/verify', 'codeRetour', CODE_RETOUR],
+  ] as const) {
+    it(`the ${porte} ask: a stored order whose id has spaces around it is answered 503 sera_unreachable and nothing leaves; the order beside it still crosses`, async () => {
+      const depuis = versSera.length;
+      const r = await appelSur(m, 'POST', door, sonCode, { orderId: ESPACEE, [champDit]: dit });
+      expect(`${r.status} ${JSON.stringify(r.json)}`).toBe('503 {"ok":false,"reason":"sera_unreachable"}');
+      expect(versSera.slice(depuis), 'an ask outside the canon must never leave').toEqual([]);
+
+      // The same boot, the same door, an order the forge did not touch: it crosses.
+      const t = await appelSur(m, 'POST', door, sonCode, { orderId: TEMOIN, [champDit]: dit });
+      expect(`${t.status} ${JSON.stringify(t.json)}`).toBe('200 {"ok":true,"verdict":"confirme"}');
+      expect(CodeCheckAskV1Schema.safeParse(await arriveChezSera(chemin, TEMOIN)).success).toBe(true);
     }, 30_000);
   }
 });
