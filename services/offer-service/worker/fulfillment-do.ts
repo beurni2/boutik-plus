@@ -939,7 +939,13 @@ export class FulfillmentDO {
     for (let i = 0; i < perimes.length; i += STORAGE_BATCH_MAX) {
       await this.state.storage.delete(perimes.slice(i, i + STORAGE_BATCH_MAX));
     }
-    if (retryIn !== null) await this.state.storage.setAlarm(Date.now() + retryIn).catch(rearmEchoue(undefined));
+    if (retryIn !== null) {
+      // A fact written while this walk was out asked for a wake of its own: the
+      // nearer of that wake and this walk's next retry is the one booked.
+      const voulu = Date.now() + retryIn;
+      const deja = await this.state.storage.getAlarm().catch(() => null);
+      if (deja === null || deja > voulu) await this.state.storage.setAlarm(voulu).catch(rearmEchoue(undefined));
+    }
   }
 
   /** The Shop+ leg — the service binding, unchanged from READINESS-RETURN-1.
