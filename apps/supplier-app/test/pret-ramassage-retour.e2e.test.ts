@@ -1,6 +1,6 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { resolveFournisseurService, type FournisseurServicePort } from '../src/fournisseur/service';
@@ -26,9 +26,9 @@ import { SERA, miniflareDuDepot, voisin } from './bundle-voisin';
  *
  * THE NETWORK BETWEEN THE TWO WORKERS: the offer Miniflare's outboundService
  * hands every request the offer Worker sends to SERA_INTAKE_BASE to Séra
- * logistics' own dispatchFetch, unchanged. Any other host throws. Path and
- * body are recorded on the way, for observation only: no answer is ever made
- * here.
+ * logistics' own dispatchFetch, unchanged. Any other host throws. The whole
+ * request is recorded on the way, for observation only (the challenge guard
+ * reads it): no answer is ever made here.
  *
  * WHO DOES WHAT, each at the real door they use:
  *   the founder seeds the product and mints the two supplier codes (offer);
@@ -73,6 +73,14 @@ const OFFER_COMPAT = ((): string => {
   if (found === null) throw new Error('offer-service wrangler.toml has no compatibility_date');
   return found[1]!;
 })();
+/** Each Séra Worker runs here on the date and flags Séra deploys it with, read from its own wrangler.toml, never typed here. */
+function compatDe(bundle: string, nom: string): { compatibilityDate: string; compatibilityFlags: string[] } {
+  const toml = readFileSync(join(dirname(dirname(bundle)), 'wrangler.toml'), 'utf8');
+  const date = /^compatibility_date\s*=\s*"([^"]+)"/m.exec(toml);
+  if (date === null) throw new Error(`${nom} wrangler.toml has no compatibility_date`);
+  const flags = /^compatibility_flags\s*=\s*\[([^\]]*)\]/m.exec(toml);
+  return { compatibilityDate: date[1]!, compatibilityFlags: flags === null ? [] : [...flags[1]!.matchAll(/"([^"]+)"/g)].map((m) => m[1]!) };
+}
 
 const OPS = 'test-seam-ops-secret-codes';
 const INTAKE = 'test-seam-fulfillment-write-codes';
@@ -112,7 +120,9 @@ let custody!: Mf;
 let code = '';
 let codeAutre = '';
 /** Every request the offer Worker sent to Séra, as it crossed the network. */
-const versSera: { path: string; body: Json }[] = [];
+const versSera: { path: string; body: Json; brut: string }[] = [];
+/** Every readiness challenge his port was handed: none may ever reach Séra. */
+const defis: string[] = [];
 
 const dossier = (tag: string): string => {
   const d = mkdtempSync(join(tmpdir(), `codes-seam-${tag}-`));
@@ -144,6 +154,14 @@ async function marques(orderId: string): Promise<Json> {
   expect(ligne, `${orderId} is not in the offer book`).toBeDefined();
   return (ligne!['fulfillment'] as Json | undefined) ?? {};
 }
+/** THE OFFER BOOK, whole: the order's row on the founder's list, every mark folded in. A wrong tap must move nothing, so the row is compared, never one field. */
+async function ligne(orderId: string): Promise<Json> {
+  const r = await fondateur('/fulfillment/orders');
+  expect(r.status, JSON.stringify(r.json)).toBe(200);
+  const l = (r.json['orders'] as Json[]).find((o) => o['orderId'] === orderId);
+  expect(l, `${orderId} is not in the offer book`).toBeDefined();
+  return l!;
+}
 /** SÉRA'S BOOK: the founder's list of paid and ready orders with no course. */
 async function pretChezSera(orderId: string): Promise<Json | undefined> {
   const r = await opsSera('/ops/a-preparer');
@@ -163,6 +181,14 @@ async function ledger(orderId: string): Promise<{ status: number; json: Json }> 
   return await custodyOps(`/ledger?orderId=${orderId}`);
 }
 const demandesDe = (path: string, orderId: string) => versSera.filter((d) => d.path === path && d.body['orderId'] === orderId);
+
+/** Ten Laws #3, the secrets are separate: no challenge his app was handed is in any part of any request to Séra. Only paths are ever shown. */
+function aucunDefiVersSera(): void {
+  expect(defis.length, 'no challenge was handed out, the guard would prove nothing').toBeGreaterThan(0);
+  expect(versSera.length, 'nothing crossed to Séra, the guard would prove nothing').toBeGreaterThan(0);
+  const porteurs = versSera.filter((d) => defis.some((c) => d.brut.includes(c))).map((d) => d.path);
+  expect(porteurs, 'a readiness challenge crossed to Séra on these paths').toEqual([]);
+}
 
 async function patienter<T>(lire: () => Promise<T>, fini: (v: T) => boolean, pourquoi: string): Promise<T> {
   let v = await lire();
@@ -207,6 +233,7 @@ async function pretParLui(svc: FournisseurServicePort, orderId: string): Promise
   const ch = await svc.challenge(code, orderId);
   expect(ch.ok, JSON.stringify(ch)).toBe(true);
   if (!ch.ok) throw new Error('no challenge');
+  defis.push(ch.challenge);
   const pret = await svc.ready(code, {
     orderId, photoRef: PHOTO_REF, readinessChallenge: ch.challenge,
     qty: 1, variant: PV, availableConfirmed: true, at: new Date().toISOString(),
@@ -264,6 +291,7 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
       expect(existsSync(OFFER_BUNDLE), `run pnpm --filter @boutik/offer-service bundle:worker, missing ${OFFER_BUNDLE}`).toBe(true);
       logistics = new Miniflare({
         modules: [{ type: 'ESModule', path: 'sera-logistics.mjs', contents: readFileSync(SERA.bundle, 'utf8') }],
+        ...compatDe(SERA.bundle, 'Séra logistics'),
         durableObjects: { LOGISTICS: 'LogisticsDO' },
         durableObjectsPersist: dossier('logistics'),
         serviceBindings: { CUSTODY: ((request: Request) => custody.dispatchFetch(request.url, request as never)) as never },
@@ -271,8 +299,7 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
       }) as Mf;
       custody = new Miniflare({
         modules: [{ type: 'ESModule', path: 'sera-custody.mjs', contents: readFileSync(CUSTODY.bundle, 'utf8') }],
-        compatibilityDate: '2025-07-05',
-        compatibilityFlags: ['nodejs_compat'],
+        ...compatDe(CUSTODY.bundle, 'Séra custody'),
         durableObjects: { CUSTODY: 'CustodyDO', PACKAGE_CLAIM: 'PackageClaimDO' },
         durableObjectsPersist: dossier('custody'),
         serviceBindings: {
@@ -302,9 +329,10 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
           const texte = await request.text();
           let body: Json = {};
           try { body = JSON.parse(texte) as Json; } catch { /* recorded empty, sent as is */ }
-          versSera.push({ path: u.pathname, body });
           const headers: Record<string, string> = {};
           request.headers.forEach((v, k) => { headers[k] = v; });
+          // Kept in memory for the challenge guard only; never printed.
+          versSera.push({ path: u.pathname, body, brut: [request.method, request.url, ...Object.entries(headers).map(([k, v]) => `${k}: ${v}`), texte].join('\n') });
           return logistics.dispatchFetch(request.url, { method: request.method, headers, body: texte });
         },
       }) as Mf;
@@ -367,6 +395,7 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
       const ch = await svc.challenge(code, O);
       expect(ch.ok, JSON.stringify(ch)).toBe(true);
       if (!ch.ok) return;
+      defis.push(ch.challenge);
       expect((await marques(O))['readyAt'], 'a challenge is not a ready').toBeUndefined();
       expect(await pretChezSera(O), 'accepted and challenged is not ready for Séra').toBeUndefined();
       expect(demandesDe('/intake/readiness', O)).toHaveLength(0);
@@ -383,6 +412,7 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
       const { codeRider } = await confiee(O, 'rider-codes-a', 'ca');
       expect((await ledger(O)).json['currentCustodian'] ?? null, 'nobody holds it before the stall check').toBeNull();
       expect(await moi(codeRider)).toMatchObject({ orderId: O, codeRamassage: expect.stringMatching(CODE_SHAPE), ramassageConfirmeAt: null, codeVerification: null });
+      aucunDefiVersSera();
     }, 120_000);
 
     it('(b) pickup code, wrong: his port answers non_confirme, and nothing moved on the offer book or on Séra', async () => {
@@ -395,11 +425,14 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
       expect(dit).toMatch(CODE_SHAPE);
       const faux = dit === 'ZZZ-ZZZ' ? 'YYY-YYY' : 'ZZZ-ZZZ';
 
+      const avant = await ligne(O);
       const r = await svc.verifierRamassage(code, O, faux);
       expect(demandesDe('/intake/ramassage/verify', O), 'his check reached Séra').toHaveLength(1);
       expect((await marques(O))['handedOverAt'], 'a wrong code is no handover').toBeUndefined();
+      expect(await ligne(O), 'a wrong code moved nothing on the offer book').toEqual(avant);
       expect(await moi(codeRider), 'Séra released nothing').toMatchObject({ ramassageConfirmeAt: null, codeVerification: null });
       expect(r).toEqual({ ok: true, verdict: 'non_confirme' });
+      aucunDefiVersSera();
     }, 120_000);
 
     it('(d) not his order: another supplier types the right code on it, her own port answers not_yours_or_unknown, Séra is never asked and nothing moved; then his own tap with the same code confirms it', async () => {
@@ -410,15 +443,18 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
       const { codeRider } = await confiee(O, 'rider-codes-d', 'cd');
       const dit = (await moi(codeRider))['codeRamassage'] as string;
 
+      const avant = await ligne(O);
       const r = await svc.verifierRamassage(codeAutre, O, dit);
       expect(await moi(codeRider), 'Séra released nothing').toMatchObject({ ramassageConfirmeAt: null, codeVerification: null });
       expect((await marques(O))['handedOverAt']).toBeUndefined();
+      expect(await ligne(O), 'her tap moved nothing on the offer book').toEqual(avant);
       expect(demandesDe('/intake/ramassage/verify', O), 'Séra was never asked').toHaveLength(0);
       expect(r).toEqual({ ok: false, reason: 'not_yours_or_unknown' });
 
       const lui = await svc.verifierRamassage(code, O, dit);
       expect((await moi(codeRider))['ramassageConfirmeAt'], 'the code she typed was the right one').toEqual(expect.any(String));
       expect(lui).toEqual({ ok: true, verdict: 'confirme' });
+      aucunDefiVersSera();
     }, 120_000);
 
     it('(c) pickup code, right: the code on the rider session confirms; the offer book marks the handover and Séra its instant; again confirms with neither instant moving; custody then names him as the seller the package left', async () => {
@@ -448,6 +484,7 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
       expect(livre.json['currentCustodian']).toBe(`courier:${RIDER}`);
       const passages = (livre.json['entries'] as Json[]).map((e) => e['payload'] as Json | undefined);
       expect(passages, 'custody names the supplier his readiness named').toContainEqual(expect.objectContaining({ from: `seller:${SUPPLIER}`, to: `courier:${RIDER}` }));
+      aucunDefiVersSera();
     }, 120_000);
 
     it('(e) return: on a course coming back, a wrong return code is non_confirme with nothing moved; the rider return code confirms, the offer book marks the return and Séra releases his key onto the rider session; again moves nothing; the two keys bring custody back to him', async () => {
@@ -485,9 +522,11 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
       expect(enRetour).toMatchObject({ retourConfirmeAt: null, codeRetourFournisseur: null });
 
       const faux = codeRetour === 'ZZZ-ZZZ' ? 'YYY-YYY' : 'ZZZ-ZZZ';
+      const avant = await ligne(O);
       const non = await svc.verifierRetour(code, O, faux);
       expect(demandesDe('/intake/retour/verify', O), 'his check reached Séra').toHaveLength(1);
       expect((await marques(O))['returnedAt'], 'a wrong code is no return').toBeUndefined();
+      expect(await ligne(O), 'a wrong code moved nothing on the offer book').toEqual(avant);
       expect(await moi(codeRider), 'Séra released nothing').toMatchObject({ retourConfirmeAt: null, codeRetourFournisseur: null });
       expect(non).toEqual({ ok: true, verdict: 'non_confirme' });
 
@@ -510,6 +549,7 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
 
       // The key Séra released is one custody takes: both keys, the package is his again.
       expect((await ledger(O)).json['currentCustodian']).toBe(`courier:${RIDER}`);
+      // No custody read shows the two return keys armed without giving a key back, so the handover itself is retried (bounded); each refused try lands in custody's log.
       const rendu = await patienter(
         async () => await riderCustody('/rider/return/handover', codeRider, { orderId: O, command_id: `ce-ho-${Date.now()}`, sellerKey: cleFournisseur, riderKey: codeRetour, at: T0_PLUS_16 }),
         (h) => h.status === 200,
@@ -517,6 +557,7 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
       );
       expect(rendu.json).toMatchObject({ ok: true, kind: 'returned_to_supplier' });
       expect((await ledger(O)).json['currentCustodian']).toBe(`seller:${SUPPLIER}`);
+      aucunDefiVersSera();
     }, 180_000);
   },
 );

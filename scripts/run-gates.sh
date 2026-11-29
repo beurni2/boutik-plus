@@ -72,7 +72,7 @@ log "gate: unverified-cannot-publish — reference library (supplier-service, no
 capture unverified-cannot-publish-negative fail node scripts/gates/unverified-cannot-publish.mjs gates/fixtures/negative/publish.unverified-supplier.json
 
 log "gate: PUBLICATION-REGLE — who may publish, on the REAL offer Worker: the founder only, for a supplier whose code he minted and did not revoke (must pass)"
-capture publication-regle-seam pass pnpm --filter @boutik/offer-service run test test/publication-regle.e2e.test.ts
+capture publication-regle-seam pass pnpm --filter @boutik/offer-service --fail-if-no-match run test test/publication-regle.e2e.test.ts
 
 log "gate: premium-frame-assets — canonical EXIF-free price-free assets (must pass)"
 capture premium-frame-positive pass node scripts/gates/premium-frame-assets.mjs gates/fixtures/assets.premium-frame.json
@@ -91,10 +91,11 @@ capture projection-identity-negative fail node scripts/gates/projection-identity
 
 # READINESS-REGLE — the four lines below replay fixtures over the REFERENCE
 # LIBRARY (services/fulfillment-service), which the deployed offer Worker does
-# not import: the live rule is the Worker's own FulfillmentDO, and a seller
-# confirming with ANY challenge there left all four green. They stay, labelled
-# for what they prove. The rule as deployed is the line after them: the REAL
-# offer Worker on miniflare, the book and Séra's door asked after every act.
+# not import; the live rule is the Worker's own FulfillmentDO. A mutation showed
+# what that means: with that rule made to take ANY challenge, these four library
+# lines stay green. They stay, labelled for what they prove. The line after
+# them, on the REAL offer Worker, refuses a wrong challenge: miniflare, the book
+# and Séra's door asked after every act.
 # `run test <file>` goes through the package's pretest, so the Worker is
 # bundled from the source being judged, never a bundle an earlier line left.
 log "gate: readiness — REFERENCE LIBRARY (fulfillment-service, not the deployed Worker): happy path with live challenge (must pass)"
@@ -110,7 +111,7 @@ log "gate: readiness — REFERENCE LIBRARY (fulfillment-service, not the deploye
 capture readiness-expired-negative fail node scripts/gates/readiness-gate.mjs gates/fixtures/negative/readiness.expired-challenge.json
 
 log "gate: READINESS-REGLE — « Produit prêt » on the REAL offer Worker: no readiness and no Séra fact before acceptance + a live challenge; a drop code or unknown field, an expired and a wrong challenge refused by name with nothing moved; a package readied under one challenge, one confirmation per order (must pass)"
-capture readiness-regle-seam pass pnpm --filter @boutik/offer-service run test test/readiness-regle.e2e.test.ts
+capture readiness-regle-seam pass pnpm --filter @boutik/offer-service --fail-if-no-match run test test/readiness-regle.e2e.test.ts
 
 log "mock certification — all three in-repo mocks 8/8 via the pinned @platform/certification suite (must pass)"
 capture certify-mocks pass node scripts/certify-mocks.mjs
