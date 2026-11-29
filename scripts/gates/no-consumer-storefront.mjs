@@ -101,6 +101,7 @@ runScanGate({
      * in this file.
      */
     { file: 'services/offer-service/test/sera-readiness.e2e.test.ts', pattern: 'storefront', ruling: 'names the Shop+ storefront Worker as the DELIVERY TARGET binding' },
+    { file: 'services/offer-service/test/reveil-pendant-tournee.e2e.test.ts', pattern: 'storefront', ruling: 'names the Shop+ storefront Worker as the DELIVERY TARGET binding (REVEIL-2)' },
     /**
      * CROISSANCE-1 (AUDIT-B+2 F-89) — the same class: the outbox growth test
      * constructs the real `FulfillmentDO` with its env, and the Shop+ delivery
