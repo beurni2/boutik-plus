@@ -89,7 +89,12 @@ beforeAll(async () => {
   mf = new Miniflare({
     modules: true,
     scriptPath: SCRIPT,
-    durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
+    // SQLite-backed, as wrangler.toml declares the book: what getAlarm() answers
+    // inside a running alarm is read on the backend production runs.
+    durableObjects: {
+      OFFER: { className: 'OfferDO', useSQLite: true },
+      FULFILLMENT: { className: 'FulfillmentDO', useSQLite: true },
+    },
     durableObjectsPersist: persist,
     bindings: {
       OFFER_WRITE_SECRET: WRITE_SECRET,
