@@ -3,6 +3,26 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-11-29 · LIGNES-VRAIES-1 + SEAMS-REELS-1 + MESSAGES-PARTAGES-1 + REVEIL-2 — MERGED; offer and photo services DEPLOYED; supplier app PUBLISHED
+
+**Founder.** On the batch 10 report he chose « Release all four » (04:55 UTC), wrote « release all of them » (05:25 UTC), and approved each deploy in the `production` environment (« done », 05:42 UTC).
+
+**The photo service, added on his word.** The release plan he was shown named the offer service only. The daily live check asks each live service whether main has changed anything it is built from since its release; this batch moved the photo service's canon pin and the lock file, so that check would have read red every morning until a deploy. He was asked on a card and chose « Yes, release it too » (05:38 UTC). Its code did not change.
+
+**Merge.** PR #17 merged as `6dde481` (merge commit, the branch shas kept). On main: ci 423 green on its first attempt · expo-preview 277 green, the supplier app published from main's newest commit.
+
+**Deployed from main at `6dde481`.**
+- offer-deploy 58 (id 46229580708) green: the guard passed, the Séra intake key and the supplier attestations written as before, and « PROVENANCE OK — live Worker is 6dde4813527dc0f02b8d76c9fe6cc43f19426cba speaking canon 3.30.0. »
+- media-deploy 20 (id 46230042972) green: the guard passed, and « PROVENANCE OK — live media Worker is 6dde4813527dc0f02b8d76c9fe6cc43f19426cba speaking canon 3.30.0. »
+- The console was not redeployed: nothing it is built from changed outside tests.
+- live-watch 2 (id 46230327762), dispatched once after both deploys, green: the live offer and photo services each run what main builds.
+
+**Not checked.** The live services were not called from here.
+
+**Still open.** As named in the slice entry below.
+
+---
+
 ## 2026-11-29 · LIGNES-VRAIES-1 + SEAMS-REELS-1 + MESSAGES-PARTAGES-1 + REVEIL-2 — the board lines drive the real offer Worker, the code checks cross to Séra's real service, every shared message is checked at both ends, and a fact written during the outbox walk leaves when the walk ends · lane B · on the branch, NOT merged, NOT deployed
 
 **Founder.** The batch 10 plan he approved (2026-11-28 23:18 UTC, « you can start the next batch »): « The messages between apps get one shared shape in the canon, checked at both ends. » « Tests cross from one repository to another on the real messages. Stand-ins that imitate a message nobody sends are replaced. » « Board lines check the running code, not a copy of the rule. » On the shapes (23:57 UTC): « Yes, as a bare number » (the supplier's reference number rides the readiness fact and `delivery.validated.v1` only) and « Shape them as they are ». On the cards of 2026-11-29 (03:31 UTC): « Fix it in this batch » (the order timer, its Boutik+ twin included) and « Yes, add the one line » (the no-consumer-storefront allow line below).
