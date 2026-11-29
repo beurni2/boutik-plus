@@ -267,14 +267,11 @@ describe('STOCK-VENDU-1b · RETOUR-RAYON-1 — a refusal at the door, on the rea
         serverTime: T0,
         version: 'v1',
       },
-      payload: {
-        order_id: orderId,
-        task_id: `task-${orderId}`,
-        family: 'return',
-        reason_code: 'change_of_mind',
-        ...(faultClass !== undefined ? { fault_class: faultClass } : {}),
-        fee_retained: true,
-      },
+      // No fault class is Séra's proof-rejected form (custody-spine.ts), the
+      // only refusal it emits without one.
+      payload: faultClass !== undefined
+        ? { order_id: orderId, task_id: `task-${orderId}`, family: 'return', reason_code: 'change_of_mind', fault_class: faultClass, fee_retained: true }
+        : { order_id: orderId, task_id: `task-${orderId}`, result: 'rejected', reasons: ['damaged_on_arrival_claim'] },
     };
   }
   async function postRefused(event: unknown, auth: string | null = `Bearer ${FULFILL_SECRET}`) {

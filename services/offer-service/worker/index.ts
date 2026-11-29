@@ -1,5 +1,6 @@
 import offerRouter, { OfferDO } from './offer-do.js';
-import { BOOK_NAME, FulfillmentDO, ORDER_ID_MINTED, nomDErreur, forwardOpsCodeAdmin, forwardSupplierAct, handleDeliveredIntake, handleOrderConfirmedIntake, handleRefusedIntake, handleOrderAnnuler, handleOrderEvidence, handleOrderRetirer, handlePaidOrdersList, handleRelance, handleSupplierCodesList, handleSupplierContactSet, handleSupplierContactsList, resolveSupplierIdByCode, supplierHasActiveCode } from './fulfillment-do.js';
+import { BOOK_NAME, FulfillmentDO, ORDER_ID_MINTED, champRefuse, nomDErreur, forwardOpsCodeAdmin, forwardSupplierAct, handleDeliveredIntake, handleOrderConfirmedIntake, handleRefusedIntake, handleOrderAnnuler, handleOrderEvidence, handleOrderRetirer, handlePaidOrdersList, handleRelance, handleSupplierCodesList, handleSupplierContactSet, handleSupplierContactsList, resolveSupplierIdByCode, supplierHasActiveCode } from './fulfillment-do.js';
+import { StockHoldMessageV1Schema, StockReleaseMessageV1Schema } from '@platform/contracts';
 import { CORRELATION_HEADER, createLogger, makeHealthFetch, type LogSink } from '@boutik/observability';
 import { makeSupplyFetch, OPAQUE_MEDIA_REF, SERVICE_NAME } from '../src/supply-endpoint.js';
 import { handleSupplyGrouping } from '../src/supply-grouping.js';
@@ -679,6 +680,13 @@ async function handle(request: Request, env: Env): Promise<Response> {
       const pv = body?.productVersionId;
       if (typeof pv !== 'string' || pv.trim() === '') {
         return Response.json({ error: 'malformed', param: 'productVersionId' }, { status: 400 });
+      }
+      // MESSAGES-PARTAGES — the canon hold or release, nothing more: checked
+      // here, before the product is even looked up, and the body forwarded
+      // as it came.
+      const canon = (fp === '/fulfillment/stock-hold' ? StockHoldMessageV1Schema : StockReleaseMessageV1Schema).safeParse(body);
+      if (!canon.success) {
+        return Response.json({ error: 'malformed', param: champRefuse(canon.error.issues) }, { status: 400 });
       }
       const road = fp === '/fulfillment/stock-hold' ? 'supply-hold' : 'supply-hold-release';
       return offerRouter.fetch(

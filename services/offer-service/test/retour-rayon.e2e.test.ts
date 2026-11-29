@@ -152,7 +152,7 @@ const livrer = (orderId: string) =>
   post('/fulfillment/delivered', {
     name: 'delivery.validated.v1',
     envelope: { command_id: `delivered-${orderId}`, correlation_id: `corr-${orderId}`, aggregateVersion: 12, actor: 'sera:custody', serverTime: T0, version: 'v1' },
-    payload: { order_id: orderId, task_id: `task-${orderId}`, result: 'validated', settlement_eligibility: true },
+    payload: { order_id: orderId, task_id: `task-${orderId}`, validation_id: `val-${orderId}`, result: 'validated', settlement_eligibility: true, supplier_ref: SUPPLIER },
   }, `Bearer ${FULFILL_SECRET}`);
 /** HIS act: the rider's return code, typed on his page. */
 const confirmerRetour = (orderId: string, dit: string) =>

@@ -1,12 +1,19 @@
 import {
+  CodeCheckAnswerV1Schema,
+  CodeCheckAskV1Schema,
+  DeliveryRefusedEventSchema,
+  DeliveryValidatedEventSchema,
   FulfillmentAcceptedEventSchema,
   FulfillmentProgressPayloadSchema,
   FulfillmentReadyEventSchema,
   OrderConfirmedEventSchema,
   PackageReadinessConfirmationSchema,
   PlatformEventSchema,
+  ReadinessMessageV1Schema,
+  type CodeCheckAskV1,
   type OrderConfirmedEvent,
   type PackageReadinessConfirmation,
+  type ReadinessMessageV1,
 } from '@platform/contracts';
 import { createLogger, provenance } from '@boutik/observability';
 import { restockOnRefusal } from '../src/offer-core.js';
@@ -151,6 +158,33 @@ function journalFaute(level: 'warn' | 'error', msg: string, orderId: string | un
     ...(montree ? { orderId } : {}),
     ...fields,
   });
+}
+
+/** One complaint of a refused canon parse, as much of it as a field name needs. */
+type Ecart = {
+  readonly code: string;
+  readonly path: readonly PropertyKey[];
+  readonly keys?: readonly string[];
+  readonly errors?: readonly (readonly Ecart[])[];
+};
+
+/**
+ * MESSAGES-PARTAGES — the first field a refused message got wrong, by its
+ * NAME only, never its value, so the sender can see what to fix. Inside a
+ * union the closest form speaks (the one with the fewest complaints); its
+ * paths are relative to the union, hence the prefix.
+ */
+export function champRefuse(issues: readonly Ecart[], base: readonly PropertyKey[] = []): string {
+  const premier = issues[0];
+  if (premier === undefined) return base.map(String).join('.');
+  const ici = [...base, ...premier.path];
+  if (premier.code === 'invalid_union' && premier.errors !== undefined && premier.errors.length > 0) {
+    return champRefuse(premier.errors.reduce((a, b) => (b.length < a.length ? b : a)), ici);
+  }
+  if (premier.code === 'unrecognized_keys' && premier.keys?.[0] !== undefined) {
+    return [...ici, premier.keys[0]].map(String).join('.');
+  }
+  return ici.map(String).join('.');
 }
 
 /** A re-arm the platform refused: the row stays pending, and the line says so. */
@@ -622,8 +656,8 @@ export class FulfillmentDO {
    * (order, fact), first-wins, per-row backoff, permanent-refusal parking —
    * with a `target` field choosing the destination, so there is ONE delivery
    * ladder in this object rather than two that can drift apart. The body is
-   * Séra's own intake shape, not a canonical event: `/intake/readiness` takes
-   * a FACT (`ready` + the instant it was confirmed), never a task and never a
+   * the canon readiness message (`ReadinessMessageV1`), not an event envelope:
+   * `/intake/readiness` takes a FACT (`ready` + the instant it was confirmed), never a task and never a
    * package secret — `readinessChallenge` and every drop code stay here
    * (Ten Laws #3: buyerDropCode never travels in readiness evidence).
    */
@@ -665,7 +699,7 @@ export class FulfillmentDO {
             ...(order !== undefined && order.supplierResolved && order.supplierId !== ''
               ? { supplierRef: order.supplierId }
               : {}),
-          },
+          } satisfies ReadinessMessageV1,
           attempts: 0,
           nextAttemptAt: 0,
         },
@@ -818,6 +852,20 @@ export class FulfillmentDO {
        */
       const seraRow = (row as { target?: string }).target === 'sera';
       const rayonRow = (row as { target?: string }).target === 'rayon';
+      /**
+       * MESSAGES-PARTAGES — a readiness fact that does not fit the canon is
+       * parked here and never sent. Séra refuses a field it does not know, so
+       * a drifted fact could only ever be refused; parked, it stays visible
+       * in storage with its reason instead of retrying against a 400.
+       */
+      if (seraRow && !ReadinessMessageV1Schema.safeParse(row.event).success) {
+        await this.state.storage.put(key, { ...row, status: 'unsendable', reason: 'not_canonical', attempts: row.attempts + 1 });
+        journalFaute('error', 'outbox_undelivered', commandeDeLaCle(key), {
+          outbox: 'sera', attempts: row.attempts + 1, reason: 'not_canonical', parked: true,
+        });
+        perimes.push(pointeurDe(key));
+        continue;
+      }
       const sortie = seraRow
         ? await this.deliverToSera(row.event)
         : rayonRow
@@ -1838,22 +1886,30 @@ export class FulfillmentDO {
       // Clockless and replay-safe: Séra's door consults no witness, so the
       // same (order, said-code) pair may share one command id forever.
       const norme = dit.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      // MESSAGES-PARTAGES — the canon ask, checked before it leaves: one Séra
+      // would refuse is answered here exactly as Séra out of reach.
+      const ask = { command_id: `cmd-boutik-ramassage-${orderId}-${norme}`, orderId, code: dit } satisfies CodeCheckAskV1;
+      if (!CodeCheckAskV1Schema.safeParse(ask).success) {
+        return Response.json({ ok: false, reason: 'sera_unreachable' }, { status: 503 });
+      }
       let res: Response;
       try {
         res = await fetch(`${base}/intake/ramassage/verify`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${secret}` },
-          body: JSON.stringify({ command_id: `cmd-boutik-ramassage-${orderId}-${norme}`, orderId, code: dit }),
+          body: JSON.stringify(ask),
           signal: AbortSignal.timeout(SERA_VERIFY_TIMEOUT_MS),
         });
       } catch {
         return Response.json({ ok: false, reason: 'sera_unreachable' }, { status: 503 });
       }
-      const answer = res.status === 200 ? ((await res.json().catch(() => null)) as Record<string, unknown> | null) : null;
-      const verdict = answer?.['verdict'];
-      if (answer?.['ok'] !== true || (verdict !== 'confirme' && verdict !== 'non_confirme')) {
+      // An answer that does not fit the canon is no verdict at all, never a
+      // guess at one: the supplier is told Séra could not be heard.
+      const lu = CodeCheckAnswerV1Schema.safeParse(res.status === 200 ? await res.json().catch(() => null) : null);
+      if (!lu.success) {
         return Response.json({ ok: false, reason: 'sera_unreachable' }, { status: 503 });
       }
+      const verdict = lu.data.verdict;
       // BOUTIK-SUIVI — a CONFIRMED code is the colis leaving his hands, so the
       // row leaves « Mes commandes » for « En route ». Written only on Séra's
       // own verdict, first-wins (a second confirmation keeps the first clock —
@@ -1911,22 +1967,30 @@ export class FulfillmentDO {
       // Clockless and replay-safe, the ramassage law: the same (order,
       // said-code) pair may share one command id forever.
       const norme = dit.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      // MESSAGES-PARTAGES — the canon ask, checked before it leaves: one Séra
+      // would refuse is answered here exactly as Séra out of reach.
+      const ask = { command_id: `cmd-boutik-retour-${orderId}-${norme}`, orderId, code: dit } satisfies CodeCheckAskV1;
+      if (!CodeCheckAskV1Schema.safeParse(ask).success) {
+        return Response.json({ ok: false, reason: 'sera_unreachable' }, { status: 503 });
+      }
       let res: Response;
       try {
         res = await fetch(`${base}/intake/retour/verify`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${secret}` },
-          body: JSON.stringify({ command_id: `cmd-boutik-retour-${orderId}-${norme}`, orderId, code: dit }),
+          body: JSON.stringify(ask),
           signal: AbortSignal.timeout(SERA_RETOUR_TIMEOUT_MS),
         });
       } catch {
         return Response.json({ ok: false, reason: 'sera_unreachable' }, { status: 503 });
       }
-      const answer = res.status === 200 ? ((await res.json().catch(() => null)) as Record<string, unknown> | null) : null;
-      const verdict = answer?.['verdict'];
-      if (answer?.['ok'] !== true || (verdict !== 'confirme' && verdict !== 'non_confirme')) {
+      // An answer that does not fit the canon is no verdict at all, never a
+      // guess at one: the supplier is told Séra could not be heard.
+      const lu = CodeCheckAnswerV1Schema.safeParse(res.status === 200 ? await res.json().catch(() => null) : null);
+      if (!lu.success) {
         return Response.json({ ok: false, reason: 'sera_unreachable' }, { status: 503 });
       }
+      const verdict = lu.data.verdict;
       // A CONFIRMED return code is the colis coming back into his hands, so
       // the row leaves « En route » for the archive. Written only on Séra's
       // own verdict, first-wins, never on `non_confirme`.
@@ -2404,6 +2468,12 @@ export async function handleRefusedIntake(
   if (typeof orderId !== 'string' || orderId === '' || orderId.length > 256) {
     return Response.json({ ok: false, reason: 'event_not_canonical' }, { status: 400 });
   }
+  // MESSAGES-PARTAGES — one of the four canon forms, nothing more, checked
+  // after the old refusals so each of them still answers as it did.
+  const canon = DeliveryRefusedEventSchema.safeParse(raw);
+  if (!canon.success) {
+    return Response.json({ ok: false, reason: 'event_not_canonical', field: champRefuse(canon.error.issues) }, { status: 400 });
+  }
 
   // The order's product, from OUR book — the row the confirmed wire wrote.
   const stub = env.FULFILLMENT.get(env.FULFILLMENT.idFromName(BOOK_NAME));
@@ -2636,6 +2706,11 @@ export async function handleDeliveredIntake(request: Request, env: FulfillmentEn
     p['result'] !== 'validated' || p['settlement_eligibility'] !== true
   ) {
     return Response.json({ ok: false, reason: 'event_not_canonical' }, { status: 400 });
+  }
+  // MESSAGES-PARTAGES — the canon fact whole, checked after the old refusals.
+  const canon = DeliveryValidatedEventSchema.safeParse(raw);
+  if (!canon.success) {
+    return Response.json({ ok: false, reason: 'event_not_canonical', field: champRefuse(canon.error.issues) }, { status: 400 });
   }
   const stub = env.FULFILLMENT.get(env.FULFILLMENT.idFromName(BOOK_NAME));
   return stub.fetch(

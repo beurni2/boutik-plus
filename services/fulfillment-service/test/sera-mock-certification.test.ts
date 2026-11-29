@@ -13,23 +13,26 @@ describe('Séra pickup-consumer mock — certified by the pinned §3 suite', () 
     }
   });
 
-  it('consumer law: NO PICKUP BEFORE READINESS — an unready signal is refused, a ready one accepted, duplicates absorbed', async () => {
+  it('consumer law: only a canon readiness fact opens a pickup — one per order, a redelivery absorbed, anything else refused closed', async () => {
     const mock = new SeraPickupConsumerMock();
     const { delivered } = await mock.emit('t1', {});
-    const [accepted, challengeIssued, ready] = delivered.map((d) => d.event);
-    // The first two events carry readinessConfirmed=false — no pickup from them.
-    expect(mock.consumePickupSignal(accepted!)).toEqual({ accepted: false, reason: 'not_a_readiness_signal' });
-    expect(mock.consumePickupSignal(challengeIssued!)).toEqual({ accepted: false, reason: 'not_a_readiness_signal' });
-    expect(mock.hasPickupFor('order_t1')).toBe(false);
-    // fulfillment.ready.v1 with readinessConfirmed=true → pickup exists, once.
-    expect(mock.consumePickupSignal(ready!)).toEqual({ accepted: true, duplicate: false });
-    expect(mock.consumePickupSignal(ready!)).toEqual({ accepted: true, duplicate: true });
-    expect(mock.hasPickupFor('order_t1')).toBe(true);
-    // A ready-named event whose payload says NOT confirmed is refused closed.
-    const lying = { ...ready!, payload: { ...ready!.payload, readinessConfirmed: false } };
-    expect(mock.consumePickupSignal(lying)).toEqual({ accepted: false, reason: 'no_pickup_before_readiness' });
-    // A non-contract payload is refused closed.
-    const drifted = { ...ready!, payload: { ...ready!.payload, buyerDropCode: '4242' } };
-    expect(mock.consumePickupSignal(drifted)).toEqual({ accepted: false, reason: 'payload_not_contract_shaped' });
+    const facts = delivered.map((d) => d.event);
+    expect(facts).toHaveLength(3);
+    for (const [i, fact] of facts.entries()) {
+      expect(mock.consumePickupSignal(fact), `fact ${i + 1}`).toEqual({ accepted: true, duplicate: false });
+    }
+    for (const n of [1, 2, 3]) expect(mock.hasPickupFor(`order_t1_${n}`), `order_t1_${n}`).toBe(true);
+    // The at-least-once wire: the same command delivered again opens nothing new.
+    expect(mock.consumePickupSignal(facts[0]!)).toEqual({ accepted: true, duplicate: true });
+
+    const fresh = new SeraPickupConsumerMock();
+    // Readiness is never taken back on this wire: `ready: false` is no readiness fact.
+    const unready = { ...facts[0]!, payload: { ...facts[0]!.payload, ready: false } };
+    expect(fresh.consumePickupSignal(unready)).toEqual({ accepted: false, reason: 'payload_not_contract_shaped' });
+    const drifted = { ...facts[0]!, payload: { ...facts[0]!.payload, buyerDropCode: '4242' } };
+    expect(fresh.consumePickupSignal(drifted)).toEqual({ accepted: false, reason: 'payload_not_contract_shaped' });
+    const otherName = { ...facts[0]!, name: 'fulfillment.accepted.v1' };
+    expect(fresh.consumePickupSignal(otherName)).toEqual({ accepted: false, reason: 'not_a_readiness_signal' });
+    expect(fresh.hasPickupFor('order_t1_1')).toBe(false);
   });
 });
