@@ -3,6 +3,62 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-11-29 · LIGNES-VRAIES-1 + SEAMS-REELS-1 + MESSAGES-PARTAGES-1 + REVEIL-2 — the board lines drive the real offer Worker, the code checks cross to Séra's real service, every shared message is checked at both ends, and a fact written during the outbox walk leaves when the walk ends · lane B · on the branch, NOT merged, NOT deployed
+
+**Founder.** The batch 10 plan he approved (2026-11-28 23:18 UTC, « you can start the next batch »): « The messages between apps get one shared shape in the canon, checked at both ends. » « Tests cross from one repository to another on the real messages. Stand-ins that imitate a message nobody sends are replaced. » « Board lines check the running code, not a copy of the rule. » On the shapes (23:57 UTC): « Yes, as a bare number » (the supplier's reference number rides the readiness fact and `delivery.validated.v1` only) and « Shape them as they are ». On the cards of 2026-11-29 (03:31 UTC): « Fix it in this batch » (the order timer, its Boutik+ twin included) and « Yes, add the one line » (the no-consumer-storefront allow line below).
+
+**Lane.** Lane B, five slices, integrated on the designated branch: `3edbf7f` (LIGNES-VRAIES-1), `c75fafb` (the readiness suite's challenge time, coordinator), `fb2c92e` (SEAMS-REELS-1), `bfdee17` (canon pin 3.30.0, coordinator), `0d658b2` and `819f157` (MESSAGES-PARTAGES-1), `e6d049e` (the verifiers' findings), `ac0b300` and `a699031` (REVEIL-2), `c8f69c0` (the allow line, coordinator).
+
+**Spec.**
+- Execution Contract §3: « Before replacing a mock with the live sibling, both the live producer and the mock MUST pass the same conformance suite. A green run against an obedient mock is not evidence the integration works. »
+- Ten Laws #3: the readiness challenge and every drop code stay where they are; `buyerDropCode` never appears in seller or readiness evidence. Spec §1 / B+I-15: no consumer storefront or checkout in Boutik+.
+- CLAUDE.md §6bis: « A port that exists is not a port that is called … verify the anchor actually matched before drawing any conclusion. » §9.7: « Tests that pass without asserting the invariant they claim to protect. »
+
+**What changed.**
+- *Board lines.* Two e2e files on the bundled offer Worker each carry a new board line: readiness (both doors refuse by name before acceptance; only the honest road readies an order and only then sends its readiness to Séra; a drop code, an undeclared field, an expired or a wrong challenge is refused by name with the book unchanged and nothing sent) and publishing (only the founder's key opens the create door, only for a supplier whose code he minted and did not revoke). The four readiness and two publish lines stay, relabelled as the reference libraries they check. Both new lines run by package name with `--fail-if-no-match`, so a name that matches nothing fails instead of passing on zero tests. The readiness suite's challenge lives 3 s instead of 300 ms in its tests, so a busy machine cannot outlive it; the expiry case still waits it out.
+- *Crossings.* The pickup and return code checks cross to Séra's real logistics and custody Workers, started on the date and flags in Séra's own wrangler.toml files. The order's whole row on the offer book is compared before and after each wrong or foreign code, and no readiness challenge ever reaches Séra.
+- *The canon.* Contracts, certification and kernel-types move to platform-contracts `c911164` (3.30.0); the four canon docs that changed since 3.26.0 are copied (drift-check OK, 12 docs).
+- *Shared shapes.* What Boutik+ sends Séra (the readiness fact, the pickup and return code-check asks) is composed against and checked by its canon shape before it leaves: a readiness that does not fit parks with reason `not_canonical` and is never sent; an ask that does not fit gets the answer Séra-out-of-reach gets. What Boutik+ receives is parsed after the old refusals, so each still answers byte for byte: Séra's code-check answer (a misfit answers as an unreadable one, 503 `sera_unreachable`), the relayed delivery events (400 `event_not_canonical`, naming the field), the stock hold and release (400 `malformed`, naming the param). The two Séra stand-ins draw the canon readiness fact and certify 8 of 8. Nothing a real message carries changes.
+- *The outbox walk's wake.* When a walk of the book's outbox ends with a retry to book, it keeps any earlier wake already set for the book, such as the one a readiness confirmed during the walk asked for. A sibling row still waits its own turn on the ladder.
+- *Allow line.* The no-consumer-storefront gate lists the new walk test, which names the Shop+ storefront Worker only as the delivery-target binding (the founder's word).
+
+**Evidence.**
+- Lanes: every new test red first for the right reason, then green; each sender check deleted turns its own planted-row case red (a row forged in workerd's SQLite, same length, anchor counted, Worker revived on the same storage); load-bearing lines mutated, each anchor once, restored by sha.
+- Coordinator: diffs read line by line; the bad-filter line exits 1 with the flag and 0 without; the walk test re-run on SQLite-backed objects: 3 of 3, and the old end-of-walk line put back (byte-identical to `e6d049e`) turns its third case red, restored. Full board on a fresh clone at `ac0b300`: build and typecheck OK, every package's tests green (offer 699, supplier app 1475, media 285, service-auth 186, fulfillment 45), every gate green but the one allow line then waiting on the founder; at `c8f69c0` that gate passes (one hit, printed as allowed) and its negative fixture fails.
+
+**Verifier.** One fresh-context pass per slice, handled once, never re-verified. LIGNES-VRAIES-1: 0 blocker, 1 should-fix (the zero-test lines), 2 notes; fixed in `e6d049e`. SEAMS-REELS-1: 0 blocker, 2 should-fix (Séra's dates and flags; the whole row), 5 notes; fixed in `e6d049e`. MESSAGES-PARTAGES-1: one major (a rename does not prove a sender check is called), fixed by the planted-row cases in `819f157`; a malformed hold or release for an unknown product now answers 400 `malformed` where it answered 404, because the shape is checked before the product is looked up (no app sends such a body). REVEIL-2: 0 blocker, 0 should-fix, 3 notes; the test now runs on the backend production declares (`a699031`).
+
+**Not checked.** No live service was called from here.
+
+**Still open (follow-ons, not this batch).**
+- No custody read shows the return keys armed without giving a key back, so the pickup seam's bounded handover retry stays (commented in the file).
+- The counting storage double still reports the running alarm's own time during a walk, where workerd reports none; no assertion depends on it.
+- The end-of-walk branch for a failed timer read has no test; workerd cannot be made to fail that read.
+- Other open items are held in the private batch record until their fixes deploy.
+
+---
+
+## 2026-11-28 · RESTAURATION-1 + CORBEILLE-PHOTO-1 + AVERT-EFFACER-1 — MERGED; offer, photo and web services DEPLOYED; supplier app PUBLISHED
+
+**Founder.** His three answers to the batch 9 report, as recorded in the entry below, then « and go you can all merge them » (2026-11-28 22:27 UTC). He approved each deploy in the `production` environment and wrote « all done » (23:05 UTC) and « done » (23:13 UTC).
+
+**His ruling beside the canon.** The master reference §9.1 says « Ops never edits the ledger. No human ever "just fixes" money. » A rewind brings a whole book back to an earlier moment by hand. By his ruling it stays as built: a disaster tool only, started by his own approval alone, with the workflow run and the service log as its record. No second approver is added.
+
+**The warning's review.** One fresh-context pass on the reword, handled once, not re-verified: 0 blocker, 0 major, 1 minor, 1 note. It checked the words against the code: both erase paths in the offer book collect every media ref (both hero pictures, the proof, the detail photos, the video); the console takes each one down; the photo service copies only `image/*` objects (photos and their tiles) to the bin and erases videos at once; the bin keeps exactly 30 days and is swept daily. Copy-lint 990 entries, 0 violations; the walk red on the old catalog; 21 of 21 console walks. *Minor:* the words are true only once the photo service with the bin is live, so the console must never go out first. Handled: the web deploy was dispatched only after media-deploy 19 was green with its provenance check; a rollback of the photo service to before the bin needs the console rolled back with it. *Note:* « tout de suite » is his own word (« erase videos at once »); an edge or browser copy can still answer for up to an hour after any take-down, photos and videos alike, as the 2026-08-11 entry records. Kept as a deliberate choice; the words are unchanged.
+
+**Merge.** PR #16 merged as `4efc437` (merge commit, the branch shas kept). On main: ci 421 green on its first attempt · expo-preview 276 green, the supplier app published from main's newest commit.
+
+**Deployed from main at `4efc437`, in this order.**
+- media-deploy 19 (id 46198225716) green: it waited for the founder's approval, the guard passed, wrangler reported « schedule: 17 3 * * * » (the daily bin sweep), no key change open, and « PROVENANCE OK — live media Worker is 4efc437be8af884f40b66e80f35ebafba3468aae speaking canon 3.26.0. »
+- offer-deploy 57 (id 46198228368) green: guard passed, the Séra intake key and the supplier attestations written as before, and « PROVENANCE OK — live Worker is 4efc437be8af884f40b66e80f35ebafba3468aae speaking canon 3.26.0. »
+- web-deploy 98 (id 46199899268) green, after media-deploy: never-ships list clean, offline shell registered, « web-size OK — console first load: 527.7 KB gzip (540316 B) … within the signed ceiling of 530.0 KB (542720 B) »; 2 404 B of room left.
+
+**Not checked.** The live services were not called from here. No restore and no photo `ramener` has been run; each is started only on the founder's own word naming it. The first daily sweep runs at 03:17 UTC and has nothing to erase for 30 days.
+
+**Still open.** The console has 2 404 B of room under its size ceiling. Other items as named in the slice entries below.
+
+---
+
 ## 2026-11-28 · AVERT-EFFACER-1 — the console's warning before erasing a supplier says his photos wait 30 days · coordinator · on the branch; the founder's « go » for batch 9 (22:27 UTC) covers its merge and release
 
 **Founder.** His three answers to the batch 9 report (2026-11-28): « Yes, my tap alone » (22:25 UTC) — a rewind stays a disaster-only tool started by his tap alone, the run and the service log its record, his ruling beside the canon line « Ops never edits the ledger »; « Say photos wait 30 days » (22:26 UTC) — this entry; « No, erase videos at once » (22:26 UTC) — videos stay as built.

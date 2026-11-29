@@ -23,18 +23,15 @@ import {
 
 const AT = '2026-07-10T09:00:00.000Z';
 
+/**
+ * MESSAGES-PARTAGES — three canon readiness facts (`ReadinessMessageV1`), one
+ * per order, the drawing Boutik+ really sends. Acceptance and the challenge
+ * never ride this wire, and no `supplierRef` here, as the canon reference.
+ */
 function readinessSequence(seed: string) {
-  const payload = (readinessConfirmed: boolean) => ({
-    orderId: `order_${seed}`,
-    packageId: `pkg_${seed}`,
-    readinessConfirmed,
-    at: AT,
-  });
-  return [
-    { name: 'fulfillment.accepted.v1' as const, payload: payload(false) },
-    { name: 'seller.readiness_challenge_issued.v1' as const, payload: payload(false) },
-    { name: 'fulfillment.ready.v1' as const, payload: payload(true) },
-  ];
+  const payload = (n: number) => ({ orderId: `order_${seed}_${n}`, ready: true as const, asOf: AT });
+  // The event name is the harness's label, not what travels: the fact goes to Séra unwrapped.
+  return [1, 2, 3].map((n) => ({ name: 'fulfillment.ready.v1' as const, payload: payload(n) }));
 }
 
 export class SeraPickupConsumerMock implements MockAdapter {
@@ -98,9 +95,10 @@ export class SeraPickupConsumerMock implements MockAdapter {
   }
 
   /**
-   * Consumer side: Séra accepts a pickup signal ONLY from a canonical
-   * fulfillment.ready event with readinessConfirmed=true — "no pickup task
-   * before readiness" seen from the consuming end. Duplicates absorb.
+   * Consumer side: Séra opens a pickup ONLY from a canon readiness fact —
+   * "no pickup task before readiness" seen from the consuming end. The canon
+   * shape carries `ready: true` and nothing else, so an unready or drifted
+   * fact fails the shape itself. Duplicates absorb.
    */
   consumePickupSignal(raw: unknown): { accepted: boolean; duplicate?: boolean; reason?: string } {
     const parsed = PlatformEventSchema.safeParse(raw);
@@ -109,13 +107,11 @@ export class SeraPickupConsumerMock implements MockAdapter {
     if (event.name !== 'fulfillment.ready.v1') return { accepted: false, reason: 'not_a_readiness_signal' };
     const payload = this.producerSchema.safeParse(event.payload);
     if (!payload.success) return { accepted: false, reason: 'payload_not_contract_shaped' };
-    const p = event.payload as { orderId: string; readinessConfirmed: boolean };
-    if (p.readinessConfirmed !== true) return { accepted: false, reason: 'no_pickup_before_readiness' };
     if (this.consumedCommandIds.has(event.envelope.command_id)) {
       return { accepted: true, duplicate: true };
     }
     this.consumedCommandIds.add(event.envelope.command_id);
-    this.readyOrders.add(p.orderId);
+    this.readyOrders.add(payload.data.orderId);
     return { accepted: true, duplicate: false };
   }
 

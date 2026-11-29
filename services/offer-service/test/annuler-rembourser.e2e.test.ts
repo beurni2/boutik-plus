@@ -431,7 +431,7 @@ describe('F-08 + F-61 — a rider\'s refusal at pickup is written on the order, 
           command_id: `delivered-${LIVREE}`, correlation_id: `corr-${LIVREE}`,
           aggregateVersion: 12, actor: 'sera:custody', serverTime: T2, version: 'v1',
         },
-        payload: { order_id: LIVREE, task_id: `task-${LIVREE}`, result: 'validated', settlement_eligibility: true },
+        payload: { order_id: LIVREE, task_id: `task-${LIVREE}`, validation_id: `val-${LIVREE}`, result: 'validated', settlement_eligibility: true, supplier_ref: SUPPLIER_A },
       },
       `Bearer ${FULFILL_SECRET}`,
     );
@@ -485,7 +485,7 @@ describe('F-33 — no product and no supplier vanishes while a buyer is paying f
   const hold = (pv: string, reservationId: string) =>
     post('/fulfillment/stock-hold', { productVersionId: pv, reservationId, orderId: `ord-${reservationId}` }, `Bearer ${FULFILL_SECRET}`);
   const release = (pv: string, reservationId: string) =>
-    post('/fulfillment/stock-hold/release', { productVersionId: pv, reservationId }, `Bearer ${FULFILL_SECRET}`);
+    post('/fulfillment/stock-hold/release', { productVersionId: pv, reservationId, reason: 'payment_failed' }, `Bearer ${FULFILL_SECRET}`);
   // The WHOLE inventory, not his list: a cut supplier's products leave his
   // list, and « nothing purged » must be read where they still are.
   const listed = async (supplierId: string) =>

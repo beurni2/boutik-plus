@@ -176,7 +176,7 @@ describe('THE DOORS ARE SHOP+’S — the intake credential alone opens them', (
     expect((await hold(mf, { productVersionId: PV, orderId: 'o' })).status).toBe(400);
     expect((await hold(mf, { productVersionId: PV, reservationId: 'r' })).status).toBe(400);
     expect((await hold(mf, { productVersionId: 'pv-jamais-vu', reservationId: 'r', orderId: 'o' })).status).toBe(404);
-    expect((await release(mf, { productVersionId: 'pv-jamais-vu', reservationId: 'r' })).status).toBe(404);
+    expect((await release(mf, { productVersionId: 'pv-jamais-vu', reservationId: 'r', reason: 'payment_failed' })).status).toBe(404);
   });
 });
 
@@ -232,7 +232,7 @@ describe('THE HOLD — one unit set aside, seen by every reader, given back or c
     expect((await projection(mf, PV)).json.value?.available).toBe(0);
     // the hold is gone: releasing it now is « nothing to release » (a stale
     // hold left on top of the consumed unit would answer `released` here)
-    expect((await release(mf, { productVersionId: PV, reservationId: 'res-b', reason: 'cancelled' })).json['status']).toBe('idempotent');
+    expect((await release(mf, { productVersionId: PV, reservationId: 'res-b', reason: 'payment_failed' })).json['status']).toBe('idempotent');
     expect(await postIntake('ord-b', PV)).toBe(200);
     expect((await journal(OFFER)).rows).toHaveLength(2);
   });
@@ -251,7 +251,7 @@ describe('THE HOLD — one unit set aside, seen by every reader, given back or c
     // the confirmed sale finds the hold by its ORDER id, whichever reservation id it wears
     expect(await postIntake('ord-k', 'pv-hold-rekey')).toBe(200);
     expect((await journal('offer-hold-rekey')).rows!.map((r) => [r.kind, r.from, r.to])).toEqual([['declare', 0, 1], ['vendu', 1, 0]]);
-    expect((await release(mf, { productVersionId: 'pv-hold-rekey', reservationId: 'res-k2', reason: 'cancelled' })).json['status']).toBe('idempotent');
+    expect((await release(mf, { productVersionId: 'pv-hold-rekey', reservationId: 'res-k2', reason: 'payment_failed' })).json['status']).toBe('idempotent');
   });
 
   it('a sale that never held (an older flow) consumes exactly as before this slice', async () => {
@@ -319,6 +319,6 @@ describe('EXPIRY — a hold nobody confirms or releases frees itself (the net ag
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${FULFILL_SECRET}` },
       body: JSON.stringify(confirmedEvent('ord-ttl-a', 'pv-hold-ttl')),
     }).then((r) => r.status)).toBe(200);
-    expect((await release(mfTtl, { productVersionId: 'pv-hold-ttl', reservationId: 'res-ttl-b', reason: 'cancelled' })).json['status']).toBe('released');
+    expect((await release(mfTtl, { productVersionId: 'pv-hold-ttl', reservationId: 'res-ttl-b', reason: 'payment_failed' })).json['status']).toBe('released');
   });
 });

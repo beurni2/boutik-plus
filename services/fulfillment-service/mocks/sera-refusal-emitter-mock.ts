@@ -15,9 +15,10 @@ import {
  * SÉRA PICKUP-REFUSAL EMITTER MOCK (WO-2.6 §3) — the counterparty whose
  * mismatch/damage refusal at pickup verification is the seller-fault signal
  * Boutik+ consumes (sera's WO-1.3 emission, consumed here until assembly).
- * Readiness domain: the certified sequence models readiness CONFIRMED then
- * INVALIDATED by the refused verification (readinessConfirmed:false — the
- * package is no longer pickup-eligible). §3-misbehaving: duplicates,
+ * Readiness domain: the certified stream is two canon readiness facts
+ * (`ReadinessMessageV1`, MESSAGES-PARTAGES). Readiness is never taken back on
+ * that wire, so the refused verification rides only the refusal signal
+ * below. §3-misbehaving: duplicates,
  * out-of-order, delay, stale reads, timeout, partial failure. The full
  * canonical refusal event (protection.claim_opened.v1, sera's exact payload
  * keys) is exposed separately for consumer tests — it is NOT a readiness-
@@ -36,20 +37,12 @@ export class SeraRefusalEmitterMock implements MockAdapter {
       await sleep(1);
       throw new MockTimeoutError(`sera-refusal-emitter: simulated timeout for seed ${seed}`);
     }
-    const payload = (readinessConfirmed: boolean) => ({
-      orderId: `order_${seed}`,
-      packageId: `pkg_${seed}`,
-      readinessConfirmed,
-      at: AT,
-    });
-    let events: PlatformEvent[] = [
-      { name: 'fulfillment.ready.v1' as const, payload: payload(true) },
-      // The refused verification invalidates readiness — the package must be
-      // corrected and re-readied before any new pickup (WO-2.6 corrective flow).
-      { name: 'pickup.verification_recorded.v1' as const, payload: payload(false) },
-    ].map((entry, index) =>
+    // No `supplierRef`, as the canon reference. The event name is the
+    // harness's label, not what travels: the fact goes to Séra unwrapped.
+    const payload = (n: number) => ({ orderId: `order_${seed}_${n}`, ready: true as const, asOf: AT });
+    let events: PlatformEvent[] = [1, 2].map((n, index) =>
       PlatformEventSchema.parse({
-        name: entry.name,
+        name: 'fulfillment.ready.v1',
         envelope: {
           command_id: `cmd_refusal_${seed}_${index + 1}`,
           correlation_id: `corr_${seed}`,
@@ -58,7 +51,7 @@ export class SeraRefusalEmitterMock implements MockAdapter {
           serverTime: new Date().toISOString(),
           version: 'v1',
         },
-        payload: entry.payload,
+        payload: payload(n),
       }),
     );
     if (controls.duplicate) {

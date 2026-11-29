@@ -160,7 +160,7 @@ describe('F-03 — the count takes off the parcels still waiting for the rider (
       {
         name: 'delivery.validated.v1',
         envelope: { command_id: 'delivered-ord-sv-a', correlation_id: 'corr-ord-sv-a', aggregateVersion: 12, actor: 'sera:custody', serverTime: T0, version: 'v1' },
-        payload: { order_id: 'ord-sv-a', task_id: 'task-ord-sv-a', result: 'validated', settlement_eligibility: true },
+        payload: { order_id: 'ord-sv-a', task_id: 'task-ord-sv-a', validation_id: 'val-ord-sv-a', result: 'validated', settlement_eligibility: true, supplier_ref: SUPPLIER },
       },
       `Bearer ${FULFILL_SECRET}`,
     );
