@@ -56,12 +56,17 @@ jobs:
           trap 'rm -f "$GIT_CONFIG_GLOBAL"' EXIT
           pnpm install --frozen-lockfile
       # The cross-repo proofs read their neighbours beside this checkout, never through an env var: turbo's strict env drops it from the test tasks.
+      # A run for a batch's branch is proved against each neighbour's branch of the same name, when it holds the neighbour's main; every other run against the neighbour's main.
       - name: Clone sera beside the checkout
         working-directory: ${{ github.workspace }}/..
-        run: git clone --depth 1 https://github.com/beurni2/sera sera
+        env:
+          HEAD_REF: ${{ github.head_ref || github.ref_name }}
+        run: bash "$GITHUB_WORKSPACE/scripts/neighbour-clone.sh" sera
       - name: Clone platform beside the checkout
         working-directory: ${{ github.workspace }}/..
-        run: git clone --depth 1 https://github.com/beurni2/platform platform
+        env:
+          HEAD_REF: ${{ github.head_ref || github.ref_name }}
+        run: bash "$GITHUB_WORKSPACE/scripts/neighbour-clone.sh" platform
       - name: Clone platform-ancien (the fund book's previous reading, ae0b76e) beside the checkout
         working-directory: ${{ github.workspace }}/..
         run: |
@@ -71,7 +76,9 @@ jobs:
           git -C platform-ancien checkout FETCH_HEAD
       - name: Clone shop-plus beside the checkout
         working-directory: ${{ github.workspace }}/..
-        run: git clone --depth 1 https://github.com/beurni2/shop-plus shop-plus
+        env:
+          HEAD_REF: ${{ github.head_ref || github.ref_name }}
+        run: bash "$GITHUB_WORKSPACE/scripts/neighbour-clone.sh" shop-plus
       # The lost-parcel walk binds Séra's logistics Worker to Séra's own custody Worker, so both are built.
       - name: Build sera's logistics and custody bundles
         working-directory: ${{ github.workspace }}/../sera
