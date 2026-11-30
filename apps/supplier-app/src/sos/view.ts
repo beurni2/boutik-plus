@@ -2,7 +2,8 @@ import { t } from '../i18n';
 
 /** Who raised it: what the strip may say about the rider, and nothing more. */
 export interface QuiSos {
-  readonly riderId: string;
+  /** null: no rider was signed in on the phone that raised it. */
+  readonly riderId: string | null;
   readonly nom: string | null;
   readonly telephone: string | null;
 }
@@ -35,6 +36,8 @@ export function phraseRecu(iso: string, maintenant: Date): string {
 
 /** The name he typed (or the id Séra gave), and the phone he typed when there is one. */
 export function titreSos(o: QuiSos): string {
+  // Nobody was signed in: Séra holds no name and no number to give.
+  if (o.riderId === null) return t('sos.titre_inconnu');
   const nom = o.nom ?? o.riderId;
   const tel = o.telephone?.trim() ?? '';
   return tel === '' ? t('sos.titre').replace('{nom}', nom) : t('sos.titre_tel').replace('{nom}', nom).replace('{tel}', tel);

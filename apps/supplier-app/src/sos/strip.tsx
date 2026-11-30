@@ -180,11 +180,14 @@ function CarteSos({ o, maintenant, envoi, onRepondre }: { o: SosOuvert; maintena
   return (
     <Card style={{ gap: 8 }}>
       <Banner tone="danger">{titreSos(o)}</Banner>
+      {o.riderId === null ? <Text style={CORPS}>{t('sos.sans_nom')}</Text> : null}
       {recu !== '' ? <Text style={CORPS}>{recu}</Text> : null}
-      <Text style={CORPS}>{phraseCourse(o.enCourse)}</Text>
+      {/* No course line when the phone did not say: « Pas en course » would be false. */}
+      {o.enCourse !== null ? <Text style={CORPS}>{phraseCourse(o.enCourse)}</Text> : null}
       {envoi === 'echec' ? <Text style={CORPS}>{t('sos.ack_echec')}</Text> : null}
+      {/* With no rider there is no number to call: the label promises only that he saw it. */}
       <C07BtnPrimary
-        label={envoi === 'envoi' ? t('sos.envoi') : t('sos.vu')}
+        label={envoi === 'envoi' ? t('sos.envoi') : o.riderId === null ? t('sos.vu_sans_nom') : t('sos.vu')}
         icon="check"
         disabled={envoi === 'envoi'}
         onPress={onRepondre}

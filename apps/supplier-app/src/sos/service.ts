@@ -28,13 +28,15 @@ export const SOS_PAR = 'founder';
 
 export interface SosOuvert {
   readonly commandId: string;
-  readonly riderId: string;
+  /** null: raised on a phone where nobody was signed in (Séra marks it `unnamed`). */
+  readonly riderId: string | null;
   /** The name he typed on the roster; null when the roster was not read. */
   readonly nom: string | null;
   /** The « Téléphone (alias) » he typed; null when absent or not read. */
   readonly telephone: string | null;
-  /** The phone said it was on a course when the alert left. */
-  readonly enCourse: boolean;
+  /** The phone said it was on a course when the alert left; null when no rider
+   *  was signed in, because then the phone did not say. */
+  readonly enCourse: boolean | null;
   /** When Séra received it (Séra's clock). */
   readonly recuA: string;
 }
@@ -76,8 +78,12 @@ function ouvertsDe(body: unknown): Omit<SosOuvert, 'nom' | 'telephone'>[] | null
     const i = brut as Record<string, unknown>;
     const commandId = texte(i['commandId']);
     const riderId = texte(i['riderId']);
-    if (i['state'] !== 'open' || commandId === null || riderId === null) continue;
-    ouverts.push({ commandId, riderId, enCourse: texte(i['activeCourseId']) !== null, recuA: texte(i['receivedAt']) ?? '' });
+    // A rider in danger need not sign in first: Séra then holds the alert with
+    // no rider and says so by name. Any other row without a rider is not read.
+    const sansNom = i['riderId'] === null && i['unnamed'] === true;
+    if (i['state'] !== 'open' || commandId === null || (riderId === null && !sansNom)) continue;
+    // `activeCourseId: null` on an unnamed alert means « not said », never « not on a course ».
+    ouverts.push({ commandId, riderId, enCourse: sansNom ? null : texte(i['activeCourseId']) !== null, recuA: texte(i['receivedAt']) ?? '' });
   }
   return ouverts.sort((a, b) => (a.recuA < b.recuA ? 1 : a.recuA > b.recuA ? -1 : 0));
 }
@@ -123,14 +129,18 @@ export function httpSosService(
       if (sos.kind !== 'ok') return sos;
       const ouverts = ouvertsDe(sos.body);
       if (ouverts === null) return { kind: 'refused', reason: 'unreadable' };
-      if (ouverts.length === 0) return { kind: 'ok', ouverts: [] };
+      // An alert with no rider has nobody to look up: the roster is read only for named ones.
+      if (!ouverts.some((o) => o.riderId !== null)) return { kind: 'ok', ouverts: ouverts.map((o) => ({ ...o, nom: null, telephone: null })) };
       // The names are a courtesy: a roster that cannot be read leaves the
       // rider ids Séra gave, and never holds an alert back.
       const roster = await call('/ops/riders', { method: 'GET' });
       const fiches = roster.kind === 'ok' ? fichesDe(roster.body) : new Map<string, { nom: string | null; telephone: string | null }>();
       return {
         kind: 'ok',
-        ouverts: ouverts.map((o) => ({ ...o, nom: fiches.get(o.riderId)?.nom ?? null, telephone: fiches.get(o.riderId)?.telephone ?? null })),
+        ouverts: ouverts.map((o) => {
+          const fiche = o.riderId === null ? undefined : fiches.get(o.riderId);
+          return { ...o, nom: fiche?.nom ?? null, telephone: fiche?.telephone ?? null };
+        }),
       };
     },
 
