@@ -124,6 +124,42 @@ jobs:
           fi
           printf '%s' "${SERA_INTAKE_SECRET}" | pnpm exec wrangler secret put SERA_INTAKE_SECRET
 
+      # The key just armed must be the one Séra holds for Boutik+, and only for
+      # Boutik+'s own door. With a key Séra holds, an empty body is refused by
+      # name (400 « malformed ») and nothing is recorded; a key it does not
+      # hold gets its uniform 401. Shop+'s door must answer 401 to this
+      # key. The key goes in a header and never reaches the log.
+      - name: Check that Séra accepts this key on Boutik+'s door, and only there
+        env:
+          SERA_INTAKE_BASE: ${{ vars.SERA_INTAKE_BASE }}
+          SERA_INTAKE_SECRET: ${{ secrets.SERA_INTAKE_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SERA_INTAKE_BASE}" ] || [ -z "${SERA_INTAKE_SECRET}" ]; then
+            echo "::warning title=Cle Sera non verifiee::SERA_INTAKE_BASE or SERA_INTAKE_SECRET is absent, so the key could not be checked against Séra."
+            exit 0
+          fi
+          probe() {
+            curl -sS -o /dev/null -w '%{http_code}' --max-time 20 -X POST "${SERA_INTAKE_BASE%/}$1" \
+              -H 'Content-Type: application/json' -H "Authorization: Bearer ${SERA_INTAKE_SECRET}" -d '{}' || true
+          }
+          OWN=$(probe /intake/readiness)
+          OTHER=$(probe /intake/funding)
+          echo "Séra, Boutik+'s door: HTTP $OWN (400 expected) · Shop+'s door: HTTP $OTHER (401 expected)"
+          if [ "$OWN" = "401" ]; then
+            echo "::error title=Cle Sera refusee::Séra does not hold this key for Boutik+. Every delivery to Séra is refused until Boutik+'s SERA_INTAKE_SECRET and Séra's SERA_INTAKE_BOUTIK_SECRET hold the same value."
+            exit 1
+          fi
+          if [ "$OWN" != "400" ]; then
+            echo "::error title=Cle Sera non verifiee::Séra answered HTTP $OWN, so the key could not be checked. Re-run this workflow once Séra answers."
+            exit 1
+          fi
+          if [ "$OTHER" != "401" ]; then
+            echo "::error title=Cle Sera trop large::this key also opens Shop+'s door on Séra (HTTP $OTHER). Each app must hold its own key."
+            exit 1
+          fi
+          echo "KEY OK — Séra accepts this key on Boutik+'s door, and only there."
+
       # ═══ THE FOUNDER'S ATTESTATION, WRITTEN WITH THE DEPLOY ═══
       #
       # SELLER-TIER-WIRE-1. `VERIFIED_SUPPLIERS` is the list of supplier ids the
