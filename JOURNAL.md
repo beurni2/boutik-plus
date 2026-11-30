@@ -3,6 +3,27 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-11-30 · SOS-SANS-NOM-1 + BOITE-CLES-1 + CLE-SERA-SONDE-1 + VOISINS-LOT-1 — the console shows an SOS from a phone where nobody was signed in, every key a workflow reads lives in its environment, a release checks its Séra key, and a batch is proved against its neighbours' batch · lane B19 + coordinator · on the branch, NOT merged, NOT deployed
+
+**Founder.** Batch 11 « go » (2026-11-30 16:13 UTC), on the plan shown to him. His cards the same minute: « Send it, coursier inconnu » (the alert leaves the phone with no name and the desk sees it as « coursier inconnu ») and « Only after your go » (this work stays on this machine until he answers the report).
+
+**Spec.** docs/Sera-Building-Plan.md SE7.1: « SOS from every rider flow; ack within SLA (named); … persistent signal until ack. » Séra's journal, 2026-08-07: « A rider in danger must not have to sign in first. … Dispatch can act on « someone has this app open, something is wrong, here is coarse location » even with no rider named. » No location exists and none is claimed. The SOS desk's own rule (service.ts header): « an answer this port cannot read is said as unread, never as « no alert » ».
+
+**What changed.**
+- *The SOS strip (SOS-SANS-NOM-1, lane B19, `2580581`).* The console's SOS port reads an open alert that Séra holds with no rider (`riderId: null` and `unnamed: true`) as an open alert. A row with no rider and no such mark stays unread, as before. The roster is never asked about an alert with no rider. The card says « SOS d'un coursier inconnu », then « Envoyé d'un téléphone où personne n'était connecté. Pas de nom, pas de numéro. », then the received time as today. It has no course line, because the phone did not say. Its button is « J'ai vu cette alerte » (the named card keeps « J'ai vu, j'appelle »). The answer is the same request with the same failure line, and only Séra's book saying « acknowledged » removes the card. Three new catalog lines, register neutral. Named alerts are unchanged. Ships with Séra's SOS-VRAI-1.
+- *Keys in their box (BOITE-CLES-1).* The Expo token and the live check's ops key are secrets of the « publication » environment (main only); the preview publish and the live check read them there. `deploy-chain-locked` gains three rules (identical body in all four repositories): a key is read only inside the environment that holds it and never handed over whole, `pages` and `id-token` write are never top-level, and a hidden dispatch input never passes through `${{ }}`. PREVIEW.md says where the Expo token goes.
+- *The release's Séra key (CLE-SERA-SONDE-1).* After arming the key, an offer release posts an empty body to Séra's readiness door (400 « malformed » means the key is held) and to the funding door (it must be 401). Otherwise it stops with a plain error; with no base or no key it warns and goes on.
+- *The neighbours a batch is proved against (VOISINS-LOT-1).* The board clones Séra, platform and Shop+ through `scripts/neighbour-clone.sh`: on a batch's branch, each neighbour's branch of the same name when that branch holds the neighbour's main; the neighbour's main otherwise. It prints the commit it used. The fund book's earlier reading stays pinned.
+
+**What did not change.** No money, offer, custody or photo rule; no stored record; the named SOS card, its order and its answer.
+
+**Evidence (lane B19, re-run by the coordinator).** Reds first (« 4 failed | 2 passed »), then green. Seam on Séra's real Worker at SOS-VRAI-1's commit: the rider app's own SOS path raises with no code and leaves by the door for alerts with no name; Séra's book holds `riderId: null, unnamed: true` with no phone id; the console's own port reads it with no roster call, reads a named alert beside it newest first with the roster asked once, answers the unnamed one; the book then shows it acknowledged by the founder and the named one still open. Screen walks on the real console: three on Séra's real Worker and four on a stand-in held key for key to the real door (the card shows and is answered; a failed answer shows the failure line and stays answerable; a named card beside it unchanged). Re-run here: the four new files plus the two named-SOS real-Worker files, 24/24 on Séra's real Worker; M4 (a row with no rider and no mark shown) red, restored byte-identical. Lane: supplier-app suite 1434 passed / 54 skipped, typecheck exit 0, copy-lint 993 entries 0 violations, no-emoji OK; the named-SOS suite 24/24 on the new Séra bundle; M1 to M4 red, each restored byte-identical.
+**Evidence (coordinator, workflows).** `deploy-chain-locked` passes on the workflows and both legal fixtures; every earlier fixture gives exactly its earlier messages; the nine new fixtures each fail alone, for one reason. The neighbour script was run for a stale branch of the batch's name (main used, notice printed), a junk name and main.
+
+**Open.** Séra's two SOS ops doors have no recorded answers in the shared recorded-answers package yet (a canon item for a later batch). Release order: Séra's logistics service first, then this.
+
+---
+
 ## 2026-11-29 · LIGNES-VRAIES-1 + SEAMS-REELS-1 + MESSAGES-PARTAGES-1 + REVEIL-2 — MERGED; offer and photo services DEPLOYED; supplier app PUBLISHED
 
 **Founder.** On the batch 10 report he chose « Release all four » (04:55 UTC), wrote « release all of them » (05:25 UTC), and approved each deploy in the `production` environment (« done », 05:42 UTC).
