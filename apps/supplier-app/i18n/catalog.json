@@ -5622,6 +5622,24 @@
     "screenClass": "status"
   },
   {
+    "key": "sos.titre_inconnu",
+    "fr": "SOS d'un coursier inconnu",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "sos.sans_nom",
+    "fr": "Envoyé d'un téléphone où personne n'était connecté. Pas de nom, pas de numéro.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "sos.vu_sans_nom",
+    "fr": "J'ai vu cette alerte",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
     "key": "perdu.titre",
     "fr": "Colis perdu en route",
     "register": "neutral",
