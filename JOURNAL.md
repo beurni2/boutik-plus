@@ -3,6 +3,23 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-11-30 · SOS-SANS-NOM-1 + BOITE-CLES-1 + CLE-SERA-SONDE-1 + VOISINS-LOT-1 — MERGED; offer service and console DEPLOYED; supplier app PUBLISHED
+
+**Founder.** On the batch 11 report he wrote « Go » (2026-11-30 18:26 UTC): push, open the pull requests, wait for green, then merge and release in the reported order. Every deploy waited for his approval in the `production` environment.
+
+**Merge.** PR #18 merged as `9f4d5ab` (merge commit, the branch shas kept), after Séra was live and merged. On main: ci 427 green on its first attempt · expo-preview 280 green, inside « publication »: « Published! » on the preview branch.
+
+**Deployed from main at `9f4d5ab`.**
+- offer-deploy 60 (id 46490228136) green: « PROVENANCE OK — live Worker is 9f4d5ab0493f59f593ba137f3804238cc38255f2 speaking canon 3.30.0. » Then the new last step: « KEY OK — Séra accepts this key on Boutik+'s door, and only there. »
+- web-deploy 99 (id 46490232241) green, the console published. Its size line: « console first load: 528.5 KB gzip (541166 B) … within the signed ceiling of 530.0 KB (542720 B) », so 1 554 B of room are left. Measured the release's way here first (541 036 B) before asking for the tap.
+- Not released again: the photo service (no canon pin, lock or service file moved) and the supplier page (it does not mount the console's SOS screens; its root is folded at bundle time).
+
+**Not checked.** The live services were not called from here.
+
+**Still open.** As named in the slice entry below, and the console's room under its signed size ceiling is now about 1.5 KB.
+
+---
+
 ## 2026-11-30 · SOS-SANS-NOM-1 + BOITE-CLES-1 + CLE-SERA-SONDE-1 + VOISINS-LOT-1 — the console shows an SOS from a phone where nobody was signed in, every key a workflow reads lives in its environment, a release checks its Séra key, and a batch is proved against its neighbours' batch · lane B19 + coordinator · on the branch, NOT merged, NOT deployed
 
 **Founder.** Batch 11 « go » (2026-11-30 16:13 UTC), on the plan shown to him. His cards the same minute: « Send it, coursier inconnu » (the alert leaves the phone with no name and the desk sees it as « coursier inconnu ») and « Only after your go » (this work stays on this machine until he answers the report).
