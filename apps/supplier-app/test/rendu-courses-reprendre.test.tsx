@@ -46,6 +46,7 @@ const OUI = "Oui, il l'a pris";
 const VERIFIE = 'Le coursier a déjà vérifié le colis : la course continue avec lui.';
 const ECHEC_REPRISE = "La course n'a pas été reprise. Réessayez.";
 const CHANGEE = 'Cette course avait déjà changé. Voici le tableau à jour.';
+const ENCOURS = 'Reprise en cours…';
 
 function file(orderId: string, taskId: string): Record<string, unknown> {
   return { admittedAt: T, location: LOC, orderId, taskId, window: WIN };
@@ -264,7 +265,7 @@ describe('RETOUR-NOMMÉ-1 — a paid course on the riders desk: Séra keeps it o
     screen.unmount();
   });
 
-  it('« Oui, il l\'a pris » sends nothing and folds the question: the course stays with its rider', async () => {
+  it('« Oui, il l\'a pris » sends nothing and folds the question: the course stays with its rider, the row says only that the buyer paid, with no pointer and no « Reprendre »', async () => {
     const { routes } = livre({ assignments: [affectation('ord-paye', 'task-p', 'asg-p')], payees: ['ord-paye'] });
     const w = wire(routes);
     const screen = await mountEcran(<SZoneCoursiers />);
@@ -277,6 +278,9 @@ describe('RETOUR-NOMMÉ-1 — a paid course on the riders desk: Séra keeps it o
     expect(screen.shows(QUESTION)).toBe(false);
     expect(screen.canPress(NON)).toBe(false);
     expect(screen.shows('ord-paye')).toBe(true);
+    expect(screen.shows(PAYEE), 'the paid line stays').toBe(true);
+    expect(screen.shows(POINTEUR), 'no pointer to an act he just said cannot apply').toBe(false);
+    expect(screen.canPress('Reprendre'), 'and no « Reprendre » to tap again').toBe(false);
     screen.unmount();
   });
 
@@ -352,7 +356,7 @@ describe('RETOUR-NOMMÉ-1 — a paid course on the riders desk: Séra keeps it o
     }
   });
 
-  it('a paid package a rider carries: « Retirer tout le colis » is refused by name like one course, and « Reprendre » takes back the whole course', async () => {
+  it('a paid package a rider carries: « Retirer tout le colis » is refused by name like one course; the question names every article of the package, and « Reprendre » takes back the whole course, named in full', async () => {
     const { routes } = livre({
       assignments: [affectation('ord-c-a', 'task-c', 'asg-c')],
       colisEnCourse: { 'asg-c': { orderIds: ['ord-c-a', 'ord-c-b'] } },
@@ -368,11 +372,81 @@ describe('RETOUR-NOMMÉ-1 — a paid course on the riders desk: Séra keeps it o
     expect(screen.shows("Cette course n'a pas été retirée")).toBe(false);
     await screen.press('Reprendre');
     expect(screen.shows(QUESTION)).toBe(true);
+    const lignes = screen.texts();
+    const articles = lignes.indexOf('Articles du colis : ord-c-a · ord-c-b');
+    expect(articles, 'the articles of the package are named').toBeGreaterThanOrEqual(0);
+    expect(articles, 'above the custody question').toBeLessThan(lignes.indexOf(QUESTION));
     await screen.press(NON);
     const sent = w.calls.filter((c) => c.path === '/ops/assignment/take-back');
     expect(sent.map((c) => c.body?.['assignmentId'])).toEqual(['asg-c']);
-    expect(screen.shows('Course reprise : ord-c-a.')).toBe(true);
+    expect(screen.shows('Course reprise : ord-c-a · ord-c-b.'), 'every order of the package came back').toBe(true);
     expect(screen.shows('Aucune course sur le tableau.')).toBe(true);
+    screen.unmount();
+  });
+
+  it('while the take-back is out, neither answer can be tapped again: « Reprise en cours… » stands in their place under the question, until Séra answers', async () => {
+    const { routes } = livre({ assignments: [affectation('ord-paye', 'task-p', 'asg-p')], payees: ['ord-paye'] });
+    const w = wire(routes);
+    // Séra's answer is held at the network until the walk lets it through:
+    // only `fetch` is wrapped, the answer itself is still the book's.
+    const reseau = globalThis.fetch;
+    let lacher!: () => void;
+    const feuVert = new Promise<void>((r) => (lacher = r));
+    let parties = 0;
+    (globalThis as { fetch: unknown }).fetch = async (input: string, init?: RequestInit): Promise<Response> => {
+      if (new URL(input, 'http://boutik.test').pathname === '/ops/assignment/take-back') {
+        parties += 1;
+        await feuVert;
+      }
+      return reseau(input, init);
+    };
+    const screen = await mountEcran(<SZoneCoursiers />);
+    await screen.settle();
+    await screen.press('Retirer cette course');
+    await screen.press('Oui, retirer');
+    await screen.press('Reprendre');
+    await screen.press(NON);
+    expect(parties, 'the call is out').toBe(1);
+    expect(screen.shows(ENCOURS), 'he sees it is under way').toBe(true);
+    expect(screen.shows(QUESTION), 'the question stays').toBe(true);
+    expect(screen.shows(NON), '« Non » cannot be sent twice').toBe(false);
+    expect(screen.shows(OUI), '« Oui » cannot contradict a call already sent').toBe(false);
+    expect(screen.shows('Course reprise')).toBe(false);
+    lacher();
+    await screen.settle();
+    await screen.settle();
+    expect(screen.shows('Course reprise : ord-paye.'), 'Séra answered and he is told').toBe(true);
+    expect(screen.shows(ENCOURS)).toBe(false);
+    expect(w.calls.filter((c) => c.path === '/ops/assignment/take-back').length, 'once, and only once').toBe(1);
+    screen.unmount();
+  });
+
+  it('one question at a time: while the custody question is open the row has no retire lever and the sweep does nothing; the retire lever of another row closes the question', async () => {
+    const { routes } = livre({
+      queued: [file('ord-attente', 'task-a')],
+      assignments: [affectation('ord-paye', 'task-p', 'asg-p')],
+      payees: ['ord-paye'],
+    });
+    const w = wire(routes);
+    const screen = await mountEcran(<SZoneCoursiers />);
+    await screen.settle();
+    const leviers = () => screen.texts().filter((x) => x === 'Retirer cette course').length;
+    expect(leviers(), 'one lever per row').toBe(2);
+    await screen.press('Retirer cette course', 1);
+    await screen.press('Oui, retirer');
+    expect(w.calls.filter((c) => c.path === '/ops/order/retirer').map((c) => c.body?.['orderId'])).toEqual(['ord-paye']);
+    await screen.press('Reprendre');
+    expect(screen.shows(QUESTION)).toBe(true);
+    expect(leviers(), 'the paid row has no retire lever while its question is open').toBe(1);
+
+    await screen.press("Retirer les courses d'essai");
+    expect(screen.canPress('Oui, tout retirer'), 'the sweep waits for the question').toBe(false);
+    expect(w.calls.filter((c) => c.path === '/ops/order/retirer').length, 'and retired nothing').toBe(1);
+    expect(screen.shows(QUESTION), 'the question is still his').toBe(true);
+
+    await screen.press('Retirer cette course');
+    expect(screen.shows(QUESTION), 'another act on the desk closes the question').toBe(false);
+    expect(w.calls.filter((c) => c.path === '/ops/assignment/take-back').length, 'nothing was taken back').toBe(0);
     screen.unmount();
   });
 

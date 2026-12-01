@@ -569,8 +569,9 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
   /** RETOUR-NOMMÉ-1 — the row whose retire Séra kept because the buyer paid
    *  (`commande_payee_en_cours`): said under it until the next act. */
   const [payee, setPayee] = useState<string | null>(null);
-  /** The take-back of that row: the question asked, or how Séra answered. */
-  const [reprise, setReprise] = useState<{ orderId: string; etape: 'question' | 'verifie' | 'echec' } | null>(null);
+  /** The take-back of that row: the question asked (and kept while the call is
+   *  out), his « he has it » (`gardee`), or how Séra answered. */
+  const [reprise, setReprise] = useState<{ orderId: string; etape: 'question' | 'gardee' | 'verifie' | 'echec' } | null>(null);
   const [repriseBusy, setRepriseBusy] = useState(false);
   /** How Séra answered the take-back, said on the card once the row has left
    *  the board: the course taken back, or a course that had already changed. */
@@ -626,8 +627,9 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
 
   /** RETOUR-NOMMÉ-1 — Séra's take-back of ONE course, reached only through
    *  « Non, reprendre la course »: his answer to the custody question is what
-   *  the port sends. Then the BOARD is asked again. */
-  const reprendre = async (orderId: string, assignmentId: string): Promise<void> => {
+   *  the port sends. Then the BOARD is asked again. `articles`: every order
+   *  the course carries, named when it comes back. */
+  const reprendre = async (orderId: string, assignmentId: string, articles: readonly string[]): Promise<void> => {
     const service = resolveCoursiersService(cle);
     if (service === null || repriseBusy) return;
     setRepriseBusy(true);
@@ -643,7 +645,7 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
       // question is over and the board read below shows where it is now.
       setPayee(null);
       setReprise(null);
-      setAvisCarte(changee ? t('coursiers.course_reprise_changee') : t('coursiers.course_reprise').replace('{id}', orderId));
+      setAvisCarte(changee ? t('coursiers.course_reprise_changee') : t('coursiers.course_reprise').replace('{id}', articles.join(' · ')));
     } else {
       setReprise({ orderId, etape: answer.kind === 'refused' && answer.reason === 'pickup_verified_not_sealed' ? 'verifie' : 'echec' });
     }
@@ -671,6 +673,9 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
   }
 
   const sweep = ui.sweep;
+  /** One question at a time: the row whose custody question is open, or whose
+   *  take-back is out. Its retire lever and the sweep wait for it. */
+  const ouverte = reprise?.etape === 'question' ? reprise.orderId : null;
   const enMainsEntier = (c: CourseRow): boolean => c.confiee && c.colis !== undefined;
   const confiees = read.courses.filter((c) => c.confiee).length;
   return (
@@ -739,13 +744,14 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
                   />
                   <BtnGhost label={t('coursiers.course_annuler')} onPress={() => setUi(retraitAnnule(ui))} />
                 </View>
-              ) : (
+              ) : ouverte === c.orderId ? null : (
                 <View style={{ marginTop: 8 }}>
                   <BtnGhost
                     label={t(enMainsEntier(c) ? 'coursiers.course_retirer_colis' : 'coursiers.course_retirer')}
                     onPress={() => {
                       const asked = retraitDemande(ui, c.orderId);
                       if (asked === null) return void 0;
+                      if (!repriseBusy) setReprise(null);
                       setUi(asked);
                     }}
                   />
@@ -759,19 +765,32 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
                 <View style={{ marginTop: 6, gap: 8 }}>
                   <Text style={PETIT}>{t('coursiers.course_payee')}</Text>
                   {/* « Reprendre » only while Séra's board still shows the
-                      stall stop ahead: nobody holds the parcel yet. */}
-                  {c.reprendre === undefined ? null : reprise?.orderId === c.orderId && reprise.etape === 'verifie' ? (
+                      stall stop ahead: nobody holds the parcel yet. After
+                      « Oui, il l'a pris » the course stays with its rider. */}
+                  {c.reprendre === undefined || (reprise?.orderId === c.orderId && reprise.etape === 'gardee') ? null : reprise?.orderId === c.orderId && reprise.etape === 'verifie' ? (
                     <Text style={PETIT}>{t('coursiers.course_reprise_verifie')}</Text>
-                  ) : reprise?.orderId === c.orderId && reprise.etape === 'question' ? (
+                  ) : ouverte === c.orderId ? (
                     <>
+                      {c.colis !== undefined ? (
+                        <Text style={PETIT}>{t('coursiers.course_colis_articles').replace('{ids}', c.colis.join(' · '))}</Text>
+                      ) : null}
                       <Text style={CORPS}>{t('coursiers.course_reprendre_question')}</Text>
-                      <BtnGhost
-                        label={t('coursiers.course_reprendre_non')}
-                        onPress={() => {
-                          if (c.reprendre !== undefined) void reprendre(c.orderId, c.reprendre);
-                        }}
-                      />
-                      <BtnGhost label={t('coursiers.course_reprendre_oui')} onPress={() => setReprise(null)} />
+                      {repriseBusy ? (
+                        <Text style={PETIT}>{t('coursiers.course_reprise_encours')}</Text>
+                      ) : (
+                        <>
+                          <BtnGhost
+                            label={t('coursiers.course_reprendre_non')}
+                            onPress={() => {
+                              if (c.reprendre !== undefined) void reprendre(c.orderId, c.reprendre, c.colis ?? [c.orderId]);
+                            }}
+                          />
+                          <BtnGhost
+                            label={t('coursiers.course_reprendre_oui')}
+                            onPress={() => setReprise({ orderId: c.orderId, etape: 'gardee' })}
+                          />
+                        </>
+                      )}
                     </>
                   ) : (
                     <>
@@ -826,6 +845,7 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
                 <BtnGhost
                   label={t('coursiers.courses_balayage_oui')}
                   onPress={() => {
+                    if (ouverte !== null) return void 0;
                     const started = sweepStart(ui);
                     if (started === null) return void 0;
                     setUi(started.ui);
@@ -879,6 +899,7 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
               <BtnGhost
                 label={t('coursiers.courses_balayage')}
                 onPress={() => {
+                  if (ouverte !== null) return void 0;
                   const asked = sweepDemande(ui, read.courses.map((c) => c.orderId));
                   if (asked === null) return void 0;
                   setUi(asked);

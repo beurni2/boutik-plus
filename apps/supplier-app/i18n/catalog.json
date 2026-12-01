@@ -4165,7 +4165,7 @@
   },
   {
     "key": "confier.course_payee_suite",
-    "fr": "Pour la donner à un autre coursier, touchez « Reprendre » dans « Coursiers ».",
+    "fr": "Dans « Coursiers », touchez « Retirer cette course » : si le coursier n'a pas encore le colis, « Reprendre » vous sera proposé.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -4706,6 +4706,12 @@
   {
     "key": "coursiers.course_reprise",
     "fr": "Course reprise : {id}. Elle revient dans « Prêt à livrer », vous pouvez la confier à un autre coursier.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.course_reprise_encours",
+    "fr": "Reprise en cours…",
     "register": "neutral",
     "screenClass": "status"
   },

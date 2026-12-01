@@ -12,8 +12,9 @@ import type { LivraisonRow } from '../src/operations/dispatch-service';
  * A course the buyer paid for stays on Séra's board until its road ends: the
  * retire door refuses it by name, `commande_payee_en_cours`, and moves
  * nothing. This card says so in his words, never as a failed retire; it takes
- * the retire act away (Séra would refuse it again), points him to the act that
- * can help (« Reprendre » on the Coursiers desk), and asks the board again, so
+ * the retire act away (Séra would refuse it again), tells him the way through
+ * the Coursiers desk (« Retirer cette course », then « Reprendre » while the
+ * rider does not have the parcel), and asks the board again, so
  * he sees who holds the course now.
  *
  * The road walked: the board was read before a rider took the course, so the
@@ -31,7 +32,7 @@ import type { LivraisonRow } from '../src/operations/dispatch-service';
 const CLE_SLOT = 'boutik.coursiers.cle';
 const T = '2026-08-13T09:00:00.000Z';
 const PAYEE = "La cliente a payé. La course reste sur le tableau jusqu'à la fin de sa route.";
-const SUITE = 'Pour la donner à un autre coursier, touchez « Reprendre » dans « Coursiers ».';
+const SUITE = "Dans « Coursiers », touchez « Retirer cette course » : si le coursier n'a pas encore le colis, « Reprendre » vous sera proposé.";
 
 const ROW: PaidOrderRow = {
   orderId: 'ord-payee-1',
@@ -156,7 +157,7 @@ afterEach(() => {
 });
 
 describe('RETOUR-NOMMÉ-1 — « Retirer la course » on « Confier » for an order whose buyer paid', () => {
-  it('Séra keeps the paid course: the card says why in his words, takes the retire away, points to « Reprendre » in « Coursiers », and the board, asked again, shows who has the course', async () => {
+  it('Séra keeps the paid course: the card says why in his words, takes the retire away, says the way through « Coursiers » (« Retirer cette course », then « Reprendre » while the rider does not have the parcel), and the board, asked again, shows who has the course', async () => {
     const w = wire(livreSera().routes);
     const screen = await mountEcran(<ConfierCoursier row={ROW} buyer={BUYER} />);
     await screen.settle();
