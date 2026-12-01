@@ -276,6 +276,8 @@ async function enMain(s: Seres, orderIds: string[], code: string, sceller = true
 async function livrer(s: Seres, orderId: string, code: string, codeScelle: string, chain: Json, tag: string): Promise<void> {
   const drop = `DROP-${tag}`;
   expect((await appel(s.custody, 'http://custody/produce-shop/secrets/arm', SHOP_ARM, { orderId, command_id: `arm-${orderId}`, kind: 'buyer_drop_code', secret: drop })).status).toBe(200);
+  // On the road, then at her door: every door act comes after the arrival.
+  for (const etape of ['depart', 'arrive'] as const) expect((await riderCustody(s, `/rider/transit/${etape}`, code, { orderId, command_id: `${etape}-${orderId}` })).status).toBe(200);
   expect((await riderCustody(s, '/rider/delivery/evidence', code, { orderId, command_id: `e-${orderId}`, bundle: { taskId: chain['task_id'], packageId: chain['package_id'], custodySealId: codeScelle, artifacts: [], capturedAt: T } })).status).toBe(200);
   await riderCustody(s, '/rider/door/inspection', code, {
     orderId, command_id: `i-${orderId}`, inspectionCategory: 'uncategorised_conservative', packageOpened: false, manufacturerSealOpened: false,

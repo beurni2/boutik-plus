@@ -269,6 +269,8 @@ async function colisALaPorte(svc: FournisseurServicePort, ids: readonly string[]
     const chain = b.json['chain'] as Json;
     const arme = await appel(custody, 'http://custody/produce-shop/secrets/arm', SHOP_ARM, { orderId: o, command_id: `${prefix}-arm-${o}`, kind: 'buyer_drop_code', secret: `DROP-${o}` });
     expect(arme.status, JSON.stringify(arme.json)).toBe(200);
+    // On the road, then at her door: every door act comes after the arrival.
+    for (const etape of ['depart', 'arrive'] as const) expect((await riderCustody(`/rider/transit/${etape}`, codeRider, { orderId: o, command_id: `${prefix}-${etape}-${o}` })).status).toBe(200);
     const preuve = await riderCustody('/rider/delivery/evidence', codeRider, {
       orderId: o, command_id: `${prefix}-e-${o}`,
       bundle: { taskId: chain['task_id'], packageId: chain['package_id'], custodySealId: a['codeScelle'], artifacts: [], capturedAt: T0 },

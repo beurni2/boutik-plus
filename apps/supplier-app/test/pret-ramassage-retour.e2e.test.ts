@@ -505,6 +505,8 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
       // founder lets the window run out, the rider opens the return.
       const arme = await appel(custody, 'http://custody/produce-shop/secrets/arm', SHOP_ARM, { orderId: O, command_id: 'ce-arm', kind: 'buyer_drop_code', secret: 'DROP-CODES-E' });
       expect(arme.status, JSON.stringify(arme.json)).toBe(200);
+      // On the road, then at her door: every door act comes after the arrival.
+      for (const etape of ['depart', 'arrive'] as const) expect((await riderCustody(`/rider/transit/${etape}`, codeRider, { orderId: O, command_id: `ce-${etape}` })).status).toBe(200);
       const preuve = await riderCustody('/rider/delivery/evidence', codeRider, {
         orderId: O, command_id: 'ce-e',
         bundle: { taskId: chain['task_id'], packageId: chain['package_id'], custodySealId: codeScelle, artifacts: [], capturedAt: T0 },
