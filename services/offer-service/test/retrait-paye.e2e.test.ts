@@ -270,6 +270,13 @@ const refusEvent = (orderId: string, payload: Record<string, unknown>) => ({
   },
   payload: { order_id: orderId, task_id: `task-${orderId}`, ...payload },
 });
+/** The product's counter, read the founder's way (`retour-rayon.e2e.test.ts`). */
+async function disponible(): Promise<number> {
+  const j = await get('/offers/journal?offerId=offer-retrait-pagne');
+  expect(j.status, j.text).toBe(200);
+  expect(typeof j.json['available'], j.text).toBe('number');
+  return j.json['available'] as number;
+}
 async function partiDesDeuxTableaux(orderId: string): Promise<void> {
   expect(await ligneChezLui(orderId), 'still on his board').toBeUndefined();
   expect(await ligneChezLeFournisseur(orderId), 'still on the supplier board — and his code still opens it').toBeUndefined();
@@ -303,9 +310,11 @@ describe('controls — an order whose road HAS ended still leaves, as before', (
       `Bearer ${FULFILL_SECRET}`,
     );
     expect(d.status, d.text).toBe(200);
+    const stock = await disponible();
     const r = await retirer(ORDER);
     expect(`${r.status} ${r.json['status']}`, r.text).toBe('200 retire');
     await partiDesDeuxTableaux(ORDER);
+    expect(await disponible(), 'retiring an order moved the catalogue').toBe(stock);
   });
 
   it('refused by the rider at pickup: retired at once', async () => {

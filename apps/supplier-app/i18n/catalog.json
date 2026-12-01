@@ -4440,6 +4440,12 @@
     "screenClass": "status"
   },
   {
+    "key": "operations.balayage_route_en_cours_une",
+    "fr": "Gardée : 1. Cette commande est payée et pas encore finie.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
     "key": "operations.balayage_refus_en_attente",
     "fr": "Gardées pour l’instant : {n}. Le remboursement de la cliente n’est pas encore parti. Réessayez plus tard.",
     "register": "money",

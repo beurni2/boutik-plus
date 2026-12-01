@@ -88,7 +88,7 @@ describe('R4b — the book keeps an order the sweep offered', () => {
 
     expect(fil.calls.filter((c) => c.path === '/fulfillment/order/retirer').map((c) => String(c.body?.['orderId'])).sort()).toEqual(['ord-refusee', 'ord-revenue']);
     expect(screen.texts(), `On screen: ${JSON.stringify(screen.texts())}`).toContain('1 commande retirée.');
-    expect(screen.texts()).toContain('Gardées : 1. Ces commandes sont payées et pas encore finies.');
+    expect(screen.texts()).toContain('Gardée : 1. Cette commande est payée et pas encore finie.');
     expect(screen.shows("n'ont pas pu l'être"), 'a kept order counted as a failure').toBe(false);
     expect(screen.shows('Robe brodée'), 'the kept order left his screen').toBe(true);
     expect(screen.shows('Tissu')).toBe(false);

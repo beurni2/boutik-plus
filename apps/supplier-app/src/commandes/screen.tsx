@@ -613,7 +613,11 @@ function BalayageEssai({ rows, service, cle, onChanged, onCleRefusee }: {
                   .replace('{e}', String(sweep.echecs))}
           </Text>
           {gardees > 0 ? (
-            <Text style={PETIT}>{t('operations.balayage_route_en_cours').replace('{n}', String(gardees))}</Text>
+            <Text style={PETIT}>
+              {gardees === 1
+                ? t('operations.balayage_route_en_cours_une')
+                : t('operations.balayage_route_en_cours').replace('{n}', String(gardees))}
+            </Text>
           ) : null}
           {enAttente > 0 ? (
             <Text style={PETIT}>{t('operations.balayage_refus_en_attente').replace('{n}', String(enAttente))}</Text>

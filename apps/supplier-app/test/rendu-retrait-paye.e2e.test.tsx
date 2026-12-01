@@ -358,7 +358,7 @@ describe('R4 — « Retirer les commandes finies » on a tab where one order is 
     expect(screen.shows('Robe brodée'), `the unfinished order left his screen. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows('Pagne wax'), 'the finished order is still on screen').toBe(false);
     expect(screen.texts()).toContain('1 commande retirée.');
-    expect(screen.texts(), 'the kept order is not said').toContain('Gardées : 1. Ces commandes sont payées et pas encore finies.');
+    expect(screen.texts(), 'the kept order is not said').toContain('Gardée : 1. Cette commande est payée et pas encore finie.');
     expect(screen.shows("n'ont pas pu l'être"), 'a kept order counted as a failure').toBe(false);
     screen.unmount();
   }, 30_000);

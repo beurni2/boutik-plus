@@ -13,6 +13,10 @@ import { EspaceOffres, StockageCompteur } from './doubles/stockage-compteur.js';
  * the window cannot be held there: this drives the REAL `FulfillmentDO`, the
  * REAL offer router and REAL `OfferDO` over the counting doubles (bounds at the
  * top of `doubles/stockage-compteur.ts`), with the alarm moved by hand.
+ *
+ * Likewise a refusal: it ends the road only once its notice was DELIVERED to
+ * Shop+. With no notice queued, or one parked, the buyer's refund has not left,
+ * and those two states cannot be held on workerd either.
  */
 
 const T0 = '2026-12-01T08:00:00.000Z';
@@ -107,5 +111,25 @@ describe('RETRAIT-PAYE-1 — a returned order waits for its unit to go back on s
     expect(rangee('ord-rp-u2')?.status).toBe('unsendable');
     expect(await retirer('ord-rp-u2')).toBe('200 {"ok":true,"status":"retire","orderId":"ord-rp-u2"}');
     expect(lesSiennes('ord-rp-u2')).toEqual([]);
+  });
+});
+
+describe('RETRAIT-PAYE-1 — a refused order leaves only once its refund notice reached Shop+', () => {
+  it.each([
+    ['none queued', 'ord-rp-u3', undefined],
+    ['parked', 'ord-rp-u4', { status: 'unsendable', event: { name: 'fulfillment.rejected.v1' }, attempts: 8, nextAttemptAt: 0, reason: 'parked' }],
+  ] as const)('a refusal whose notice never reached Shop+ (%s) keeps the order, and writes nothing', async (_quoi, orderId, rejet) => {
+    await storage.put(`order:${orderId}`, {
+      orderId, productVersionId: 'pv-rp-refus', offerVersion: '1', paymentMode: 'FULL_PREPAY', paidAt: T0, zoneTo: '',
+      sellerBasePrice: 10_000, productName: 'Pagne', supplierId: SUPPLIER, supplierResolved: true, correlationId: `corr-${orderId}`, registeredAt: T0,
+    });
+    await storage.put(`refus:${orderId}`, { orderId, supplierId: SUPPLIER, refusedAt: T0 });
+    if (rejet !== undefined) await storage.put(`progressoutbox:${orderId}:rejected`, rejet);
+    const avant = new Map(storage.data);
+    storage.reset();
+    expect(await retirer(orderId)).toBe('409 {"ok":false,"reason":"route_en_cours"}');
+    expect(storage.rowsWritten, 'a refusal writes nothing').toBe(0);
+    expect(storage.data).toEqual(avant);
+    expect(storage.data.has(`refus:${orderId}`), 'the refusal mark is still there').toBe(true);
   });
 });
