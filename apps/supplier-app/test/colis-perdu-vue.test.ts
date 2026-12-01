@@ -66,6 +66,18 @@ describe('the declare door, answer by answer', () => {
     expect((await bloque.declarer('c', 'o', MONTANTS)).kind).toBe('non_su');
   });
 
+  it('a package\'s refusal names its orders; a list of anything but ids names none', async () => {
+    const r = await doublure(409, { ok: false, reason: 'pas_chez_le_livreur', orderIds: ['ord-b'] }).port.declarer('cmd-1', 'ord-a', MONTANTS);
+    expect(r).toEqual({ kind: 'pas_chez_le_livreur', orderIds: ['ord-b'] });
+    expect(phraseReponse(r)).toBe('perdu.plus_chez_livreur');
+    expect(aRenvoyer(r)).toBe(false);
+    for (const ids of [undefined, [], [3], [' '], 'ord-b', ['ord-b', null]]) {
+      const sans = await doublure(409, { ok: false, reason: 'pas_chez_le_livreur', ...(ids === undefined ? {} : { orderIds: ids }) }).port.declarer('cmd-1', 'ord-a', MONTANTS);
+      expect(sans, JSON.stringify(ids)).toEqual({ kind: 'pas_chez_le_livreur' });
+      expect(phraseReponse(sans)).toBe('perdu.pas_chez_livreur');
+    }
+  });
+
   it('sends exactly the command id, the course and the typed amounts, on his Séra key only', async () => {
     const { appels, port } = doublure(200, { ok: true, status: 'declare' });
     await port.declarer('cmd-42', 'ord-c-a', [{ orderId: 'ord-c-a', amount: 12000 }, { orderId: 'ord-c-b', amount: 2500 }]);
@@ -83,13 +95,13 @@ describe('the declare door, answer by answer', () => {
 
 describe('the board: only parcels a rider holds', () => {
   const T = '2026-11-27T09:00:00.000Z';
-  const planche = (o: { readings: Record<string, string>; colis?: string[] }) => ({
+  const planche = (o: { readings: Record<string, string>; colis?: string[]; reglement?: Record<string, string> }) => ({
     ok: true,
     board: {
       riders: [{ riderId: 'r-awa', displayName: 'Awa' }],
       assignments: [{ assignmentId: 'a1', orderId: 'ord-a', riderId: 'r-awa', status: 'acknowledged' }],
       manifestes: { 'r-awa': { custodyReadings: Object.entries(o.readings).map(([orderId, reading]) => ({ orderId, reading, asOf: T })) } },
-      colisEnCourse: o.colis === undefined ? {} : { a1: { orderIds: o.colis } },
+      colisEnCourse: o.colis === undefined ? {} : { a1: { orderIds: o.colis, ...(o.reglement === undefined ? {} : { reglement: o.reglement }) } },
     },
   });
 
@@ -105,9 +117,36 @@ describe('the board: only parcels a rider holds', () => {
     expect(colisEnMain(planche({ readings: {} }))).toEqual([]);
   });
 
-  it('a parcel of two orders is offered only when the rider holds both, and names both', () => {
+  it('a parcel of two orders: one with no reading holds the whole course back; both held, both are named, exactly as a whole parcel', () => {
     expect(colisEnMain(planche({ readings: { 'ord-a': 'coursier' }, colis: ['ord-a', 'ord-b'] }))).toEqual([]);
     expect(colisEnMain(planche({ readings: { 'ord-a': 'coursier', 'ord-b': 'coursier' }, colis: ['ord-a', 'ord-b'] }))).toEqual([
+      { orderId: 'ord-a', commandes: ['ord-a', 'ord-b'], riderId: 'r-awa', nom: 'Awa' },
+    ]);
+  });
+
+  it('a package part of which ended: offered for the orders he still holds, each ended one named by how it ended', () => {
+    const colis = ['ord-a', 'ord-b'];
+    const reste = (fin: string) => [{ orderId: 'ord-a', commandes: ['ord-a'], riderId: 'r-awa', nom: 'Awa', finies: [{ orderId: 'ord-b', fin }] }];
+    for (const fin of ['livree', 'retournee', 'perdue']) {
+      expect(colisEnMain(planche({ readings: { 'ord-a': 'coursier', 'ord-b': 'ailleurs' }, colis, reglement: { 'ord-b': fin } })), fin).toEqual(reste(fin));
+    }
+    // No longer with him, and Séra has not said how it ended: named as such, never priced.
+    expect(colisEnMain(planche({ readings: { 'ord-a': 'coursier', 'ord-b': 'ailleurs' }, colis }))).toEqual(reste('ailleurs'));
+    // The course's own order ended and another is still held: the door is still called with the course's order.
+    expect(colisEnMain(planche({ readings: { 'ord-a': 'ailleurs', 'ord-b': 'coursier' }, colis, reglement: { 'ord-a': 'livree' } }))).toEqual([
+      { orderId: 'ord-a', commandes: ['ord-b'], riderId: 'r-awa', nom: 'Awa', finies: [{ orderId: 'ord-a', fin: 'livree' }] },
+    ]);
+  });
+
+  it('how Séra settled an order wins over a reading last heard before it; nothing held, nothing offered; an unknown reading holds it back', () => {
+    const colis = ['ord-a', 'ord-b'];
+    expect(colisEnMain(planche({ readings: { 'ord-a': 'coursier', 'ord-b': 'coursier' }, colis, reglement: { 'ord-b': 'livree' } }))).toEqual([
+      { orderId: 'ord-a', commandes: ['ord-a'], riderId: 'r-awa', nom: 'Awa', finies: [{ orderId: 'ord-b', fin: 'livree' }] },
+    ]);
+    expect(colisEnMain(planche({ readings: { 'ord-a': 'ailleurs', 'ord-b': 'ailleurs' }, colis, reglement: { 'ord-b': 'livree' } }))).toEqual([]);
+    expect(colisEnMain(planche({ readings: { 'ord-a': 'coursier', 'ord-b': 'inconnue' }, colis }))).toEqual([]);
+    // A word Séra's settlement does not have is no settlement: the reading decides.
+    expect(colisEnMain(planche({ readings: { 'ord-a': 'coursier', 'ord-b': 'coursier' }, colis, reglement: { 'ord-b': 'partie' } }))).toEqual([
       { orderId: 'ord-a', commandes: ['ord-a', 'ord-b'], riderId: 'r-awa', nom: 'Awa' },
     ]);
   });
@@ -156,6 +195,15 @@ describe('what he types, and what may be sent again', () => {
     expect(phrase).toBe("Séra a refusé la déclaration. Une partie est peut-être déjà faite : regardez la course dans « Coursiers » avant de recommencer.");
     expect(phrase).not.toContain("Séra n'a pas répondu");
     expect(aRenvoyer(r)).toBe(false);
+  });
+
+  it('a declaration of part of a package never says the whole parcel, nor a freed rider', () => {
+    for (const k of ['declare', 'deja_declare'] as const) {
+      const partie = t(phraseReponse({ kind: k }, true));
+      expect(partie, k).toContain('pour elles');
+      expect(partie).not.toBe(t(phraseReponse({ kind: k })));
+      expect(partie).not.toContain('le coursier est libre');
+    }
   });
 
   it('every answer has its sentence in the catalog', () => {

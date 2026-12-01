@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { resolveFournisseurService, type FournisseurServicePort } from '../src/fournisseur/service';
 import { SERA, miniflareDuDepot, voisin } from './bundle-voisin';
+import { expirerALaPorte } from './porte-objet-custody';
 
 /**
  * ═══ RETOUR-NOMMÉ-1 — HIS RETURN CONFIRMATION MARKS THE ARTICLES SÉRA NAMES,
@@ -282,7 +283,7 @@ async function colisALaPorte(svc: FournisseurServicePort, ids: readonly string[]
 async function refuseeALaPorte(orderId: string, codeRider: string, codeScelleRetour: string, prefix: string): Promise<void> {
   const refus = await riderCustody('/rider/door/refusal', codeRider, { orderId, command_id: `${prefix}-ref-${orderId}`, reasonCode: 'insufficient_balance' });
   expect(refus.json, JSON.stringify(refus.json)).toMatchObject({ ok: true, kind: 'window_opened' });
-  const expire = await custodyOps('/door/expire', { orderId, command_id: `${prefix}-exp-${orderId}`, at: new Date(Date.now() + 16 * 60_000).toISOString() });
+  const expire = await expirerALaPorte(custody, { orderId, command_id: `${prefix}-exp-${orderId}`, at: new Date(Date.now() + 16 * 60_000).toISOString() });
   expect(expire.json['outcome'], JSON.stringify(expire.json)).toMatchObject({ family: 'return', faultClass: 'buyer' });
   const ouvert = await riderCustody('/rider/return/open', codeRider, { orderId, command_id: `${prefix}-ret-${orderId}`, returnSealId: codeScelleRetour, at: T0_PLUS_16 });
   expect(ouvert.json, JSON.stringify(ouvert.json)).toMatchObject({ ok: true, kind: 'return_opened' });

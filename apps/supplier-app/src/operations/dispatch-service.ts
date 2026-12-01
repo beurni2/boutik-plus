@@ -59,6 +59,8 @@ export const CLASSES_ALERTE = [
   'stuck_paiement',
   'stuck_fournisseur',
   'stuck_remboursement',
+  'stuck_paiement_porte',
+  'stuck_paiement_echoue',
   'genuine_webhook_after_local_failure',
   'conflicting_provider_confirmation',
   'webhook_names_foreign_charge',
@@ -82,6 +84,7 @@ export const CLASSES_ALERTE = [
   'provider_charge_unmatched_in_ledger',
   'provider_amount_diverges_from_ledger',
   'ledger_leg_unmatched_at_provider',
+  'refunded_order_leg_unrefunded',
 ] as const;
 /** `autre` is any class this console does not know yet: kept, never dropped. */
 export type ClasseAlerte = (typeof CLASSES_ALERTE)[number] | 'autre';

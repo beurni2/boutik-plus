@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { resolveFournisseurService, type FournisseurServicePort } from '../src/fournisseur/service';
 import { SERA, miniflareDuDepot, voisin } from './bundle-voisin';
+import { expirerALaPorte } from './porte-objet-custody';
 
 /**
  * THE SEAM: his readiness, his pickup code check and his return code check,
@@ -511,7 +512,7 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
       expect(preuve.status, JSON.stringify(preuve.json)).toBe(200);
       const refus = await riderCustody('/rider/door/refusal', codeRider, { orderId: O, command_id: 'ce-ref', reasonCode: 'insufficient_balance' });
       expect(refus.json, JSON.stringify(refus.json)).toMatchObject({ ok: true, kind: 'window_opened' });
-      const expire = await custodyOps('/door/expire', { orderId: O, command_id: 'ce-exp', at: new Date(Date.now() + 16 * 60_000).toISOString() });
+      const expire = await expirerALaPorte(custody, { orderId: O, command_id: 'ce-exp', at: new Date(Date.now() + 16 * 60_000).toISOString() });
       expect(expire.json['outcome'], JSON.stringify(expire.json)).toMatchObject({ family: 'return', faultClass: 'buyer' });
       const scelleRetour = (await moi(codeRider))['codeScelleRetour'];
       const ouvert = await riderCustody('/rider/return/open', codeRider, { orderId: O, command_id: 'ce-ret', returnSealId: scelleRetour, at: T0_PLUS_16 });

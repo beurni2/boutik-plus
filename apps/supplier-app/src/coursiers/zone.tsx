@@ -571,7 +571,7 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
   const [payee, setPayee] = useState<string | null>(null);
   /** The take-back of that row: the question asked (and kept while the call is
    *  out), his « he has it » (`gardee`), or how Séra answered. */
-  const [reprise, setReprise] = useState<{ orderId: string; etape: 'question' | 'gardee' | 'verifie' | 'echec' } | null>(null);
+  const [reprise, setReprise] = useState<{ orderId: string; etape: 'question' | 'gardee' | 'verifie' | 'chez_lui' | 'echec' } | null>(null);
   const [repriseBusy, setRepriseBusy] = useState(false);
   /** How Séra answered the take-back, said on the card once the row has left
    *  the board: the course taken back, or a course that had already changed. */
@@ -647,7 +647,10 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
       setReprise(null);
       setAvisCarte(changee ? t('coursiers.course_reprise_changee') : t('coursiers.course_reprise').replace('{id}', articles.join(' · ')));
     } else {
-      setReprise({ orderId, etape: answer.kind === 'refused' && answer.reason === 'pickup_verified_not_sealed' ? 'verifie' : 'echec' });
+      // Séra's record says the rider already has the parcel (`custody_begun`): the
+      // course stays with him whatever was answered, so no retry is offered.
+      const raison = answer.kind === 'refused' ? answer.reason : null;
+      setReprise({ orderId, etape: raison === 'pickup_verified_not_sealed' ? 'verifie' : raison === 'custody_begun' ? 'chez_lui' : 'echec' });
     }
     if (answer.kind !== 'unreachable') void charger();
   };
@@ -766,8 +769,12 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
                   <Text style={PETIT}>{t('coursiers.course_payee')}</Text>
                   {/* « Reprendre » only while Séra's board still shows the
                       stall stop ahead: nobody holds the parcel yet. After
-                      « Oui, il l'a pris » the course stays with its rider. */}
-                  {c.reprendre === undefined || (reprise?.orderId === c.orderId && reprise.etape === 'gardee') ? null : reprise?.orderId === c.orderId && reprise.etape === 'verifie' ? (
+                      « Oui, il l'a pris » the course stays with its rider.
+                      Séra's refusal because he already has it is said here
+                      even once the board read again drops the stall stop. */}
+                  {reprise?.orderId === c.orderId && reprise.etape === 'chez_lui' ? (
+                    <Text style={PETIT}>{t('coursiers.course_reprise_chez_lui')}</Text>
+                  ) : c.reprendre === undefined || (reprise?.orderId === c.orderId && reprise.etape === 'gardee') ? null : reprise?.orderId === c.orderId && reprise.etape === 'verifie' ? (
                     <Text style={PETIT}>{t('coursiers.course_reprise_verifie')}</Text>
                   ) : ouverte === c.orderId ? (
                     <>

@@ -73,6 +73,17 @@ const NON_SU = "Séra n'a pas répondu. On ne sait pas encore si le colis est d�
 const PAS_FINI = "Séra n'a pas pu finir la déclaration. Réessayez : ce qui est déjà fait ne sera pas refait.";
 const PAS_CHEZ = "Séra dit que le coursier n'a pas ce colis en main. Une partie est peut-être déjà déclarée : regardez la course dans « Coursiers » avant de recommencer.";
 const SANS_CLE = 'Pour déclarer un colis perdu, tapez d\'abord la clé Séra dans « Coursiers ».';
+const VIDE = "Aucun coursier n'a de colis en main en ce moment.";
+/** A package part of which already ended (founder ruling 2026-12-01: what he still holds is declared). */
+const RESTE = (n: number, k: number, nom: string): string => `Colis de ${n} commandes · ${k} encore chez ${nom}`;
+const TENUE = (ref: string): string => `Commande ${ref} · encore chez le coursier`;
+const A_SA_CLIENTE = (ref: string): string => `Commande ${ref} · livrée à l'acheteur`;
+const MONTANT = (ref: string): string => `Commande ${ref} · montant en FCFA`;
+const MONTANT_SENS_RESTE = "Tapez le montant de la perte pour chaque commande encore chez le coursier, en francs entiers. Ce n'est pas le remboursement de l'acheteur : Shop+ rembourse ces commandes en entier de son côté.";
+const SUITE_RESTE = "Shop+ rembourse en entier à l'acheteur les commandes déclarées perdues. Les autres commandes du colis gardent leur route.";
+const DECLARE_RESTE = "Séra a déclaré perdues les commandes que le coursier avait encore. L'acheteur sera remboursé en entier pour elles.";
+const PLUS_CHEZ = (refs: string): string =>
+  `Séra dit que ces commandes ne sont plus chez le coursier : ${refs}. Une partie du colis est peut-être déjà déclarée. Touchez « Fermer » pour voir ce qu'il a encore.`;
 
 type Json = Record<string, unknown>;
 type Mf = { dispatchFetch(url: string, init?: unknown): Promise<Response>; dispose(): Promise<void> };
@@ -247,6 +258,26 @@ async function enMain(s: Seres, orderIds: string[], code: string, sceller = true
   return { codeScelle: a['codeScelle'] as string, chains };
 }
 
+/** One article of a carried package reaches its buyer, on Séra's own doors, and custody names her. */
+async function livrer(s: Seres, orderId: string, code: string, codeScelle: string, chain: Json, tag: string): Promise<void> {
+  const drop = `DROP-${tag}`;
+  expect((await appel(s.custody, 'http://custody/produce-shop/secrets/arm', SHOP_ARM, { orderId, command_id: `arm-${orderId}`, kind: 'buyer_drop_code', secret: drop })).status).toBe(200);
+  expect((await riderCustody(s, '/rider/delivery/evidence', code, { orderId, command_id: `e-${orderId}`, bundle: { taskId: chain['task_id'], packageId: chain['package_id'], custodySealId: codeScelle, artifacts: [], capturedAt: T } })).status).toBe(200);
+  await riderCustody(s, '/rider/door/inspection', code, {
+    orderId, command_id: `i-${orderId}`, inspectionCategory: 'uncategorised_conservative', packageOpened: false, manufacturerSealOpened: false,
+    custodySealIntact: true, buyerAccepts: true, startedAt: T, completedAt: T, evidenceBundleId: `sans-photo-porte-${orderId}`,
+  });
+  expect((await riderCustody(s, '/rider/delivery/drop', code, { orderId, command_id: `d-${orderId}`, dropCode: drop })).status).toBe(200);
+  expect(await custodian(s, orderId)).toBe('customer');
+}
+
+/** How Séra's board says this article of the live course ended (undefined: not ended, or no such course). */
+async function reglementDe(s: Seres, assignmentId: string, orderId: string): Promise<unknown> {
+  const board = (await ops(s, '/ops/board')).json['board'] as Json;
+  const colis = (board['colisEnCourse'] as Json)[assignmentId] as Json | undefined;
+  return (colis?.['reglement'] as Json | undefined)?.[orderId];
+}
+
 beforeEach(() => {
   // The open declaration outlives a mounted screen by design: each walk starts with none.
   poserActe(null);
@@ -359,42 +390,105 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
       screen.unmount();
     }, 120_000);
 
-    it('the list was read while the rider held both orders, then one was delivered: « Oui » is answered « pas chez le livreur », said by name, and nothing moved', async () => {
+    it('a package one order of which was delivered: the order still with the rider is offered with its own amount, the delivered one is named as delivered; declaring moves only that order to lost with ONE claim at the typed amount, the delivered one stays with its buyer, and the course closes', async () => {
+      const A = 'ord-walk-reste-a';
+      const B = 'ord-walk-reste-b';
+      const s = seres();
+      const { code, assignmentId } = await confie(s, [A, B], 'rider-walk-sali', 'Sali', 'wr');
+      const { codeScelle, chains } = await enMain(s, [A, B], code);
+      // B reaches its buyer first (Séra's own door road), and Séra's board hears it.
+      await livrer(s, B, code, codeScelle, chains[B]!, 'WALK-RESTE');
+      await patienter(() => reglementDe(s, assignmentId, B), (r) => r === 'livree', `the board never said ${B} delivered`);
+      expect(await custodian(s, A)).toBe('courier:rider-walk-sali');
+
+      storage({ [CLE_OPS]: 'cle-ops-boutik', [CLE_SERA]: OPS });
+      const screen = await ouvrirOperations();
+      // Offered for what he still holds, each order said by its own road.
+      expect(screen.shows(RESTE(2, 1, 'Sali')), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+      expect(screen.shows(TENUE(A))).toBe(true);
+      expect(screen.shows(A_SA_CLIENTE(B))).toBe(true);
+      expect(screen.canPress(DECLARER), 'the primary action is there and pressable').toBe(true);
+
+      await screen.press(DECLARER);
+      // One amount box, his; none for the order already with its buyer.
+      expect(screen.shows(MONTANT(A)), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+      expect(screen.shows(MONTANT(B)), 'no amount is asked for an order he no longer holds').toBe(false);
+      expect(screen.shows(A_SA_CLIENTE(B))).toBe(true);
+      expect(screen.shows(MONTANT_SENS_RESTE)).toBe(true);
+      expect(screen.canPress('Continuer'), 'nothing typed, nothing to continue').toBe(false);
+      await screen.type('12000', MONTANT(A));
+      await screen.press('Continuer');
+      expect(screen.texts().filter((x) => x.startsWith(`Commande ${A} : `)).map((x) => x.replace(/\s/g, ' '))).toEqual([`Commande ${A} : 12 000 FCFA`]);
+      expect(screen.texts().some((x) => x.startsWith(`Commande ${B} : `)), 'no amount line for the delivered order').toBe(false);
+      expect(screen.shows(SUITE_RESTE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+      expect(screen.shows('Le coursier est libéré'), 'the rider is not promised free on a part of the package').toBe(false);
+      await screen.press(OUI);
+      await attendre(screen, () => screen.shows(DECLARE_RESTE), 'Séra\'s own « declare » said for what he held');
+      expect(screen.shows(DECLARE), 'never the whole parcel\'s sentence on a part of it').toBe(false);
+
+      // Exactly what he typed, for exactly the order he held.
+      expect(s.envois).toEqual([{ command_id: expect.any(String), orderId: A, montants: [{ orderId: A, amount: 12000 }] }]);
+      // The ledger, not the screen: A lost with one claim at his amount; B still with its buyer, no claim.
+      expect(await custodian(s, A)).toBe('lost:sera');
+      expect(await claims(s, A)).toEqual([{ orderId: A, cause: 'sera_loss', amount: 12000, evidenceBundleId: `ev-${A}`, state: 'opened' }]);
+      expect(await custodian(s, B)).toBe('customer');
+      expect(await claims(s, B)).toEqual([]);
+      // The course is settled: off the live board, off the rider's phone.
+      const board = (await ops(s, '/ops/board')).json;
+      expect(JSON.stringify(board).includes(assignmentId), 'the course is off the live board').toBe(false);
+      expect(await moi(s, code), 'no course on the rider\'s phone').toBeNull();
+
+      await screen.press('Fermer');
+      await attendre(screen, () => screen.shows(VIDE), 'the list read again');
+      expect(screen.canPress(DECLARER)).toBe(false);
+      screen.unmount();
+    }, 180_000);
+
+    it('the list was read while the rider held both orders, then one was delivered: « Oui » is answered by that order\'s name, nothing moved, the old list never comes back, and the board read again offers the order he still holds', async () => {
       const A = 'ord-walk-livre-a';
       const B = 'ord-walk-livre-b';
       const s = seres();
-      const { code } = await confie(s, [A, B], 'rider-walk-ali', 'Ali', 'wl');
+      const { code, assignmentId } = await confie(s, [A, B], 'rider-walk-ali', 'Ali', 'wl');
       const { codeScelle, chains } = await enMain(s, [A, B], code);
       storage({ [CLE_OPS]: 'cle-ops-boutik', [CLE_SERA]: OPS });
       const screen = await ouvrirOperations();
+      const AVANT = 'Colis de 2 commandes · chez Ali';
+      expect(screen.shows(AVANT), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
       await screen.press(DECLARER);
       await screen.type('4000', `Commande ${A}`);
       await screen.type('6000', `Commande ${B}`);
       await screen.press('Continuer');
 
-      // Meanwhile B reaches its buyer (Séra's own door road).
-      const DROP = 'DROP-WALK-LIVRE';
-      expect((await appel(s.custody, 'http://custody/produce-shop/secrets/arm', SHOP_ARM, { orderId: B, command_id: `arm-${B}`, kind: 'buyer_drop_code', secret: DROP })).status).toBe(200);
-      const chain = chains[B]!;
-      expect((await riderCustody(s, '/rider/delivery/evidence', code, { orderId: B, command_id: `e-${B}`, bundle: { taskId: chain['task_id'], packageId: chain['package_id'], custodySealId: codeScelle, artifacts: [], capturedAt: T } })).status).toBe(200);
-      await riderCustody(s, '/rider/door/inspection', code, {
-        orderId: B, command_id: `i-${B}`, inspectionCategory: 'uncategorised_conservative', packageOpened: false, manufacturerSealOpened: false,
-        custodySealIntact: true, buyerAccepts: true, startedAt: T, completedAt: T, evidenceBundleId: `sans-photo-porte-${B}`,
-      });
-      expect((await riderCustody(s, '/rider/delivery/drop', code, { orderId: B, command_id: `d-${B}`, dropCode: DROP })).status).toBe(200);
-      expect(await custodian(s, B)).toBe('customer');
+      // Meanwhile B reaches its buyer (Séra's own door road); the open act keeps the list he read.
+      await livrer(s, B, code, codeScelle, chains[B]!, 'WALK-LIVRE');
+      await patienter(() => reglementDe(s, assignmentId, B), (r) => r === 'livree', `the board never said ${B} delivered`);
 
       // Opérations' own desks carry « Réessayer » buttons of their own: count them.
       const avant = screen.texts().filter((x) => x === 'Réessayer').length;
       await screen.press(OUI);
-      await attendre(screen, () => screen.shows(PAS_CHEZ), 'pas_chez_le_livreur said by name');
+      await attendre(screen, () => screen.shows(PLUS_CHEZ(B)), 'the order no longer with the rider said by its name');
+      expect(screen.shows(PAS_CHEZ), 'a refusal that names its orders is said with them').toBe(false);
+      expect(screen.shows(DECLARE)).toBe(false);
       expect(screen.texts().filter((x) => x === 'Réessayer').length, 'a refusal by name is not retried').toBe(avant);
       expect(screen.canPress('Fermer'), 'the way out').toBe(true);
+      // The stale request is the one he confirmed; Séra moved nothing on it.
+      expect(s.envois).toEqual([{ command_id: expect.any(String), orderId: A, montants: [{ orderId: A, amount: 4000 }, { orderId: B, amount: 6000 }] }]);
       expect(await custodian(s, A)).toBe('courier:rider-walk-ali');
       expect(await claims(s, A)).toEqual([]);
       expect(await claims(s, B)).toEqual([]);
+
+      // « Fermer » never shows the list read before the refusal: it waits for Séra's board.
+      await screen.press('Fermer');
+      expect(screen.shows(AVANT), 'the old list came back after the refusal').toBe(false);
+      await attendre(screen, () => screen.shows(RESTE(2, 1, 'Ali')), 'the board read again offers what he still holds');
+      expect(screen.shows(TENUE(A))).toBe(true);
+      expect(screen.shows(A_SA_CLIENTE(B))).toBe(true);
+      expect(screen.shows(AVANT)).toBe(false);
+      await screen.press(DECLARER);
+      expect(screen.shows(MONTANT(A))).toBe(true);
+      expect(screen.shows(MONTANT(B))).toBe(false);
       screen.unmount();
-    }, 120_000);
+    }, 180_000);
 
     it('before the seal the parcel is not offered, and Séra itself refuses it; its other answers reach the console\'s own port by name', async () => {
       const O = 'ord-walk-avant';

@@ -3,7 +3,9 @@
  *
  * Sera-Build-Spec §6.5 (canon 3.28.0): only the founder declares it, from his
  * Boutik+ console, and only while a courier is the current custodian; it is
- * final and covers the whole parcel, at the amount he types for each order.
+ * final and covers the orders the rider still holds (founder ruling
+ * 2026-12-01: an order already delivered or handed back keeps its road), at
+ * the amount he types for each of them.
  * Séra closes custody, files the claim and tells Shop+; this port only asks.
  *
  * Another client of the same key-gated Séra door as the SOS strip and
@@ -19,15 +21,20 @@
 import { fetchBorne } from '../reseau';
 import { COURSIERS_TIMEOUT_MS } from '../coursiers/service';
 
-/** One live course whose every order custody places with its rider. No price. */
+/** How an order of a package that is no longer with the rider ended, as Séra's board says it. */
+export type Fin = 'livree' | 'retournee' | 'perdue' | 'ailleurs';
+
+/** One live course of which custody places at least one order with its rider. No price. */
 export interface ColisEnMain {
   /** The course's order on Séra's board: the `orderId` the door is called with. */
   readonly orderId: string;
-  /** Every order the parcel carries, this one included, each needing its amount. */
+  /** The orders of the parcel the rider still holds, each needing its amount. */
   readonly commandes: readonly string[];
   readonly riderId: string;
   /** The name he typed on the roster; the rider id when Séra gave none. */
   readonly nom: string;
+  /** Present only on a package part of which already ended: those orders, and how. */
+  readonly finies?: readonly { readonly orderId: string; readonly fin: Fin }[];
 }
 
 export type LectureColis =
@@ -39,7 +46,8 @@ export type ReponseColis =
   | { kind: 'declare' }
   | { kind: 'deja_declare' }
   | { kind: 'no_active_course' }
-  | { kind: 'pas_chez_le_livreur' }
+  /** On a package Séra names the orders no longer with the rider; a course of one order names none. */
+  | { kind: 'pas_chez_le_livreur'; orderIds?: readonly string[] }
   | { kind: 'montants_incomplets' }
   | { kind: 'malformed' }
   /** Séra could not finish (custody not reached): part of the parcel may already be declared,
@@ -67,12 +75,18 @@ const texte = (v: unknown): string | null => (typeof v === 'string' && v.trim() 
 const objet = (v: unknown): Record<string, unknown> | null =>
   v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 
+const FINS: ReadonlySet<string> = new Set(['livree', 'retournee', 'perdue']);
+
 /**
- * The courses a rider holds, from Séra's board. A course is offered only when
- * a live assignment names a rider AND that rider's manifest reads `coursier`
- * for every order it carries: « confiée » alone includes a course accepted
- * while the parcel is still at the stall, and a missing or unknown reading is
- * no reading. Séra still decides at its door (`pas_chez_le_livreur`).
+ * The courses a rider holds, from Séra's board (founder ruling 2026-12-01:
+ * what he still holds is declared, order by order). A course is offered when a
+ * live assignment names a rider and that rider's manifest reads `coursier` for
+ * at least one order it carries: « confiée » alone includes a course accepted
+ * while the parcel is still at the stall. How an order of the package ended
+ * (`reglement`) is Séra's settled word and wins over a reading last heard
+ * before it; an order with a missing or unknown reading and no end holds the
+ * whole course back, since no reading is no reading. Séra still decides at its
+ * door (`pas_chez_le_livreur`).
  */
 export function colisEnMain(body: unknown): readonly ColisEnMain[] | null {
   const board = objet(objet(body)?.['board']);
@@ -95,19 +109,31 @@ export function colisEnMain(body: unknown): readonly ColisEnMain[] | null {
     const riderId = texte(a?.['riderId']);
     if (a === null || orderId === null || riderId === null) continue;
     const assignmentId = texte(a['assignmentId']);
-    const ids = assignmentId === null ? undefined : objet(colis[assignmentId])?.['orderIds'];
+    const enCourse = assignmentId === null ? null : objet(colis[assignmentId]);
+    const ids = enCourse?.['orderIds'];
     const autres = Array.isArray(ids) ? ids.filter((x): x is string => texte(x) !== null) : [];
-    const commandes = autres.includes(orderId) ? autres : [orderId, ...autres];
+    const articles = autres.includes(orderId) ? autres : [orderId, ...autres];
+    const reglement = objet(enCourse?.['reglement']) ?? {};
     const lectures = objet(manifestes[riderId])?.['custodyReadings'];
     if (!Array.isArray(lectures)) continue;
-    const tenues = new Set(
-      lectures.flatMap((l) => {
-        const o = objet(l);
-        return o !== null && o['reading'] === 'coursier' && texte(o['orderId']) !== null ? [texte(o['orderId'])!] : [];
-      }),
-    );
-    if (!commandes.every((id) => tenues.has(id))) continue;
-    out.push({ orderId, commandes, riderId, nom: noms.get(riderId) ?? riderId });
+    const lecture = new Map<string, unknown>();
+    for (const l of lectures) {
+      const o = objet(l);
+      const id = texte(o?.['orderId']);
+      if (id !== null) lecture.set(id, o!['reading']);
+    }
+    const commandes: string[] = [];
+    const finies: { orderId: string; fin: Fin }[] = [];
+    let illisible = false;
+    for (const id of articles) {
+      const regle = reglement[id];
+      if (typeof regle === 'string' && FINS.has(regle)) finies.push({ orderId: id, fin: regle as Fin });
+      else if (lecture.get(id) === 'coursier') commandes.push(id);
+      else if (lecture.get(id) === 'ailleurs') finies.push({ orderId: id, fin: 'ailleurs' });
+      else illisible = true;
+    }
+    if (illisible || commandes.length === 0) continue;
+    out.push({ orderId, commandes, riderId, nom: noms.get(riderId) ?? riderId, ...(finies.length > 0 ? { finies } : {}) });
   }
   return out.sort((x, y) => (x.orderId < y.orderId ? -1 : 1));
 }
@@ -175,8 +201,14 @@ export function httpColisPerdu(
         return { kind: 'non_su' };
       }
       const reason = texte(body?.['reason']);
-      if (reason !== null && STATUT_DU_REFUS[reason] === r.status) return REFUS[reason]!;
-      return { kind: 'non_su' };
+      if (reason === null || STATUT_DU_REFUS[reason] !== r.status) return { kind: 'non_su' };
+      if (reason === 'pas_chez_le_livreur') {
+        // The orders Séra names, when it names them as a list of ids; anything else names none.
+        const ids = body?.['orderIds'];
+        const noms = Array.isArray(ids) ? ids.map(texte) : [];
+        if (noms.length > 0 && noms.every((x) => x !== null)) return { kind: 'pas_chez_le_livreur', orderIds: noms as string[] };
+      }
+      return REFUS[reason]!;
     },
   };
 }
