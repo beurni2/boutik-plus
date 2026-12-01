@@ -14,6 +14,7 @@ Format per entry:
 - *« Reprendre » on the riders desk.* Séra's `custody_begun` refusal says the rider already has the parcel, the course stays with him, and where each ending goes (a refused parcel goes back to the seller, a missed delivery comes back on the Séra console in « Prochain passage à fixer », a lost parcel is declared in Opérations « Colis perdu en route »). No retry is offered and the row stays.
 - *« À vérifier ».* Shop+'s three new payment checks (`stuck_paiement_porte`, `stuck_paiement_echoue`, `refunded_order_leg_unrefunded`) each have their own line in the money register. The fixture holds the bytes Shop+'s own seam captured; only the new classes' rows changed.
 - *Tests.* Two tests that moved Séra custody's clock through the founder door now reach the real custody object through a test-only road, every assertion kept.
+- *Console size (`1f61932`).* Built the deploy's way (cold export), the console's first load reached 543 541 B, 821 B over the 530 KB the founder signed on 2026-11-26 (the board's own build reads 534 980 B). His card 2026-12-01 16:14 UTC, « Raise it to 540 KB » on « Raise your Boutik+ console's size limit, or make room first? »: the console is signed at 540 KB = 552 960 B; re-measured the deploy's way, within with 9 419 B free. The supplier page keeps its 460 KB.
 
 **What did not change.** No money rule, no amount computed, guessed or pre-filled; no new message shape; no navigation; no migration. Every existing « À vérifier » line and every other « Reprendre » answer is unchanged.
 
@@ -24,6 +25,7 @@ Format per entry:
 - For a few seconds after pickup is checked, an article can read « pas chez le coursier » before Séra's board catches up.
 - An article in the return bag on its way home is still with the rider, so the desk offers it and asks its amount (the founder's « Only the articles the rider holds »; said plainly in the batch report).
 - The damage-claim desk on his console comes in a later batch (his card « Keep it closed, desk later »).
+- The console's first load should be split so rarely used desks load only when opened (later batch).
 
 **Release order.** Canon 3.32.0 first · one pin commit · Séra and Boutik+ merged back to back, Boutik+ main checks read after both · Shop+ last.
 
