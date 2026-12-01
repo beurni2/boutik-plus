@@ -5,8 +5,8 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  '@platform/kernel-types': git+https://github.com/beurni2/platform-contracts.git#c91116412648e51f51d5a21af934bd0748e49828&path:packages/kernel-types
-  '@platform/contracts': git+https://github.com/beurni2/platform-contracts.git#c91116412648e51f51d5a21af934bd0748e49828&path:packages/contracts
+  '@platform/kernel-types': git+https://github.com/beurni2/platform-contracts.git#13ffb6af79ed4b766eca1178780a58f8a2c33939&path:packages/kernel-types
+  '@platform/contracts': git+https://github.com/beurni2/platform-contracts.git#13ffb6af79ed4b766eca1178780a58f8a2c33939&path:packages/contracts
   '@platform/ui-tokens': git+https://github.com/beurni2/platform-contracts.git#ac64d43e1b8496af2dfcf134bab622462892f79d&path:packages/ui-tokens
 
 importers:
@@ -14,21 +14,21 @@ importers:
   .:
     dependencies:
       '@platform/contracts':
-        specifier: git+https://github.com/beurni2/platform-contracts.git#c91116412648e51f51d5a21af934bd0748e49828&path:packages/contracts
-        version: https://codeload.github.com/beurni2/platform-contracts/tar.gz/c91116412648e51f51d5a21af934bd0748e49828#path:packages/contracts
+        specifier: git+https://github.com/beurni2/platform-contracts.git#13ffb6af79ed4b766eca1178780a58f8a2c33939&path:packages/contracts
+        version: https://codeload.github.com/beurni2/platform-contracts/tar.gz/13ffb6af79ed4b766eca1178780a58f8a2c33939#path:packages/contracts
       '@platform/i18n':
         specifier: git+https://github.com/beurni2/platform-contracts.git#34c15698550d7f8a35addfbd741416a658d0e76d&path:packages/i18n
         version: https://codeload.github.com/beurni2/platform-contracts/tar.gz/34c15698550d7f8a35addfbd741416a658d0e76d#path:packages/i18n
       '@platform/kernel-types':
-        specifier: git+https://github.com/beurni2/platform-contracts.git#c91116412648e51f51d5a21af934bd0748e49828&path:packages/kernel-types
-        version: https://codeload.github.com/beurni2/platform-contracts/tar.gz/c91116412648e51f51d5a21af934bd0748e49828#path:packages/kernel-types
+        specifier: git+https://github.com/beurni2/platform-contracts.git#13ffb6af79ed4b766eca1178780a58f8a2c33939&path:packages/kernel-types
+        version: https://codeload.github.com/beurni2/platform-contracts/tar.gz/13ffb6af79ed4b766eca1178780a58f8a2c33939#path:packages/kernel-types
       '@platform/ui-tokens':
         specifier: git+https://github.com/beurni2/platform-contracts.git#ac64d43e1b8496af2dfcf134bab622462892f79d&path:packages/ui-tokens
         version: https://codeload.github.com/beurni2/platform-contracts/tar.gz/ac64d43e1b8496af2dfcf134bab622462892f79d#path:packages/ui-tokens
     devDependencies:
       '@platform/certification':
-        specifier: git+https://github.com/beurni2/platform-contracts.git#c91116412648e51f51d5a21af934bd0748e49828&path:packages/certification
-        version: https://codeload.github.com/beurni2/platform-contracts/tar.gz/c91116412648e51f51d5a21af934bd0748e49828#path:packages/certification
+        specifier: git+https://github.com/beurni2/platform-contracts.git#13ffb6af79ed4b766eca1178780a58f8a2c33939&path:packages/certification
+        version: https://codeload.github.com/beurni2/platform-contracts/tar.gz/13ffb6af79ed4b766eca1178780a58f8a2c33939#path:packages/certification
       '@types/node':
         specifier: ^22.20.1
         version: 22.20.1
@@ -106,8 +106,8 @@ importers:
         specifier: ^7.25.2
         version: 7.29.7
       '@platform/recorded-answers':
-        specifier: git+https://github.com/beurni2/platform-contracts.git#e8ba886a38a6d7a0736d95fe1ba3ee8c8eff05e9&path:packages/recorded-answers
-        version: https://codeload.github.com/beurni2/platform-contracts/tar.gz/e8ba886a38a6d7a0736d95fe1ba3ee8c8eff05e9#path:packages/recorded-answers
+        specifier: git+https://github.com/beurni2/platform-contracts.git#b1d395afcdc19aab80e15995e7ab6c0e3301ff10&path:packages/recorded-answers
+        version: https://codeload.github.com/beurni2/platform-contracts/tar.gz/b1d395afcdc19aab80e15995e7ab6c0e3301ff10#path:packages/recorded-answers
       '@types/react':
         specifier: ~19.2.2
         version: 19.2.18
@@ -133,11 +133,11 @@ importers:
   packages/commerce-core:
     dependencies:
       '@platform/contracts':
-        specifier: git+https://github.com/beurni2/platform-contracts.git#c91116412648e51f51d5a21af934bd0748e49828&path:packages/contracts
-        version: https://codeload.github.com/beurni2/platform-contracts/tar.gz/c91116412648e51f51d5a21af934bd0748e49828#path:packages/contracts
+        specifier: git+https://github.com/beurni2/platform-contracts.git#13ffb6af79ed4b766eca1178780a58f8a2c33939&path:packages/contracts
+        version: https://codeload.github.com/beurni2/platform-contracts/tar.gz/13ffb6af79ed4b766eca1178780a58f8a2c33939#path:packages/contracts
       '@platform/kernel-types':
-        specifier: git+https://github.com/beurni2/platform-contracts.git#c91116412648e51f51d5a21af934bd0748e49828&path:packages/kernel-types
-        version: https://codeload.github.com/beurni2/platform-contracts/tar.gz/c91116412648e51f51d5a21af934bd0748e49828#path:packages/kernel-types
+        specifier: git+https://github.com/beurni2/platform-contracts.git#13ffb6af79ed4b766eca1178780a58f8a2c33939&path:packages/kernel-types
+        version: https://codeload.github.com/beurni2/platform-contracts/tar.gz/13ffb6af79ed4b766eca1178780a58f8a2c33939#path:packages/kernel-types
     devDependencies:
       typescript:
         specifier: ^5.9.2
@@ -179,8 +179,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/observability
       '@platform/contracts':
-        specifier: git+https://github.com/beurni2/platform-contracts.git#c91116412648e51f51d5a21af934bd0748e49828&path:packages/contracts
-        version: https://codeload.github.com/beurni2/platform-contracts/tar.gz/c91116412648e51f51d5a21af934bd0748e49828#path:packages/contracts
+        specifier: git+https://github.com/beurni2/platform-contracts.git#13ffb6af79ed4b766eca1178780a58f8a2c33939&path:packages/contracts
+        version: https://codeload.github.com/beurni2/platform-contracts/tar.gz/13ffb6af79ed4b766eca1178780a58f8a2c33939#path:packages/contracts
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -198,12 +198,12 @@ importers:
         specifier: workspace:*
         version: link:../../packages/observability
       '@platform/contracts':
-        specifier: git+https://github.com/beurni2/platform-contracts.git#c91116412648e51f51d5a21af934bd0748e49828&path:packages/contracts
-        version: https://codeload.github.com/beurni2/platform-contracts/tar.gz/c91116412648e51f51d5a21af934bd0748e49828#path:packages/contracts
+        specifier: git+https://github.com/beurni2/platform-contracts.git#13ffb6af79ed4b766eca1178780a58f8a2c33939&path:packages/contracts
+        version: https://codeload.github.com/beurni2/platform-contracts/tar.gz/13ffb6af79ed4b766eca1178780a58f8a2c33939#path:packages/contracts
     devDependencies:
       '@platform/certification':
-        specifier: git+https://github.com/beurni2/platform-contracts.git#c91116412648e51f51d5a21af934bd0748e49828&path:packages/certification
-        version: https://codeload.github.com/beurni2/platform-contracts/tar.gz/c91116412648e51f51d5a21af934bd0748e49828#path:packages/certification
+        specifier: git+https://github.com/beurni2/platform-contracts.git#13ffb6af79ed4b766eca1178780a58f8a2c33939&path:packages/certification
+        version: https://codeload.github.com/beurni2/platform-contracts/tar.gz/13ffb6af79ed4b766eca1178780a58f8a2c33939#path:packages/certification
       typescript:
         specifier: ^5.9.2
         version: 5.9.3
@@ -217,8 +217,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/observability
       '@platform/contracts':
-        specifier: git+https://github.com/beurni2/platform-contracts.git#c91116412648e51f51d5a21af934bd0748e49828&path:packages/contracts
-        version: https://codeload.github.com/beurni2/platform-contracts/tar.gz/c91116412648e51f51d5a21af934bd0748e49828#path:packages/contracts
+        specifier: git+https://github.com/beurni2/platform-contracts.git#13ffb6af79ed4b766eca1178780a58f8a2c33939&path:packages/contracts
+        version: https://codeload.github.com/beurni2/platform-contracts/tar.gz/13ffb6af79ed4b766eca1178780a58f8a2c33939#path:packages/contracts
     devDependencies:
       '@cloudflare/workers-types':
         specifier: ^4.20250705.0
@@ -245,8 +245,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/service-auth
       '@platform/contracts':
-        specifier: git+https://github.com/beurni2/platform-contracts.git#c91116412648e51f51d5a21af934bd0748e49828&path:packages/contracts
-        version: https://codeload.github.com/beurni2/platform-contracts/tar.gz/c91116412648e51f51d5a21af934bd0748e49828#path:packages/contracts
+        specifier: git+https://github.com/beurni2/platform-contracts.git#13ffb6af79ed4b766eca1178780a58f8a2c33939&path:packages/contracts
+        version: https://codeload.github.com/beurni2/platform-contracts/tar.gz/13ffb6af79ed4b766eca1178780a58f8a2c33939#path:packages/contracts
     devDependencies:
       '@cloudflare/workers-types':
         specifier: ^4.20250705.0
@@ -276,8 +276,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/service-auth
       '@platform/contracts':
-        specifier: git+https://github.com/beurni2/platform-contracts.git#c91116412648e51f51d5a21af934bd0748e49828&path:packages/contracts
-        version: https://codeload.github.com/beurni2/platform-contracts/tar.gz/c91116412648e51f51d5a21af934bd0748e49828#path:packages/contracts
+        specifier: git+https://github.com/beurni2/platform-contracts.git#13ffb6af79ed4b766eca1178780a58f8a2c33939&path:packages/contracts
+        version: https://codeload.github.com/beurni2/platform-contracts/tar.gz/13ffb6af79ed4b766eca1178780a58f8a2c33939#path:packages/contracts
     devDependencies:
       '@boutik/fulfillment-service':
         specifier: workspace:*
@@ -286,8 +286,8 @@ importers:
         specifier: ^4.20250705.0
         version: 4.20260702.1
       '@platform/certification':
-        specifier: git+https://github.com/beurni2/platform-contracts.git#c91116412648e51f51d5a21af934bd0748e49828&path:packages/certification
-        version: https://codeload.github.com/beurni2/platform-contracts/tar.gz/c91116412648e51f51d5a21af934bd0748e49828#path:packages/certification
+        specifier: git+https://github.com/beurni2/platform-contracts.git#13ffb6af79ed4b766eca1178780a58f8a2c33939&path:packages/certification
+        version: https://codeload.github.com/beurni2/platform-contracts/tar.gz/13ffb6af79ed4b766eca1178780a58f8a2c33939#path:packages/certification
       esbuild:
         specifier: ^0.25.5
         version: 0.25.12
@@ -313,8 +313,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/observability
       '@platform/contracts':
-        specifier: git+https://github.com/beurni2/platform-contracts.git#c91116412648e51f51d5a21af934bd0748e49828&path:packages/contracts
-        version: https://codeload.github.com/beurni2/platform-contracts/tar.gz/c91116412648e51f51d5a21af934bd0748e49828#path:packages/contracts
+        specifier: git+https://github.com/beurni2/platform-contracts.git#13ffb6af79ed4b766eca1178780a58f8a2c33939&path:packages/contracts
+        version: https://codeload.github.com/beurni2/platform-contracts/tar.gz/13ffb6af79ed4b766eca1178780a58f8a2c33939#path:packages/contracts
     devDependencies:
       typescript:
         specifier: ^5.9.2
@@ -1766,13 +1766,13 @@ packages:
     resolution: {integrity: sha512-+1VkjdD0QBLPodGrJUeqarH8VAIvQODIbwh9XpP5Syisf7YoQgsJKPNFoqqLQlu+VQ/tVSshMR6loPMn8U+dPg==}
     engines: {node: '>=14'}
 
-  '@platform/certification@https://codeload.github.com/beurni2/platform-contracts/tar.gz/c91116412648e51f51d5a21af934bd0748e49828#path:packages/certification':
-    resolution: {path: packages/certification, tarball: https://codeload.github.com/beurni2/platform-contracts/tar.gz/c91116412648e51f51d5a21af934bd0748e49828}
-    version: 3.30.0
+  '@platform/certification@https://codeload.github.com/beurni2/platform-contracts/tar.gz/13ffb6af79ed4b766eca1178780a58f8a2c33939#path:packages/certification':
+    resolution: {path: packages/certification, tarball: https://codeload.github.com/beurni2/platform-contracts/tar.gz/13ffb6af79ed4b766eca1178780a58f8a2c33939}
+    version: 3.31.0
 
-  '@platform/contracts@https://codeload.github.com/beurni2/platform-contracts/tar.gz/c91116412648e51f51d5a21af934bd0748e49828#path:packages/contracts':
-    resolution: {path: packages/contracts, tarball: https://codeload.github.com/beurni2/platform-contracts/tar.gz/c91116412648e51f51d5a21af934bd0748e49828}
-    version: 3.30.0
+  '@platform/contracts@https://codeload.github.com/beurni2/platform-contracts/tar.gz/13ffb6af79ed4b766eca1178780a58f8a2c33939#path:packages/contracts':
+    resolution: {path: packages/contracts, tarball: https://codeload.github.com/beurni2/platform-contracts/tar.gz/13ffb6af79ed4b766eca1178780a58f8a2c33939}
+    version: 3.31.0
     hasBin: true
 
   '@platform/i18n@https://codeload.github.com/beurni2/platform-contracts/tar.gz/34c15698550d7f8a35addfbd741416a658d0e76d#path:packages/i18n':
@@ -1780,13 +1780,13 @@ packages:
     version: 3.28.0
     hasBin: true
 
-  '@platform/kernel-types@https://codeload.github.com/beurni2/platform-contracts/tar.gz/c91116412648e51f51d5a21af934bd0748e49828#path:packages/kernel-types':
-    resolution: {path: packages/kernel-types, tarball: https://codeload.github.com/beurni2/platform-contracts/tar.gz/c91116412648e51f51d5a21af934bd0748e49828}
-    version: 3.30.0
+  '@platform/kernel-types@https://codeload.github.com/beurni2/platform-contracts/tar.gz/13ffb6af79ed4b766eca1178780a58f8a2c33939#path:packages/kernel-types':
+    resolution: {path: packages/kernel-types, tarball: https://codeload.github.com/beurni2/platform-contracts/tar.gz/13ffb6af79ed4b766eca1178780a58f8a2c33939}
+    version: 3.31.0
 
-  '@platform/recorded-answers@https://codeload.github.com/beurni2/platform-contracts/tar.gz/e8ba886a38a6d7a0736d95fe1ba3ee8c8eff05e9#path:packages/recorded-answers':
-    resolution: {path: packages/recorded-answers, tarball: https://codeload.github.com/beurni2/platform-contracts/tar.gz/e8ba886a38a6d7a0736d95fe1ba3ee8c8eff05e9}
-    version: 3.29.0
+  '@platform/recorded-answers@https://codeload.github.com/beurni2/platform-contracts/tar.gz/b1d395afcdc19aab80e15995e7ab6c0e3301ff10#path:packages/recorded-answers':
+    resolution: {path: packages/recorded-answers, tarball: https://codeload.github.com/beurni2/platform-contracts/tar.gz/b1d395afcdc19aab80e15995e7ab6c0e3301ff10}
+    version: 3.31.0
 
   '@platform/taxonomy@https://codeload.github.com/beurni2/platform-contracts/tar.gz/1fb7649d981521329b5ad041ec52c89728981b14#path:packages/taxonomy':
     resolution: {path: packages/taxonomy, tarball: https://codeload.github.com/beurni2/platform-contracts/tar.gz/1fb7649d981521329b5ad041ec52c89728981b14}
@@ -6680,26 +6680,26 @@ snapshots:
   '@pkgjs/parseargs@0.11.0':
     optional: true
 
-  '@platform/certification@https://codeload.github.com/beurni2/platform-contracts/tar.gz/c91116412648e51f51d5a21af934bd0748e49828#path:packages/certification':
+  '@platform/certification@https://codeload.github.com/beurni2/platform-contracts/tar.gz/13ffb6af79ed4b766eca1178780a58f8a2c33939#path:packages/certification':
     dependencies:
-      '@platform/contracts': https://codeload.github.com/beurni2/platform-contracts/tar.gz/c91116412648e51f51d5a21af934bd0748e49828#path:packages/contracts
+      '@platform/contracts': https://codeload.github.com/beurni2/platform-contracts/tar.gz/13ffb6af79ed4b766eca1178780a58f8a2c33939#path:packages/contracts
       '@platform/ui-tokens': https://codeload.github.com/beurni2/platform-contracts/tar.gz/ac64d43e1b8496af2dfcf134bab622462892f79d#path:packages/ui-tokens
       zod: 4.6.7
 
-  '@platform/contracts@https://codeload.github.com/beurni2/platform-contracts/tar.gz/c91116412648e51f51d5a21af934bd0748e49828#path:packages/contracts':
+  '@platform/contracts@https://codeload.github.com/beurni2/platform-contracts/tar.gz/13ffb6af79ed4b766eca1178780a58f8a2c33939#path:packages/contracts':
     dependencies:
-      '@platform/kernel-types': https://codeload.github.com/beurni2/platform-contracts/tar.gz/c91116412648e51f51d5a21af934bd0748e49828#path:packages/kernel-types
+      '@platform/kernel-types': https://codeload.github.com/beurni2/platform-contracts/tar.gz/13ffb6af79ed4b766eca1178780a58f8a2c33939#path:packages/kernel-types
       zod: 4.6.7
 
   '@platform/i18n@https://codeload.github.com/beurni2/platform-contracts/tar.gz/34c15698550d7f8a35addfbd741416a658d0e76d#path:packages/i18n':
     dependencies:
       zod: 4.6.7
 
-  '@platform/kernel-types@https://codeload.github.com/beurni2/platform-contracts/tar.gz/c91116412648e51f51d5a21af934bd0748e49828#path:packages/kernel-types':
+  '@platform/kernel-types@https://codeload.github.com/beurni2/platform-contracts/tar.gz/13ffb6af79ed4b766eca1178780a58f8a2c33939#path:packages/kernel-types':
     dependencies:
       zod: 4.6.7
 
-  '@platform/recorded-answers@https://codeload.github.com/beurni2/platform-contracts/tar.gz/e8ba886a38a6d7a0736d95fe1ba3ee8c8eff05e9#path:packages/recorded-answers': {}
+  '@platform/recorded-answers@https://codeload.github.com/beurni2/platform-contracts/tar.gz/b1d395afcdc19aab80e15995e7ab6c0e3301ff10#path:packages/recorded-answers': {}
 
   '@platform/taxonomy@https://codeload.github.com/beurni2/platform-contracts/tar.gz/1fb7649d981521329b5ad041ec52c89728981b14#path:packages/taxonomy': {}
 

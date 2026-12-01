@@ -18,6 +18,12 @@ import { SERA, miniflareDuDepot } from './bundle-voisin';
  * dependency graph to satisfy a test (the bundle-absence gate exists for
  * exactly that class of drift).
  *
+ * RETOUR-NOMMÉ-1 — a course whose buyer paid STAYS on the board until its
+ * road ends: Séra refuses the retire by name (`commande_payee_en_cours`) and
+ * moves nothing. Each road below asks that first, then Shop+ cancels the
+ * order (its `cancelled` funding fact, sent when the supplier refuses it) and
+ * the retire goes exactly as before.
+ *
  * ⚠ SKIPPED WHEN THE SÉRA BUNDLE IS ABSENT, and the reason is IN THE TITLE
  * (AUDIT-B+2 F-83 — `bundle-voisin.ts`): this repo's CI has no `sera` clone,
  * so there it says it skipped and why, instead of failing or — worse — quietly
@@ -28,6 +34,8 @@ import { SERA, miniflareDuDepot } from './bundle-voisin';
 const OPS = 'test-sera-ops-courses';
 const INTAKE = 'test-sera-intake-courses';
 const T = '2026-08-10T09:00:00.000Z';
+/** When Shop+ says the order is cancelled: after it was paid. */
+const T_ANNULE = '2026-08-10T10:00:00.000Z';
 
 /** Resolved from the offer-service, which legitimately depends on it. */
 const Miniflare = miniflareDuDepot();
@@ -52,7 +60,7 @@ function spawn(prefix: string): InstanceType<typeof Miniflare> {
 }
 
 describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('PURGE-ESSAI-COURSES — the console clears a REAL course off a REAL board'), () => {
-  it('composes a live course, retires it through THIS console port, and the BOARD says it is gone', async () => {
+  it('a paid live course stays on the board, refused by name; once Shop+ cancels the order, THIS console port retires it and the BOARD says it is gone', async () => {
     const mf = spawn('courses-seam-');
 
     const asFetch = ((url: string, init?: RequestInit) =>
@@ -110,6 +118,16 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('PURGE-ESSAI-COURSES — th
       coursier: 'rider-seam',
     });
 
+    // ── PAID: Séra keeps it, by name, and nothing moves ──────────────────
+    expect(await port.retirerCourse(ORDER, 'seam-cmd-0')).toEqual({ kind: 'refused', reason: 'commande_payee_en_cours' });
+    const garde = await port.courses();
+    if (garde.kind !== 'ok') throw new Error('board unreadable after the refusal');
+    expect(garde.value, 'ASK THE BOARD: the paid course is still there, with its rider').toEqual(avant.value);
+    expect(await saCourse(), 'and still on his app').not.toBeNull();
+
+    // ── SHOP+ CANCELS IT: no longer paid, the retire goes as before ───────
+    expect((await direct('/intake/funding', { orderId: ORDER, status: 'cancelled', paymentMode: 'FULL_PREPAY', asOf: T_ANNULE }, INTAKE)).status).toBe(200);
+
     // ── AND RETIRES IT through its own port ───────────────────────────────
     const retire = await port.retirerCourse(ORDER, 'seam-cmd-1');
     expect(retire.kind, JSON.stringify(retire)).toBe('ok');
@@ -140,7 +158,7 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('PURGE-ESSAI-COURSES — th
     await mf.dispose();
   }, 60_000);
 
-  it('AUDIT-B+2 F-64 — a package a rider carries: the desk reads it as one bag, one article is refused by name, and « Retirer tout le colis » takes it whole', async () => {
+  it('AUDIT-B+2 F-64 — a package a rider carries: the desk reads it as one bag, one article is refused by name; the paid bag is kept by name, and once Shop+ cancels it « Retirer tout le colis » takes it whole', async () => {
     const mf = spawn('courses-colis-seam-');
     const direct = async (path: string, body: unknown, key: string): Promise<Response> =>
       mf.dispatchFetch(`http://sera${path}`, {
@@ -197,8 +215,17 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('PURGE-ESSAI-COURSES — th
     if (encore.kind !== 'ok') throw new Error('board unreadable');
     expect(encore.value.find((c) => c.orderId === A), 'the refusal moved nothing').toMatchObject({ confiee: true });
 
-    // The whole bag, as « Retirer tout le colis » sends it.
-    expect((await port.retirerCourse(A, 'seam-colis-cmd-2', true)).kind).toBe('ok');
+    // The whole bag, paid: kept by name, nothing moved.
+    expect(await port.retirerCourse(A, 'seam-colis-cmd-2', true)).toEqual({ kind: 'refused', reason: 'commande_payee_en_cours' });
+    const paye = await port.courses();
+    if (paye.kind !== 'ok') throw new Error('board unreadable');
+    expect(paye.value.find((c) => c.orderId === A), 'the paid bag is still carried').toMatchObject({ confiee: true, colis: [A, B] });
+
+    // Shop+ cancels both; the whole bag, as « Retirer tout le colis » sends it.
+    for (const orderId of [A, B]) {
+      expect((await direct('/intake/funding', { orderId, status: 'cancelled', paymentMode: 'FULL_PREPAY', asOf: T_ANNULE }, INTAKE)).status).toBe(200);
+    }
+    expect((await port.retirerCourse(A, 'seam-colis-cmd-3', true)).kind).toBe('ok');
     const apres = await port.courses();
     if (apres.kind !== 'ok') throw new Error('board unreadable after retire');
     expect(apres.value.map((c) => c.orderId), 'ASK THE BOARD: the bag is gone').toEqual([]);

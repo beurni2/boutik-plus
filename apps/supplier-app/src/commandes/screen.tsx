@@ -44,6 +44,7 @@ import {
   pilluleCommande,
   pilluleRemboursement,
   raisonBlocage,
+  routeFinie,
   segmenter,
   tonAttente,
   type SegmentCommandes,
@@ -517,7 +518,11 @@ function LivreCommandes({
 }
 
 /**
- * PURGE-ESSAI — « Retirer les commandes d'essai » for the segment on screen.
+ * PURGE-ESSAI — « Retirer les commandes finies » for the segment on screen.
+ *
+ * RETRAIT-PAYE-1 — it offers only the rows whose road the book says has ended
+ * (`routeFinie`); a paid order still on its way is never asked about, and is
+ * counted in « Gardées » with any the book itself keeps (`route_en_cours`).
  *
  * ONE CONFIRMATION FOR THE SET, naming the count he is about to lose and
  * saying plainly that his products stay. Then one call per row, sequential
@@ -537,7 +542,10 @@ function BalayageEssai({ rows, service, cle, onChanged, onCleRefusee }: {
   /** REMBOURSABLE-1 (F-37) — rows the book kept because a refund notice has
    *  not reached Shop+ yet: counted apart, and said, never « pas pu ». */
   const [enAttente, setEnAttente] = useState(0);
+  const [gardees, setGardees] = useState(0);
+  const finies = rows.filter(routeFinie);
   const sweep = ui.sweep;
+  if (sweep.kind === 'idle' && finies.length === 0) return null;
   return (
     <View style={{ marginTop: 22, paddingTop: 14, borderTopWidth: 1, borderTopColor: P.divider, gap: 8 }}>
       {sweep.kind === 'encours' ? (
@@ -547,7 +555,9 @@ function BalayageEssai({ rows, service, cle, onChanged, onCleRefusee }: {
       ) : sweep.kind === 'demande' ? (
         <>
           <Text style={CORPS}>
-            {t('operations.balayage_question').replace('{n}', String(sweep.orderIds.length))}
+            {sweep.orderIds.length === 1
+              ? t('operations.balayage_question_une')
+              : t('operations.balayage_question').replace('{n}', String(sweep.orderIds.length))}
           </Text>
           <BtnSoft
             label={t('operations.balayage_oui')}
@@ -562,12 +572,15 @@ function BalayageEssai({ rows, service, cle, onChanged, onCleRefusee }: {
                 let faits = 0;
                 let echecs = 0;
                 let attente = 0;
+                let route = 0;
+                const laissees = rows.length - finies.length;
                 let cleRefusee = false;
                 // THE CONFIRMED SET, never the current rows (verifier MAJOR).
                 for (const orderId of started.orderIds) {
                   const r = await service.retirerCommande(cle, orderId);
                   if (r.ok) faits += 1;
                   else if (r.reason === 'refus_en_attente') attente += 1;
+                  else if (r.reason === 'route_en_cours') route += 1;
                   else {
                     echecs += 1;
                     // A refused key is not N stubborn orders — say the true
@@ -579,6 +592,7 @@ function BalayageEssai({ rows, service, cle, onChanged, onCleRefusee }: {
                   if (cleRefusee) break;
                 }
                 setEnAttente(attente);
+                setGardees(laissees + route);
                 setUi(sweepFini(vivant, faits, echecs));
                 if (cleRefusee) onCleRefusee();
                 else onChanged();
@@ -591,11 +605,20 @@ function BalayageEssai({ rows, service, cle, onChanged, onCleRefusee }: {
         <>
           <Text style={PETIT}>
             {sweep.echecs === 0
-              ? t('operations.balayage_fini').replace('{n}', String(sweep.faits))
+              ? sweep.faits === 1
+                ? t('operations.balayage_fini_une')
+                : t('operations.balayage_fini').replace('{n}', String(sweep.faits))
               : t('operations.balayage_reste')
                   .replace('{n}', String(sweep.faits))
                   .replace('{e}', String(sweep.echecs))}
           </Text>
+          {gardees > 0 ? (
+            <Text style={PETIT}>
+              {gardees === 1
+                ? t('operations.balayage_route_en_cours_une')
+                : t('operations.balayage_route_en_cours').replace('{n}', String(gardees))}
+            </Text>
+          ) : null}
           {enAttente > 0 ? (
             <Text style={PETIT}>{t('operations.balayage_refus_en_attente').replace('{n}', String(enAttente))}</Text>
           ) : null}
@@ -604,7 +627,7 @@ function BalayageEssai({ rows, service, cle, onChanged, onCleRefusee }: {
         <BtnSoft
           label={t('operations.balayage_action')}
           onPress={() => {
-            const asked = sweepDemande(ui, rows.map((o) => o.orderId));
+            const asked = sweepDemande(ui, finies.map((o) => o.orderId));
             if (asked === null) return void 0;
             setUi(asked);
           }}
@@ -673,6 +696,9 @@ function RangCommande({
   // contrast gate), never a hand-rolled copy.
   const pillBg = pill.ton === 'ok' ? P.successBg : pill.ton === 'alerte' ? P.dangerBg : P.warnBg;
   const pillFg = pill.ton === 'ok' ? P.successFg : pill.ton === 'alerte' ? P.dangerFg : P.warnDeep;
+  // Shared by « Annuler et rembourser » below and the retire's own sentence,
+  // so the sentence never points at a button the card does not show.
+  const annulerOuvert = row.fulfillment?.readyAt === undefined && row.fulfillment?.refusedAt === undefined && remboursement === undefined;
   return (
     <Card variant="Llg">
       <Pressable onPress={onToggle} accessibilityRole="button">
@@ -738,7 +764,7 @@ function RangCommande({
             {/* REMBOURSABLE-1 (F-02) — HIS « Annuler et rembourser », while the
                 order can still be cancelled: before « prêt » (after it the colis
                 is on Séra's road) and before any refund has begun. */}
-            {row.fulfillment?.readyAt === undefined && row.fulfillment?.refusedAt === undefined && remboursement === undefined ? (
+            {annulerOuvert ? (
               <AnnulerRembourser row={row} service={service} cle={cle} onChanged={onChanged} onCleRefusee={onCleRefusee} />
             ) : null}
             {/* REMBOURSABLE-1 (F-10) — « Signaler », back where a course that
@@ -769,7 +795,14 @@ function RangCommande({
           founder deliberately opened. It whispers (§5: one primary action per
           screen — this is never it) and it asks before it acts. */}
       {ouvert ? (
-        <RetraitCommande row={row} service={service} cle={cle} onChanged={onChanged} onCleRefusee={onCleRefusee} />
+        <RetraitCommande
+          row={row}
+          annulable={annulerOuvert && segment !== 'pret' && segment !== 'en_route' && segment !== 'terminees'}
+          service={service}
+          cle={cle}
+          onChanged={onChanged}
+          onCleRefusee={onCleRefusee}
+        />
       ) : null}
     </Card>
   );
@@ -862,8 +895,10 @@ function CarteHorsCarnet({ row, nowMs, ouvert, onToggle }: {
  * remember that. A failure says so and keeps the row; nothing here reports a
  * removal the book did not confirm.
  */
-function RetraitCommande({ row, service, cle, onChanged, onCleRefusee }: {
+function RetraitCommande({ row, annulable, service, cle, onChanged, onCleRefusee }: {
   row: PaidOrderRow;
+  /** RETRAIT-PAYE-1 — « Annuler et rembourser » is on this card. */
+  annulable: boolean;
   service: OperationsServicePort;
   cle: string;
   onChanged: () => void;
@@ -915,6 +950,13 @@ function RetraitCommande({ row, service, cle, onChanged, onCleRefusee }: {
           notice has not reached Shop+ yet: a wait, said as one. */}
       {ui.enAttente === row.orderId ? (
         <Text style={[PETIT, { marginTop: 6 }]}>{t('operations.retrait_refus_en_attente')}</Text>
+      ) : null}
+      {/* RETRAIT-PAYE-1 — a paid order still on its road: the book kept it,
+          and the sentence says what he can do instead. */}
+      {ui.routeEnCours === row.orderId ? (
+        <Text style={[PETIT, { marginTop: 6 }]}>
+          {t(annulable ? 'operations.retrait_route_annuler' : 'operations.retrait_route_en_cours')}
+        </Text>
       ) : null}
     </View>
   );

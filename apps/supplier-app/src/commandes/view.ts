@@ -83,6 +83,21 @@ export function segmenter(
 }
 
 /**
+ * RETRAIT-PAYE-1 — the rows the sweep may offer: those whose road the BOOK
+ * says has ended (delivered, back, refused at pickup, or refused). Only the
+ * book's own marks, never another Worker's word the book would not accept. A
+ * refused row is offered because this screen cannot see whether its notice
+ * reached Shop+; the book still judges each one when the call lands.
+ */
+export function routeFinie(row: PaidOrderRow): boolean {
+  const f = row.fulfillment;
+  return (
+    f?.deliveredAt !== undefined || f?.returnedAt !== undefined ||
+    f?.pickupRefusedAt !== undefined || f?.refusedAt !== undefined
+  );
+}
+
+/**
  * « Depuis combien de temps ? » — the founder's first question on a waiting
  * order, in market French, largest honest unit only: a figure like
  * « 2 j 3 h » reads as a logline; « 2 jours » reads as a fact he can act on.

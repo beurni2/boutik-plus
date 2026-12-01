@@ -25,7 +25,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
  * are pinned by sera's own seams, including its COLIS seam: ANY article of a
  * package names its one course, so both answer the same verdict for either):
  * Bearer must be the intake secret or 401; string command_id/orderId/code or
- * 400; the answer is always `{ok:true, verdict}`.
+ * 400; the pickup check answers `{ok:true, verdict}`; the return check's
+ * « confirmé » names the course's return bag (canon 3.31.0, Séra's SAC-RETOUR
+ * seam), `{ok:true, verdict:'confirme', orderIds}`, here the refused article.
  */
 
 const SCRIPT = 'dist/worker/worker.mjs';
@@ -47,6 +49,8 @@ const COLIS = { packageId: 'col-bk-1', orderIds: [ORD1, ORD2] };
 /** The ONE course's codes, as Séra's book holds them for either article. */
 const CODE_COURSE = 'KVN-38M';
 const CODE_RETOUR = 'RTR-9QX';
+/** The course's return bag as Séra's book names it: the sandals the buyer refused, never the pagne she kept. */
+const SAC_RETOUR = [ORD2];
 
 const norm = (v: string): string => v.toUpperCase().replace(/[^A-Z0-9]/g, '');
 let seraServer: Server;
@@ -79,7 +83,7 @@ beforeAll(async () => {
       }
       const verdict = COLIS.orderIds.includes(parsed['orderId']) && norm(parsed['code']) === norm(door) ? 'confirme' : 'non_confirme';
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, verdict }));
+      res.end(JSON.stringify(verdict === 'confirme' && door === CODE_RETOUR ? { ok: true, verdict, orderIds: SAC_RETOUR } : { ok: true, verdict }));
     });
   });
   await new Promise<void>((resolve) => seraServer.listen(0, '127.0.0.1', resolve));

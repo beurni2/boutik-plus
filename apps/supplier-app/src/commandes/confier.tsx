@@ -420,6 +420,17 @@ function ConfierAvecService({
       await charger();
       return;
     }
+    if (answer.kind === 'refused' && answer.reason === 'commande_payee_en_cours') {
+      // RETOUR-NOMMÉ-1 — the buyer paid and the road has not ended: Séra keeps
+      // the course and wrote nothing. Said by name with where the act that
+      // can help lives (« Reprendre » on the Coursiers desk); the retire is
+      // taken away, Séra would refuse it again; the board read again shows
+      // who has the course.
+      setAvis(`${t('coursiers.course_payee')} ${t('confier.course_payee_suite')}`);
+      setRetrait({ kind: 'aucun' });
+      await charger();
+      return;
+    }
     if (answer.kind === 'refused') {
       // The door's other named refusal here is `malformed` (a client bug) —
       // the zone's own failure sentence says it without inventing a cause.

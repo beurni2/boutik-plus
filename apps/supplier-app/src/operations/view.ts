@@ -110,6 +110,9 @@ export interface RetraitUi {
    *  notice for it has not reached Shop+ yet. Its own sentence: not a failure
    *  to retry blindly, a wait. */
   readonly enAttente: string | null;
+  /** RETRAIT-PAYE-1 — whose removal the book refused because the paid order's
+   *  road has not ended. Keyed like the others; said as what to do next. */
+  readonly routeEnCours: string | null;
   readonly sweep: SweepUi;
 }
 
@@ -130,13 +133,13 @@ export type SweepUi =
   | { readonly kind: 'encours'; readonly faits: number; readonly total: number }
   | { readonly kind: 'fini'; readonly faits: number; readonly echecs: number };
 
-export const RETRAIT_IDLE: RetraitUi = { demande: null, busy: null, echec: null, enAttente: null, sweep: { kind: 'idle' } };
+export const RETRAIT_IDLE: RetraitUi = { demande: null, busy: null, echec: null, enAttente: null, routeEnCours: null, sweep: { kind: 'idle' } };
 
 /** First tap. Returns null when the tap must be IGNORED — a removal is
  *  already in flight, or a sweep is running. */
 export function retraitDemande(ui: RetraitUi, orderId: string): RetraitUi | null {
   if (ui.busy !== null || ui.sweep.kind === 'encours') return null;
-  return { ...ui, demande: orderId, echec: null, enAttente: null };
+  return { ...ui, demande: orderId, echec: null, enAttente: null, routeEnCours: null };
 }
 
 /** « Annuler » — and the ONLY other way out of a standing question. */
@@ -152,7 +155,7 @@ export function retraitAnnule(ui: RetraitUi): RetraitUi {
 export function retraitStart(ui: RetraitUi, orderId: string): RetraitUi | null {
   if (ui.busy !== null || ui.sweep.kind === 'encours') return null;
   if (ui.demande !== orderId) return null;
-  return { ...ui, demande: null, busy: orderId, echec: null, enAttente: null };
+  return { ...ui, demande: null, busy: orderId, echec: null, enAttente: null, routeEnCours: null };
 }
 
 export type RetraitSettlement =
@@ -166,6 +169,7 @@ export function retraitSettled(orderId: string, result: RetraitResult): RetraitS
   if (result.ok) return { ui: RETRAIT_IDLE, then: 'refresh' };
   if (result.reason === 'bad_key') return { ui: RETRAIT_IDLE, then: 'bad_key' };
   if (result.reason === 'refus_en_attente') return { ui: { ...RETRAIT_IDLE, enAttente: orderId }, then: 'none' };
+  if (result.reason === 'route_en_cours') return { ui: { ...RETRAIT_IDLE, routeEnCours: orderId }, then: 'none' };
   return { ui: { ...RETRAIT_IDLE, echec: orderId }, then: 'none' };
 }
 

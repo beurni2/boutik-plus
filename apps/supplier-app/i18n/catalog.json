@@ -4164,6 +4164,12 @@
     "screenClass": "status"
   },
   {
+    "key": "confier.course_payee_suite",
+    "fr": "Dans « Coursiers », touchez « Retirer cette course » : si le coursier n'a pas encore le colis, « Reprendre » vous sera proposé.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
     "key": "confier.confier_refuse",
     "fr": "Ce coursier n’est plus libre. Choisissez-en un autre.",
     "register": "neutral",
@@ -4387,7 +4393,7 @@
   },
   {
     "key": "operations.retrait_question",
-    "fr": "Retirer cette vente de test ? Elle part de votre écran et de celui du fournisseur.",
+    "fr": "Retirer cette commande ? Elle part de votre écran et de celui du fournisseur.",
     "register": "money",
     "screenClass": "status"
   },
@@ -4422,6 +4428,30 @@
     "screenClass": "status"
   },
   {
+    "key": "operations.retrait_route_annuler",
+    "fr": "La cliente a payé, la commande reste ici. Pour l'arrêter, touchez « Annuler et rembourser » : la cliente sera remboursée.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "operations.retrait_route_en_cours",
+    "fr": "La cliente a payé, la commande reste ici. Vous pourrez la retirer quand le colis sera livré ou revenu chez le fournisseur.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "operations.balayage_route_en_cours",
+    "fr": "Gardées : {n}. Ces commandes sont payées et pas encore finies.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "operations.balayage_route_en_cours_une",
+    "fr": "Gardée : 1. Cette commande est payée et pas encore finie.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
     "key": "operations.balayage_refus_en_attente",
     "fr": "Gardées pour l’instant : {n}. Le remboursement de la cliente n’est pas encore parti. Réessayez plus tard.",
     "register": "money",
@@ -4429,13 +4459,19 @@
   },
   {
     "key": "operations.balayage_action",
-    "fr": "Retirer les commandes d'essai",
+    "fr": "Retirer les commandes finies",
     "register": "neutral",
     "screenClass": "label"
   },
   {
     "key": "operations.balayage_question",
-    "fr": "Retirer les {n} commandes de cet écran ? Elles partent de votre écran et de celui du fournisseur. Vos produits restent en place. Le tableau Séra se vide à part.",
+    "fr": "Retirer les {n} commandes finies de cet écran ? Elles partent de votre écran et de celui du fournisseur. Vos produits restent en place. Le tableau Séra se vide à part.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "operations.balayage_question_une",
+    "fr": "Retirer la commande finie de cet écran ? Elle part de votre écran et de celui du fournisseur. Vos produits restent en place. Le tableau Séra se vide à part.",
     "register": "money",
     "screenClass": "status"
   },
@@ -4454,6 +4490,12 @@
   {
     "key": "operations.balayage_fini",
     "fr": "{n} commandes retirées.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "operations.balayage_fini_une",
+    "fr": "1 commande retirée.",
     "register": "money",
     "screenClass": "status"
   },
@@ -4622,6 +4664,78 @@
   {
     "key": "coursiers.courses_balayage_reste",
     "fr": "{n} retirées, {e} n'ont pas pu l'être. Réessayez pour celles qui restent.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.course_payee",
+    "fr": "La cliente a payé. La course reste sur le tableau jusqu'à la fin de sa route.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.course_payee_reprendre",
+    "fr": "Pour la donner à un autre coursier, touchez « Reprendre ».",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.course_reprendre",
+    "fr": "Reprendre",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "coursiers.course_reprendre_question",
+    "fr": "Le coursier a-t-il déjà pris le colis chez le vendeur ?",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.course_reprendre_non",
+    "fr": "Non, reprendre la course",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "coursiers.course_reprendre_oui",
+    "fr": "Oui, il l'a pris",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "coursiers.course_reprise",
+    "fr": "Course reprise : {id}. Elle revient dans « Prêt à livrer », vous pouvez la confier à un autre coursier.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.course_reprise_encours",
+    "fr": "Reprise en cours…",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.course_reprise_echec",
+    "fr": "La course n'a pas été reprise. Réessayez.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.course_reprise_verifie",
+    "fr": "Le coursier a déjà vérifié le colis : la course continue avec lui.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.course_reprise_changee",
+    "fr": "Cette course avait déjà changé. Voici le tableau à jour.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.courses_balayage_payees",
+    "fr": "Gardées : {ids}. La cliente a payé, ces courses vont jusqu'au bout de leur route.",
     "register": "money",
     "screenClass": "status"
   },

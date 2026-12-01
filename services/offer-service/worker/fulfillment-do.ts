@@ -10,6 +10,7 @@ import {
   PackageReadinessConfirmationSchema,
   PlatformEventSchema,
   ReadinessMessageV1Schema,
+  ReturnCheckAnswerV1Schema,
   type CodeCheckAskV1,
   type OrderConfirmedEvent,
   type PackageReadinessConfirmation,
@@ -1991,32 +1992,48 @@ export class FulfillmentDO {
       }
       // An answer that does not fit the canon is no verdict at all, never a
       // guess at one: the supplier is told Séra could not be heard.
-      const lu = CodeCheckAnswerV1Schema.safeParse(res.status === 200 ? await res.json().catch(() => null) : null);
-      if (!lu.success) {
-        return Response.json({ ok: false, reason: 'sera_unreachable' }, { status: 503 });
+      const brut: unknown = res.status === 200 ? await res.json().catch(() => null) : null;
+      // RETOUR-NOMMÉ-1 (canon 3.31.0) — Séra's « confirmé » names the orders
+      // of the return bag his confirmation covers: Séra's book is the one
+      // that knows what came back in the bag, so those are the orders read.
+      const nomme = ReturnCheckAnswerV1Schema.safeParse(brut);
+      let verdict: 'confirme' | 'non_confirme';
+      let nommes: readonly string[];
+      if (nomme.success) {
+        verdict = nomme.data.verdict;
+        nommes = nomme.data.verdict === 'confirme' ? nomme.data.orderIds : [];
+      } else {
+        // COMPATIBILITY READ, to remove once Séra sends the list everywhere:
+        // the older answer `{ ok, verdict }` names no article, so its
+        // « confirmé » covers only the order he typed the code on.
+        const ancien = CodeCheckAnswerV1Schema.safeParse(brut);
+        if (!ancien.success) {
+          return Response.json({ ok: false, reason: 'sera_unreachable' }, { status: 503 });
+        }
+        verdict = ancien.data.verdict;
+        nommes = [orderId];
       }
-      const verdict = lu.data.verdict;
       // A CONFIRMED return code is the colis coming back into his hands, so
       // the row leaves « En route » for the archive. Written only on Séra's
       // own verdict, first-wins, never on `non_confirme`.
       if (verdict === 'confirme') {
-        // COLIS-FOURNISSEUR-1 — ONE return bag per course: every article of
-        // HIS colis that left his hands and was not delivered comes back with
-        // it. A delivery that lands later still wins on his screen (a
-        // delivered article reads « livré » whatever this row says).
+        // COLIS-FOURNISSEUR-1 — ONE return bag per course. What comes back
+        // with this confirmation is exactly what Séra named, kept to the
+        // articles of HIS colis: an order Séra names that is not one of them
+        // is never written here. A delivery that lands later still wins on
+        // his screen (a delivered article reads « livré » whatever this row
+        // says).
         const returnedAt = new Date().toISOString();
         const membres = await this.membresDuColis(order, resolved.supplierId);
+        const rentres = nommes.filter((id) => membres.includes(id));
         const lus = await this.lireParCles(
-          membres.flatMap((id) => [HANDOVER_PREFIX, LIVRAISON_PREFIX, RETOUR_PREFIX, PORTE_REFUS_PREFIX].map((p) => `${p}${id}`).concat(rayonDe(id))),
+          rentres.flatMap((id) => [LIVRAISON_PREFIX, RETOUR_PREFIX, PORTE_REFUS_PREFIX].map((p) => `${p}${id}`).concat(rayonDe(id))),
         );
         const ecrire: Record<string, unknown> = {};
         const aRearmer: string[] = [];
-        for (const id of membres) {
+        for (const id of rentres) {
           const refus = lus.get(`${PORTE_REFUS_PREFIX}${id}`) as PorteRefusRecord | undefined;
           const livree = lus.has(`${LIVRAISON_PREFIX}${id}`);
-          // RETOUR-RAYON-1 — an article the buyer refused at her door left his
-          // hands even when he never confirmed its pickup.
-          if (id !== orderId && !lus.has(`${HANDOVER_PREFIX}${id}`) && refus === undefined) continue;
           if (id !== orderId && livree) continue;
           if (!lus.has(`${RETOUR_PREFIX}${id}`)) ecrire[`${RETOUR_PREFIX}${id}`] = { orderId: id, returnedAt } satisfies RetourRecord;
           // RETOUR-RAYON-1 — HIS confirmation is what puts it back on sale:
@@ -2287,6 +2304,10 @@ export class FulfillmentDO {
      * The ONE exception is an unsent REFUSAL (REMBOURSABLE-1, below): that
      * row is a buyer's refund, so the door waits for it instead.
      *
+     * ONLY AN ORDER WHOSE ROAD HAS ENDED (RETRAIT-PAYE-1, below). A paid
+     * order still on its way is refused by name, `409 route_en_cours`, and
+     * stays on both boards; it can leave once its road ends (listed below).
+     *
      * IDEMPOTENT, and 200 EITHER WAY: an order this book never knew (or one
      * already retired) answers `inconnu`, never an error — a re-run after a
      * lost response must converge, and the console's sweep must not paint a
@@ -2313,6 +2334,29 @@ export class FulfillmentDO {
        */
       if (outbox.get(`${PROGRESS_OUTBOX_PREFIX}${orderId}:rejected`)?.status === 'pending') {
         return Response.json({ ok: false, reason: 'refus_en_attente' }, { status: 409 });
+      }
+      /**
+       * RETRAIT-PAYE-1 — A PAID ORDER LEAVES ONLY ONCE ITS ROAD HAS ENDED.
+       * This door cannot tell a test order from a real one, and deleting a
+       * paid order mid-road deletes the marks her refund is decided from
+       * (« Annuler et rembourser » then finds no order). Ended, for this book:
+       * delivered; refused at pickup; back in his hands with its put-back on
+       * sale no longer waiting; or refused with its notice delivered to
+       * Shop+. Anything else is refused by name and nothing is written.
+       */
+      if (existing !== undefined) {
+        const fins = await this.lireParCles([
+          `${LIVRAISON_PREFIX}${orderId}`,
+          `${RETOUR_PREFIX}${orderId}`,
+          `${PICKUP_REFUS_PREFIX}${orderId}`,
+          `${REFUS_PREFIX}${orderId}`,
+        ]);
+        const finie =
+          fins.has(`${LIVRAISON_PREFIX}${orderId}`) ||
+          fins.has(`${PICKUP_REFUS_PREFIX}${orderId}`) ||
+          (fins.has(`${RETOUR_PREFIX}${orderId}`) && outbox.get(`${PROGRESS_OUTBOX_PREFIX}${orderId}:rayon`)?.status !== 'pending') ||
+          (fins.has(`${REFUS_PREFIX}${orderId}`) && outbox.get(`${PROGRESS_OUTBOX_PREFIX}${orderId}:rejected`)?.status === 'delivered');
+        if (!finie) return Response.json({ ok: false, reason: 'route_en_cours' }, { status: 409 });
       }
       const keys = [
         `${ORDER_PREFIX}${orderId}`,
