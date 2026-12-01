@@ -131,8 +131,10 @@ export type RetraitResult =
   | { readonly ok: true }
   /** REMBOURSABLE-1 (F-37) — `refus_en_attente`: a refund notice for this
    *  order has not reached Shop+ yet, and retiring it now would lose it. The
-   *  book refuses by name; the row stays and he can try again shortly. */
-  | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' | 'refus_en_attente' };
+   *  book refuses by name; the row stays and he can try again shortly.
+   *  RETRAIT-PAYE-1 — `route_en_cours`: a paid order whose road has not
+   *  ended. The book keeps it, by name, until that road ends. */
+  | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' | 'refus_en_attente' | 'route_en_cours' };
 
 /**
  * REMBOURSABLE-1 (AUDIT-B+2 F-02) — « Annuler et rembourser ».
@@ -782,6 +784,7 @@ export function resolveOperationsService(): OperationsServicePort | null {
       if (res.status === 409) {
         const b = (await res.json().catch(() => null)) as { reason?: unknown } | null;
         if (b?.reason === 'refus_en_attente') return { ok: false, reason: 'refus_en_attente' };
+        if (b?.reason === 'route_en_cours') return { ok: false, reason: 'route_en_cours' };
       }
       // Anything else non-2xx is « we do not know that it happened » — the row
       // stays on the board and he can ask again. Never a cheerful default.

@@ -273,6 +273,8 @@ describe('F-89 (a) · an outbox wake reads the facts still waiting, never the de
     expect(storage.data.has('commandefournisseur:supplier-sien:ord-00001')).toBe(true);
     await post('/accept', { code, orderId: 'ord-00001' });
     expect(storage.data.has('progresspending:ord-00001:accepted')).toBe(true);
+    // RETRAIT-PAYE-1 — only an order whose road has ended leaves the book.
+    expect((await post('/delivered', { orderId: 'ord-00001', deliveredAt: iso(9) })).status).toBe(200);
     const r = await post('/order/retirer', { orderId: 'ord-00001' });
     expect(r.status).toBe(200);
     expect([...storage.data.keys()].filter((k) => k.includes('ord-00001'))).toEqual([]);

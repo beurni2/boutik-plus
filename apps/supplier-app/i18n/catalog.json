@@ -4387,7 +4387,7 @@
   },
   {
     "key": "operations.retrait_question",
-    "fr": "Retirer cette vente de test ? Elle part de votre écran et de celui du fournisseur.",
+    "fr": "Retirer cette commande ? Elle part de votre écran et de celui du fournisseur.",
     "register": "money",
     "screenClass": "status"
   },
@@ -4422,6 +4422,24 @@
     "screenClass": "status"
   },
   {
+    "key": "operations.retrait_route_annuler",
+    "fr": "La cliente a payé, la commande reste ici. Pour l'arrêter, touchez « Annuler et rembourser » : la cliente sera remboursée.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "operations.retrait_route_en_cours",
+    "fr": "La cliente a payé, la commande reste ici. Vous pourrez la retirer quand le colis sera livré ou revenu chez le fournisseur.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "operations.balayage_route_en_cours",
+    "fr": "Gardées : {n}. Ces commandes sont payées et pas encore finies.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
     "key": "operations.balayage_refus_en_attente",
     "fr": "Gardées pour l’instant : {n}. Le remboursement de la cliente n’est pas encore parti. Réessayez plus tard.",
     "register": "money",
@@ -4429,13 +4447,19 @@
   },
   {
     "key": "operations.balayage_action",
-    "fr": "Retirer les commandes d'essai",
+    "fr": "Retirer les commandes finies",
     "register": "neutral",
     "screenClass": "label"
   },
   {
     "key": "operations.balayage_question",
-    "fr": "Retirer les {n} commandes de cet écran ? Elles partent de votre écran et de celui du fournisseur. Vos produits restent en place. Le tableau Séra se vide à part.",
+    "fr": "Retirer les {n} commandes finies de cet écran ? Elles partent de votre écran et de celui du fournisseur. Vos produits restent en place. Le tableau Séra se vide à part.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "operations.balayage_question_une",
+    "fr": "Retirer la commande finie de cet écran ? Elle part de votre écran et de celui du fournisseur. Vos produits restent en place. Le tableau Séra se vide à part.",
     "register": "money",
     "screenClass": "status"
   },
@@ -4454,6 +4478,12 @@
   {
     "key": "operations.balayage_fini",
     "fr": "{n} commandes retirées.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "operations.balayage_fini_une",
+    "fr": "1 commande retirée.",
     "register": "money",
     "screenClass": "status"
   },

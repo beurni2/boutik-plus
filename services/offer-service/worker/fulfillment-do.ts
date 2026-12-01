@@ -2287,6 +2287,10 @@ export class FulfillmentDO {
      * The ONE exception is an unsent REFUSAL (REMBOURSABLE-1, below): that
      * row is a buyer's refund, so the door waits for it instead.
      *
+     * ONLY AN ORDER WHOSE ROAD HAS ENDED (RETRAIT-PAYE-1, below). A paid
+     * order still on its way is refused by name, `409 route_en_cours`, and
+     * stays on both boards; it can leave once its road ends (listed below).
+     *
      * IDEMPOTENT, and 200 EITHER WAY: an order this book never knew (or one
      * already retired) answers `inconnu`, never an error — a re-run after a
      * lost response must converge, and the console's sweep must not paint a
@@ -2313,6 +2317,29 @@ export class FulfillmentDO {
        */
       if (outbox.get(`${PROGRESS_OUTBOX_PREFIX}${orderId}:rejected`)?.status === 'pending') {
         return Response.json({ ok: false, reason: 'refus_en_attente' }, { status: 409 });
+      }
+      /**
+       * RETRAIT-PAYE-1 — A PAID ORDER LEAVES ONLY ONCE ITS ROAD HAS ENDED.
+       * This door cannot tell a test order from a real one, and deleting a
+       * paid order mid-road deletes the marks her refund is decided from
+       * (« Annuler et rembourser » then finds no order). Ended, for this book:
+       * delivered; refused at pickup; back in his hands with its put-back on
+       * sale no longer waiting; or refused with its notice delivered to
+       * Shop+. Anything else is refused by name and nothing is written.
+       */
+      if (existing !== undefined) {
+        const fins = await this.lireParCles([
+          `${LIVRAISON_PREFIX}${orderId}`,
+          `${RETOUR_PREFIX}${orderId}`,
+          `${PICKUP_REFUS_PREFIX}${orderId}`,
+          `${REFUS_PREFIX}${orderId}`,
+        ]);
+        const finie =
+          fins.has(`${LIVRAISON_PREFIX}${orderId}`) ||
+          fins.has(`${PICKUP_REFUS_PREFIX}${orderId}`) ||
+          (fins.has(`${RETOUR_PREFIX}${orderId}`) && outbox.get(`${PROGRESS_OUTBOX_PREFIX}${orderId}:rayon`)?.status !== 'pending') ||
+          (fins.has(`${REFUS_PREFIX}${orderId}`) && outbox.get(`${PROGRESS_OUTBOX_PREFIX}${orderId}:rejected`)?.status === 'delivered');
+        if (!finie) return Response.json({ ok: false, reason: 'route_en_cours' }, { status: 409 });
       }
       const keys = [
         `${ORDER_PREFIX}${orderId}`,

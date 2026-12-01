@@ -510,7 +510,7 @@ describe('F-37 — the sweep says which rows it kept for a refund notice', () =>
     const screen = await mountEcran(<SCommandesReel />);
     await screen.settle();
     await screen.press('Incidents');
-    await screen.press("Retirer les commandes d'essai");
+    await screen.press('Retirer les commandes finies');
     await screen.press('Oui, tout retirer');
     await screen.settle();
     expect(screen.shows('Gardées pour l’instant : 1.'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
