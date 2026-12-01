@@ -3,6 +3,28 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-01 · RETRAIT-PAYE-1 + RETOUR-NOMME-1 — a paid order stays until its road ends; his return confirmation marks only what Séra names; the riders desk offers « Reprendre » · lanes B20, B21 + coordinator · on the branch, NOT merged, NOT deployed
+
+**Founder.** Batch 12 « You can start next batch » (2026-12-01 05:30 UTC). His cards: « Refuse it, offer « Reprendre » » (05:54 UTC: « Both boards refuse « Retirer » on a paid order until it ends. Séra's board gets « Reprendre » to take a course back and give it again. Paid test orders must finish their road. ») and « Yes, add the list » (05:55 UTC: « The return check's answer gains one list of order numbers, sent only when he confirms, nothing else. Boutik+ marks and puts back on sale exactly those articles. »). Batch 11's « Only after your go » reading holds: this work stays on this machine until he answers the report.
+
+**Spec.** docs/Sera-Build-Spec.md l.121 §6.5 « custody stays with courier/hub until a supplier two-key return handoff + inspection; … package never unowned »; l.144 SE3 « each order keeps its own custody file »; docs/Boutik-Plus-Build-Spec.md l.57 B+I-13; canon 3.31.0 message 10 (« The receiver still keeps only the listed orders that are its supplier's own. »).
+
+**What changed.**
+- *Canon pin (`2ca4e42`).* 3.31.0.
+- *RETRAIT-PAYE-1 (B20, `bfe3663` + `c11c534`).* « Retirer cette commande » refuses, by name and writing nothing, an order whose buyer paid and whose road has not ended (409 `route_en_cours`); a refusal whose notice never left keeps the order. The sweep counts what it kept (« Gardée : 1 », « Gardées : n »). `25a5c6c`: the two new seam files named on the storefront allow-list, as every other test there.
+- *Recorded answers (coordinator, `151cc5e`).* supplier-app pinned at canon `b1d395a`: Séra's retire refusals and take-back door.
+- *RETOUR-NOMME-1 (B21, `476f549` + `c19a4ed`).* `/retour/verify` reads Séra's ReturnCheckAnswerV1 first: on « confirme » it marks returned, and puts back on sale under RETOUR-RAYON-1's rules, exactly the listed orders that are articles of his own package, in Séra's order; a listed id that is not his is never written. The older `{ ok, verdict }` answer is still read, for the typed order only — a compatibility read to remove once Séra sends the list everywhere. The console's answer is unchanged. The riders desk and « Confier » say Séra's paid-course refusal in words; on the desk « Reprendre » follows it while the course's stall stop is still on its rider's manifest, asks « Le coursier a-t-il déjà pris le colis chez le vendeur ? » first, and sends `custodyNotBegun` only from « Non, reprendre la course » (the port's one call). A take-back in flight shows « Reprise en cours… »; one question per row; a package names all its articles; a course that had already changed is said and the board read again. The sweep names the paid courses it kept.
+
+**What did not change.** No money, no price, no canon shape beyond 3.31.0, no migration.
+
+**Evidence.** Seams on the real offer Worker wired to the real Séra logistics and custody Workers, the book and the journal asked; the riders desk and « Confier » walked on the real screens (only fetch faked; Séra's answers limited to recorded forms); mutations with the anchor matched once, red, restored byte for byte; coordinator re-runs and one mutation of its own per lane. Console first load 542 636 B gzip of the 542 720 B ceiling.
+**Board (coordinator, at `c19a4ed`, Séra `ce45e79` beside).** ALL GATES GREEN, exit 0, nothing replayed from cache; supplier app 131 files, 1 512 tests, the cross-repo seams and walks included.
+**Verifiers (ONE pass per lane, fresh context, handled once, not re-inspected).** B20: 0 blocker, 1 should-fix fixed in `c11c534`; notes journalled (the sentence after « prêt » is not true in three rare states; two put-back windows; « Gardées » can undercount when a row finishes between taps; literal spacing as its neighbours; « Oui, tout retirer » under a question about finished orders only). B21: 0 blocker, 5 should-fix fixed in `c19a4ed` (above); notes journalled (retour-verify.e2e's stand-in still answers the older shape and moves with the compatibility read; an unreachable take-back says « Réessayez » without knowing; « Gardées : » reads plural for one order; the sweep's kept courses get no « Reprendre »; the retire warnings say nothing of paid courses).
+
+**Release order.** Canon PR first (merge commit) · this offer service, the supplier console and app before Séra logistics sends the list · Séra logistics · Séra custody · Séra's console and rider app.
+
+---
+
 ## 2026-11-30 · SOS-SANS-NOM-1 + BOITE-CLES-1 + CLE-SERA-SONDE-1 + VOISINS-LOT-1 — MERGED; offer service and console DEPLOYED; supplier app PUBLISHED
 
 **Founder.** On the batch 11 report he wrote « Go » (2026-11-30 18:26 UTC): push, open the pull requests, wait for green, then merge and release in the reported order. Every deploy waited for his approval in the `production` environment.
