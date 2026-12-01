@@ -30,6 +30,9 @@ import { SERA, miniflareDuDepot, voisin } from './bundle-voisin';
  *     does with it is not this walk's claim; an outage is never kinder.
  *   · ONE test makes the custody binding fail at the network, to walk Séra's
  *     own `custody_unreachable`; everything else is the real custody Worker.
+ *   · ONE test makes custody's answer for ONE article of a package an outage
+ *     (503 `unavailable`, once), after the article before it was declared —
+ *     as Séra's own suite does — to walk a declaration that stopped part-way.
  *   · Only the network's faults are added: an answer lost after Séra did the
  *     work, and a host outside Séra that does not answer.
  *
@@ -78,12 +81,13 @@ const VIDE = "Aucun coursier n'a de colis en main en ce moment.";
 const RESTE = (n: number, k: number, nom: string): string => `Colis de ${n} commandes · ${k} encore chez ${nom}`;
 const TENUE = (ref: string): string => `Commande ${ref} · encore chez le coursier`;
 const A_SA_CLIENTE = (ref: string): string => `Commande ${ref} · livrée à l'acheteur`;
+const DEJA_PERDUE = (ref: string): string => `Commande ${ref} · déjà déclarée perdue`;
 const MONTANT = (ref: string): string => `Commande ${ref} · montant en FCFA`;
 const MONTANT_SENS_RESTE = "Tapez le montant de la perte pour chaque commande encore chez le coursier, en francs entiers. Ce n'est pas le remboursement de l'acheteur : Shop+ rembourse ces commandes en entier de son côté.";
 const SUITE_RESTE = "Shop+ rembourse en entier à l'acheteur les commandes déclarées perdues. Les autres commandes du colis gardent leur route.";
 const DECLARE_RESTE = "Séra a déclaré perdues les commandes que le coursier avait encore. L'acheteur sera remboursé en entier pour elles.";
 const PLUS_CHEZ = (refs: string): string =>
-  `Séra dit que ces commandes ne sont plus chez le coursier : ${refs}. Une partie du colis est peut-être déjà déclarée. Touchez « Fermer » pour voir ce qu'il a encore.`;
+  `Séra dit que ces commandes ne sont plus chez le coursier : ${refs}. Rien n'a été déclaré pour elles. Touchez « Fermer » pour voir ce qu'il a encore.`;
 
 type Json = Record<string, unknown>;
 type Mf = { dispatchFetch(url: string, init?: unknown): Promise<Response>; dispose(): Promise<void> };
@@ -110,6 +114,8 @@ interface Seres {
   custody: Mf;
   /** The custody binding fails at the network while this is true. */
   custodyCoupee: { v: boolean };
+  /** Custody's next answer to the lost relay for this article is an outage, once. */
+  relaisCoupePour: { v: string | null };
   /** The next declare answer is lost on its way back, after Séra did the work. */
   perdreReponse: { v: boolean };
   /** Every declare body the console sent, as Séra received it. */
@@ -120,6 +126,7 @@ function seres(o: { sansCustody?: boolean } = {}): Seres {
   SERA.exigerAJour();
   CUSTODY.exigerAJour();
   const custodyCoupee = { v: false };
+  const relaisCoupePour: { v: string | null } = { v: null };
   let custody!: Mf;
   let logistics!: Mf;
   logistics = new Miniflare({
@@ -132,6 +139,13 @@ function seres(o: { sansCustody?: boolean } = {}): Seres {
           serviceBindings: {
             CUSTODY: (async (request: Request) => {
               if (custodyCoupee.v) throw new TypeError('custody unreachable');
+              if (relaisCoupePour.v !== null && new URL(request.url).pathname === '/produce/colis/perdu') {
+                const corps = (await request.clone().json().catch(() => null)) as Json | null;
+                if (corps?.['orderId'] === relaisCoupePour.v) {
+                  relaisCoupePour.v = null;
+                  return Response.json({ ok: false, reason: 'unavailable' }, { status: 503 });
+                }
+              }
               return custody.dispatchFetch(request.url, request as never);
             }) as never,
           },
@@ -158,7 +172,7 @@ function seres(o: { sansCustody?: boolean } = {}): Seres {
     },
   }) as Mf;
   vivants.push(logistics, custody);
-  const s: Seres = { logistics, custody, custodyCoupee, perdreReponse: { v: false }, envois: [] };
+  const s: Seres = { logistics, custody, custodyCoupee, relaisCoupePour, perdreReponse: { v: false }, envois: [] };
 
   // ONLY globalThis.fetch is replaced: the console's own ports call it.
   (globalThis as { fetch: unknown }).fetch = async (input: string, init?: RequestInit): Promise<Response> => {
@@ -389,6 +403,67 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
       expect(await claims(s, O)).toEqual([{ orderId: O, cause: 'sera_loss', amount: 5000, evidenceBundleId: `ev-${O}`, state: 'opened' }]);
       screen.unmount();
     }, 120_000);
+
+    it('custody stopped after declaring the first order of a package: « Fermer » reads the list again, the first is named « déjà déclarée perdue » and only the second gets a box; declaring it files ONE claim each at the typed amounts, closes the course and frees the rider', async () => {
+      const A = 'ord-walk-moitie-a';
+      const B = 'ord-walk-moitie-b';
+      const s = seres();
+      const { code, assignmentId } = await confie(s, [A, B], 'rider-walk-issa', 'Issa', 'wm');
+      await enMain(s, [A, B], code);
+      storage({ [CLE_OPS]: 'cle-ops-boutik', [CLE_SERA]: OPS });
+      const screen = await ouvrirOperations();
+      expect(screen.shows('Colis de 2 commandes · chez Issa'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+
+      await screen.press(DECLARER);
+      await screen.type('12000', MONTANT(A));
+      await screen.type('7500', MONTANT(B));
+      await screen.press('Continuer');
+      s.relaisCoupePour.v = B;
+      await screen.press(OUI);
+      await attendre(screen, () => screen.shows(PAS_FINI), 'custody_unreachable said by name');
+      expect(screen.shows(DECLARE), 'a declaration that stopped part-way is never « declared »').toBe(false);
+      // The ledger: the first order lost with its claim, the second still with the rider; the course still his, the first settled on it.
+      expect(await custodian(s, A)).toBe('lost:sera');
+      expect(await claims(s, A)).toEqual([{ orderId: A, cause: 'sera_loss', amount: 12000, evidenceBundleId: `ev-${A}`, state: 'opened' }]);
+      expect(await custodian(s, B)).toBe('courier:rider-walk-issa');
+      expect(await claims(s, B)).toEqual([]);
+      expect(await moi(s, code)).toMatchObject({ assignmentId });
+      expect(await reglementDe(s, assignmentId, A), 'Séra settled the first order on the course').toBe('perdue');
+
+      // « Fermer »: the list is read again, and says what he still holds.
+      expect(screen.canPress('Fermer')).toBe(true);
+      await screen.press('Fermer');
+      await attendre(screen, () => screen.shows(RESTE(2, 1, 'Issa')), 'the list read again offers what he still holds');
+      expect(screen.shows(DEJA_PERDUE(A)), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+      expect(screen.shows(TENUE(B))).toBe(true);
+      await screen.press(DECLARER);
+      expect(screen.shows(MONTANT(B)), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+      expect(screen.shows(MONTANT(A)), 'no amount is asked for the order already declared').toBe(false);
+      expect(screen.shows(DEJA_PERDUE(A))).toBe(true);
+      await screen.type('8000', MONTANT(B));
+      await screen.press('Continuer');
+      await screen.press(OUI);
+      await attendre(screen, () => screen.shows(DECLARE_RESTE), 'Séra\'s own « declare » said for what he held');
+
+      // A new declaration, for the order he still held, at the amount he typed now.
+      expect(s.envois).toHaveLength(2);
+      expect(s.envois[0]).toEqual({ command_id: expect.any(String), orderId: A, montants: [{ orderId: A, amount: 12000 }, { orderId: B, amount: 7500 }] });
+      expect(s.envois[1]).toEqual({ command_id: expect.any(String), orderId: A, montants: [{ orderId: B, amount: 8000 }] });
+      expect(s.envois[1]!['command_id']).not.toBe(s.envois[0]!['command_id']);
+      // The ledger, not the screen: ONE claim each, at the amounts typed; the course closed, the rider free.
+      for (const o of [A, B]) expect(await custodian(s, o), o).toBe('lost:sera');
+      expect(await claims(s, A)).toEqual([{ orderId: A, cause: 'sera_loss', amount: 12000, evidenceBundleId: `ev-${A}`, state: 'opened' }]);
+      expect(await claims(s, B)).toEqual([{ orderId: B, cause: 'sera_loss', amount: 8000, evidenceBundleId: `ev-${B}`, state: 'opened' }]);
+      expect(await moi(s, code), 'no course on the rider\'s phone').toBeNull();
+      const board = (await ops(s, '/ops/board')).json;
+      expect(JSON.stringify(board).includes(assignmentId), 'the course is off the live board').toBe(false);
+      expect((await rider(s, '/rider/shift/end', code)).status, 'the rider is free to end his shift').toBe(200);
+
+      await screen.press('Fermer');
+      await attendre(screen, () => screen.shows(VIDE), 'the list read again');
+      expect(screen.canPress(DECLARER)).toBe(false);
+      screen.unmount();
+    }, 180_000);
 
     it('a package one order of which was delivered: the order still with the rider is offered with its own amount, the delivered one is named as delivered; declaring moves only that order to lost with ONE claim at the typed amount, the delivered one stays with its buyer, and the course closes', async () => {
       const A = 'ord-walk-reste-a';

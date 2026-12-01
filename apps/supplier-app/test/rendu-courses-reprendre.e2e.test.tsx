@@ -76,7 +76,7 @@ const PAYEE = "La cliente a payé. La course reste sur le tableau jusqu'à la fi
 const QUESTION = 'Le coursier a-t-il déjà pris le colis chez le vendeur ?';
 const NON = 'Non, reprendre la course';
 const CHEZ_LUI =
-  "Séra voit que le coursier a déjà le colis. La course reste avec lui. Si la cliente refuse le colis, il rentre seul chez le vendeur. Sinon, une livraison manquée revient sur la console Séra, dans « Prochain passage à fixer ». Si le colis est perdu, déclarez-le dans Opérations, « Colis perdu en route ».";
+  "Le coursier a déjà pris le colis chez le vendeur, la course reste donc avec lui. Si la cliente refuse le colis, il le ramène au vendeur. Si la livraison est manquée, elle revient sur la console Séra, dans « Prochain passage à fixer ». Si le colis est perdu, déclarez-le dans Opérations, « Colis perdu en route ».";
 const VERIFIE = 'Le coursier a déjà vérifié le colis : la course continue avec lui.';
 const ECHEC_REPRISE = "La course n'a pas été reprise. Réessayez.";
 
@@ -209,8 +209,9 @@ async function coursePayee(s: Seres, orderId: string, riderId: string, prefix: s
   return { code, assignmentId };
 }
 
-/** At the stall: the rider checks the parcel and, unless told otherwise, seals it — custody begins with him. */
-async function aLEtal(s: Seres, orderId: string, code: string, prefix: string, sceller: boolean): Promise<void> {
+/** At the stall: the rider checks the parcel and, unless told otherwise, seals it — custody begins with him.
+ *  `phoneLit`: his phone reads its session after the seal (false: it has not yet, so the board has not heard). */
+async function aLEtal(s: Seres, orderId: string, code: string, prefix: string, sceller: boolean, phoneLit = true): Promise<void> {
   const a = await patienter(async () => (await moi(s, code))!, (x) => typeof x['codeVerification'] === 'string', 'the stall check never reached the rider');
   const v = await riderCustody(s, '/rider/verification', code, {
     orderId, command_id: `${prefix}-v`, presentedPickupCode: a['codeVerification'], checkResults: ALL_PASS, dwellSec: 150, evidenceBundleId: `ev-${prefix}`,
@@ -221,7 +222,7 @@ async function aLEtal(s: Seres, orderId: string, code: string, prefix: string, s
   expect(b.status, JSON.stringify(b.json)).toBe(200);
   // His phone reads its session after the seal, as it does on its own clock:
   // that read is what brings custody's word back to the board.
-  await moi(s, code);
+  if (phoneLit) await moi(s, code);
 }
 
 /** THE BOARD, as Séra's founder reads it: the live assignment for this order, or undefined. */
@@ -303,6 +304,42 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
         'the board the desk read again shows no stall stop: the line stands without it',
       ).toBe(false);
       expect(await moi(s, code), 'the course is still on his phone').toMatchObject({ orderId: O });
+      expect((await ledger(s, O)).json['currentCustodian'], 'custody still names him').toBe(`courier:${R}`);
+      screen.unmount();
+    }, 90_000);
+
+    it('the board has not heard of the seal yet and still shows the stall stop: Séra refuses by its record all the same, the desk says the course stays with him, and neither « Réessayez » nor a second « Reprendre » is offered', async () => {
+      const s = seres();
+      const O = 'ord-reprendre-pas-entendu';
+      const R = 'rider-reprendre-pas-entendu';
+      const { code, assignmentId } = await coursePayee(s, O, R, 'pe');
+      const screen = await jusquALaQuestion(O);
+
+      // His phone has not read its session since the seal: the board still has the stall stop.
+      await aLEtal(s, O, code, 'pe', true, false);
+      expect((await ledger(s, O)).json['currentCustodian'], 'custody began with the rider').toBe(`courier:${R}`);
+
+      const lectures = s.fils.filter((f) => f.path === '/ops/board').length;
+      await screen.press(NON);
+      await attendre(screen, () => s.fils.some((f) => f.path === '/ops/assignment/take-back'), 'his answer reached the take-back door');
+      await attendre(screen, () => s.fils.filter((f) => f.path === '/ops/board').length > lectures, 'the desk read the board again');
+
+      expect(s.fils.filter((f) => f.path === '/ops/assignment/take-back').map((f) => ({ status: f.status, reponse: f.reponse }))).toEqual([
+        { status: 409, reponse: { ok: false, reason: 'custody_begun', orderIds: [O] } },
+      ]);
+      const rangee = (s.fils.filter((f) => f.path === '/ops/board').at(-1)!.reponse as Json)['board'] as Json;
+      const arrets = Object.values(rangee['manifestes'] as Record<string, Json>).flatMap((m) => m['stops'] as Json[]);
+      expect(
+        arrets.some((a) => a['kind'] === 'ramassage' && a['assignmentId'] === assignmentId),
+        'the board the desk read again still shows the stall stop',
+      ).toBe(true);
+
+      expect(screen.shows(CHEZ_LUI), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+      expect(screen.shows(ECHEC_REPRISE), 'a refusal nothing can change is never « Réessayez »').toBe(false);
+      expect(screen.canPress('Reprendre'), 'no second « Reprendre », though the board still shows the stall stop').toBe(false);
+      expect(screen.shows('Course reprise')).toBe(false);
+      expect(screen.shows(O), 'the row stays').toBe(true);
+      expect(await affectation(s, O), 'the board keeps the course with its rider').toMatchObject({ assignmentId, riderId: R });
       expect((await ledger(s, O)).json['currentCustodian'], 'custody still names him').toBe(`courier:${R}`);
       screen.unmount();
     }, 90_000);

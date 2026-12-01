@@ -4735,7 +4735,7 @@
   },
   {
     "key": "coursiers.course_reprise_chez_lui",
-    "fr": "Séra voit que le coursier a déjà le colis. La course reste avec lui. Si la cliente refuse le colis, il rentre seul chez le vendeur. Sinon, une livraison manquée revient sur la console Séra, dans « Prochain passage à fixer ». Si le colis est perdu, déclarez-le dans Opérations, « Colis perdu en route ».",
+    "fr": "Le coursier a déjà pris le colis chez le vendeur, la course reste donc avec lui. Si la cliente refuse le colis, il le ramène au vendeur. Si la livraison est manquée, elle revient sur la console Séra, dans « Prochain passage à fixer ». Si le colis est perdu, déclarez-le dans Opérations, « Colis perdu en route ».",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -6001,7 +6001,7 @@
   },
   {
     "key": "perdu.article_ailleurs",
-    "fr": "Commande {ref} · plus chez le coursier",
+    "fr": "Commande {ref} · pas chez le coursier",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -6031,7 +6031,7 @@
   },
   {
     "key": "perdu.plus_chez_livreur",
-    "fr": "Séra dit que ces commandes ne sont plus chez le coursier : {refs}. Une partie du colis est peut-être déjà déclarée. Touchez « Fermer » pour voir ce qu'il a encore.",
+    "fr": "Séra dit que ces commandes ne sont plus chez le coursier : {refs}. Rien n'a été déclaré pour elles. Touchez « Fermer » pour voir ce qu'il a encore.",
     "register": "neutral",
     "screenClass": "status"
   },

@@ -24,9 +24,11 @@ import { SCommandesReel } from '../src/commandes/screen';
  *
  * CONSTRUCTED, NOT CAPTURED: the seam does not raise `stuck_paiement_porte` or
  * `refunded_order_leg_unrefunded` in the rows it records. Each of those rows is
- * a row of that recording with ONLY its alert's class changed; the class is a
- * plain word of the row's form, and the harness checks every page against
- * Shop+'s recorded forms like any other.
+ * a row of that recording with ONLY its alert's class changed — and, for
+ * `refunded_order_leg_unrefunded`, its state set to `refunded` (the only state
+ * Shop+ raises it on) with its refund shown done, a refunded row form Shop+'s
+ * recording holds. The harness checks every page against Shop+'s recorded
+ * forms like any other.
  *
  * Only `globalThis.fetch` is faked. Bound: nothing here claims how anything LOOKS.
  */
@@ -42,9 +44,9 @@ const R = capture.roles as Record<'propre' | 'fournisseur_jamais_prevenu' | 'pai
 const PAGE = JSON.parse(capture.pages[0]!) as { ok: true; orders: Record<string, unknown>[] };
 const capturee = (id: string): Record<string, unknown> => structuredClone(PAGE.orders.find((r) => r['orderId'] === id)!);
 
-/** The captured row with its one alert's class set to `classe`, nothing else changed. */
-function avecClasse(id: string, classe: string): Record<string, unknown> {
-  const row = capturee(id);
+/** The captured row with its one alert's class set to `classe` (and the fields given), nothing else changed. */
+function avecClasse(id: string, classe: string, champs: Record<string, unknown> = {}): Record<string, unknown> {
+  const row = { ...capturee(id), ...champs };
   const av = row['aVerifier'] as { elements: { classe: string }[]; coupees: number };
   expect(av.elements, `${id} carries exactly one alert in the recording`).toHaveLength(1);
   av.elements[0]!.classe = classe;
@@ -89,7 +91,7 @@ afterEach(() => {
 });
 
 describe('« À vérifier » — the payment checks Shop+ raises are said by their class', () => {
-  const cas: [string, string, string][] = [
+  const cas: [string, string, string, Record<string, unknown>?][] = [
     [
       'stuck_paiement_porte',
       'fournisseur_jamais_prevenu',
@@ -97,15 +99,16 @@ describe('« À vérifier » — the payment checks Shop+ raises are said by the
     ],
     [
       'refunded_order_leg_unrefunded',
-      'paiement_en_attente',
+      'fournisseur_jamais_prevenu',
       "La commande est notée comme remboursée. Mais le service de paiement n'a pas confirmé qu'il a rendu à la cliente tout l'argent dû.",
+      { state: 'refunded', remboursement: { etat: 'fait' } },
     ],
   ];
-  for (const [classe, role, phrase] of cas) {
+  for (const [classe, role, phrase, champs] of cas) {
     it(`${classe}: opening the order says it in his words, never « another alert »`, async () => {
       storage({ [OPS_KEY_SLOT]: 'cle-ops', [CLE_C_SLOT]: 'cle-c' });
       const id = R[role as keyof typeof R];
-      const fil = wire(routes(avecClasse(id, classe)));
+      const fil = wire(routes(avecClasse(id, classe, champs)));
       const screen = await mountEcran(<SCommandesReel />);
       await screen.settle();
 
