@@ -4164,6 +4164,12 @@
     "screenClass": "status"
   },
   {
+    "key": "confier.course_payee_suite",
+    "fr": "Pour la donner à un autre coursier, touchez « Reprendre » dans « Coursiers ».",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
     "key": "confier.confier_refuse",
     "fr": "Ce coursier n’est plus libre. Choisissez-en un autre.",
     "register": "neutral",
@@ -4658,6 +4664,72 @@
   {
     "key": "coursiers.courses_balayage_reste",
     "fr": "{n} retirées, {e} n'ont pas pu l'être. Réessayez pour celles qui restent.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.course_payee",
+    "fr": "La cliente a payé. La course reste sur le tableau jusqu'à la fin de sa route.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.course_payee_reprendre",
+    "fr": "Pour la donner à un autre coursier, touchez « Reprendre ».",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.course_reprendre",
+    "fr": "Reprendre",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "coursiers.course_reprendre_question",
+    "fr": "Le coursier a-t-il déjà pris le colis chez le vendeur ?",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.course_reprendre_non",
+    "fr": "Non, reprendre la course",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "coursiers.course_reprendre_oui",
+    "fr": "Oui, il l'a pris",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "coursiers.course_reprise",
+    "fr": "Course reprise : {id}. Elle revient dans « Prêt à livrer », vous pouvez la confier à un autre coursier.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.course_reprise_echec",
+    "fr": "La course n'a pas été reprise. Réessayez.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.course_reprise_verifie",
+    "fr": "Le coursier a déjà vérifié le colis : la course continue avec lui.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.course_reprise_changee",
+    "fr": "Cette course avait déjà changé. Voici le tableau à jour.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.courses_balayage_payees",
+    "fr": "Gardées : {ids}. La cliente a payé, ces courses vont jusqu'au bout de leur route.",
     "register": "money",
     "screenClass": "status"
   },

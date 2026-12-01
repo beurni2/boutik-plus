@@ -10,6 +10,7 @@ import {
   PackageReadinessConfirmationSchema,
   PlatformEventSchema,
   ReadinessMessageV1Schema,
+  ReturnCheckAnswerV1Schema,
   type CodeCheckAskV1,
   type OrderConfirmedEvent,
   type PackageReadinessConfirmation,
@@ -1991,32 +1992,48 @@ export class FulfillmentDO {
       }
       // An answer that does not fit the canon is no verdict at all, never a
       // guess at one: the supplier is told Séra could not be heard.
-      const lu = CodeCheckAnswerV1Schema.safeParse(res.status === 200 ? await res.json().catch(() => null) : null);
-      if (!lu.success) {
-        return Response.json({ ok: false, reason: 'sera_unreachable' }, { status: 503 });
+      const brut: unknown = res.status === 200 ? await res.json().catch(() => null) : null;
+      // RETOUR-NOMMÉ-1 (canon 3.31.0) — Séra's « confirmé » names the orders
+      // of the return bag his confirmation covers: Séra's book is the one
+      // that knows what came back in the bag, so those are the orders read.
+      const nomme = ReturnCheckAnswerV1Schema.safeParse(brut);
+      let verdict: 'confirme' | 'non_confirme';
+      let nommes: readonly string[];
+      if (nomme.success) {
+        verdict = nomme.data.verdict;
+        nommes = nomme.data.verdict === 'confirme' ? nomme.data.orderIds : [];
+      } else {
+        // COMPATIBILITY READ, to remove once Séra sends the list everywhere:
+        // the older answer `{ ok, verdict }` names no article, so its
+        // « confirmé » covers only the order he typed the code on.
+        const ancien = CodeCheckAnswerV1Schema.safeParse(brut);
+        if (!ancien.success) {
+          return Response.json({ ok: false, reason: 'sera_unreachable' }, { status: 503 });
+        }
+        verdict = ancien.data.verdict;
+        nommes = [orderId];
       }
-      const verdict = lu.data.verdict;
       // A CONFIRMED return code is the colis coming back into his hands, so
       // the row leaves « En route » for the archive. Written only on Séra's
       // own verdict, first-wins, never on `non_confirme`.
       if (verdict === 'confirme') {
-        // COLIS-FOURNISSEUR-1 — ONE return bag per course: every article of
-        // HIS colis that left his hands and was not delivered comes back with
-        // it. A delivery that lands later still wins on his screen (a
-        // delivered article reads « livré » whatever this row says).
+        // COLIS-FOURNISSEUR-1 — ONE return bag per course. What comes back
+        // with this confirmation is exactly what Séra named, kept to the
+        // articles of HIS colis: an order Séra names that is not one of them
+        // is never written here. A delivery that lands later still wins on
+        // his screen (a delivered article reads « livré » whatever this row
+        // says).
         const returnedAt = new Date().toISOString();
         const membres = await this.membresDuColis(order, resolved.supplierId);
+        const rentres = nommes.filter((id) => membres.includes(id));
         const lus = await this.lireParCles(
-          membres.flatMap((id) => [HANDOVER_PREFIX, LIVRAISON_PREFIX, RETOUR_PREFIX, PORTE_REFUS_PREFIX].map((p) => `${p}${id}`).concat(rayonDe(id))),
+          rentres.flatMap((id) => [LIVRAISON_PREFIX, RETOUR_PREFIX, PORTE_REFUS_PREFIX].map((p) => `${p}${id}`).concat(rayonDe(id))),
         );
         const ecrire: Record<string, unknown> = {};
         const aRearmer: string[] = [];
-        for (const id of membres) {
+        for (const id of rentres) {
           const refus = lus.get(`${PORTE_REFUS_PREFIX}${id}`) as PorteRefusRecord | undefined;
           const livree = lus.has(`${LIVRAISON_PREFIX}${id}`);
-          // RETOUR-RAYON-1 — an article the buyer refused at her door left his
-          // hands even when he never confirmed its pickup.
-          if (id !== orderId && !lus.has(`${HANDOVER_PREFIX}${id}`) && refus === undefined) continue;
           if (id !== orderId && livree) continue;
           if (!lus.has(`${RETOUR_PREFIX}${id}`)) ecrire[`${RETOUR_PREFIX}${id}`] = { orderId: id, returnedAt } satisfies RetourRecord;
           // RETOUR-RAYON-1 — HIS confirmation is what puts it back on sale:

@@ -566,6 +566,17 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
   /** AUDIT-B+2 F-64 — the row whose one-article retire Séra refused
    *  `colis_en_course`: named under it until the next act. */
   const [enMains, setEnMains] = useState<string | null>(null);
+  /** RETOUR-NOMMÉ-1 — the row whose retire Séra kept because the buyer paid
+   *  (`commande_payee_en_cours`): said under it until the next act. */
+  const [payee, setPayee] = useState<string | null>(null);
+  /** The take-back of that row: the question asked, or how Séra answered. */
+  const [reprise, setReprise] = useState<{ orderId: string; etape: 'question' | 'verifie' | 'echec' } | null>(null);
+  const [repriseBusy, setRepriseBusy] = useState(false);
+  /** How Séra answered the take-back, said on the card once the row has left
+   *  the board: the course taken back, or a course that had already changed. */
+  const [avisCarte, setAvisCarte] = useState<string | null>(null);
+  /** The orders the last sweep left on the board because their buyer paid. */
+  const [gardees, setGardees] = useState<readonly string[]>([]);
 
   const charger = useCallback(async (): Promise<void> => {
     const service = resolveCoursiersService(cle);
@@ -588,20 +599,55 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
   /** ONE named call, then the BOARD is asked again — never this screen's hope
    *  that a row is gone. A package a rider carries leaves only whole
    *  (`colisEntier`, COLIS-2); one article of it is refused by name. */
-  const retirer = async (orderId: string, colisEntier: boolean): Promise<'ok' | 'bad_key' | 'echec' | 'colis_en_course'> => {
+  const retirer = async (orderId: string, colisEntier: boolean): Promise<'ok' | 'bad_key' | 'echec' | 'colis_en_course' | 'payee'> => {
     const service = resolveCoursiersService(cle);
     if (service === null) return 'echec';
     setEnMains(null);
+    setPayee(null);
+    setReprise(null);
+    setAvisCarte(null);
     const answer = await service.retirerCourse(orderId, mintCommandId(), colisEntier);
     if (answer.kind === 'refused' && answer.reason === 'colis_en_course') {
       setUi(RETRAIT_IDLE);
       setEnMains(orderId);
       return 'colis_en_course';
     }
+    // RETOUR-NOMMÉ-1 — the buyer paid and the road has not ended: Séra keeps
+    // the course and wrote nothing. Not a failed retire; the caller says it.
+    if (answer.kind === 'refused' && answer.reason === 'commande_payee_en_cours') {
+      setUi(RETRAIT_IDLE);
+      return 'payee';
+    }
     const settled = retraitSettled(orderId, retraitDepuisAnswer(answer));
     setUi(settled.ui);
     if (settled.then === 'refresh') return 'ok';
     return settled.then === 'bad_key' ? 'bad_key' : 'echec';
+  };
+
+  /** RETOUR-NOMMÉ-1 — Séra's take-back of ONE course, reached only through
+   *  « Non, reprendre la course »: his answer to the custody question is what
+   *  the port sends. Then the BOARD is asked again. */
+  const reprendre = async (orderId: string, assignmentId: string): Promise<void> => {
+    const service = resolveCoursiersService(cle);
+    if (service === null || repriseBusy) return;
+    setRepriseBusy(true);
+    const answer = await service.reprendreCourse(assignmentId, mintCommandId());
+    setRepriseBusy(false);
+    if (answer.kind === 'bad_key') {
+      onCleRefusee();
+      return;
+    }
+    const changee = answer.kind === 'refused' && (answer.reason === 'not_active' || answer.reason === 'unknown_assignment');
+    if (answer.kind === 'ok' || changee) {
+      // Taken back, or no longer Séra's to take back: either way the row's
+      // question is over and the board read below shows where it is now.
+      setPayee(null);
+      setReprise(null);
+      setAvisCarte(changee ? t('coursiers.course_reprise_changee') : t('coursiers.course_reprise').replace('{id}', orderId));
+    } else {
+      setReprise({ orderId, etape: answer.kind === 'refused' && answer.reason === 'pickup_verified_not_sealed' ? 'verifie' : 'echec' });
+    }
+    if (answer.kind !== 'unreachable') void charger();
   };
 
   if (read.kind === 'chargement') {
@@ -630,6 +676,7 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
   return (
     <Card variant="Llg" style={{ marginTop: 16 }}>
       <Text style={TITRE}>{t('coursiers.courses_titre')}</Text>
+      {avisCarte !== null ? <Text style={[CORPS, { marginTop: 8 }]}>{avisCarte}</Text> : null}
       {read.courses.length === 0 ? (
         <Text style={[CORPS, { marginTop: 8 }]}>{t('coursiers.courses_vide')}</Text>
       ) : (
@@ -681,6 +728,12 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
                       void retirer(c.orderId, enMainsEntier(c)).then((r) => {
                         if (r === 'bad_key') onCleRefusee();
                         else if (r === 'ok' || r === 'colis_en_course') void charger();
+                        // RETOUR-NOMMÉ-1 — kept by Séra because the buyer paid:
+                        // said under the row, and the board asked again.
+                        else if (r === 'payee') {
+                          setPayee(c.orderId);
+                          void charger();
+                        }
                       });
                     }}
                   />
@@ -702,6 +755,38 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
                 <Text style={[PETIT, { marginTop: 6 }]}>{t('coursiers.course_echec')}</Text>
               ) : enMains === c.orderId ? (
                 <Text style={[PETIT, { marginTop: 6 }]}>{t('coursiers.course_colis_en_mains')}</Text>
+              ) : payee === c.orderId ? (
+                <View style={{ marginTop: 6, gap: 8 }}>
+                  <Text style={PETIT}>{t('coursiers.course_payee')}</Text>
+                  {/* « Reprendre » only while Séra's board still shows the
+                      stall stop ahead: nobody holds the parcel yet. */}
+                  {c.reprendre === undefined ? null : reprise?.orderId === c.orderId && reprise.etape === 'verifie' ? (
+                    <Text style={PETIT}>{t('coursiers.course_reprise_verifie')}</Text>
+                  ) : reprise?.orderId === c.orderId && reprise.etape === 'question' ? (
+                    <>
+                      <Text style={CORPS}>{t('coursiers.course_reprendre_question')}</Text>
+                      <BtnGhost
+                        label={t('coursiers.course_reprendre_non')}
+                        onPress={() => {
+                          if (c.reprendre !== undefined) void reprendre(c.orderId, c.reprendre);
+                        }}
+                      />
+                      <BtnGhost label={t('coursiers.course_reprendre_oui')} onPress={() => setReprise(null)} />
+                    </>
+                  ) : (
+                    <>
+                      {reprise?.orderId === c.orderId && reprise.etape === 'echec' ? (
+                        <Text style={PETIT}>{t('coursiers.course_reprise_echec')}</Text>
+                      ) : (
+                        <Text style={PETIT}>{t('coursiers.course_payee_reprendre')}</Text>
+                      )}
+                      <BtnGhost
+                        label={t('coursiers.course_reprendre')}
+                        onPress={() => setReprise({ orderId: c.orderId, etape: 'question' })}
+                      />
+                    </>
+                  )}
+                </View>
               ) : null}
             </View>
           ))}
@@ -744,10 +829,12 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
                     const started = sweepStart(ui);
                     if (started === null) return void 0;
                     setUi(started.ui);
+                    setGardees([]);
                     void (async () => {
                       let vivant = started.ui;
                       let faits = 0;
                       let echecs = 0;
+                      const restees: string[] = [];
                       let cleRefusee = false;
                       for (const orderId of started.orderIds) {
                         // A bag a rider carries is ONE call for the whole bag —
@@ -755,6 +842,9 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
                         const ligne = read.courses.find((c) => c.orderId === orderId);
                         const r = await retirer(orderId, ligne !== undefined && enMainsEntier(ligne));
                         if (r === 'ok') faits += 1;
+                        // RETOUR-NOMMÉ-1 — kept by Séra because the buyer
+                        // paid: neither retired nor failed, named at the end.
+                        else if (r === 'payee') restees.push(orderId);
                         else {
                           echecs += 1;
                           if (r === 'bad_key') cleRefusee = true;
@@ -764,6 +854,7 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
                         if (cleRefusee) break;
                       }
                       setUi(sweepFini(vivant, faits, echecs));
+                      setGardees(restees);
                       if (cleRefusee) onCleRefusee();
                       else void charger();
                     })();
@@ -772,13 +863,18 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
                 <BtnGhost label={t('coursiers.course_annuler')} onPress={() => setUi(sweepAnnule(ui))} />
               </>
             ) : sweep.kind === 'fini' ? (
-              <Text style={PETIT}>
-                {sweep.echecs === 0
-                  ? t('coursiers.courses_balayage_fini').replace('{n}', String(sweep.faits))
-                  : t('coursiers.courses_balayage_reste')
-                      .replace('{n}', String(sweep.faits))
-                      .replace('{e}', String(sweep.echecs))}
-              </Text>
+              <>
+                <Text style={PETIT}>
+                  {sweep.echecs === 0
+                    ? t('coursiers.courses_balayage_fini').replace('{n}', String(sweep.faits))
+                    : t('coursiers.courses_balayage_reste')
+                        .replace('{n}', String(sweep.faits))
+                        .replace('{e}', String(sweep.echecs))}
+                </Text>
+                {gardees.length > 0 ? (
+                  <Text style={PETIT}>{t('coursiers.courses_balayage_payees').replace('{ids}', gardees.join(' · '))}</Text>
+                ) : null}
+              </>
             ) : (
               <BtnGhost
                 label={t('coursiers.courses_balayage')}

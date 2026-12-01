@@ -102,6 +102,10 @@ export interface CourseRow {
    *  a waiting package alone and refuses one article of a carried package
    *  (`colis_en_course`): the desk must know which case it is before he taps. */
   readonly colis?: readonly string[] | undefined;
+  /** RETOUR-NOMMÉ-1 — the assignment Séra can still take back: its rider's
+   *  manifest has the course's stall stop ahead (nobody holds the parcel).
+   *  Absent otherwise, and on a course nobody carries. */
+  readonly reprendre?: string | undefined;
 }
 
 export interface CoursiersServicePort {
@@ -114,6 +118,9 @@ export interface CoursiersServicePort {
    *  asks for the whole package a rider carries — sent only by the act that
    *  named every article of it. */
   retirerCourse(orderId: string, commandId: string, colisEntier?: boolean): Promise<CoursierAnswer<null>>;
+  /** RETOUR-NOMMÉ-1 — take ONE course back from its rider so it can be given
+   *  to another (Séra's take-back door, by assignment, never by rider). */
+  reprendreCourse(assignmentId: string, commandId: string): Promise<CoursierAnswer<null>>;
   inscrire(r: { riderId: string; displayName: string; phoneAlias: string }): Promise<CoursierAnswer<null>>;
   donnerCode(riderId: string): Promise<CoursierAnswer<string>>;
   retirerCode(riderId: string): Promise<CoursierAnswer<null>>;
@@ -272,6 +279,22 @@ export function courseRows(boardBody: unknown): readonly CourseRow[] {
       par.set(orderId, { orderId, taskId, confiee: false, ...(colis !== undefined ? { colis } : {}) });
     }
   }
+  // RETOUR-NOMMÉ-1 — the courses whose stall stop is still on their rider's
+  // manifest: Séra derives that stop only while no one holds the parcel.
+  const aLEtal = new Set<string>();
+  const manifestes =
+    board['manifestes'] !== null && typeof board['manifestes'] === 'object'
+      ? Object.values(board['manifestes'] as Record<string, unknown>)
+      : [];
+  for (const m of manifestes) {
+    const stops = m !== null && typeof m === 'object' ? (m as Record<string, unknown>)['stops'] : undefined;
+    if (!Array.isArray(stops)) continue;
+    for (const st of stops) {
+      if (st === null || typeof st !== 'object') continue;
+      const arret = st as Record<string, unknown>;
+      if (arret['kind'] === 'ramassage' && typeof arret['assignmentId'] === 'string') aLEtal.add(arret['assignmentId']);
+    }
+  }
   // A live course carrying a package names its articles by assignmentId.
   const colisEnCourse =
     board['colisEnCourse'] !== null && typeof board['colisEnCourse'] === 'object'
@@ -285,14 +308,15 @@ export function courseRows(boardBody: unknown): readonly CourseRow[] {
       const orderId = typeof a['orderId'] === 'string' ? a['orderId'] : '';
       if (orderId === '') continue;
       const rider = typeof a['riderId'] === 'string' && a['riderId'] !== '' ? a['riderId'] : undefined;
-      const colis =
-        typeof a['assignmentId'] === 'string' ? articlesDu(colisEnCourse[a['assignmentId']], orderId) : undefined;
+      const assignmentId = typeof a['assignmentId'] === 'string' ? a['assignmentId'] : undefined;
+      const colis = assignmentId !== undefined ? articlesDu(colisEnCourse[assignmentId], orderId) : undefined;
       par.set(orderId, {
         orderId,
         taskId: typeof a['taskId'] === 'string' ? a['taskId'] : (par.get(orderId)?.taskId ?? ''),
         ...(rider !== undefined ? { coursier: rider } : {}),
         confiee: true,
         ...(colis !== undefined ? { colis } : {}),
+        ...(assignmentId !== undefined && aLEtal.has(assignmentId) ? { reprendre: assignmentId } : {}),
       });
     }
   }
@@ -352,6 +376,19 @@ export function httpCoursiersService(
           method: 'POST',
           body: JSON.stringify({ command_id: commandId, orderId, ...(colisEntier ? { colisEntier: true } : {}) }),
         },
+        () => null,
+      ),
+    /** ⚠ `custodyNotBegun` IS HIS ANSWER TO THE QUESTION THE DESK ASKS FIRST
+     *  (« Le coursier a-t-il déjà pris le colis chez le vendeur ? »). Séra's take-back
+     *  door refuses 428 without it, because a course taken back after the
+     *  seal would leave a carried parcel with no road. It is set here, at the
+     *  ONE call site the desk reaches only through « Non, reprendre la
+     *  course », and never defaulted deeper down — the `retirerCoursier`
+     *  discipline below. */
+    reprendreCourse: (assignmentId, commandId) =>
+      call(
+        '/ops/assignment/take-back',
+        { method: 'POST', body: JSON.stringify({ command_id: commandId, assignmentId, custodyNotBegun: true }) },
         () => null,
       ),
     inscrire: (r) => call('/ops/riders', { method: 'POST', body: JSON.stringify(r) }, () => null),

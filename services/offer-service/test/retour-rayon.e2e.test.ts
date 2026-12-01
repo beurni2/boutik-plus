@@ -21,8 +21,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
  *
  * ⚠ THE SÉRA DOUBLE is the one `retour-verify.e2e.test.ts` certifies against
  * Séra's actual `POST /intake/retour/verify` (Bearer = intake secret, body
- * {command_id, orderId, code}, answer ALWAYS {ok:true, verdict}). One course
- * per package: any article of a colis answers the course's code.
+ * {command_id, orderId, code}). Its answer is the canon 3.31.0 return check:
+ * `{ok:true, verdict:'non_confirme'}`, or on « confirmé » the orders of the
+ * course's return bag, `{ok:true, verdict:'confirme', orderIds}` (Séra's
+ * SAC-RETOUR seam). One course per package: any article of a colis answers
+ * the course's code, and the bag holds what came back, never a delivered
+ * article.
  */
 
 const SCRIPT = 'dist/worker/worker.mjs';
@@ -44,6 +48,15 @@ const codesRetour: Record<string, string> = {
   'ord-ry-d1': 'RTR-D4',
   'ord-ry-d2': 'RTR-D4',
   'ord-ry-e': 'RTR-E5',
+};
+/** Each course's return bag, as Séra's book names it on « confirmé »: the colis D came back with its refused article only. */
+const sacs: Record<string, string[]> = {
+  'ord-ry-a': ['ord-ry-a'],
+  'ord-ry-b': ['ord-ry-b'],
+  'ord-ry-c': ['ord-ry-c'],
+  'ord-ry-d1': ['ord-ry-d2'],
+  'ord-ry-d2': ['ord-ry-d2'],
+  'ord-ry-e': ['ord-ry-e'],
 };
 const norm = (v: string): string => v.toUpperCase().replace(/[^A-Z0-9]/g, '');
 let seraServer: Server;
@@ -68,7 +81,11 @@ beforeAll(async () => {
       const b = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, string>;
       const attendu = codesRetour[b['orderId'] ?? ''];
       res.writeHead(200);
-      res.end(JSON.stringify({ ok: true, verdict: attendu !== undefined && norm(b['code'] ?? '') === norm(attendu) ? 'confirme' : 'non_confirme' }));
+      res.end(JSON.stringify(
+        attendu !== undefined && norm(b['code'] ?? '') === norm(attendu)
+          ? { ok: true, verdict: 'confirme', orderIds: sacs[b['orderId'] ?? ''] }
+          : { ok: true, verdict: 'non_confirme' },
+      ));
     });
   });
   await new Promise<void>((resolve) => seraServer.listen(0, '127.0.0.1', resolve));
