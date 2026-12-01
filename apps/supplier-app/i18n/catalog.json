@@ -6160,5 +6160,41 @@
     "fr": "Les alertes Séra n'ont pas pu être relues. Dernière lecture réussie {quand}, heure de Ouagadougou.",
     "register": "money",
     "screenClass": "status"
+  },
+  {
+    "key": "alertes.titre_porte_refus",
+    "fr": "Colis payé à la porte, puis la cliente a changé d'avis",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "alertes.porte_refus_depuis",
+    "fr": "Refus noté par Séra {quand}, heure de Ouagadougou.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "alertes.argent_porte_refus",
+    "fr": "Si le colis repart, elle sera remboursée de ce qu'elle a payé à la porte pour cette commande.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "alertes.titre_porte_retour",
+    "fr": "Colis payé à la porte, mais il ne sera pas livré",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "alertes.porte_retour_depuis",
+    "fr": "Séra a appris ce paiement {quand}, heure de Ouagadougou.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "alertes.argent_porte_retour",
+    "fr": "La cliente sera remboursée de ce qu'elle a payé à la porte pour cette commande.",
+    "register": "money",
+    "screenClass": "status"
   }
 ]

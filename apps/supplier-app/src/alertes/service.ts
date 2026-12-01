@@ -4,7 +4,10 @@
  * Séra raises an alert for the founder when a ready parcel waits past its
  * hour with no course, when a parcel's custody file does not vouch for
  * itself, and when proof of delivery waits with no decision (Execution
- * Contract §6). It keeps each open until he closes it (`GET /ops/alertes`,
+ * Contract §6). It also tells him when a buyer paid at the door and the
+ * parcel will still not be hers: she changed her mind after paying, or her
+ * payment was confirmed once the parcel would no longer be delivered. It
+ * keeps each open until he closes it (`GET /ops/alertes`,
  * `POST /ops/alertes/ack` with `{ id, by }`), and nothing in this console
  * asked for either.
  *
@@ -28,7 +31,12 @@ export const ALERTES_RELECTURE_MS = 60_000;
 /** Who closed it, as Séra records it (`acknowledgedBy`). */
 export const ALERTES_PAR = 'founder';
 
-export type AlerteScenario = 'ready_package_no_task' | 'impossible_custody' | 'evidence_not_validated_aging';
+export type AlerteScenario =
+  | 'ready_package_no_task'
+  | 'impossible_custody'
+  | 'evidence_not_validated_aging'
+  | 'door_paid_then_refused'
+  | 'door_paid_but_course_refused';
 
 export interface AlerteOuverte {
   readonly id: string;
@@ -63,7 +71,13 @@ export interface AlertesServicePort {
 type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
 type Brut = { kind: 'ok'; body: unknown } | { kind: 'unreachable' } | { kind: 'bad_key' } | { kind: 'refused'; reason: string };
 
-const SCENARIOS: readonly string[] = ['ready_package_no_task', 'impossible_custody', 'evidence_not_validated_aging'];
+const SCENARIOS: readonly string[] = [
+  'ready_package_no_task',
+  'impossible_custody',
+  'evidence_not_validated_aging',
+  'door_paid_then_refused',
+  'door_paid_but_course_refused',
+];
 const texte = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null);
 
 function reasonOf(body: unknown): string {
