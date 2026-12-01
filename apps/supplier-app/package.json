@@ -35,7 +35,7 @@
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",
-    "@platform/recorded-answers": "git+https://github.com/beurni2/platform-contracts.git#b1d395afcdc19aab80e15995e7ab6c0e3301ff10&path:packages/recorded-answers",
+    "@platform/recorded-answers": "git+https://github.com/beurni2/platform-contracts.git#ad51f8727f25d9e72e61716005300a50769a8a6a&path:packages/recorded-answers",
     "@types/react": "~19.2.2",
     "@types/react-test-renderer": "^19.1.0",
     "babel-preset-expo": "~57.0.10",

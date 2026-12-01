@@ -4734,6 +4734,12 @@
     "screenClass": "status"
   },
   {
+    "key": "coursiers.course_reprise_chez_lui",
+    "fr": "Le coursier a déjà pris le colis chez le vendeur, la course reste donc avec lui. Si la cliente refuse le colis, il le ramène au vendeur. Si la livraison est manquée, elle revient sur la console Séra, dans « Prochain passage à fixer ». Si le colis est perdu, déclarez-le dans Opérations, « Colis perdu en route ».",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
     "key": "coursiers.courses_balayage_payees",
     "fr": "Gardées : {ids}. La cliente a payé, ces courses vont jusqu'au bout de leur route.",
     "register": "money",
@@ -5502,6 +5508,18 @@
     "screenClass": "status"
   },
   {
+    "key": "commandes.alerte_stuck_paiement_porte",
+    "fr": "Le paiement à la porte a été demandé. Le service de paiement ne l'a pas confirmé à temps. Regardez si la cliente a payé.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.alerte_stuck_paiement_echoue",
+    "fr": "Le service de paiement n'a pas répondu à temps et le paiement est noté comme échoué. Regardez s'il a quand même pris l'argent de la cliente.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
     "key": "commandes.alerte_genuine_webhook_after_local_failure",
     "fr": "Le service de paiement dit que la cliente a payé. Mais la commande était déjà notée comme non payée.",
     "register": "money",
@@ -5636,6 +5654,12 @@
   {
     "key": "commandes.alerte_ledger_leg_unmatched_at_provider",
     "fr": "Un paiement était noté chez nous, mais le service de paiement ne le connaissait pas.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.alerte_refunded_order_leg_unrefunded",
+    "fr": "La commande est notée comme remboursée. Mais le service de paiement n'a pas confirmé qu'il a rendu à la cliente tout l'argent dû.",
     "register": "money",
     "screenClass": "status"
   },
@@ -5942,6 +5966,72 @@
   {
     "key": "perdu.custody_refuse",
     "fr": "Séra a refusé la déclaration. Une partie est peut-être déjà faite : regardez la course dans « Coursiers » avant de recommencer.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "perdu.course_colis_reste",
+    "fr": "Colis de {n} commandes · {k} encore chez {nom}",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "perdu.article_tenu",
+    "fr": "Commande {ref} · encore chez le coursier",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "perdu.article_livre",
+    "fr": "Commande {ref} · livrée à l'acheteur",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "perdu.article_rendu",
+    "fr": "Commande {ref} · rendue au vendeur",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "perdu.article_deja_perdu",
+    "fr": "Commande {ref} · déjà déclarée perdue",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "perdu.article_ailleurs",
+    "fr": "Commande {ref} · pas chez le coursier",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "perdu.montant_sens_reste",
+    "fr": "Tapez le montant de la perte pour chaque commande encore chez le coursier, en francs entiers. Ce n'est pas le remboursement de l'acheteur : Shop+ rembourse ces commandes en entier de son côté.",
+    "register": "money",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "perdu.suite_reste",
+    "fr": "Shop+ rembourse en entier à l'acheteur les commandes déclarées perdues. Les autres commandes du colis gardent leur route.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "perdu.declare_reste",
+    "fr": "Séra a déclaré perdues les commandes que le coursier avait encore. L'acheteur sera remboursé en entier pour elles.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "perdu.deja_reste",
+    "fr": "Ces commandes sont déjà déclarées perdues : rien n'a été fait deux fois. L'acheteur sera remboursé en entier pour elles.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "perdu.plus_chez_livreur",
+    "fr": "Séra dit que ces commandes ne sont plus chez le coursier : {refs}. Rien n'a été déclaré pour elles. Touchez « Fermer » pour voir ce qu'il a encore.",
     "register": "neutral",
     "screenClass": "status"
   },

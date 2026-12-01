@@ -9,7 +9,7 @@ import { formatF } from '../v2/money';
 import { rafraichirQuandVisible } from '../ui/rafraichir';
 import { clearStoredCleCoursiers, readStoredCleCoursiers } from '../coursiers/service';
 import { resolveColisPerdu, type ColisEnMain, type Montant } from './service';
-import { aRenvoyer, montantTape, phraseReponse } from './view';
+import { aRenvoyer, montantTape, phraseFin, phraseReponse } from './view';
 import { abonnerActe, lireActe, poserActe, poserIssue, type Acte, type Issue } from './acte';
 
 /**
@@ -20,7 +20,8 @@ import { abonnerActe, lireActe, poserActe, poserIssue, type Acte, type Issue } f
  * in `./acte`, not here, so leaving the tab never drops one in flight.
  *
  * Four steps, one primary action each: choose the parcel a rider holds → one
- * empty amount per order → the confirmation that says it is final and what
+ * empty amount per order he still holds (a package's orders that already
+ * ended are named, never priced) → the confirmation that says it is final and what
  * happens next (the command id is minted here, once) → Séra's answer by name.
  * Only « Réessayer » after an unknown outcome sends again, with the SAME id,
  * so a retry can never open a second claim.
@@ -41,10 +42,34 @@ type Lecture =
 
 const declare = (r: Issue): boolean => r.kind === 'declare' || r.kind === 'deja_declare';
 
+/** Séra's answer in his words; `reste`: the act covered only what the rider still held of a package. */
+const phraseIssue = (r: Issue, reste: boolean): string =>
+  r.kind === 'sans_cle'
+    ? t('perdu.sans_cle')
+    : t(phraseReponse(r, reste)).replace('{refs}', r.kind === 'pas_chez_le_livreur' ? (r.orderIds ?? []).join(' · ') : '');
+
 const phraseColis = (c: ColisEnMain): string =>
-  c.commandes.length > 1
-    ? t('perdu.course_colis').replace('{n}', String(c.commandes.length)).replace('{nom}', c.nom)
-    : t('perdu.course').replace('{ref}', c.orderId).replace('{nom}', c.nom);
+  c.finies !== undefined
+    ? t('perdu.course_colis_reste')
+        .replace('{n}', String(c.commandes.length + c.finies.length))
+        .replace('{k}', String(c.commandes.length))
+        .replace('{nom}', c.nom)
+    : c.commandes.length > 1
+      ? t('perdu.course_colis').replace('{n}', String(c.commandes.length)).replace('{nom}', c.nom)
+      : t('perdu.course').replace('{ref}', c.orderId).replace('{nom}', c.nom);
+
+/** A package part of which already ended: each ended order by its road; with `tenues`, the held ones too. */
+function Articles({ colis, tenues }: { colis: ColisEnMain; tenues: boolean }) {
+  if (colis.finies === undefined) return null;
+  return (
+    <>
+      {tenues
+        ? colis.commandes.map((id) => <Text key={id} style={CORPS}>{t('perdu.article_tenu').replace('{ref}', id)}</Text>)
+        : null}
+      {colis.finies.map((f) => <Text key={f.orderId} style={CORPS}>{t(phraseFin(f.fin)).replace('{ref}', f.orderId)}</Text>)}
+    </>
+  );
+}
 
 export function SColisPerdu() {
   const base = process.env.EXPO_PUBLIC_SERA_LOGISTICS_BASE;
@@ -94,8 +119,9 @@ export function SColisPerdu() {
     // No key: nothing is sent, and the act keeps its id for when the key is back.
     const reponse: Issue = k === null || port === null ? { kind: 'sans_cle' } : await port.declarer(commandId, colis.orderId, montants);
     if (reponse.kind === 'bad_key' && k !== null && readStoredCleCoursiers() === k) clearStoredCleCoursiers();
-    if (declare(reponse)) {
-      // That parcel is no longer his rider's to lose: the list waits for Séra's new board.
+    if (declare(reponse) || (reponse.kind === 'pas_chez_le_livreur' && reponse.orderIds !== undefined)) {
+      // Declared, or Séra named orders that already left him: either way the list
+      // he read is no longer true, and it waits for Séra's new board.
       derniere.current += 1;
       if (monte.current) setLecture({ kind: 'chargement' });
     }
@@ -140,6 +166,7 @@ export function SColisPerdu() {
         ? lecture.colis.map((c) => (
             <View key={c.orderId} style={{ gap: 8, borderTopWidth: 1, borderTopColor: P.divider, paddingTop: 12 }}>
               <Text style={NOM}>{phraseColis(c)}</Text>
+              <Articles colis={c} tenues />
               <BtnSoft
                 label={t('perdu.choisir')}
                 icon="alertTriangle"
@@ -176,7 +203,8 @@ function Etape({ acte, onActe, onEnvoyer, onFermer }: {
     return (
       <>
         <Text style={NOM}>{phraseColis(colis)}</Text>
-        <Text style={CORPS}>{t('perdu.montant_sens')}</Text>
+        <Articles colis={colis} tenues={false} />
+        <Text style={CORPS}>{t(colis.finies !== undefined ? 'perdu.montant_sens_reste' : 'perdu.montant_sens')}</Text>
         {colis.commandes.map((orderId) => (
           <Input
             key={orderId}
@@ -211,9 +239,10 @@ function Etape({ acte, onActe, onEnvoyer, onFermer }: {
     return (
       <>
         <Text style={NOM}>{phraseColis(colis)}</Text>
+        <Articles colis={colis} tenues={false} />
         {lignes}
         <Banner tone="warn">{t('perdu.final')}</Banner>
-        <Text style={CORPS}>{t('perdu.suite')}</Text>
+        <Text style={CORPS}>{t(colis.finies !== undefined ? 'perdu.suite_reste' : 'perdu.suite')}</Text>
         <C07BtnPrimary
           label={t('perdu.oui')}
           icon="check"
@@ -229,6 +258,7 @@ function Etape({ acte, onActe, onEnvoyer, onFermer }: {
     return (
       <>
         <Text style={NOM}>{phraseColis(colis)}</Text>
+        <Articles colis={colis} tenues={false} />
         {lignes}
         <C07BtnPrimary label={t('perdu.envoi')} icon="check" disabled onPress={() => {}} />
       </>
@@ -239,8 +269,9 @@ function Etape({ acte, onActe, onEnvoyer, onFermer }: {
   return (
     <>
       <Text style={NOM}>{phraseColis(colis)}</Text>
+      <Articles colis={colis} tenues={false} />
       {lignes}
-      <Banner tone={declare(reponse) ? 'success' : 'warn'}>{t(reponse.kind === 'sans_cle' ? 'perdu.sans_cle' : phraseReponse(reponse))}</Banner>
+      <Banner tone={declare(reponse) ? 'success' : 'warn'}>{phraseIssue(reponse, colis.finies !== undefined)}</Banner>
       {reponse.kind === 'sans_cle' || aRenvoyer(reponse) ? (
         <>
           <C07BtnPrimary

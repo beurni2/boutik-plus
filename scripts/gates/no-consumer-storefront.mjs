@@ -137,5 +137,6 @@ runScanGate({
     { file: 'services/offer-service/test/retrait-paye.e2e.test.ts', pattern: 'storefront', ruling: 'the STOREFRONT service binding the refusal fact rides, asked what it received (RETRAIT-PAYE-1)' },
     { file: 'apps/supplier-app/test/rendu-retrait-paye.e2e.test.tsx', pattern: 'storefront', ruling: 'the STOREFRONT service binding the refusal fact rides, in the Commandes screen walk on the real offer Worker (RETRAIT-PAYE-1)' },
     { file: 'apps/supplier-app/test/rendu-retrait-paye.e2e.test.tsx', pattern: 'checkout-route', ruling: 'the Commandes screen’s walk over the dispatch/gains/dlq wires, certified stand-ins (RETRAIT-PAYE-1)' },
+    { file: 'apps/supplier-app/test/rendu-a-verifier-paiements.test.tsx', pattern: 'checkout-route', ruling: 'the Commandes screen’s walk over the dispatch/gains/dlq wires: the « À vérifier » lines for Shop+’s payment checks (BUREAU-SUIT-1)' },
   ],
 });

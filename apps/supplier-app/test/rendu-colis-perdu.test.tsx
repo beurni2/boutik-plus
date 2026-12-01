@@ -14,8 +14,10 @@ import { poserActe } from '../src/colis-perdu/acte';
  * answers Séra's board with forms its own suite recorded.
  *
  * « Holds it » is custody's own word on the board: the rider's manifest reads
- * `coursier` for every order of the course. An accepted course whose parcel
- * is still at the stall is « confiée » and is NOT his to lose.
+ * `coursier` for an order of the course (founder ruling 2026-12-01: what he
+ * still holds is declared; a package part of which already ended is walked on
+ * the real Séra Workers in `rendu-colis-perdu.e2e.test.tsx`). An accepted
+ * course whose parcel is still at the stall is « confiée » and is NOT his to lose.
  *
  * Bound: nothing here claims how anything LOOKS.
  */

@@ -1,4 +1,4 @@
-import type { ReponseColis } from './service';
+import type { Fin, ReponseColis } from './service';
 
 /**
  * What he typed, as whole francs: digits only (spaces he typed between
@@ -12,17 +12,21 @@ export function montantTape(brut: string): number | null {
   return Number.isSafeInteger(n) && n > 0 ? n : null;
 }
 
-/** The sentence for each of Séra's answers, by name. */
-export function phraseReponse(r: ReponseColis): string {
+/**
+ * The sentence for each of Séra's answers, by name. `reste`: the declaration
+ * covered only what the rider still held of a package, so neither the whole
+ * parcel nor a freed rider is said.
+ */
+export function phraseReponse(r: ReponseColis, reste = false): string {
   switch (r.kind) {
     case 'declare':
-      return 'perdu.declare';
+      return reste ? 'perdu.declare_reste' : 'perdu.declare';
     case 'deja_declare':
-      return 'perdu.deja';
+      return reste ? 'perdu.deja_reste' : 'perdu.deja';
     case 'no_active_course':
       return 'perdu.course_finie';
     case 'pas_chez_le_livreur':
-      return 'perdu.pas_chez_livreur';
+      return r.orderIds !== undefined ? 'perdu.plus_chez_livreur' : 'perdu.pas_chez_livreur';
     case 'montants_incomplets':
       return 'perdu.montants_refuses';
     case 'malformed':
@@ -35,6 +39,20 @@ export function phraseReponse(r: ReponseColis): string {
       return 'perdu.cle_refusee';
     case 'non_su':
       return 'perdu.non_su';
+  }
+}
+
+/** How an order of the package that is no longer with the rider is named. */
+export function phraseFin(fin: Fin): string {
+  switch (fin) {
+    case 'livree':
+      return 'perdu.article_livre';
+    case 'retournee':
+      return 'perdu.article_rendu';
+    case 'perdue':
+      return 'perdu.article_deja_perdu';
+    case 'ailleurs':
+      return 'perdu.article_ailleurs';
   }
 }
 
