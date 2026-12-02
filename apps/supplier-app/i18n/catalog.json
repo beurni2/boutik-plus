@@ -5664,6 +5664,18 @@
     "screenClass": "status"
   },
   {
+    "key": "commandes.alerte_stuck_financement_sera",
+    "fr": "Séra n'a pas encore reçu le message « commande payée ». La course attend ce message. Shop+ le renvoie tout seul.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.alerte_stuck_code_sera",
+    "fr": "Séra n'a pas encore reçu le code de livraison de la cliente. La livraison attend ce code. Shop+ le renvoie tout seul.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
     "key": "commandes.alerte_autre",
     "fr": "Une autre alerte à vérifier.",
     "register": "neutral",
