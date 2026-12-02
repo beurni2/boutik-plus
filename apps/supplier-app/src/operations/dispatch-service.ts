@@ -85,6 +85,8 @@ export const CLASSES_ALERTE = [
   'provider_amount_diverges_from_ledger',
   'ledger_leg_unmatched_at_provider',
   'refunded_order_leg_unrefunded',
+  'stuck_financement_sera',
+  'stuck_code_sera',
 ] as const;
 /** `autre` is any class this console does not know yet: kept, never dropped. */
 export type ClasseAlerte = (typeof CLASSES_ALERTE)[number] | 'autre';

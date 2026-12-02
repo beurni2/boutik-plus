@@ -32,7 +32,11 @@ import { SERA, miniflareDuDepot, voisin } from './bundle-voisin';
  * or the response alone.
  *
  * Stand-in, stated: custody's Shop+ progress door answers 503 to every call
- * (Shop+ is not in this walk; an outage is never kinder).
+ * (Shop+ is not in this walk; an outage is never kinder). In the one walk
+ * that turns it on, logistics' relay to custody answers 503 to custody's
+ * `GET /produce/custodian` while the desk's board read is in flight: the
+ * re-read of custody's record is not answered, as a custody that is down or
+ * slow leaves it. Every other custody call passes untouched.
  *
  * ⚠ The bundles live in the Séra repo: skipped, with the reason in the title,
  * where no clone sits beside this one; a bundle older than its source is
@@ -104,18 +108,28 @@ interface Seres {
   custody: Mf;
   /** Every call the desk made, and Séra's answer, as it crossed. */
   fils: { path: string; body: Json | null; status: number; reponse: unknown }[];
+  /** Off unless a walk turns it on: custody's record cannot be re-read while the desk's board read is in flight. */
+  couperGardiens: boolean;
 }
 
 function seres(): Seres {
   SERA.exigerAJour();
   CUSTODY.exigerAJour();
   let custody!: Mf;
+  let s!: Seres;
+  /** The desk's board reads in flight (counted by the console-side wrapper below). */
+  let tableauxEnCours = 0;
   const logistics = new Miniflare({
     modules: [{ type: 'ESModule', path: 'sera-logistics.mjs', contents: readFileSync(SERA.bundle, 'utf8') }],
     ...compatDe(SERA.bundle, 'Séra logistics'),
     durableObjects: { LOGISTICS: 'LogisticsDO' },
     durableObjectsPersist: dossier('logistics'),
-    serviceBindings: { CUSTODY: ((request: Request) => custody.dispatchFetch(request.url, request as never)) as never },
+    serviceBindings: {
+      CUSTODY: ((request: Request) =>
+        s.couperGardiens && tableauxEnCours > 0 && request.method === 'GET' && new URL(request.url).pathname === '/produce/custodian'
+          ? Promise.resolve(Response.json({ ok: false, reason: 'unavailable' }, { status: 503 }))
+          : custody.dispatchFetch(request.url, request as never)) as never,
+    },
     bindings: { SERA_OPS_SECRET: OPS, SERA_INTAKE_SECRET: INTAKE, SERA_RIDER_VERIFY_SECRET: VERIFY, SERA_PRODUCE_SECRET: PRODUCE, SERA_COURSE_LIVREE_SECRET: LIVREE },
   }) as Mf;
   custody = new Miniflare({
@@ -136,13 +150,20 @@ function seres(): Seres {
     },
   }) as Mf;
   vivants.push(logistics, custody);
-  const s: Seres = { logistics, custody, fils: [] };
+  s = { logistics, custody, fils: [], couperGardiens: false };
 
   // ONLY globalThis.fetch is replaced: the desk's own port calls it.
   (globalThis as { fetch: unknown }).fetch = async (input: string, init?: RequestInit): Promise<Response> => {
     const url = String(input);
     if (!url.startsWith(BASE)) throw new TypeError('Failed to fetch');
-    const res = await logistics.dispatchFetch(url, init as never);
+    const tableau = new URL(url).pathname === '/ops/board';
+    if (tableau) tableauxEnCours += 1;
+    let res: Response;
+    try {
+      res = await logistics.dispatchFetch(url, init as never);
+    } finally {
+      if (tableau) tableauxEnCours -= 1;
+    }
     s.fils.push({
       path: new URL(url).pathname,
       body: typeof init?.body === 'string' ? (JSON.parse(init.body) as Json) : null,
@@ -315,8 +336,11 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
       const { code, assignmentId } = await coursePayee(s, O, R, 'pe');
       const screen = await jusquALaQuestion(O);
 
-      // His phone has not read its session since the seal: the board still has the stall stop.
+      // His phone has not read its session since the seal, and from the seal on
+      // custody's record cannot be re-read while the desk reads the board: the
+      // board is behind custody, still shows the stall stop, and says the cut.
       await aLEtal(s, O, code, 'pe', true, false);
+      s.couperGardiens = true;
       expect((await ledger(s, O)).json['currentCustodian'], 'custody began with the rider').toBe(`courier:${R}`);
 
       const lectures = s.fils.filter((f) => f.path === '/ops/board').length;
@@ -333,6 +357,7 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
         arrets.some((a) => a['kind'] === 'ramassage' && a['assignmentId'] === assignmentId),
         'the board the desk read again still shows the stall stop',
       ).toBe(true);
+      expect(rangee['gardiensPartiel'], 'the board the desk read again says custody’s record could not be re-read').toBe(true);
 
       expect(screen.shows(CHEZ_LUI), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
       expect(screen.shows(ECHEC_REPRISE), 'a refusal nothing can change is never « Réessayez »').toBe(false);

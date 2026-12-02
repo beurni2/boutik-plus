@@ -8,6 +8,7 @@ const TITRES = {
   evidence_not_validated_aging: 'alertes.titre_preuve',
   door_paid_then_refused: 'alertes.titre_porte_refus',
   door_paid_but_course_refused: 'alertes.titre_porte_retour',
+  message_not_delivered: 'alertes.titre_message',
 } as const;
 
 const DEPUIS = {
@@ -16,6 +17,15 @@ const DEPUIS = {
   evidence_not_validated_aging: 'alertes.preuve_depuis',
   door_paid_then_refused: 'alertes.porte_refus_depuis',
   door_paid_but_course_refused: 'alertes.porte_retour_depuis',
+  message_not_delivered: 'alertes.message_depuis',
+} as const;
+
+/** What Séra's message to Shop+ says, in plain words. */
+const MESSAGES = {
+  livraison: 'alertes.message_livraison',
+  refus: 'alertes.message_refus',
+  transit: 'alertes.message_transit',
+  perdu: 'alertes.message_perdu',
 } as const;
 
 /** The six ways custody says a file fails to vouch for itself; each has its plain words. */
@@ -45,6 +55,11 @@ export function phraseDepuis(a: AlerteOuverte, maintenant: Date): string {
   return quand === '' ? '' : t(DEPUIS[a.scenario]).replace('{quand}', quand);
 }
 
+/** What the message that did not get through says; null when Séra names none this console knows. */
+export function phraseMessage(a: AlerteOuverte): string | null {
+  return a.message !== undefined ? t(MESSAGES[a.message]) : null;
+}
+
 /** The custody file's failure in plain words; null when Séra names none this console knows. */
 export function phraseGarde(detail: string | null): string | null {
   return detail !== null && GARDES.includes(detail) ? t(`alertes.garde_${detail}`) : null;
@@ -63,7 +78,13 @@ export function phraseArgent(a: AlerteOuverte): string | null {
   return null;
 }
 
-/** The next step, only where this console has one (runbook 03: create the course, hand it to a rider). */
+/**
+ * The next step, only where this console has one (runbook 03: create the
+ * course, hand it to a rider); for a message that did not get through, that
+ * nothing is lost — Séra keeps it, and he has nothing to do.
+ */
 export function suiteAlerte(a: AlerteOuverte): string | null {
-  return a.scenario === 'ready_package_no_task' ? t('alertes.suite_pret') : null;
+  if (a.scenario === 'ready_package_no_task') return t('alertes.suite_pret');
+  if (a.scenario === 'message_not_delivered') return t('alertes.suite_message');
+  return null;
 }

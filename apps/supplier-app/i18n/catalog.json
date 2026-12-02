@@ -5664,6 +5664,18 @@
     "screenClass": "status"
   },
   {
+    "key": "commandes.alerte_stuck_financement_sera",
+    "fr": "Séra n'a pas encore reçu le message « commande payée ». La course attend ce message. Shop+ le renvoie tout seul.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.alerte_stuck_code_sera",
+    "fr": "Séra n'a pas encore reçu le code de livraison de la cliente. La livraison attend ce code. Shop+ le renvoie tout seul.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
     "key": "commandes.alerte_autre",
     "fr": "Une autre alerte à vérifier.",
     "register": "neutral",
@@ -6195,6 +6207,90 @@
     "key": "alertes.argent_porte_retour",
     "fr": "La cliente sera remboursée de ce qu'elle a payé à la porte pour cette commande.",
     "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.retard_sera_pret",
+    "fr": "Séra n'a pas encore reçu « prêt ». Premier envoi {quand}, heure de Ouagadougou.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.retard_storefront_accepte",
+    "fr": "Shop+ n'a pas encore reçu « accepté ». Premier envoi {quand}, heure de Ouagadougou.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.retard_storefront_pret",
+    "fr": "Shop+ n'a pas encore reçu « prêt ». Premier envoi {quand}, heure de Ouagadougou.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.retard_storefront_refus",
+    "fr": "Shop+ n'a pas encore reçu le refus. Premier envoi {quand}, heure de Ouagadougou.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.retard_storefront_annulation",
+    "fr": "Shop+ n'a pas encore reçu l'annulation. Premier envoi {quand}, heure de Ouagadougou.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.retard_reessaie",
+    "fr": "Boutik+ réessaie tout seul.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.retard_arrete",
+    "fr": "Shop+ l'a refusé. Boutik+ ne le renvoie plus.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "alertes.titre_message",
+    "fr": "Shop+ n'a pas encore reçu un message de Séra",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "alertes.message_depuis",
+    "fr": "Séra l'a signalé {quand}, heure de Ouagadougou, après une heure d'essais.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "alertes.message_livraison",
+    "fr": "Le message dit : colis livré.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "alertes.message_refus",
+    "fr": "Le message dit : colis refusé.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "alertes.message_transit",
+    "fr": "Le message dit : colis en route ou arrivé chez la cliente.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "alertes.message_perdu",
+    "fr": "Le message dit : colis perdu.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "alertes.suite_message",
+    "fr": "Séra garde ce message et le renvoie.",
+    "register": "neutral",
     "screenClass": "status"
   }
 ]

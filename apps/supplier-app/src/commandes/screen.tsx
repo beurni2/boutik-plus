@@ -37,6 +37,7 @@ import { telEnPaires } from './telephone';
 import {
   aVerifierCommandes,
   attenteDepuis,
+  lignesRetard,
   nomFournisseur,
   phraseAlerte,
   phraseCoupees,
@@ -692,6 +693,7 @@ function RangCommande({
   const pillAVerifier = pilluleAVerifier(aVerifier);
   const raison = raisonBlocage(remboursement);
   const attente = attenteDepuis(row.paidAt, nowMs);
+  const retards = lignesRetard(row, new Date(nowMs));
   // AUDIT-B+2 F-59 — the canon's own state pairs (each held to AA by the
   // contrast gate), never a hand-rolled copy.
   const pillBg = pill.ton === 'ok' ? P.successBg : pill.ton === 'alerte' ? P.dangerBg : P.warnBg;
@@ -729,6 +731,9 @@ function RangCommande({
             ) : row.fulfillment?.pickupRefusedAt !== undefined ? (
               <Text style={[CORPS, { marginTop: 4 }]}>{t('commandes.ramassage_refuse_ligne')}</Text>
             ) : null}
+            {retards.map((ligne, i) => (
+              <Text key={i} style={[CORPS, { marginTop: 4 }]}>{ligne}</Text>
+            ))}
           </View>
         </View>
       </Pressable>

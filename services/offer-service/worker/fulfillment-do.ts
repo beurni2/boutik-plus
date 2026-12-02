@@ -197,6 +197,31 @@ const commandeDeLaCle = (key: string): string => key.slice(PROGRESS_OUTBOX_PREFI
 
 /** A leg with nothing to send through here (no binding, base or key) — told apart from no answer. */
 const NON_CONFIGURE = 'not_configured' as const;
+
+/** One message waiting in the book for another app, as the walk and the founder's board read it. */
+type OutboxRow = {
+  status: 'pending' | 'delivered' | 'unsendable';
+  target?: string;
+  event?: unknown;
+  attempts: number;
+  nextAttemptAt?: number;
+  reason?: string;
+  /** When its first try failed (ms), kept through the next tries: the board's « since ». */
+  firstAttemptAt?: number;
+};
+
+/** What one message needs written beside its act, and whether the walk must wake for it now. */
+type AEcrire = { readonly ecrits: Readonly<Record<string, unknown>>; readonly reveil: boolean };
+
+/** An act whose messages could not be saved: nothing of it was kept, and the next press does it afresh. */
+const pasSauve = (): Response => Response.json({ ok: false, reason: 'not_saved' }, { status: 503 });
+
+/**
+ * A message still not delivered past this shows on the founder's board line —
+ * the hour the founder's alert scenarios use (assembly/E2-SCENARIOS.md:
+ * « past 60min »).
+ */
+const RETARD_VISIBLE_MS = 60 * 60 * 1000;
 /**
  * CROISSANCE-1 (AUDIT-B+2 F-89 a) — ONE POINTER PER FACT STILL WAITING,
  * `progresspending:{orderId}:{fact}`, beside its outbox row. Every wake used to
@@ -266,6 +291,13 @@ function progressBackoffMs(attempts: number): number {
  * on the ladder above.
  */
 const SERA_READINESS_TIMEOUT_MS = 10_000;
+/**
+ * Shop+'s progress door, on the same clock: a Shop+ that takes the message
+ * and never answers would otherwise hold every row behind it in the same
+ * walk, every supplier's parcel included. A call that runs out is one failed
+ * try on the ladder.
+ */
+const STOREFRONT_PROGRESS_TIMEOUT_MS = SERA_READINESS_TIMEOUT_MS;
 /**
  * The pickup check: the one-hop ceiling the phone gives a call to our own
  * Worker (12 s), which leaves the phone 13 s of its 25 s wait for the whole
@@ -556,6 +588,22 @@ const MARQUES_DU_CARNET = [
   HANDOVER_PREFIX, LIVRAISON_PREFIX, RETOUR_PREFIX, PICKUP_REFUS_PREFIX,
 ] as const;
 
+/** The messages an order's acts leave, as the founder's board names them: row, to whom, which. The counter's own row is not a message. */
+const MESSAGES_DU_CARNET = [
+  ['accepted', 'shop-plus', 'accepted'],
+  ['ready', 'shop-plus', 'ready'],
+  ['rejected', 'shop-plus', 'rejected'],
+  ['sera_ready', 'sera', 'ready'],
+] as const;
+
+/** When a message was meant to go, for a row written before rows kept their first failed try. */
+function instantDuMessage(event: unknown): number | undefined {
+  const e = event as { asOf?: unknown; payload?: { at?: unknown } } | null | undefined;
+  const at = e?.payload?.at ?? e?.asOf;
+  const ms = typeof at === 'string' ? Date.parse(at) : NaN;
+  return Number.isNaN(ms) ? undefined : ms;
+}
+
 /**
  * One row of the founder's board — ONE builder for the whole-book read and a
  * page of it, so the two can never disagree. Merged at READ: the stored record
@@ -563,7 +611,7 @@ const MARQUES_DU_CARNET = [
  * mark carries the server clocks only; the evidence (photoRef, challenge) never
  * leaves this object through the list.
  */
-function ligneDuCarnet(r: PaidOrderRecord, marques: ReadonlyMap<string, unknown>) {
+function ligneDuCarnet(r: PaidOrderRecord, marques: ReadonlyMap<string, unknown>, now: number) {
   const mark = marques.get(`${RELANCE_PREFIX}${r.orderId}`) as RelanceMark | undefined;
   const accepted = marques.get(`${ACCEPT_PREFIX}${r.orderId}`) as FulfillmentAcceptanceRecord | undefined;
   const ready = marques.get(`${READY_PREFIX}${r.orderId}`) as ReadinessRecord | undefined;
@@ -583,10 +631,22 @@ function ligneDuCarnet(r: PaidOrderRecord, marques: ReadonlyMap<string, unknown>
     ...(refusee?.par === 'fondateur' ? { refusPar: 'fondateur' as const } : {}),
   };
   const fulfillment = Object.keys(f).length === 0 ? undefined : f;
+  // A message another app has still not taken, past one hour: to whom, which,
+  // since its first failed try, and whether the walk still tries it. Only
+  // when there is one, so a line with nothing late is the line it was.
+  const undelivered = MESSAGES_DU_CARNET.flatMap(([fait, to, nom]) => {
+    const m = marques.get(`${PROGRESS_OUTBOX_PREFIX}${r.orderId}:${fait}`) as OutboxRow | undefined;
+    if (m === undefined || m.status === 'delivered') return [];
+    const depuis = m.firstAttemptAt ?? instantDuMessage(m.event);
+    if (depuis === undefined || now - depuis <= RETARD_VISIBLE_MS) return [];
+    // A readiness message to Séra is never set aside: one an older build parked is re-filed by the next wake.
+    return [{ to, fact: nom, since: new Date(depuis).toISOString(), retrying: m.status === 'pending' || to === 'sera' }];
+  });
   return {
     ...r,
     ...(mark !== undefined ? { relance: mark } : {}),
     ...(fulfillment !== undefined ? { fulfillment } : {}),
+    ...(undelivered.length > 0 ? { undelivered } : {}),
   };
 }
 
@@ -654,42 +714,44 @@ export class FulfillmentDO {
    * signal.
    *
    * It rides the SAME keyed outbox as the Shop+ progress rows — one row per
-   * (order, fact), first-wins, per-row backoff, permanent-refusal parking —
-   * with a `target` field choosing the destination, so there is ONE delivery
+   * (order, fact), first-wins, per-row backoff — with a `target` field
+   * choosing the destination (and this row never parked: see the walk), so
+   * there is ONE delivery
    * ladder in this object rather than two that can drift apart. The body is
    * the canon readiness message (`ReadinessMessageV1`), not an event envelope:
    * `/intake/readiness` takes a FACT (`ready` + the instant it was confirmed), never a task and never a
    * package secret — `readinessChallenge` and every drop code stay here
    * (Ten Laws #3: buyerDropCode never travels in readiness evidence).
    */
-  private async enqueueSeraReadiness(orderId: string, at: string): Promise<void> {
-    try {
-      const key = `${PROGRESS_OUTBOX_PREFIX}${orderId}:sera_ready`;
-      const existing = await this.state.storage.get<{ status: string }>(key);
-      if (existing !== undefined) {
-        // Same first-wins + stranded-row re-arm as the Shop+ rows.
-        if (existing.status === 'pending') {
-          // CROISSANCE-1 (verifier MINOR 6) — a re-assertion also re-files the
-          // pointer: a row written by a build without pointers, under a release
-          // whose sweep already ran (a same-version rollback), is found here.
-          await this.state.storage.put(pointeurDe(key), 1);
-          if ((await this.state.storage.getAlarm()) === null) await this.state.storage.setAlarm(Date.now()).catch(rearmEchoue(orderId));
-        }
-        return;
-      }
+  private async seraAEcrire(orderId: string, at: string): Promise<AEcrire> {
+    const key = `${PROGRESS_OUTBOX_PREFIX}${orderId}:sera_ready`;
+    const existing = await this.state.storage.get<OutboxRow>(key);
+    if (existing !== undefined) {
+      if (existing.status === 'delivered') return { ecrits: {}, reveil: false };
       /**
-       * VRAI-ROUTE (founder ruling 3, 2026-08-10) — WHO the package comes from
-       * rides the fact, server to server: Séra's dispatch opens the custody
-       * chain itself now, and a chain must name its supplier (SE-I05's record
-       * answers disputes; a chain with no supplier answers nothing). This is
-       * the ops-gated `supplierId`, spoken by this book to Séra's intake door
-       * alone — never echoed to Shop+, never on a public read, and never a
-       * code or a secret. Both call sites run after the ownership gate, so
-       * the supplier is resolved; the guard keeps an anomalous record honest
-       * (absent, not '' standing in for an identity nobody established).
+       * THE READINESS MESSAGE TO SÉRA IS NEVER SET ASIDE: no parcel moves
+       * without it. A « prêt » pressed again sends a waiting one NOW, not at
+       * its next rung, and one an older build set aside waits again. The
+       * pointer is re-filed with it (CROISSANCE-1, verifier MINOR 6: a row
+       * written by a build without pointers, under a release whose sweep
+       * already ran — a same-version rollback — is found here).
        */
-      const order = await this.state.storage.get<PaidOrderRecord>(`${ORDER_PREFIX}${orderId}`);
-      await this.state.storage.put({
+      return { ecrits: { [key]: { ...existing, status: 'pending', nextAttemptAt: 0 }, [pointeurDe(key)]: 1 }, reveil: true };
+    }
+    /**
+     * VRAI-ROUTE (founder ruling 3, 2026-08-10) — WHO the package comes from
+     * rides the fact, server to server: Séra's dispatch opens the custody
+     * chain itself now, and a chain must name its supplier (SE-I05's record
+     * answers disputes; a chain with no supplier answers nothing). This is
+     * the ops-gated `supplierId`, spoken by this book to Séra's intake door
+     * alone — never echoed to Shop+, never on a public read, and never a
+     * code or a secret. Both call sites run after the ownership gate, so
+     * the supplier is resolved; the guard keeps an anomalous record honest
+     * (absent, not '' standing in for an identity nobody established).
+     */
+    const order = await this.state.storage.get<PaidOrderRecord>(`${ORDER_PREFIX}${orderId}`);
+    return {
+      ecrits: {
         [key]: {
           status: 'pending' as const,
           target: 'sera' as const,
@@ -706,90 +768,102 @@ export class FulfillmentDO {
         },
         // CROISSANCE-1 — the pointer lands in the SAME write as the row.
         [pointeurDe(key)]: 1,
-      });
-      await this.state.storage.setAlarm(Date.now()).catch(rearmEchoue(orderId));
-    } catch (err) {
-      // The supplier's readiness is already durably recorded; a queueing
-      // problem must never fail it. Both readiness call sites re-enter here on
-      // every re-assertion, which is what makes the recovery real.
-      journalFaute('error', 'outbox_enqueue_failed', orderId, { outbox: 'sera', error: nomDErreur(err) });
-    }
+      },
+      reveil: true,
+    };
   }
 
-  private async enqueueProgress(kind: 'accepted' | 'ready' | 'rejected', orderId: string, at: string): Promise<void> {
-    try {
-      const name =
-        kind === 'accepted' ? 'fulfillment.accepted.v1' : kind === 'ready' ? 'fulfillment.ready.v1' : 'fulfillment.rejected.v1';
-      /**
-       * REMBOURSEMENT-2 — canon lists `fulfillment.rejected.v1` without its
-       * own artifact; its payload is the SAME canon progress payload as the
-       * other two ({orderId, at}, strict), so it is composed through the
-       * envelope schema AND that payload schema — Shop+'s door binds it the
-       * same way on receipt.
-       */
-      const schema =
-        kind === 'accepted'
-          ? FulfillmentAcceptedEventSchema
-          : kind === 'ready'
-            ? FulfillmentReadyEventSchema
-            : PlatformEventSchema.refine((e) => FulfillmentProgressPayloadSchema.safeParse(e.payload).success);
-      const order = await this.state.storage.get<PaidOrderRecord>(`${ORDER_PREFIX}${orderId}`);
-      const accepte = kind === 'rejected' ? await this.state.storage.get(`${ACCEPT_PREFIX}${orderId}`) : undefined;
-      const composed = schema.safeParse({
-        name,
-        envelope: {
-          command_id: `ful-${kind}-${orderId}`,
-          /**
-           * VERIFIER M2 — SHOP+'S OWN CORRELATION ID, carried off the paid-order
-           * record where `order.confirmed.v1` left it. The first cut fabricated
-           * `corr-${orderId}`, which made these the only two events in the
-           * ecosystem that could not be joined to their transaction by the
-           * correlation chain. The fallback is used only for a record this
-           * object somehow lacks — never in the normal path.
-           */
-          correlation_id: order?.correlationId ?? `corr-${orderId}`,
-          /** VERIFIER M3 — acceptance and readiness are two DISTINCT transitions
-           *  of the same aggregate; declaring both version 1 said otherwise. */
-          aggregateVersion: kind === 'accepted' ? 1 : kind === 'ready' ? 2 : accepte !== undefined ? 2 : 1,
-          actor: 'offer-service:fulfillment',
-          serverTime: at,
-          version: 'v1',
-        },
-        payload: { orderId, at },
-      });
-      const key = `${PROGRESS_OUTBOX_PREFIX}${orderId}:${kind}`;
-      const existing = await this.state.storage.get<{ status: string }>(key);
-      if (existing !== undefined) {
+  private async progressAEcrire(kind: 'accepted' | 'ready' | 'rejected', orderId: string, at: string): Promise<AEcrire> {
+    const name =
+      kind === 'accepted' ? 'fulfillment.accepted.v1' : kind === 'ready' ? 'fulfillment.ready.v1' : 'fulfillment.rejected.v1';
+    /**
+     * REMBOURSEMENT-2 — canon lists `fulfillment.rejected.v1` without its
+     * own artifact; its payload is the SAME canon progress payload as the
+     * other two ({orderId, at}, strict), so it is composed through the
+     * envelope schema AND that payload schema — Shop+'s door binds it the
+     * same way on receipt.
+     */
+    const schema =
+      kind === 'accepted'
+        ? FulfillmentAcceptedEventSchema
+        : kind === 'ready'
+          ? FulfillmentReadyEventSchema
+          : PlatformEventSchema.refine((e) => FulfillmentProgressPayloadSchema.safeParse(e.payload).success);
+    const order = await this.state.storage.get<PaidOrderRecord>(`${ORDER_PREFIX}${orderId}`);
+    const accepte = kind === 'rejected' ? await this.state.storage.get(`${ACCEPT_PREFIX}${orderId}`) : undefined;
+    const composed = schema.safeParse({
+      name,
+      envelope: {
+        command_id: `ful-${kind}-${orderId}`,
         /**
-         * FIRST-WINS, and now genuinely load-bearing: the call sites re-enter
-         * here on every re-assertion (verifier B1), so this is what stops a
-         * repeat act from re-announcing. It also RE-ARMS A STRANDED ROW: a
-         * swallowed `setAlarm` failure below would otherwise leave a pending
-         * row with no scheduler, and only a later fact on this same object
-         * could ever rescue it — which never comes for a supplier who accepts
-         * and never confirms readiness.
+         * VERIFIER M2 — SHOP+'S OWN CORRELATION ID, carried off the paid-order
+         * record where `order.confirmed.v1` left it. The first cut fabricated
+         * `corr-${orderId}`, which made these the only two events in the
+         * ecosystem that could not be joined to their transaction by the
+         * correlation chain. The fallback is used only for a record this
+         * object somehow lacks — never in the normal path.
          */
-        if (existing.status === 'pending') {
-          // CROISSANCE-1 (verifier MINOR 6) — and re-files its pointer, see above.
-          await this.state.storage.put(pointeurDe(key), 1);
-          if ((await this.state.storage.getAlarm()) === null) await this.state.storage.setAlarm(Date.now()).catch(rearmEchoue(orderId));
-        }
-        return;
-      }
-      const row = composed.success
-        ? { status: 'pending' as const, event: composed.data, attempts: 0, nextAttemptAt: 0 }
-        : { status: 'unsendable' as const, reason: 'not_canonical', attempts: 0, nextAttemptAt: 0 };
-      // CROISSANCE-1 — a pending row and its pointer land in ONE write.
-      await this.state.storage.put(composed.success ? { [key]: row, [pointeurDe(key)]: 1 } : { [key]: row });
-      if (composed.success) await this.state.storage.setAlarm(Date.now()).catch(rearmEchoue(orderId));
-    } catch (err) {
-      // The supplier's act is already durably recorded and must never fail on
-      // a queueing problem. RECOVERY IS REAL, not asserted: both call sites
-      // re-enter this method every time the fact is re-asserted (verifier B1),
-      // so a row lost to a transient failure is recreated on the next accept
-      // or readiness confirmation for the same order.
-      journalFaute('error', 'outbox_enqueue_failed', orderId, { outbox: 'storefront', error: nomDErreur(err) });
+        correlation_id: order?.correlationId ?? `corr-${orderId}`,
+        /** VERIFIER M3 — acceptance and readiness are two DISTINCT transitions
+         *  of the same aggregate; declaring both version 1 said otherwise. */
+        aggregateVersion: kind === 'accepted' ? 1 : kind === 'ready' ? 2 : accepte !== undefined ? 2 : 1,
+        actor: 'offer-service:fulfillment',
+        serverTime: at,
+        version: 'v1',
+      },
+      payload: { orderId, at },
+    });
+    const key = `${PROGRESS_OUTBOX_PREFIX}${orderId}:${kind}`;
+    const existing = await this.state.storage.get<OutboxRow>(key);
+    if (existing !== undefined) {
+      /**
+       * FIRST-WINS: a repeat act never re-announces. It RE-ARMS A STRANDED
+       * ROW: a refused `setAlarm` would otherwise leave a pending row with no
+       * scheduler, and only a later fact on this same object could ever
+       * rescue it — which never comes for a supplier who accepts and never
+       * confirms readiness. CROISSANCE-1 (verifier MINOR 6) — and re-files its
+       * pointer, see the Séra message above.
+       */
+      if (existing.status !== 'pending') return { ecrits: {}, reveil: false };
+      return { ecrits: { [pointeurDe(key)]: 1 }, reveil: (await this.state.storage.getAlarm()) === null };
     }
+    const row = composed.success
+      ? { status: 'pending' as const, event: composed.data, attempts: 0, nextAttemptAt: 0 }
+      : { status: 'unsendable' as const, reason: 'not_canonical', attempts: 0, nextAttemptAt: 0 };
+    // CROISSANCE-1 — a pending row and its pointer land in ONE write.
+    return { ecrits: composed.success ? { [key]: row, [pointeurDe(key)]: 1 } : { [key]: row }, reveil: composed.success };
+  }
+
+  /**
+   * AN ACT AND ITS MESSAGES ARE ONE WRITE. « Accepté », « prêt », his refusal
+   * and the founder's cancellation each leave a message for another app, and
+   * the act is answered done only once that message is saved. Whatever this
+   * write cannot do — a read, the put — keeps NOTHING of the act: one line
+   * says so and the door answers 503 `not_saved`, so the next press does the
+   * act afresh (a « prêt » meets its challenge unused). A replay writes only
+   * what its messages still need, under the same rule.
+   */
+  private async ecrireAvecMessages(
+    orderId: string,
+    outbox: 'storefront' | 'storefront+sera',
+    acte: Readonly<Record<string, unknown>>,
+    messages: readonly (readonly ['accepted' | 'ready' | 'rejected' | 'sera_ready', string])[],
+  ): Promise<boolean> {
+    let reveil = false;
+    try {
+      const ecrits: Record<string, unknown> = { ...acte };
+      for (const [fait, at] of messages) {
+        const m = fait === 'sera_ready' ? await this.seraAEcrire(orderId, at) : await this.progressAEcrire(fait, orderId, at);
+        Object.assign(ecrits, m.ecrits);
+        reveil = reveil || m.reveil;
+      }
+      if (Object.keys(ecrits).length > 0) await this.state.storage.put(ecrits);
+    } catch (err) {
+      journalFaute('error', 'outbox_enqueue_failed', orderId, { outbox, error: nomDErreur(err) });
+      return false;
+    }
+    if (reveil) await this.state.storage.setAlarm(Date.now()).catch(rearmEchoue(orderId));
+    return true;
   }
 
   /** Drain every pending progress row. At-least-once with backoff, exactly
@@ -797,22 +871,24 @@ export class FulfillmentDO {
    *  producer bug shows up as a repeating refusal in both Workers' logs
    *  rather than a silent loss. */
   async alarm(): Promise<void> {
-    type OutboxRow = {
-      status: 'pending' | 'delivered' | 'unsendable';
-      event?: unknown;
-      attempts: number;
-      nextAttemptAt?: number;
-      reason?: string;
-    };
     // CROISSANCE-1 — rows written without a pointer (before this slice, or by
     // a rolled-back build) are found ONCE per release, by the old full walk;
     // the marker lands in the last write, so a wake that dies half-way sweeps again.
     const release = provenance().release;
     if ((await this.state.storage.get(PROGRESS_PENDING_BUILT)) !== release) {
       const tout = await this.state.storage.list<OutboxRow>({ prefix: PROGRESS_OUTBOX_PREFIX });
-      const manquants = [...tout].filter(([, r]) => r.status === 'pending').map(([k]) => pointeurDe(k));
-      for (let i = 0; i < manquants.length; i += STORAGE_BATCH_MAX - 1) {
-        await this.state.storage.put(Object.fromEntries(manquants.slice(i, i + STORAGE_BATCH_MAX - 1).map((p) => [p, 1])));
+      const aEcrire: (readonly [string, unknown])[] = [];
+      for (const [k, r] of tout) {
+        if (r.status === 'pending') aEcrire.push([pointeurDe(k), 1]);
+        // The readiness message to Séra is never set aside: one an older build
+        // set aside waits again. Its pointer goes first, so a batch cut between
+        // the two leaves a stale pointer, never a waiting row without one.
+        else if (r.status === 'unsendable' && r.target === 'sera') {
+          aEcrire.push([pointeurDe(k), 1], [k, { ...r, status: 'pending', nextAttemptAt: 0 }]);
+        }
+      }
+      for (let i = 0; i < aEcrire.length; i += STORAGE_BATCH_MAX - 1) {
+        await this.state.storage.put(Object.fromEntries(aEcrire.slice(i, i + STORAGE_BATCH_MAX - 1)));
       }
       await this.state.storage.put(PROGRESS_PENDING_BUILT, release);
     }
@@ -846,6 +922,11 @@ export class FulfillmentDO {
       }
       let delivered = false;
       let permanentRefusal = false;
+      /** A consumer refusal (a 4xx that waiting cannot mend), recorded on the row whether it parks or not. */
+      let refus = false;
+      /** Its first failed try, kept through the next: the founder's board counts the hour from it.
+       *  A row an older build left failing carries none: its fact's instant stands in, as on the board. */
+      const premierEssai = row.firstAttemptAt ?? (row.attempts > 0 ? instantDuMessage(row.event) : undefined) ?? now;
       /**
        * SE-LIVE-2b — ONE LADDER, TWO DESTINATIONS. The row names its own
        * target; everything else (per-row due time, backoff, parking, the
@@ -855,15 +936,18 @@ export class FulfillmentDO {
       const rayonRow = (row as { target?: string }).target === 'rayon';
       /**
        * MESSAGES-PARTAGES — a readiness fact outside the canon shape is never
-       * sent: it parks here as `not_canonical`, visible in storage with its
-       * reason, and the walk moves on to the next row.
+       * sent, and never set aside either: it waits on the ladder with its
+       * reason `not_canonical`, one line per try, and the founder's board
+       * names it past the hour. The walk moves on to the next row.
        */
       if (seraRow && !ReadinessMessageV1Schema.safeParse(row.event).success) {
-        await this.state.storage.put(key, { ...row, status: 'unsendable', reason: 'not_canonical', attempts: row.attempts + 1 });
-        journalFaute('error', 'outbox_undelivered', commandeDeLaCle(key), {
-          outbox: 'sera', attempts: row.attempts + 1, reason: 'not_canonical', parked: true,
+        const attempts = row.attempts + 1;
+        const next = progressBackoffMs(attempts);
+        await this.state.storage.put(key, {
+          ...row, reason: 'not_canonical', attempts, nextAttemptAt: Date.now() + next, firstAttemptAt: premierEssai,
         });
-        perimes.push(pointeurDe(key));
+        journalFaute('error', 'outbox_undelivered', commandeDeLaCle(key), { outbox: 'sera', attempts, reason: 'not_canonical' });
+        retryIn = retryIn === null ? next : Math.min(retryIn, next);
         continue;
       }
       const sortie = seraRow
@@ -886,21 +970,21 @@ export class FulfillmentDO {
          */
         if (res !== undefined && !res.ok && res.status >= 400 && res.status < 500 &&
             res.status !== 401 && res.status !== 408 && res.status !== 429) {
+          refus = true;
           permanentRefusal = true;
         }
         /**
-         * ⚠ SE-LIVE-2b VERIFIER MAJOR — THE SÉRA TARGET PARKS ON 400 AND
-         * NOTHING ELSE. The rule above was written for the Shop+ intake,
-         * whose 400/404 genuinely cannot improve by waiting. Séra's
-         * `/intake/readiness` answers only 200 or 400 — so every OTHER 4xx
-         * from that base is about the BASE, not the fact: a 404 is a Worker
-         * not deployed yet or a typo'd host, exactly the deploy-order case
-         * this wire exists to survive. Parking those silently discarded a
-         * real readiness fact forever (no unpark route exists, and
-         * re-asserting readiness cannot revive a parked row), leaving the
-         * order permanently undispatchable while every board looked healthy.
+         * ⚠ THE SÉRA TARGET IS NEVER PARKED. The rule above was written for
+         * the Shop+ intake, whose 400/404 genuinely cannot improve by waiting.
+         * From Séra's base a 404 is a Worker not deployed yet or a typo'd host
+         * (SE-LIVE-2b verifier MAJOR), and a 400 is a shape one side or the
+         * other fixes with a deploy — while the order stays undispatchable
+         * until this message arrives, and nothing else would ever send it
+         * again. So every refusal is one failed try on the ladder, its reason
+         * written on the waiting row, and the founder's board names it once
+         * it is late.
          */
-        if (seraRow && res !== undefined && res.status !== 400) permanentRefusal = false;
+        if (seraRow) permanentRefusal = false;
         /**
          * REMBOURSEMENT-2 (verifier MAJOR) — A SUPPLIER'S REFUSAL IS NEVER
          * PARKED. It is the buyer's only road to her refund, and a Shop+ still
@@ -921,7 +1005,7 @@ export class FulfillmentDO {
       const issue = res !== undefined ? { status: res.status } : { reason: sortie === NON_CONFIGURE ? NON_CONFIGURE : 'no_answer' };
       if (permanentRefusal) {
         await this.state.storage.put(key, {
-          ...row, status: 'unsendable', reason: 'refused_by_consumer', attempts: row.attempts + 1,
+          ...row, status: 'unsendable', reason: 'refused_by_consumer', attempts: row.attempts + 1, firstAttemptAt: premierEssai,
         });
         journalFaute('error', 'outbox_undelivered', commandeDeLaCle(key), { outbox, attempts: row.attempts + 1, ...issue, parked: true });
         perimes.push(pointeurDe(key));
@@ -929,7 +1013,12 @@ export class FulfillmentDO {
       }
       const attempts = row.attempts + 1;
       const next = progressBackoffMs(attempts);
-      await this.state.storage.put(key, { ...row, attempts, nextAttemptAt: now + next });
+      // The rung counts from the end of this try, not from the start of the
+      // walk: a try that waited out its 10 s limit would otherwise be due again
+      // at once, ahead of every row behind it.
+      await this.state.storage.put(key, {
+        ...row, ...(refus ? { reason: 'refused_by_consumer' } : {}), attempts, nextAttemptAt: Date.now() + next, firstAttemptAt: premierEssai,
+      });
       // A refused key or a leg never configured will not mend by waiting.
       const grave = res !== undefined ? res.status === 401 || res.status === 403 : sortie === NON_CONFIGURE;
       journalFaute(grave ? 'error' : 'warn', 'outbox_undelivered', commandeDeLaCle(key), { outbox, attempts, ...issue });
@@ -949,10 +1038,10 @@ export class FulfillmentDO {
     }
   }
 
-  /** The Shop+ leg — the service binding, unchanged from READINESS-RETURN-1.
-   *  `NON_CONFIGURE` means « not even attempted » (binding or secret absent) and
-   *  `undefined` that the call threw; neither is a refusal: the row stays
-   *  pending and the ladder retries. */
+  /** The Shop+ leg — the service binding of READINESS-RETURN-1. `NON_CONFIGURE`
+   *  means « not even attempted » (binding or secret absent) and `undefined`
+   *  that the call threw or did not answer in time; neither is a refusal: the
+   *  row stays pending and the ladder retries. */
   private async deliverToStorefront(event: unknown): Promise<Response | typeof NON_CONFIGURE | undefined> {
     const target = this.env?.STOREFRONT;
     const secret = this.env?.PROGRESS_WRITE_SECRET;
@@ -963,6 +1052,7 @@ export class FulfillmentDO {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${secret}` },
           body: JSON.stringify(event),
+          signal: AbortSignal.timeout(STOREFRONT_PROGRESS_TIMEOUT_MS),
         }),
       )
       .catch(() => undefined);
@@ -1087,8 +1177,17 @@ export class FulfillmentDO {
         const range = await this.state.storage.list({ start: `${p}${premier}`, end: `${p}${dernier}\u0000` });
         for (const [k, v] of range) marques.set(k, v);
       }
+      // The messages, `{prefix}{orderId}:{fact}`: the `:` breaks storage order
+      // between an id and one that extends it (`a-b:` sorts before `a:`), so
+      // the end bound is the highest `{orderId};` of the page — `;` follows `:`.
+      const fin = page.reduce((max, r) => {
+        const borne = `${PROGRESS_OUTBOX_PREFIX}${r.orderId};`;
+        return borne > max ? borne : max;
+      }, '');
+      for (const [k, v] of await this.state.storage.list({ start: `${PROGRESS_OUTBOX_PREFIX}${premier}`, end: fin })) marques.set(k, v);
     }
-    const orders = page.map((r) => ligneDuCarnet(r, marques));
+    const now = Date.now();
+    const orders = page.map((r) => ligneDuCarnet(r, marques, now));
     return Response.json(lus.size > taille ? { ok: true, orders, next: page[page.length - 1]!.orderId } : { ok: true, orders });
   }
 
@@ -1230,12 +1329,13 @@ export class FulfillmentDO {
       // Workers' reads, and a failed read filed a finished order back under
       // « Prêt à livrer » with « Créer la course » on it.
       const marques = new Map<string, unknown>();
-      for (const p of MARQUES_DU_CARNET) {
+      for (const p of [...MARQUES_DU_CARNET, PROGRESS_OUTBOX_PREFIX]) {
         for (const [k, v] of await this.state.storage.list({ prefix: p })) marques.set(k, v);
       }
+      const now = Date.now();
       const orders = [...entries.values()]
         .sort((a, b) => (a.paidAt < b.paidAt ? 1 : -1))
-        .map((r) => ligneDuCarnet(r, marques));
+        .map((r) => ligneDuCarnet(r, marques, now));
       return Response.json({ ok: true, orders });
     }
 
@@ -1682,7 +1782,7 @@ export class FulfillmentDO {
         // enqueue lost the fact FOREVER: the supplier's act stayed durable,
         // Shop+ never learned, and her follow-up sat at « payée » with no
         // error anywhere. Re-entering is free — the outbox row is first-wins.
-        await this.enqueueProgress('accepted', orderId, existing.acceptedAt);
+        if (!(await this.ecrireAvecMessages(orderId, 'storefront', {}, [['accepted', existing.acceptedAt]]))) return pasSauve();
         return Response.json({ ok: true, status: 'already_accepted', acceptedAt: existing.acceptedAt });
       }
       const acceptance: FulfillmentAcceptanceRecord = {
@@ -1693,11 +1793,11 @@ export class FulfillmentDO {
         qty: 1,
         acceptedAt: new Date().toISOString(),
       };
-      await this.state.storage.put(key, acceptance);
-      // READINESS-RETURN-1 — the fact travels home. AFTER the durable write,
-      // so nothing is announced that this object has not already recorded;
-      // first-wins above means a repeat accept never re-announces.
-      await this.enqueueProgress('accepted', orderId, acceptance.acceptedAt);
+      // READINESS-RETURN-1 — the fact travels home, written in the SAME put
+      // as the acceptance: nothing is announced that this object has not
+      // recorded, and nothing recorded lacks its message. First-wins above
+      // means a repeat accept never re-announces.
+      if (!(await this.ecrireAvecMessages(orderId, 'storefront', { [key]: acceptance }, [['accepted', acceptance.acceptedAt]]))) return pasSauve();
       return Response.json({ ok: true, status: 'accepted', acceptedAt: acceptance.acceptedAt });
     }
 
@@ -1726,15 +1826,15 @@ export class FulfillmentDO {
       const existing = await this.state.storage.get<RefusRecord>(key);
       if (existing !== undefined) {
         // Re-asserting the act repairs a lost fact (the accept route's B1 law).
-        await this.enqueueProgress('rejected', orderId, existing.refusedAt);
+        if (!(await this.ecrireAvecMessages(orderId, 'storefront', {}, [['rejected', existing.refusedAt]]))) return pasSauve();
         return Response.json({ ok: true, status: 'already_refused', refusedAt: existing.refusedAt });
       }
       if ((await this.state.storage.get(`${READY_PREFIX}${orderId}`)) !== undefined) {
         return Response.json({ ok: false, reason: 'already_ready' }, { status: 409 });
       }
       const refus: RefusRecord = { orderId, supplierId: resolved.supplierId, refusedAt: new Date().toISOString() };
-      await this.state.storage.put(key, refus);
-      await this.enqueueProgress('rejected', orderId, refus.refusedAt);
+      // The refusal is the buyer's refund road: kept only with its message.
+      if (!(await this.ecrireAvecMessages(orderId, 'storefront', { [key]: refus }, [['rejected', refus.refusedAt]]))) return pasSauve();
       return Response.json({ ok: true, status: 'refused', refusedAt: refus.refusedAt });
     }
 
@@ -1770,15 +1870,14 @@ export class FulfillmentDO {
       if (existing !== undefined) {
         // Already refunding (his earlier tap, or the supplier's own refusal):
         // re-asserting repairs a lost fact and announces nothing new.
-        await this.enqueueProgress('rejected', orderId, existing.refusedAt);
+        if (!(await this.ecrireAvecMessages(orderId, 'storefront', {}, [['rejected', existing.refusedAt]]))) return pasSauve();
         return Response.json({ ok: true, status: 'already_refused', refusedAt: existing.refusedAt });
       }
       if ((await this.state.storage.get(`${READY_PREFIX}${orderId}`)) !== undefined) {
         return Response.json({ ok: false, reason: 'already_ready' }, { status: 409 });
       }
       const refus: RefusRecord = { orderId, supplierId: order.supplierId, refusedAt: new Date().toISOString(), par: 'fondateur' };
-      await this.state.storage.put(key, refus);
-      await this.enqueueProgress('rejected', orderId, refus.refusedAt);
+      if (!(await this.ecrireAvecMessages(orderId, 'storefront', { [key]: refus }, [['rejected', refus.refusedAt]]))) return pasSauve();
       return Response.json({ ok: true, status: 'annulee', refusedAt: refus.refusedAt });
     }
 
@@ -2146,9 +2245,11 @@ export class FulfillmentDO {
         // confirmation against an already-ready order is refused: correction
         // is its own flow (reopenForCorrection), not a silent overwrite.
         if (already.confirmation.readinessChallenge === confirmation.readinessChallenge) {
-          // VERIFIER B1 — same repair on the readiness side.
-          await this.enqueueProgress('ready', orderId, already.confirmedAt);
-        await this.enqueueSeraReadiness(orderId, already.confirmedAt);
+          // VERIFIER B1 — same repair on the readiness side; pressed again, a
+          // waiting message to Séra goes now.
+          if (!(await this.ecrireAvecMessages(orderId, 'storefront+sera', {}, [['ready', already.confirmedAt], ['sera_ready', already.confirmedAt]]))) {
+            return pasSauve();
+          }
           return Response.json({ ok: true, status: 'already_ready', confirmedAt: already.confirmedAt });
         }
         return Response.json({ ok: false, reason: 'already_ready' }, { status: 409 });
@@ -2190,17 +2291,22 @@ export class FulfillmentDO {
       }
 
       const ready: ReadinessRecord = { confirmation, confirmedAt: now };
-      await this.state.storage.put({
-        [`${CHALLENGE_PREFIX}${orderId}`]: { ...issued, consumedAt: now } satisfies IssuedChallengeRecord,
-        [`${READY_PREFIX}${orderId}`]: ready,
-      });
-      // READINESS-RETURN-1 — package-ready travels home, AFTER the atomic
-      // batch above. The event carries the FACT and its instant only: the
-      // photo and the challenge that proved it stay in this object (§5.4's
-      // four secrets are not shareable, and Ten Laws #3 names readiness
-      // evidence explicitly).
-      await this.enqueueProgress('ready', orderId, now);
-      await this.enqueueSeraReadiness(orderId, now);
+      // READINESS-RETURN-1 — package-ready travels home, to Shop+ and to Séra,
+      // in the SAME atomic batch as the consumption and the readiness: a
+      // « prêt » not saved with its messages keeps nothing, its challenge
+      // unused. The events carry the FACT and its instant only: the photo and
+      // the challenge that proved it stay in this object (§5.4's four secrets
+      // are not shareable, and Ten Laws #3 names readiness evidence explicitly).
+      const sauve = await this.ecrireAvecMessages(
+        orderId,
+        'storefront+sera',
+        {
+          [`${CHALLENGE_PREFIX}${orderId}`]: { ...issued, consumedAt: now } satisfies IssuedChallengeRecord,
+          [`${READY_PREFIX}${orderId}`]: ready,
+        },
+        [['ready', now], ['sera_ready', now]],
+      );
+      if (!sauve) return pasSauve();
       return Response.json({ ok: true, status: 'ready', confirmedAt: now });
     }
 

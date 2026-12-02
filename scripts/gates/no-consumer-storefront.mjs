@@ -124,6 +124,7 @@ runScanGate({
     { file: 'services/offer-service/test/ramassage-verify.e2e.test.ts', pattern: 'storefront', ruling: 'names the Shop+ storefront Worker as the DELIVERY TARGET binding' },
     { file: 'services/offer-service/test/retour-verify.e2e.test.ts', pattern: 'storefront', ruling: 'names the Shop+ storefront Worker as the DELIVERY TARGET binding (the ramassage seam’s twin)' },
     { file: 'services/offer-service/test/colis.e2e.test.ts', pattern: 'storefront', ruling: 'names the Shop+ storefront Worker as the DELIVERY TARGET binding (COLIS-FOURNISSEUR-1 seam)' },
+    { file: 'services/offer-service/test/fils-messages.e2e.test.ts', pattern: 'storefront', ruling: 'names the Shop+ storefront Worker as the DELIVERY TARGET binding (FILS-BOUTIK-1)' },
     /**
      * JOURNAL-SERVICES-1 — the same class, approved by the founder on
      * 2026-11-28: the log tests drive the real `FulfillmentDO` with its
@@ -138,5 +139,6 @@ runScanGate({
     { file: 'apps/supplier-app/test/rendu-retrait-paye.e2e.test.tsx', pattern: 'storefront', ruling: 'the STOREFRONT service binding the refusal fact rides, in the Commandes screen walk on the real offer Worker (RETRAIT-PAYE-1)' },
     { file: 'apps/supplier-app/test/rendu-retrait-paye.e2e.test.tsx', pattern: 'checkout-route', ruling: 'the Commandes screen’s walk over the dispatch/gains/dlq wires, certified stand-ins (RETRAIT-PAYE-1)' },
     { file: 'apps/supplier-app/test/rendu-a-verifier-paiements.test.tsx', pattern: 'checkout-route', ruling: 'the Commandes screen’s walk over the dispatch/gains/dlq wires: the « À vérifier » lines for Shop+’s payment checks (BUREAU-SUIT-1)' },
+    { file: 'apps/supplier-app/test/rendu-a-verifier-sera.test.tsx', pattern: 'checkout-route', ruling: 'the Commandes screen’s walk over the dispatch/gains/dlq wires: the « À vérifier » lines for the two messages Séra has not received (FILS-BOUTIK-1)' },
   ],
 });

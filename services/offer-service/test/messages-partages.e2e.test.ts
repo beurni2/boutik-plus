@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { deserialize } from 'node:v8';
+import { deserialize, serialize } from 'node:v8';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -397,8 +397,25 @@ function forger(dir: string, cle: string, from: string, to: string): { rangees: 
   return compte;
 }
 
+/** Move ONE stored row's next try to `quand`, through SQLite, with the Worker stopped. Returns how many rows had that key. */
+function reporter(dir: string, cle: string, quand: number): number {
+  let n = 0;
+  for (const f of magasins(dir)) {
+    const db = new DatabaseSync(f);
+    try {
+      for (const r of db.prepare('select key, value from _cf_KV where key = ?').all(cle) as unknown as RangeeKV[]) {
+        n += 1;
+        db.prepare('update _cf_KV set value = ? where key = ?').run(serialize({ ...(deserialize(Buffer.from(r.value)) as Json), nextAttemptAt: quand }), cle);
+      }
+    } finally {
+      db.close();
+    }
+  }
+  return n;
+}
+
 describe('SENDS FROM A STORED ROW — the readiness fact', () => {
-  it('a stored readiness row whose `supplierRef` became `supplierRex` is never sent: nothing reaches Séra, the row parks not_canonical, one error line says so', async () => {
+  it('a stored readiness row whose `supplierRef` became `supplierRex` is never sent: nothing reaches Séra, the row waits with its reason not_canonical, one error line says so', async () => {
     const dir = dossier('pret');
     const orderId = `ord-quote-${randomUUID()}`;
     const cle = `progressoutbox:${orderId}:sera_ready`;
@@ -429,6 +446,9 @@ describe('SENDS FROM A STORED ROW — the readiness fact', () => {
     const forge = lireRangee(dir, cle)!['event'] as Json;
     expect(forge).toEqual({ orderId, ready: true, asOf: pret.json['confirmedAt'], supplierRex: SUPPLIER });
     expect(ReadinessMessageV1Schema.safeParse(forge).success, 'the planted row must be outside the canon').toBe(false);
+    // Its next rung an hour away: the Worker's own alarm on revival finds it not due,
+    // so the one try below is the one his replayed confirmation wakes.
+    expect(reporter(dir, cle, Date.now() + 60 * 60_000), 'the anchor must match exactly once').toBe(1);
 
     // 3 · Revived with Séra's door wired. His replayed confirmation re-arms the walk.
     const apres: string[] = [];
@@ -448,14 +468,14 @@ describe('SENDS FROM A STORED ROW — the readiness fact', () => {
       orderId,
       attempts: essais + 1,
       reason: 'not_canonical',
-      parked: true,
     }]);
     await eteindre(m);
-    // The Worker itself read the forged row: it wrote it back, forged field and all, parked.
+    // The Worker itself read the forged row: it wrote it back, forged field and
+    // all, still waiting with its reason (the readiness message is never set aside).
     expect(lireRangee(dir, cle)).toMatchObject({
-      status: 'unsendable', reason: 'not_canonical', attempts: essais + 1, target: 'sera', event: { orderId, supplierRex: SUPPLIER },
+      status: 'pending', reason: 'not_canonical', attempts: essais + 1, target: 'sera', event: { orderId, supplierRex: SUPPLIER },
     });
-    expect(lireRangee(dir, `progresspending:${orderId}:sera_ready`), 'its pointer is dropped').toBeUndefined();
+    expect(lireRangee(dir, `progresspending:${orderId}:sera_ready`), 'its pointer is kept').toBe(1);
   }, 90_000);
 });
 

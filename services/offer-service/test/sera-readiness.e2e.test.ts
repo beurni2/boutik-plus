@@ -368,11 +368,13 @@ describe('SE-LIVE-2b — the readiness fact leaves Boutik+ for Séra, and nothin
  * re-asserting readiness meets the existing row and returns early, so that
  * order would have become undispatchable forever while every board looked
  * healthy — and it is exactly the deploy-order case this wire exists to
- * survive. Séra's `/intake/readiness` answers only 200 or 400, so for THIS
- * target only a 400 (a malformed fact — our bug, which waiting cannot fix)
- * parks; everything else retries.
+ * survive. The same holds for a 400: a Séra that refuses the shape is fixed by
+ * a deploy on one side or the other, and the order is undispatchable until
+ * the message arrives. So the Séra row is never parked: every refusal is one
+ * failed try on the ladder, the reason is written on the waiting row, and the
+ * founder's board names the message once it is late.
  */
-describe('SE-LIVE-2b verifier round — only a 400 parks the Séra row', () => {
+describe('SE-LIVE-2b verifier round — the Séra row is never parked', () => {
   /** Other orders' rows are still retrying on their own ladders throughout
    *  this file, so every count here is PER ORDER — a global tally would be
    *  measuring the neighbours (it did, on the first run of this test). */
@@ -399,16 +401,16 @@ describe('SE-LIVE-2b verifier round — only a 400 parks the Séra row', () => {
     seraRespond = 'ok';
   });
 
-  it('A 400 (a malformed fact — our own bug) DOES park: waiting cannot fix it, and it stays visible', async () => {
+  it('A 400 (Séra refuses the shape) RETRIES on the ladder — the fact is never set aside', async () => {
     seraRespond = 'malformed';
     const order = 'ord-sera-0006';
     await driveToReady(mf, order);
     await waitForOrder(order, 1);
-    const afterFirst = postsFor(order);
-    expect(afterFirst).toBe(1);
-    // No retry follows a parked row — past two rungs of the ladder.
-    await new Promise((r) => setTimeout(r, 3_000));
-    expect(postsFor(order), 'a 400 must park rather than retry forever').toBe(afterFirst);
+    expect(postsFor(order)).toBeGreaterThanOrEqual(1);
+    // The ladder's first rung is 1 s: a second attempt for THIS order proves
+    // the row is still waiting, not set aside.
+    await waitForOrder(order, 2, 6_000);
+    expect(postsFor(order), 'a 400 must not park the readiness fact').toBeGreaterThanOrEqual(2);
     seraRespond = 'ok';
   });
 });

@@ -8,7 +8,7 @@ import { rafraichirQuandVisible } from '../ui/rafraichir';
 import { quandOuaga } from '../sos/view';
 import { clearStoredCleCoursiers, readStoredCleCoursiers } from '../coursiers/service';
 import { ALERTES_RELECTURE_MS, resolveAlertesService, type AlerteOuverte } from './service';
-import { ligneCommande, phraseArgent, phraseDepuis, phraseGarde, suiteAlerte, titreAlerte } from './view';
+import { ligneCommande, phraseArgent, phraseDepuis, phraseGarde, phraseMessage, suiteAlerte, titreAlerte } from './view';
 
 /**
  * ═══ ALERTES — Séra's open problems, first on Opérations ═══
@@ -173,6 +173,7 @@ function Ligne({ texte }: { texte: string }) {
 
 function CarteAlerte({ a, maintenant, envoi, onVu }: { a: AlerteOuverte; maintenant: Date; envoi: Envoi | undefined; onVu: () => void }) {
   const depuis = phraseDepuis(a, maintenant);
+  const message = phraseMessage(a);
   const garde = phraseGarde(a.detail);
   const argent = phraseArgent(a);
   const suite = suiteAlerte(a);
@@ -180,6 +181,7 @@ function CarteAlerte({ a, maintenant, envoi, onVu }: { a: AlerteOuverte; mainten
     <Card variant="Llg" style={{ marginTop: 16, gap: 8 }}>
       <Text style={TITRE}>{titreAlerte(a)}</Text>
       <Text style={CORPS}>{ligneCommande(a)}</Text>
+      {message !== null ? <Text style={CORPS}>{message}</Text> : null}
       {depuis !== '' ? <Text style={CORPS}>{depuis}</Text> : null}
       {garde !== null ? <Text style={CORPS}>{garde}</Text> : null}
       {argent !== null ? <Text style={CORPS}>{argent}</Text> : null}
