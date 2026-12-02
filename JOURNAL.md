@@ -3,6 +3,25 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-02 · Batch 16 (PLAFONDS-PORTES-1) — MERGED; offer and photo services DEPLOYED
+
+**Founder.** « Go and Ok » on the batch 16 report (2026-12-02 21:46 UTC): push, open the pull requests, merge and release in order, Boutik+ after Séra, and his OK on the ceiling numbers as written. Each deploy waited for his approval in the `production` environment.
+
+**Merge.** PR #23 merged as `515eeb5` (merge commit) at 22:54 UTC, after Séra's PR #23 (main ci clones Séra main). Main's ci 438 green on its first attempt.
+
+**Deployed from main at `515eeb5`**, after Séra's logistics and custody went live (22:48 and 22:52 UTC):
+- offer-deploy 64 (id 46991214519) green at 23:08 UTC: « deploy allowed — 515eeb5… is main's newest commit and ci passed on it », the `LIMITE_FOURNISSEURS` binding (300 requests / 60 s) bound, « PROVENANCE OK — live Worker is 515eeb592de80eea77e6692cf7d48e854ead6d2e speaking canon 3.32.0 », « KEY OK — Séra accepts this key on Boutik+'s door, and only there. » (it was `07df961`).
+- media-deploy 23 (id 46991217709) green at 23:08 UTC: « deploy allowed » on the same commit, the `LIMITE_TELEVERSEMENTS` binding (100 / 60 s) bound, « PROVENANCE OK — live media Worker is 515eeb592de80eea77e6692cf7d48e854ead6d2e speaking canon 3.32.0 ».
+- Batch 16 changed the offer and photo services and one supplier-app test. The console and the supplier-only web surface owe nothing.
+
+**Supplier app.** expo-preview 287 green on `515eeb5` (only a test changed in it).
+
+**Not checked.** The live services were not called from here; each deploy's own checks are the evidence above. The ceilings are proven on the local limiter only; the platform's limiter is per location, so the numbers stay unproven under real load.
+
+**Still open.** As named in the slice entry below.
+
+---
+
 ## 2026-12-02 · PLAFONDS-PORTES-1 — the supplier's code doors and the photo uploads have a per-address ceiling, asked before the order book or the bucket · lane B25 + coordinator · on the branch, NOT merged, NOT deployed
 
 **Founder.** Batch 16 « Go » (2026-12-02 16:09 UTC). His card the same afternoon: « Per address, twice a busy area » (16:29 UTC). Batch 11's « Only after your go » reading holds: this work stays on this machine until he answers the report.
