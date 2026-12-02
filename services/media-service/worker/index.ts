@@ -4,6 +4,7 @@ import { resolveMediaStore, type R2BucketLike, type R2RangeLike } from '../src/m
 import { CORBEILLE_PREFIX, ProductMediaService, THUMB_WRITE_WINDOW_MS, thumbKeyFor } from '../src/media.js';
 import { CORBEILLE_JOURS_MS, effacerLaCorbeille, ramenerDeLaCorbeille, regarderLaCorbeille } from '../src/corbeille.js';
 import { rejectUnauthorizedRestauration, rejectUnauthorizedRevoke, rejectUnauthorizedWrite, type MediaWriteAuthEnv } from './auth.js';
+import { admis, refusLimite, type Limiteur } from './limite.js';
 
 /**
  * BOUTIK-MEDIA-1 — THE MEDIA READ ROUTE, `GET /media/{token}`.
@@ -56,6 +57,9 @@ import { rejectUnauthorizedRestauration, rejectUnauthorizedRevoke, rejectUnautho
 
 export interface MediaWorkerEnv {
   BUCKET?: R2BucketLike;
+  /** PLAFONDS-PORTES-1 — the ceiling on the upload doors (wrangler.toml
+   *  `[[ratelimits]]`). UNSET ⇒ the doors stay open (worker/limite.ts). */
+  LIMITE_TELEVERSEMENTS?: Limiteur;
 }
 
 /**
@@ -834,6 +838,17 @@ async function handle(request: Request, env: MediaWorkerEnv & MediaWriteAuthEnv,
       const denied = await rejectUnauthorizedRevoke(request, env);
       if (denied) return denied;
       return handleMediaRevoke(request, env);
+    }
+
+    // PLAFONDS-PORTES-1 — the photograph, the clip and the vignette meet one
+    // ceiling per caller address BEFORE the write gate and before any byte is
+    // read or stored (worker/limite.ts). The voice note is not counted.
+    if (
+      request.method === 'POST' &&
+      (pathname === UPLOAD_PATH || pathname === VIDEO_UPLOAD_PATH || pathname === THUMB_UPLOAD_PATH) &&
+      !(await admis(env.LIMITE_TELEVERSEMENTS, request))
+    ) {
+      return refusLimite();
     }
 
     // THE WRITE GATE, at the one deployed entry, BEFORE any dispatch or storage

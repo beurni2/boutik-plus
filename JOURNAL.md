@@ -3,6 +3,66 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-02 · PLAFONDS-PORTES-1 — the supplier's code doors and the photo uploads have a per-address ceiling, asked before the order book or the bucket · lane B25 + coordinator · on the branch, NOT merged, NOT deployed
+
+**Founder.** Batch 16 « Go » (2026-12-02 16:09 UTC). His card the same afternoon: « Per address, twice a busy area » (16:29 UTC). Batch 11's « Only after your go » reading holds: this work stays on this machine until he answers the report.
+
+**Spec.** Execution Contract §11 (« threat model per ⚠ slice · authn/authz matrices · horizontal+vertical privilege-escalation tests ») and l.10 (« a mock can faithfully implement a contract while hiding the producer's real timing, retry, identity, and failure behaviour »); CLAUDE.md Law #7 (offline-first, low-end Android first) and §5 (honest states are designed states).
+
+**What changed.**
+- *The supplier's eight code doors share one ceiling per caller address.* The offer Worker asks it at the very top of those routes, before the order book is reached: 300 a minute per address (namespace 2001, binding `LIMITE_FOURNISSEURS`, the arithmetic written in `wrangler.toml`). Past it the door answers 429 `too_many_requests` with Retry-After 60, in the Worker's own `{ ok, reason }` shape. The caller is CF-Connecting-IP, an IPv6 caller by its /64, `sans-adresse` when absent.
+- *The photo, clip and vignette uploads share another.* The media Worker asks it before anything is written to the bucket: 100 a minute per address (namespace 2002, `LIMITE_TELEVERSEMENTS`), same key, same answer in its `{ error }` shape.
+- *It fails open.* No binding, or a binding that throws, leaves every door open.
+- *Never counted:* the founder's key doors, the machine doors (Shop+'s and Séra's), the voice note, and every read.
+- One small module per Worker (`worker/limite.ts`), in that Worker's own style; nothing imported across repositories. Namespaces are unique per Cloudflare account: Shop+ uses the 1000s, Boutik+ 2001-2099, Séra 3001-3099.
+
+**What did not change.** No app code, no catalog line, no money rule, no message shape, no migration. The supplier app already reads a 429 as its existing « Impossible de joindre le service. Réessayez. » line.
+
+**Evidence.**
+- *The real offer Worker under Miniflare, asking the book.* plafond-portes.e2e: past a small test ceiling, the supplier doors answer 429 and the order book records nothing; a second address is still served; with no binding the doors are open; the founder's and machine doors are never refused.
+- *A walk over every route.* It reads the Worker's own route table and knocks all 80 (GET and POST) from an exhausted address and from fresh /64s. Exactly the eight supplier (method, path) pairs are refused, and every other answer equals the fresh one.
+- *The real media Worker.* Nothing reaches the bucket past the ceiling.
+- *Screen walk* (rendu-plafond.e2e, the supplier's whole console on the real offer Worker, only fetch faked, Miniflare's limiter bound from the toml):
+  - A ceiling is never « wrong code », never the code door, and never « do not hand it over ».
+  - His code is kept.
+  - « Réessayer » and « Vérifier le code » stay pressable and reach the next step once the minute has passed.
+  - Séra received no pickup check past the ceiling, and the book marked nothing.
+- *Mutations.* Each anchor matched once, went red, was restored and checked with `cmp`: 11 at the slice, plus the coordinator's (ceiling disabled; ceiling widened to every /offers path).
+- *Board (coordinator).* ALL GATES GREEN at the slice's first commit, with Séra's batch 16 head beside the clone (turbo forced, 0 cached). Offer 62 files / 751, media 25 / 295. The supplier app's 19 cross-repo files (77 tests) re-ran green after rebuilding the Séra sibling's bundles. Web sizes: supplier 469 036 B of 471 040; console 536 145 B by the board build.
+- *At the head.* Offer 62 / 752, media 25 / 295, both typechecks exit 0.
+
+**Verifier (ONE pass, fresh context, handled once, not re-inspected).** 0 blocker, 0 major, 2 minor, 3 notes.
+- Fixed: the ceiling's comments now state only what it bounds, and the route walk above pins exactly which doors it covers.
+- Journalled: the remaining points under Still open.
+
+**Still open.**
+- The supplier app reads a ceiling's 429 as « Impossible de joindre le service. Réessayez. », a try-again line, never a wrong code or a sign-out. One honest « too busy » line across the apps is a follow-on.
+- The module admits only a `success: true` answer (same as Shop+'s), and its ask has no time limit of its own.
+- The Séra pickup-check stand-in is certified by the bounds that ramassage-verify.e2e states; no recorded answer of that door exists yet.
+- The ceiling is proven on Miniflare's fixed-window limiter. The platform's limiter is per location and sliding, so it stays unproven until a real `wrangler deploy` runs.
+- The numbers (300 and 100 a minute per address) are shown in the batch report for his OK.
+
+---
+
+## 2026-12-02 · Batch 15 (FILS-BOUTIK-1) — MERGED; offer service and console DEPLOYED; supplier app PUBLISHED
+
+**Founder.** « go, and the tap on shop+ is done » on the batch 15 report (2026-12-02 13:44 UTC): push, open the pull requests, merge and release in order, Boutik+ after Séra. Each deploy waited for his approval in the `production` environment.
+
+**Merge.** PR #22 merged as `07df961` (merge commit) at 14:16 UTC; main's ci 436 green on its first attempt.
+
+**Deployed from main at `07df961`**, after Séra's logistics and custody went live at `19a4f96` (14:23 and 14:26 UTC):
+- offer-deploy 63 (id 46902647965) green: « deploy allowed — 07df961… is main's newest commit and ci passed on it », « PROVENANCE OK — live Worker is 07df961597d616653c39a9445cf1f866f8536f5f speaking canon 3.32.0 », « KEY OK — Séra accepts this key on Boutik+'s door, and only there. » (it was `e3d95cd`).
+- web-deploy 103 (id 46902664421) green: console first load 544 799 B gzip, within the signed 552 960 B (8 161 B free).
+- Batch 15 changed the offer service, the supplier app and one gate script; the photo service owes nothing. The supplier-only web surface was not redeployed: this batch's screen changes are the founder's console lines.
+
+**Supplier app.** expo-preview 286 green on `07df961`.
+
+**Not checked.** The live services were not called from here; each deploy's own checks are the evidence above.
+
+**Still open.** As named in the slice entry below.
+
+---
+
 ## 2026-12-02 · FILS-BOUTIK-1 — one slow answer no longer holds every parcel, a « prêt » to Séra keeps trying, « accepté / prêt » is saved before it says so, and the founder sees a message that did not get through · lane B24 + coordinator · on the branch, NOT merged, NOT deployed
 
 **Founder.** Batch 15 « You can start working on the next batch » (2026-12-02 08:34 UTC). Batch 11's « Only after your go » reading holds: this work stays on this machine until he answers the report.

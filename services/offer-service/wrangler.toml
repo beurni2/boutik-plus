@@ -136,6 +136,37 @@ entrypoint = "AudioRead"
 # their _NEXT belongs on the Worker that checks them, never on this one.
 # RESTAURATION_CLE is checked too, with no _NEXT: one run puts it on and takes it off (see RESTAURATION_CLE in worker/index.ts).
 
+# ═══ PLAFONDS-PORTES-1 — ONE CEILING PER CALLER ADDRESS ON THE SUPPLIER'S OWN DOORS ═══
+# (worker/limite.ts has the why.) The eight doors his personal code opens —
+# his orders, his products, accept, refuse, the readiness challenge and its
+# confirmation, the pickup check and the return check — share one count per
+# address, asked before the one order book is reached. The founder's doors
+# and the machine doors (Shop+'s, over its binding) are never counted here.
+#
+# THE NUMBER IS FOR OUAGADOUGOU, NOT FOR A DATACENTRE: many phones sit behind
+# one carrier address, so a ceiling per address is a ceiling per
+# neighbourhood. Counted from the supplier app: his screen re-reads every
+# minute (his orders, plus one products page per 40 products); each accept,
+# refusal or « prêt » is followed by a re-read; a parcel is one accept and one
+# « prêt » per article. One supplier's busiest minute — a parcel of five
+# accepted and made ready, a pickup code typed twice, one refresh by hand, a
+# catalogue of a hundred products — is about 27 asks; a supplier watching his
+# screen, 2. A market hall behind one address, ten suppliers in the same
+# minute, half of them busy: about 150. Twice a busy area: 300 a minute.
+#
+# Past it the door answers 429 `too_many_requests` with Retry-After: 60, and
+# his screen says to try again — never « wrong code », never back to the code
+# door. The ceiling bounds the work one address makes the order book do.
+# ABSENT binding ⇒ the doors stay open (fail open, by law).
+# `period` may only be 10 or 60. `namespace_id` is unique per Cloudflare
+# account and this account is shared: Shop+ counts in the 1000s, Boutik+ in
+# 2001-2099, Séra in 3001-3099, so no two Workers ever share a count.
+# UNPROVEN UNTIL A REAL `wrangler deploy` RUNS; miniflare binds its own.
+[[ratelimits]]
+name = "LIMITE_FOURNISSEURS"
+namespace_id = "2001"
+simple = { limit = 300, period = 60 }
+
 # THE LOG. One JSON line per request and one per delivery fault, written by the
 # Worker itself and never carrying a person's data (see `journalRequete` in
 # worker/index.ts). Every request is kept (sampling 1), the platform's own

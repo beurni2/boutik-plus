@@ -45,6 +45,37 @@ bucket_name = "beurni-boutik-product-media"
 [triggers]
 crons = ["17 3 * * *"]
 
+# ═══ PLAFONDS-PORTES-1 — ONE CEILING PER CALLER ADDRESS ON THE UPLOAD DOORS ═══
+# (worker/limite.ts has the why.) The photograph, the clip and the vignette
+# (POST /media, /media/video, /media/thumb) share one count per address,
+# asked before the write gate and before any byte is read or stored. Never
+# counted: the voice note (Shop+'s Worker sends it over a service binding,
+# with no caller address), the founder's revoke and photo-bin doors, and
+# every read.
+#
+# THE NUMBER IS FOR OUAGADOUGOU, NOT FOR A DATACENTRE: many phones sit behind
+# one carrier address. Counted from the apps: the founder's publish sends five
+# photographs (two hero crops, the proof, up to two details), a vignette for
+# each, and the clip — 11; a « compléter » retry sends the failed ones again —
+# 22 in his busiest minute. A supplier's « prêt » sends one photograph, one
+# more on a retry — about 3 in a busy minute. A Séra rider's custody act
+# sends one evidence photograph, one more on a retry — about 2. A busy area
+# behind one carrier address — the founder publishing, five suppliers busy,
+# five riders at their stalls — is about 22 + 15 + 10 ≈ 50. Twice a busy
+# area: 100 a minute.
+#
+# Past it the door answers 429 `too_many_requests` with Retry-After: 60. The
+# ceiling bounds the bytes one address can make us read and store. ABSENT
+# binding ⇒ the doors stay open (fail open, by law). `period`
+# may only be 10 or 60. `namespace_id` is unique per Cloudflare account and
+# this account is shared: Shop+ counts in the 1000s, Boutik+ in 2001-2099,
+# Séra in 3001-3099. UNPROVEN UNTIL A REAL `wrangler deploy` RUNS; miniflare
+# binds its own.
+[[ratelimits]]
+name = "LIMITE_TELEVERSEMENTS"
+namespace_id = "2002"
+simple = { limit = 100, period = 60 }
+
 # THE LOG. One JSON line per request, written by the Worker itself and never
 # carrying a person's data or a media key (see `journalRequete` in
 # worker/index.ts). Every request is kept (sampling 1), the platform's own

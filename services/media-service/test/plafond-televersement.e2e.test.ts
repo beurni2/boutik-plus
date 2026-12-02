@@ -1,0 +1,258 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Miniflare } from 'miniflare';
+import { unstable_readConfig } from 'wrangler';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+/**
+ * ═══ PLAFONDS-PORTES-1 — THE UPLOAD DOORS HAVE ONE CEILING PER ADDRESS,
+ * ASKED BEFORE ANY BYTE IS READ OR STORED ═══
+ *
+ * The real media bundle (dist/worker/worker.mjs, built by `pretest`) on
+ * workerd with an R2 binding, and miniflare's OWN rate limiter bound under the
+ * name wrangler.toml declares — read from the file by wrangler itself — at a
+ * small ceiling. What must be true:
+ *
+ *   · the photograph, the clip and the vignette share one count per address;
+ *     past it each answers `429 too_many_requests` with a `Retry-After` and
+ *     the CORS a browser needs to read it;
+ *   · past the ceiling NOTHING reaches the bucket — asked of the bucket's own
+ *     listing, never of the answer alone;
+ *   · another address still uploads in the same minute;
+ *   · the voice note (a machine door), the founder's revoke and photo-bin
+ *     doors, and every read are never counted;
+ *   · with no binding at all, the doors stay open (fail open, by law).
+ *
+ * MINIFLARE'S LIMITER IS A FIXED WINDOW on the wall clock where the
+ * platform's slides: each walk starts with MARGE_MS or more left in its
+ * minute and checks at its end that the minute did not change under it.
+ */
+
+const BUNDLE = fileURLToPath(new URL('../dist/worker/worker.mjs', import.meta.url));
+const TOML = fileURLToPath(new URL('../wrangler.toml', import.meta.url));
+const WRITE = 'test-media-write-plafond-0025';
+const REVOKE = 'test-media-revoke-plafond-0025';
+const CLE = 'test-restauration-plafond-0025';
+const PLAFOND = 3;
+const PERIODE_MS = 60_000;
+const MARGE_MS = 15_000;
+const LIMITE = 60_000;
+
+const ELLE = '203.0.113.10';
+const AILLEURS = '198.51.100.20';
+const CONTROLE = '203.0.113.40';
+const OUVERT = '203.0.113.50';
+
+const config = unstable_readConfig({ config: TOML });
+const bloc = (config.ratelimits ?? []).find((r) => r.namespace_id === '2002');
+if (bloc === undefined) throw new Error('wrangler.toml declares no ceiling with namespace_id 2002');
+const NOM = bloc.name;
+
+/** A baseline JPEG frame of exactly `total` bytes declaring `width`×`height`. */
+function jpeg(width: number, height: number, total: number, remplissage = 0x12): Uint8Array {
+  const seg = (marker: number, body: readonly number[]): number[] => [0xff, marker, (body.length + 2) >> 8, (body.length + 2) & 0xff, ...body];
+  const tete = [
+    0xff, 0xd8,
+    ...seg(0xdb, [0x00, ...Array.from({ length: 64 }, (_, i) => (i % 16) + 1)]),
+    ...seg(0xc0, [8, height >> 8, height & 0xff, width >> 8, width & 0xff, 1, 1, 0x11, 0]),
+    ...seg(0xc4, [0x00, ...Array.from({ length: 16 }, () => 0), 0x05]),
+    ...seg(0xda, [1, 1, 0, 0, 63, 0]),
+  ];
+  const out = new Uint8Array(total);
+  out.set(tete, 0);
+  out.fill(remplissage, tete.length, total - 2);
+  out[total - 2] = 0xff;
+  out[total - 1] = 0xd9;
+  return out;
+}
+/* A minimal true-to-spec MP4 (ftyp, then moov carrying an mvhd v0), the same forge as video-upload.test.ts:
+ * a clip the video door STORES when nothing stops it, so the bucket can say whether it entered. */
+const w32 = (b: Uint8Array, at: number, v: number): void => {
+  b[at] = (v >>> 24) & 255; b[at + 1] = (v >>> 16) & 255; b[at + 2] = (v >>> 8) & 255; b[at + 3] = v & 255;
+};
+function boxOf(type: string, payload: Uint8Array): Uint8Array {
+  const b = new Uint8Array(8 + payload.length);
+  w32(b, 0, b.length);
+  for (let i = 0; i < 4; i += 1) b[4 + i] = type.charCodeAt(i);
+  b.set(payload, 8);
+  return b;
+}
+const concat = (...parts: Uint8Array[]): Uint8Array => {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) { out.set(p, at); at += p.length; }
+  return out;
+};
+function mvhdV0(timescale: number, duration: number): Uint8Array {
+  const p = new Uint8Array(100);
+  w32(p, 12, timescale);
+  w32(p, 16, duration);
+  return boxOf('mvhd', p);
+}
+const mp4Of = (seconds: number): Uint8Array =>
+  concat(boxOf('ftyp', new Uint8Array([0x69, 0x73, 0x6f, 0x6d, 0, 0, 0, 0])), boxOf('moov', mvhdV0(1_000, Math.round(seconds * 1_000))));
+
+const webmNote = (): Uint8Array => {
+  const b = new Uint8Array(68).fill(0x42);
+  b.set([0x1a, 0x45, 0xdf, 0xa3], 0);
+  return b;
+};
+
+const dossiers: string[] = [];
+const ouvrir = async (avecPlafond: boolean): Promise<Miniflare> => {
+  const d = mkdtempSync(join(tmpdir(), 'plafond-televersement-'));
+  dossiers.push(d);
+  const m = new Miniflare({
+    modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(BUNDLE, 'utf8') }],
+    compatibilityDate: config.compatibility_date,
+    r2Buckets: { BUCKET: 'plafond-televersement-bucket' },
+    r2Persist: d,
+    bindings: { MEDIA_WRITE_SECRET: WRITE, MEDIA_REVOKE_SECRET: REVOKE, RESTAURATION_CLE: CLE },
+    ...(avecPlafond ? { ratelimits: { [NOM]: { namespace_id: bloc.namespace_id, simple: { limit: PLAFOND, period: 60 } } } } : {}),
+  });
+  await m.ready;
+  return m;
+};
+
+let mf!: Miniflare;
+let ouvert: Miniflare | undefined;
+
+beforeAll(async () => {
+  mf = await ouvrir(true);
+}, LIMITE);
+afterAll(async () => {
+  await mf?.dispose();
+  await ouvert?.dispose();
+  for (const d of dossiers) rmSync(d, { recursive: true, force: true });
+});
+
+interface Reponse {
+  readonly status: number;
+  readonly json: Record<string, unknown>;
+  readonly retryAfter: string | null;
+  readonly cors: string | null;
+}
+
+async function appel(m: Miniflare, ip: string, method: string, path: string, o: { headers?: Record<string, string>; body?: Uint8Array | string } = {}): Promise<Reponse> {
+  const res = await m.dispatchFetch(`http://media${path}`, {
+    method,
+    headers: { 'CF-Connecting-IP': ip, ...(o.headers ?? {}) },
+    ...(o.body !== undefined ? { body: o.body } : {}),
+  });
+  const text = await res.text();
+  let json: Record<string, unknown> = {};
+  try { json = JSON.parse(text) as Record<string, unknown>; } catch { /* not JSON */ }
+  return { status: res.status, json, retryAfter: res.headers.get('Retry-After'), cors: res.headers.get('Access-Control-Allow-Origin') };
+}
+
+const photo = (m: Miniflare, ip: string, remplissage: number) =>
+  appel(m, ip, 'POST', '/media', { headers: { 'X-Write-Key': WRITE }, body: jpeg(1280, 1280, 2_000, remplissage) });
+
+/** Every key the bucket holds — the bucket's own word on what entered it. */
+async function cles(m: Miniflare): Promise<string[]> {
+  const seau = await m.getR2Bucket('BUCKET');
+  const out: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await seau.list(cursor !== undefined ? { cursor } : {});
+    out.push(...page.objects.map((o) => o.key));
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor !== undefined);
+  return out.sort();
+}
+
+const fenetre = (): number => Math.floor(Date.now() / PERIODE_MS);
+async function fenetreFraiche(): Promise<number> {
+  const reste = PERIODE_MS - (Date.now() % PERIODE_MS);
+  if (reste < MARGE_MS) await new Promise((r) => setTimeout(r, reste + 50));
+  return fenetre();
+}
+
+const vu = (r: Reponse) => ({ status: r.status, corps: r.json, retryAfter: r.retryAfter, cors: r.cors });
+const REFUS = { status: 429, corps: { error: 'too_many_requests' }, retryAfter: '60', cors: '*' };
+
+describe('PLAFONDS-PORTES-1 — the ceiling wrangler declares is the one the Worker reads', () => {
+  it('wrangler reads ONE ceiling for the upload doors: its name, its own namespace, 100 a minute', () => {
+    expect(config.ratelimits).toEqual([
+      { name: 'LIMITE_TELEVERSEMENTS', namespace_id: '2002', simple: { limit: 100, period: 60 } },
+    ]);
+  });
+});
+
+describe('PLAFONDS-PORTES-1 — the upload doors meet one ceiling per address, before the bucket', () => {
+  it('past the ceiling the photograph, the clip and the vignette answer 429 by name, and the bucket holds only what came within it; another address still uploads', async () => {
+    const debut = await fenetreFraiche();
+    const avant = await cles(mf);
+    const dans: Reponse[] = [];
+    for (let i = 0; i < PLAFOND; i += 1) dans.push(await photo(mf, ELLE, 0x21 + i));
+    const parent = dans[0]!;
+
+    const auDela = {
+      photo: vu(await photo(mf, ELLE, 0x31)),
+      clip: vu(await appel(mf, ELLE, 'POST', '/media/video', { headers: { 'X-Write-Key': WRITE }, body: mp4Of(3) })),
+      vignette: vu(await appel(mf, ELLE, 'POST', `/media/thumb?for=${encodeURIComponent(String(parent.json['ref']))}`, {
+        headers: { 'X-Write-Key': WRITE, 'X-Thumb-Token': String(parent.json['thumbToken']) },
+        body: jpeg(320, 320, 2_000, 0x41),
+      })),
+    };
+    const apres = await cles(mf);
+    const entres = apres.filter((k) => !avant.includes(k));
+    const ailleurs = (await photo(mf, AILLEURS, 0x51)).status;
+
+    expect(fenetre(), 'the walk crossed a minute boundary: its counts are not one window’s').toBe(debut);
+    expect({
+      dans: dans.map((r) => r.status),
+      auDela,
+      entres: entres.sort(),
+      ailleurs,
+    }).toEqual({
+      dans: Array<number>(PLAFOND).fill(201),
+      auDela: { photo: REFUS, clip: REFUS, vignette: REFUS },
+      // the bucket's own word: the photographs within the ceiling, and nothing else
+      entres: dans.map((r) => String(r.json['ref'])).sort(),
+      ailleurs: 201,
+    });
+  }, LIMITE);
+
+  it('from an address past the ceiling, the voice note, the revoke, the photo bin and the reads answer as before — never counted', async () => {
+    const debut = await fenetreFraiche();
+    const dans: Reponse[] = [];
+    for (let i = 0; i < PLAFOND; i += 1) dans.push(await photo(mf, CONTROLE, 0x61 + i));
+    const epuise = (await photo(mf, CONTROLE, 0x71)).status;
+
+    const note = (await appel(mf, CONTROLE, 'POST', '/media/audio', { headers: { 'X-Write-Key': WRITE }, body: webmNote() })).status;
+    const lecture = (await appel(mf, CONTROLE, 'GET', `/${String(dans[0]!.json['ref'])}`)).status;
+    const retrait = vu(await appel(mf, CONTROLE, 'POST', '/media/revoke', {
+      headers: { 'X-Write-Key': REVOKE, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ref: dans[1]!.json['ref'] }),
+    }));
+    const corbeille = (await appel(mf, CONTROLE, 'POST', '/ops/restauration', {
+      headers: { Authorization: `Bearer ${CLE}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'regarder' }),
+    })).status;
+    const preflight = (await mf.dispatchFetch('http://media/media', { method: 'OPTIONS', headers: { 'CF-Connecting-IP': CONTROLE } })).status;
+    const sante = (await appel(mf, CONTROLE, 'GET', '/health')).status;
+
+    expect(fenetre(), 'the walk crossed a minute boundary').toBe(debut);
+    expect({ epuise, note, lecture, retrait, corbeille, preflight, sante }).toEqual({
+      epuise: 429,
+      note: 201,
+      lecture: 200,
+      retrait: { status: 200, corps: { status: 'revoked', ref: dans[1]!.json['ref'] }, retryAfter: null, cors: '*' },
+      corbeille: 200,
+      preflight: 204,
+      sante: 200,
+    });
+  }, LIMITE);
+});
+
+describe('PLAFONDS-PORTES-1 — with no ceiling bound, the upload doors stay open (fail open)', () => {
+  it('one address uploads past any number the ceiling would hold', async () => {
+    ouvert = await ouvrir(false);
+    const statuts: number[] = [];
+    for (let i = 0; i < PLAFOND + 3; i += 1) statuts.push((await photo(ouvert, OUVERT, 0x81 + i)).status);
+    expect(statuts).toEqual(Array<number>(PLAFOND + 3).fill(201));
+  }, LIMITE);
+});
