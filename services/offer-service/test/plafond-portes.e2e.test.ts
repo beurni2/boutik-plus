@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -68,6 +68,7 @@ const ELLE = '203.0.113.10';
 const AILLEURS = '198.51.100.20';
 const INCONNUS = '203.0.113.30';
 const CONTROLE = '203.0.113.40';
+const TOUT = '203.0.113.70';
 const V6_A = '2001:db8:7:7::1';
 const V6_B = '2001:db8:7:7:ffff::2';
 const V6_AUTRE = '2001:db8:7:8::1';
@@ -241,6 +242,29 @@ async function fenetreFraiche(): Promise<number> {
 const vu = (r: Reponse) => ({ status: r.status, corps: r.json, retryAfter: r.retryAfter, cors: r.cors });
 const REFUS = { status: 429, corps: { ok: false, reason: 'too_many_requests' }, retryAfter: '60', cors: '*' };
 
+/** Her eight doors, by method and path: the only asks the ceiling may count. */
+const HUIT_PORTES = [
+  'GET /fulfillment/mine', 'GET /offers/mine',
+  'POST /fulfillment/accept', 'POST /fulfillment/refuse', 'POST /fulfillment/ready/challenge', 'POST /fulfillment/ready',
+  'POST /fulfillment/ramassage/verify', 'POST /fulfillment/retour/verify',
+];
+
+/**
+ * Every route the Worker answers, from its OWN table (`ROUTES` in
+ * worker/index.ts, « every route this Worker answers, by its template »),
+ * read from its source — so a route added there is knocked here without
+ * anyone remembering to — and its templated route with a real id in place.
+ */
+function routesDuWorker(): string[] {
+  const source = readFileSync(fileURLToPath(new URL('../worker/index.ts', import.meta.url)), 'utf8');
+  const table = /const ROUTES = new Set\(\[([\s\S]*?)\]\);/.exec(source);
+  if (table === null) throw new Error('worker/index.ts has no ROUTES table');
+  const chemins = [...table[1]!.matchAll(/'([^']+)'/g)].map((m) => m[1]!);
+  const gabarits = [...source.matchAll(/'(\/[a-z-]+\/:id)'/g)].map((m) => m[1]!.replace(':id', PV));
+  if (gabarits.length === 0) throw new Error('worker/index.ts names no templated route');
+  return [...chemins, ...gabarits];
+}
+
 describe('PLAFONDS-PORTES-1 — the ceiling wrangler declares is the one the Worker reads', () => {
   it('wrangler reads ONE ceiling for the supplier doors: its name, its own namespace, 300 a minute', () => {
     expect(config.ratelimits).toEqual([
@@ -349,6 +373,42 @@ describe('PLAFONDS-PORTES-1 — the supplier doors meet one ceiling per address,
       },
       preflight: 204,
       sante: 200,
+    });
+  }, LIMITE);
+
+  it('over EVERY route in the Worker’s own table, by GET and by POST, from an address past the ceiling: exactly her eight doors answer 429, and every other route answers as it does from a fresh address', async () => {
+    const routes = routesDuWorker();
+    for (const porte of HUIT_PORTES) expect(routes, `${porte} is not in the route table read`).toContain(porte.split(' ')[1]);
+    expect(routes.length, 'the route table read is too short to be the table').toBeGreaterThan(HUIT_PORTES.length * 4);
+
+    const debut = await fenetreFraiche();
+    for (let i = 0; i < PLAFOND; i += 1) await appel(mf, TOUT, 'GET', '/fulfillment/mine', { bearer: code });
+    const epuise = (await appel(mf, TOUT, 'GET', '/fulfillment/mine', { bearer: code })).status;
+
+    // No credential and no body: every door answers with its own first word.
+    // The fresh side asks from its own /64 each time, so nothing it asks is ever counted twice.
+    const depuisEpuisee: Record<string, number> = {};
+    const depuisNeuve: Record<string, number> = {};
+    let n = 0;
+    for (const chemin of routes) {
+      for (const methode of ['GET', 'POST']) {
+        n += 1;
+        depuisEpuisee[`${methode} ${chemin}`] = (await appel(mf, TOUT, methode, chemin)).status;
+        depuisNeuve[`${methode} ${chemin}`] = (await appel(mf, `2001:db8:a:${n.toString(16)}::1`, methode, chemin)).status;
+      }
+    }
+    expect(fenetre(), 'the walk crossed a minute boundary').toBe(debut);
+
+    const horsHuit = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).filter(([k]) => !HUIT_PORTES.includes(k)));
+    expect(Object.values(horsHuit(depuisNeuve)), 'a fresh address was refused: the baseline would prove nothing').not.toContain(429);
+    expect({
+      epuise,
+      refusees: Object.keys(depuisEpuisee).filter((k) => depuisEpuisee[k] === 429).sort(),
+      autres: horsHuit(depuisEpuisee),
+    }).toEqual({
+      epuise: 429,
+      refusees: [...HUIT_PORTES].sort(),
+      autres: horsHuit(depuisNeuve),
     });
   }, LIMITE);
 });
