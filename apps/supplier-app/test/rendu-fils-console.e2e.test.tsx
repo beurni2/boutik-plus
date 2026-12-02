@@ -51,7 +51,7 @@ const MESSAGES = {
   perdu: 'Le message dit : colis perdu.',
 } as const;
 type Mot = keyof typeof MESSAGES;
-const SUITE = "Le message attend chez Séra. Rien n'est perdu.";
+const SUITE = 'Séra garde ce message et le renvoie.';
 const depuis = (since: string) => `Séra l'a signalé ${quandOuaga(since, new Date())}, heure de Ouagadougou, après une heure d'essais.`;
 
 /** The row the console walk's double serves: the real book must serve exactly this. */

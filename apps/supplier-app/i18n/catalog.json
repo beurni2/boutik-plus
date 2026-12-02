@@ -6234,6 +6234,12 @@
     "screenClass": "status"
   },
   {
+    "key": "commandes.retard_storefront_annulation",
+    "fr": "Shop+ n'a pas encore reçu l'annulation. Premier envoi {quand}, heure de Ouagadougou.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
     "key": "commandes.retard_reessaie",
     "fr": "Boutik+ réessaie tout seul.",
     "register": "neutral",
@@ -6283,7 +6289,7 @@
   },
   {
     "key": "alertes.suite_message",
-    "fr": "Le message attend chez Séra. Rien n'est perdu.",
+    "fr": "Séra garde ce message et le renvoie.",
     "register": "neutral",
     "screenClass": "status"
   }

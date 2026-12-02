@@ -643,3 +643,81 @@ describe("the founder's board line names a message still not delivered past one 
     }
   });
 });
+
+/* ─────────────── a row an older build left ─────────────── */
+
+describe('a row an older build left keeps its first send on the board', () => {
+  it('a failing row with no first-try time keeps its fact’s instant through its next failed try: the late line still names it, since that instant', async () => {
+    const dir = dossier('ancienne-date');
+    const W = mintee(301);
+    const U = mintee(302);
+    const cle = `progressoutbox:${W}:sera_ready`;
+    seraToujours.set(W, 503);
+    let m = allumer(dir, { sera: true, shop: true });
+    const code = await fournisseur(m, SUP_A, PV_A, 5);
+    await commande(m, W, PV_A);
+    await accepter(m, code, W);
+    await pret(m, code, W, PV_A);
+    await attendreQue(() => chezSera(W).length >= 1, 8_000);
+    await eteindre(m);
+
+    // As an older build left it: failing, no first-try time, its fact dated two hours ago, due now.
+    const fait = new Date(Date.now() - 2 * HEURE).toISOString();
+    expect(planter(dir, cle, (r) => {
+      const { firstAttemptAt: _sans, ...reste } = r;
+      return { ...reste, event: { ...(reste['event'] as Json), asOf: fait }, nextAttemptAt: 0 };
+    }), 'the anchor must match once').toBe(1);
+    const plantee = lireRangee(dir, cle)!;
+    expect(plantee).toMatchObject({ status: 'pending', target: 'sera', event: { orderId: W, asOf: fait } });
+    expect(plantee).not.toHaveProperty('firstAttemptAt');
+    const essais = plantee['attempts'] as number;
+    expect(essais, 'it has failed before').toBeGreaterThanOrEqual(1);
+
+    // Revived; another order's « accepté » wakes the walk, and the row fails once more.
+    const recus = chezSera(W).length;
+    m = allumer(dir, { sera: true, shop: true });
+    try {
+      await commande(m, U, PV_A);
+      await accepter(m, code, U);
+      await attendreQue(() => ((lireEnMarche(dir, cle)?.['attempts'] as number | undefined) ?? 0) > essais, 15_000);
+      expect(chezSera(W).length, 'one more try reached Séra').toBeGreaterThan(recus);
+      const page = await carnet(m, true);
+      expect(page.get(W)!['undelivered'], 'the late line vanished, or moved its first send to this try').toEqual([
+        { to: 'sera', fact: 'ready', since: fait, retrying: true },
+      ]);
+    } finally {
+      await eteindre(m);
+    }
+    expect(lireRangee(dir, cle)!['firstAttemptAt'], 'its first send is its fact’s instant').toBe(Date.parse(fait));
+  }, 60_000);
+
+  it('a Séra row an older build set aside, read before any wake: the board says it is still tried', async () => {
+    const dir = dossier('ancienne-garee');
+    const V = mintee(303);
+    const cle = `progressoutbox:${V}:sera_ready`;
+    seraToujours.set(V, 503);
+    let m = allumer(dir, { sera: true, shop: true });
+    const code = await fournisseur(m, SUP_A, PV_A, 5);
+    await commande(m, V, PV_A);
+    await accepter(m, code, V);
+    await pret(m, code, V, PV_A);
+    await attendreQue(() => chezSera(V).length >= 1, 8_000);
+    await eteindre(m);
+
+    // As an older build left it: set aside after a refusal two hours ago, its pointer gone.
+    const premier = Date.now() - 2 * HEURE;
+    expect(planter(dir, cle, (r) => ({ ...r, status: 'unsendable', reason: 'refused_by_consumer', firstAttemptAt: premier })), 'the anchor must match once').toBe(1);
+    expect(effacer(dir, `progresspending:${V}:sera_ready`), 'its pointer, once').toBe(1);
+
+    m = allumer(dir, { sera: true, shop: true });
+    try {
+      const page = await carnet(m, true);
+      expect(page.get(V)!['undelivered'], 'a readiness message to Séra is never set aside: it is still tried').toEqual([
+        { to: 'sera', fact: 'ready', since: new Date(premier).toISOString(), retrying: true },
+      ]);
+    } finally {
+      await eteindre(m);
+    }
+    expect(lireRangee(dir, cle), 'read before any wake: the row is as the older build left it').toMatchObject({ status: 'unsendable' });
+  }, 60_000);
+});

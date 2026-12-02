@@ -54,7 +54,7 @@ const MESSAGES = {
   transit: 'Le message dit : colis en route ou arrivé chez la cliente.',
   perdu: 'Le message dit : colis perdu.',
 } as const;
-const SUITE = "Le message attend chez Séra. Rien n'est perdu.";
+const SUITE = 'Séra garde ce message et le renvoie.';
 const depuis = (since: string) => `Séra l'a signalé ${quandOuaga(since, new Date())}, heure de Ouagadougou, après une heure d'essais.`;
 
 const iso = (offsetMs: number): string => new Date(Date.now() + offsetMs).toISOString();
@@ -245,6 +245,43 @@ describe("Commandes: Boutik+'s own message late past one hour, on the order's li
     for (const brut of ['shop-plus', 'undelivered', 'rejected', 'ailleurs']) {
       expect(screen.texts().some((t) => t.includes(brut)), `« ${brut} » never on screen`).toBe(false);
     }
+    screen.unmount();
+  });
+
+  it('a late « prêt » to Séra never reads « Shop+ l’a refusé », even from a board that says it is no longer tried; the founder’s own cancellation reads « l’annulation »', async () => {
+    const S_ANNUL = iso(-2 * 60 * MINUTE);
+    // As a board from before this release may still serve it: a Séra row it says is no longer tried.
+    const SERA_GAREE = ligne('ord-fils-b-garee', 'Boubou brodé', {
+      fulfillment: { acceptedAt: '2026-12-02T05:10:00.000Z', readyAt: '2026-12-02T05:30:00.000Z' },
+      undelivered: [{ to: 'sera', fact: 'ready', since: S_SERA, retrying: false }],
+    });
+    const ANNULEE = ligne('ord-fils-b-annulee', 'Tissu indigo', {
+      fulfillment: { refusedAt: '2026-12-02T05:20:00.000Z', refusPar: 'fondateur' },
+      undelivered: [{ to: 'shop-plus', fact: 'rejected', since: S_ANNUL, retrying: true }],
+    });
+    wire([
+      (path) => (path === '/fulfillment/orders' ? { status: 200, json: { ok: true, orders: [SERA_GAREE, ANNULEE] } } : null),
+      (path) => (path === '/fulfillment/supplier-contacts' ? { status: 200, json: { ok: true, contacts: [] } } : null),
+    ]);
+    const screen = await mountEcran(<SCommandesReel />);
+    await screen.settle();
+
+    await screen.press('Prêt à livrer');
+    await screen.settle();
+    expect(screen.shows('Boubou brodé'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(`Séra n'a pas encore reçu « prêt ». Premier envoi ${quand(S_SERA)}, heure de Ouagadougou.`), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows("Shop+ l'a refusé"), 'a message to Séra is never said refused by Shop+').toBe(false);
+    expect(screen.shows('Boutik+ ne le renvoie plus'), 'nor said no longer sent').toBe(false);
+
+    await screen.press('Incidents');
+    await screen.settle();
+    expect(screen.shows('Tissu indigo'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(
+      screen.shows(`Shop+ n'a pas encore reçu l'annulation. Premier envoi ${quand(S_ANNUL)}, heure de Ouagadougou.`),
+      `his own cancellation is not named. On screen: ${JSON.stringify(screen.texts())}`,
+    ).toBe(true);
+    expect(screen.shows("Shop+ n'a pas encore reçu le refus"), 'his cancellation is not the supplier’s refusal').toBe(false);
+    expect(combien(screen, 'Boutik+ réessaie tout seul.')).toBe(1);
     screen.unmount();
   });
 

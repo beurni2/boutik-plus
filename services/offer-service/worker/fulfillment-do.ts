@@ -639,7 +639,8 @@ function ligneDuCarnet(r: PaidOrderRecord, marques: ReadonlyMap<string, unknown>
     if (m === undefined || m.status === 'delivered') return [];
     const depuis = m.firstAttemptAt ?? instantDuMessage(m.event);
     if (depuis === undefined || now - depuis <= RETARD_VISIBLE_MS) return [];
-    return [{ to, fact: nom, since: new Date(depuis).toISOString(), retrying: m.status === 'pending' }];
+    // A readiness message to Séra is never set aside: one an older build parked is re-filed by the next wake.
+    return [{ to, fact: nom, since: new Date(depuis).toISOString(), retrying: m.status === 'pending' || to === 'sera' }];
   });
   return {
     ...r,
@@ -923,8 +924,9 @@ export class FulfillmentDO {
       let permanentRefusal = false;
       /** A consumer refusal (a 4xx that waiting cannot mend), recorded on the row whether it parks or not. */
       let refus = false;
-      /** Its first failed try, kept through the next: the founder's board counts the hour from it. */
-      const premierEssai = row.firstAttemptAt ?? now;
+      /** Its first failed try, kept through the next: the founder's board counts the hour from it.
+       *  A row an older build left failing carries none: its fact's instant stands in, as on the board. */
+      const premierEssai = row.firstAttemptAt ?? (row.attempts > 0 ? instantDuMessage(row.event) : undefined) ?? now;
       /**
        * SE-LIVE-2b — ONE LADDER, TWO DESTINATIONS. The row names its own
        * target; everything else (per-row due time, backoff, parking, the
