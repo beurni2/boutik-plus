@@ -3,6 +3,25 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-02 · Batch 15 (FILS-BOUTIK-1) — MERGED; offer service and console DEPLOYED; supplier app PUBLISHED
+
+**Founder.** « go, and the tap on shop+ is done » on the batch 15 report (2026-12-02 13:44 UTC): push, open the pull requests, merge and release in order, Boutik+ after Séra. Each deploy waited for his approval in the `production` environment.
+
+**Merge.** PR #22 merged as `07df961` (merge commit) at 14:16 UTC; main's ci 436 green on its first attempt.
+
+**Deployed from main at `07df961`**, after Séra's logistics and custody went live at `19a4f96` (14:23 and 14:26 UTC):
+- offer-deploy 63 (id 46902647965) green: « deploy allowed — 07df961… is main's newest commit and ci passed on it », « PROVENANCE OK — live Worker is 07df961597d616653c39a9445cf1f866f8536f5f speaking canon 3.32.0 », « KEY OK — Séra accepts this key on Boutik+'s door, and only there. » (it was `e3d95cd`).
+- web-deploy 103 (id 46902664421) green: console first load 544 799 B gzip, within the signed 552 960 B (8 161 B free).
+- Batch 15 changed the offer service, the supplier app and one gate script; the photo service owes nothing. The supplier-only web surface was not redeployed: this batch's screen changes are the founder's console lines.
+
+**Supplier app.** expo-preview 286 green on `07df961`.
+
+**Not checked.** The live services were not called from here; each deploy's own checks are the evidence above.
+
+**Still open.** As named in the slice entry below.
+
+---
+
 ## 2026-12-02 · FILS-BOUTIK-1 — one slow answer no longer holds every parcel, a « prêt » to Séra keeps trying, « accepté / prêt » is saved before it says so, and the founder sees a message that did not get through · lane B24 + coordinator · on the branch, NOT merged, NOT deployed
 
 **Founder.** Batch 15 « You can start working on the next batch » (2026-12-02 08:34 UTC). Batch 11's « Only after your go » reading holds: this work stays on this machine until he answers the report.
