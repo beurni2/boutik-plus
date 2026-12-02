@@ -11,15 +11,19 @@ import { StockageCompteur } from './doubles/stockage-compteur.js';
  * counting storage double (its bounds are at its top), with ONE method made to
  * reject — no app code is stubbed. Each case asserts:
  *   · the one line, key by key, at its level — and never the error's message;
- *   · the supplier's answer and the order's stored rows, against the same accept
- *     with nothing failing.
+ *   · the supplier's answer and the order's stored rows: a refused re-arm leaves
+ *     the act as it is with nothing failing; a refused outbox write keeps
+ *     nothing of the act, which answers 503 `not_saved` so his next press does
+ *     it afresh (the act and its messages are one write).
  *
  * One case per kind of site. The other sites go through the same helper:
- *   · a refused re-arm — the Séra readiness re-arm and arm, the Shop+ progress
- *     re-arm of a stranded row, the alarm's own re-arm at the end of a drain,
- *     the door refusal that gives a unit back, and the return check's re-arm;
- *   · a refused outbox write — the Séra readiness write, which has its own
- *     case below as well, driven through « prêt ».
+ *   · a refused re-arm — the wake after an act's one write (a new message, a
+ *     stranded row, a waiting message to Séra pressed again), the alarm's own
+ *     re-arm at the end of a drain, the door refusal that gives a unit back,
+ *     and the return check's re-arm;
+ *   · a refused outbox write — every act writes itself and its messages in
+ *     one put through one helper; « prêt », whose put holds both messages,
+ *     has its own case below as well.
  * The last test pins that list to the source.
  */
 
@@ -141,7 +145,7 @@ describe('a fault the platform hands back gives one line, and the act is what it
     ]);
   });
 
-  it('a refused outbox write: one error line naming the outbox, and the accept answered and kept', async () => {
+  it('a refused outbox write: one error line naming the outbox, the accept answered 503 not_saved, and nothing of it kept', async () => {
     const sans = await accepter(new StockageCompteur());
     const avec = await accepter(new FileRefusee());
     expect(avec.lignes).toEqual([
@@ -157,17 +161,14 @@ describe('a fault the platform hands back gives one line, and the act is what it
       },
     ]);
     for (const l of imprime) expect(l).not.toContain(MESSAGE);
-    expect(avec.statut).toBe(sans.statut);
-    expect(avec.corps).toEqual(sans.corps);
-    // the same rows, less the outbox row and its pointer the refused write never made
-    const attendues = { ...sans.rangees };
-    delete attendues[`progressoutbox:${ORDER}:accepted`];
-    delete attendues[`progresspending:${ORDER}:accepted`];
-    expect(avec.rangees).toEqual(attendues);
-    expect(avec.rangees[`accept:${ORDER}`], 'the supplier’s act is kept').toBeDefined();
+    expect(sans.statut).toBe(200);
+    expect(avec.statut, 'an accept whose message was not saved is never answered done').toBe(503);
+    expect(avec.corps).toEqual({ ok: false, reason: 'not_saved' });
+    // the act and its message are one write: the refused write made none of it
+    expect(Object.keys(avec.rangees)).toEqual([`order:${ORDER}`]);
   });
 
-  it('a refused Séra outbox write on « prêt »: one error line naming the Séra outbox, the class only, and « prêt » answered', async () => {
+  it('a refused Séra outbox write on « prêt »: one error line naming both outboxes, the class only, and « prêt » answered 503 not_saved with nothing of it kept', async () => {
     const storage = new FileSeraRefusee();
     const { post, code } = await ouvrir(storage);
     expect((await post('/accept', { code, orderId: ORDER })).status).toBe(200);
@@ -185,8 +186,8 @@ describe('a fault the platform hands back gives one line, and the act is what it
         at: new Date(T).toISOString(),
       },
     });
-    expect(reponse.status).toBe(200);
-    expect(await reponse.json()).toMatchObject({ ok: true, status: 'ready' });
+    expect(reponse.status, 'a « prêt » whose messages were not saved is never answered done').toBe(503);
+    expect(await reponse.json()).toEqual({ ok: false, reason: 'not_saved' });
     expect(imprime.map((l) => JSON.parse(l) as unknown)).toEqual([
       {
         ts: new Date(T).toISOString(),
@@ -194,25 +195,25 @@ describe('a fault the platform hands back gives one line, and the act is what it
         correlation_id: `corr-${ORDER}`,
         service: 'offer-service',
         msg: 'outbox_enqueue_failed',
-        outbox: 'sera',
+        outbox: 'storefront+sera',
         orderId: ORDER,
         error: 'Error',
       },
     ]);
     for (const l of imprime) expect(l).not.toContain(MESSAGE);
-    expect(storage.data.has(`ready:${ORDER}`), 'his « prêt » is kept').toBe(true);
-    expect(storage.data.has(`progressoutbox:${ORDER}:ready`), 'the Shop+ fact is still queued').toBe(true);
-    expect(storage.data.has(`progressoutbox:${ORDER}:sera_ready`), 'the refused write wrote nothing').toBe(false);
+    // « prêt » and its two messages are one write: the refused write made none of it
+    expect(storage.data.has(`ready:${ORDER}`), 'his « prêt » is not kept half-done').toBe(false);
+    expect(storage.data.has(`progressoutbox:${ORDER}:ready`), 'nor the Shop+ message').toBe(false);
+    expect(storage.data.has(`progressoutbox:${ORDER}:sera_ready`), 'nor the Séra message').toBe(false);
   });
 
   it('every re-arm and every outbox write in the book goes through the same line', () => {
     const source = readFileSync(new URL('../worker/fulfillment-do.ts', import.meta.url), 'utf8');
     const rearmes = source.split('\n').filter((l) => l.includes('.setAlarm('));
-    expect(rearmes, 'enqueueSeraReadiness ×2, enqueueProgress ×2, alarm, door refusal, return check').toHaveLength(7);
+    // An act and its messages are one write now: its wake and its failure line live in that one place.
+    expect(rearmes, 'the one write of an act and its messages, alarm, door refusal, return check').toHaveLength(4);
     for (const l of rearmes) expect(l).toContain('.catch(rearmEchoue(');
-    expect(source.match(/journalFaute\('error', 'outbox_enqueue_failed', orderId, \{ outbox: '(sera|storefront)'/g)).toEqual([
-      "journalFaute('error', 'outbox_enqueue_failed', orderId, { outbox: 'sera'",
-      "journalFaute('error', 'outbox_enqueue_failed', orderId, { outbox: 'storefront'",
-    ]);
+    expect(source.match(/journalFaute\('error', 'outbox_enqueue_failed', orderId, \{ outbox, error: nomDErreur\(err\) \}\)/g), 'one failure line, in the one write').toHaveLength(1);
+    expect(source.match(/journalFaute\('error', 'outbox_enqueue_failed'/g), 'and no other').toHaveLength(1);
   });
 });

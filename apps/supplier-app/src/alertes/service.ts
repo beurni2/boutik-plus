@@ -6,7 +6,9 @@
  * itself, and when proof of delivery waits with no decision (Execution
  * Contract §6). It also tells him when a buyer paid at the door and the
  * parcel will still not be hers: she changed her mind after paying, or her
- * payment was confirmed once the parcel would no longer be delivered. It
+ * payment was confirmed once the parcel would no longer be delivered. And it
+ * tells him when a message it sends Shop+ about a parcel (delivered, refused,
+ * on its way, lost) has not got through. It
  * keeps each open until he closes it (`GET /ops/alertes`,
  * `POST /ops/alertes/ack` with `{ id, by }`), and nothing in this console
  * asked for either.
@@ -36,7 +38,12 @@ export type AlerteScenario =
   | 'impossible_custody'
   | 'evidence_not_validated_aging'
   | 'door_paid_then_refused'
-  | 'door_paid_but_course_refused';
+  | 'door_paid_but_course_refused'
+  | 'message_not_delivered';
+
+/** What Séra's message to Shop+ says, for `message_not_delivered`: the four words Séra sends, read strictly. */
+export type AlerteMessage = 'livraison' | 'refus' | 'transit' | 'perdu';
+const MESSAGES: readonly string[] = ['livraison', 'refus', 'transit', 'perdu'];
 
 export interface AlerteOuverte {
   readonly id: string;
@@ -48,6 +55,8 @@ export interface AlerteOuverte {
   readonly depuis: string;
   /** impossible_custody only: which of the six ways the file fails. */
   readonly detail: string | null;
+  /** message_not_delivered only, and only one of the four words: what the message says. */
+  readonly message?: AlerteMessage;
 }
 
 export type AlertesLecture =
@@ -77,6 +86,7 @@ const SCENARIOS: readonly string[] = [
   'evidence_not_validated_aging',
   'door_paid_then_refused',
   'door_paid_but_course_refused',
+  'message_not_delivered',
 ];
 const texte = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null);
 
@@ -98,6 +108,7 @@ function alertesDe(body: unknown): { alertes: AlerteOuverte[]; entreesIllisibles
     const scenario = a['scenario'];
     if (id === null || orderId === null || typeof scenario !== 'string' || !SCENARIOS.includes(scenario)) continue;
     const ids = Array.isArray(a['orderIds']) ? a['orderIds'].filter((o): o is string => texte(o) !== null) : [];
+    const message = a['message'];
     alertes.push({
       id,
       scenario: scenario as AlerteScenario,
@@ -105,6 +116,10 @@ function alertesDe(body: unknown): { alertes: AlerteOuverte[]; entreesIllisibles
       orderIds: ids.length > 1 ? ids : null,
       depuis: texte(a['since']) ?? '',
       detail: texte(a['detail']),
+      // Any other word keeps the alert, with no line about what it says.
+      ...(scenario === 'message_not_delivered' && typeof message === 'string' && MESSAGES.includes(message)
+        ? { message: message as AlerteMessage }
+        : {}),
     });
   }
   return { alertes, entreesIllisibles: alertes.length < liste.length };

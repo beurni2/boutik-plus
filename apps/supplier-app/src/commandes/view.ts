@@ -1,6 +1,7 @@
 import type { AVerifier, ElementAVerifier, LivraisonRow, RemboursementOperateur } from '../operations/dispatch-service';
 import { t as tr } from '../i18n';
 import type { PaidOrderRow, SupplierContact } from '../operations/service';
+import { quandOuaga } from '../sos/view';
 
 /**
  * RB-1 — the Commandes tab's PURE decisions (founder direction 2026-08-08:
@@ -114,6 +115,28 @@ export function attenteDepuis(paidAt: string, nowMs: number): string {
   if (hours < 24) return hours === 1 ? tr('commandes.attente_heure') : tr('commandes.attente_heures').replace('{n}', String(hours));
   const days = Math.floor(hours / 24);
   return days === 1 ? tr('commandes.attente_jour') : tr('commandes.attente_jours').replace('{n}', String(days));
+}
+
+const RETARDS = {
+  'sera:ready': 'commandes.retard_sera_pret',
+  'shop-plus:accepted': 'commandes.retard_storefront_accepte',
+  'shop-plus:ready': 'commandes.retard_storefront_pret',
+  'shop-plus:rejected': 'commandes.retard_storefront_refus',
+} as const;
+
+/**
+ * A message this order's acts left for Shop+ or Séra and still not taken
+ * past one hour (the book decides the hour): to whom and which, since its
+ * first send on the Ouagadougou clock, then whether Boutik+ still tries. A
+ * pair the board has no words for says nothing.
+ */
+export function lignesRetard(row: PaidOrderRow, maintenant: Date): string[] {
+  return (row.undelivered ?? []).flatMap((m) => {
+    const cle = (RETARDS as Record<string, string>)[`${m.to}:${m.fact}`];
+    const quand = quandOuaga(m.since, maintenant);
+    if (cle === undefined || quand === '') return [];
+    return [tr(cle).replace('{quand}', quand), tr(m.retrying ? 'commandes.retard_reessaie' : 'commandes.retard_arrete')];
+  });
 }
 
 /** The waiting tone: calm under 4 h, insistent under 24 h, loud beyond — the

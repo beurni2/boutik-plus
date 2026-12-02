@@ -102,6 +102,17 @@ export interface PaidOrderRow {
   /** COLIS-FOURNISSEUR-1 — the package this order travels in (one buyer, one
    *  supplier, one course): its id and every order in it. Absent when alone. */
   readonly colis?: { readonly packageId: string; readonly orderIds: readonly string[] };
+  /** A message this order's acts left for Shop+ or Séra, still not taken past
+   *  one hour. Absent when there is none. */
+  readonly undelivered?: readonly MessageEnRetard[];
+}
+
+/** One late message, as the book names it: to whom, which, since its first failed try, and whether it is still tried. */
+export interface MessageEnRetard {
+  readonly to: 'sera' | 'shop-plus';
+  readonly fact: 'accepted' | 'ready' | 'rejected';
+  readonly since: string;
+  readonly retrying: boolean;
 }
 
 export type PaidOrdersResult =
@@ -1114,6 +1125,23 @@ function readCodeRow(value: unknown): CodeRow | null {
   };
 }
 
+/** The late messages this console can say; any other entry is dropped, never guessed. */
+function enRetardDe(v: unknown): { undelivered: MessageEnRetard[] } | null {
+  if (!Array.isArray(v)) return null;
+  const lus = v.flatMap((brut): MessageEnRetard[] => {
+    if (brut === null || typeof brut !== 'object') return [];
+    const m = brut as Record<string, unknown>;
+    const to = m['to'];
+    const fact = m['fact'];
+    const since = m['since'];
+    if (to !== 'sera' && to !== 'shop-plus') return [];
+    if (fact !== 'accepted' && fact !== 'ready' && fact !== 'rejected') return [];
+    if (typeof since !== 'string' || Number.isNaN(Date.parse(since)) || typeof m['retrying'] !== 'boolean') return [];
+    return [{ to, fact, since, retrying: m['retrying'] }];
+  });
+  return lus.length > 0 ? { undelivered: lus } : null;
+}
+
 /** COLIS-FOURNISSEUR-1 — a package that names this order among 2..10
  *  distinct orders, or nothing: a malformed one reads as an order alone (Séra
  *  composes from its own facts either way; only the article names are lost). */
@@ -1155,6 +1183,7 @@ function readPaidOrderRow(value: unknown): PaidOrderRow | null {
     orderId: r['orderId'] as string,
     ...(r['oversold'] === true ? { oversold: true } : {}),
     ...(colisDe(r['colis'], r['orderId'] as string) ?? {}),
+    ...(enRetardDe(r['undelivered']) ?? {}),
     productVersionId: r['productVersionId'] as string,
     productName: typeof r['productName'] === 'string' ? r['productName'] : '',
     // A Worker that has not shipped the join yet omits the field entirely; ''
