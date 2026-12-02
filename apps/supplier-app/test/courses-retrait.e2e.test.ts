@@ -1,9 +1,9 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { httpCoursiersService } from '../src/coursiers/service';
-import { SERA, miniflareDuDepot } from './bundle-voisin';
+import { SERA, miniflareDuDepot, voisin } from './bundle-voisin';
 
 /**
  * ═══ THE SEAM: this console's OWN port against the REAL Séra worker ═══
@@ -29,10 +29,20 @@ import { SERA, miniflareDuDepot } from './bundle-voisin';
  * so there it says it skipped and why, instead of failing or — worse — quietly
  * proving nothing against a stub. Beside a Séra clone it runs, and a bundle
  * older than Séra's source is refused rather than trusted.
+ *
+ * The package road stands Séra up as Séra deploys it: logistics bound to its
+ * REAL custody Worker. When Shop+ cancels an article of a package on the
+ * road, logistics asks custody whether a courier ever took it, and a custody
+ * it cannot reach is never read as « never taken ».
  */
 
 const OPS = 'test-sera-ops-courses';
 const INTAKE = 'test-sera-intake-courses';
+const PRODUCE = 'test-sera-produce-courses';
+const CUSTODY_OPS = 'test-sera-custody-ops-courses';
+const VERIFY = 'test-sera-verify-courses';
+const LIVREE = 'test-sera-livree-courses';
+const SHOP_PROGRESS = 'test-sera-shop-progress-courses';
 const T = '2026-08-10T09:00:00.000Z';
 /** When Shop+ says the order is cancelled: after it was paid. */
 const T_ANNULE = '2026-08-10T10:00:00.000Z';
@@ -57,6 +67,62 @@ function spawn(prefix: string): InstanceType<typeof Miniflare> {
     durableObjectsPersist: dir,
     bindings: { SERA_OPS_SECRET: OPS, SERA_INTAKE_SECRET: INTAKE },
   });
+}
+
+const CUSTODY = voisin({
+  depot: 'sera',
+  env: 'SERA_REPO',
+  service: 'services/custody-service',
+  dist: 'dist-worker/worker.mjs',
+  rebuild: 'pnpm --filter @sera/custody-service bundle:worker',
+});
+
+/** Each Séra Worker runs on the date and flags Séra deploys it with, read from its own wrangler.toml. */
+function compatDe(bundle: string, nom: string): { compatibilityDate: string; compatibilityFlags: string[] } {
+  const toml = readFileSync(join(dirname(dirname(bundle)), 'wrangler.toml'), 'utf8');
+  const date = /^compatibility_date\s*=\s*"([^"]+)"/m.exec(toml);
+  if (date === null) throw new Error(`${nom} wrangler.toml has no compatibility_date`);
+  const flags = /^compatibility_flags\s*=\s*\[([^\]]*)\]/m.exec(toml);
+  return { compatibilityDate: date[1]!, compatibilityFlags: flags === null ? [] : [...flags[1]!.matchAll(/"([^"]+)"/g)].map((m) => m[1]!) };
+}
+
+/** Logistics with its custody beside it, bound to each other as Séra deploys them. */
+function spawnAvecGarde(prefix: string): { mf: InstanceType<typeof Miniflare>; custody: InstanceType<typeof Miniflare> } {
+  SERA.exigerAJour();
+  CUSTODY.exigerAJour();
+  const dossier = (tag: string): string => {
+    const d = mkdtempSync(join(tmpdir(), `${prefix}${tag}-`));
+    dirs.push(d);
+    return d;
+  };
+  let custody!: InstanceType<typeof Miniflare>;
+  const mf = new Miniflare({
+    modules: [{ type: 'ESModule', path: 'sera-logistics.mjs', contents: readFileSync(SERA.bundle, 'utf8') }],
+    ...compatDe(SERA.bundle, 'Séra logistics'),
+    durableObjects: { LOGISTICS: 'LogisticsDO' },
+    durableObjectsPersist: dossier('logistics'),
+    serviceBindings: { CUSTODY: ((request: Request) => custody.dispatchFetch(request.url, request as never)) as never },
+    bindings: { SERA_OPS_SECRET: OPS, SERA_INTAKE_SECRET: INTAKE, SERA_PRODUCE_SECRET: PRODUCE, SERA_RIDER_VERIFY_SECRET: VERIFY, SERA_COURSE_LIVREE_SECRET: LIVREE },
+  });
+  custody = new Miniflare({
+    modules: [{ type: 'ESModule', path: 'sera-custody.mjs', contents: readFileSync(CUSTODY.bundle, 'utf8') }],
+    ...compatDe(CUSTODY.bundle, 'Séra custody'),
+    durableObjects: { CUSTODY: 'CustodyDO', PACKAGE_CLAIM: 'PackageClaimDO' },
+    durableObjectsPersist: dossier('custody'),
+    serviceBindings: {
+      LOGISTICS: ((request: Request) => mf.dispatchFetch(request.url, request as never)) as never,
+      // Shop+ is not in this seam: an outage, never kinder.
+      SHOP_PROGRESS: (async () => Response.json({ ok: false, reason: 'unavailable' }, { status: 503 })) as never,
+    },
+    bindings: {
+      SERA_CUSTODY_OPS_SECRET: CUSTODY_OPS,
+      SERA_PRODUCE_SECRET: PRODUCE,
+      SERA_RIDER_VERIFY_SECRET: VERIFY,
+      SERA_COURSE_LIVREE_SECRET: LIVREE,
+      SHOP_PROGRESS_SECRET: SHOP_PROGRESS,
+    },
+  });
+  return { mf, custody };
 }
 
 describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('PURGE-ESSAI-COURSES — the console clears a REAL course off a REAL board'), () => {
@@ -158,8 +224,8 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('PURGE-ESSAI-COURSES — th
     await mf.dispose();
   }, 60_000);
 
-  it('AUDIT-B+2 F-64 — a package a rider carries: the desk reads it as one bag, one article is refused by name; the paid bag is kept by name, and once Shop+ cancels it « Retirer tout le colis » takes it whole', async () => {
-    const mf = spawn('courses-colis-seam-');
+  it.skipIf(CUSTODY.raisonSaut !== null)(CUSTODY.titre('AUDIT-B+2 F-64 — a package a rider carries: the desk reads it as one bag, one article is refused by name; the paid bag is kept by name, and once Shop+ cancels it « Retirer tout le colis » takes it whole'), async () => {
+    const { mf, custody } = spawnAvecGarde('courses-colis-seam-');
     const direct = async (path: string, body: unknown, key: string): Promise<Response> =>
       mf.dispatchFetch(`http://sera${path}`, {
         method: 'POST',
@@ -234,6 +300,6 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('PURGE-ESSAI-COURSES — th
     };
     expect(moi.rider.assignment, 'and so is his course').toBeNull();
 
-    await mf.dispose();
+    await Promise.all([mf.dispose(), custody.dispose()]);
   }, 60_000);
 });

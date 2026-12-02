@@ -8,6 +8,7 @@ import { mountEcran, storage, wiredEnv, type Screen } from './rendu';
 import { AppV2 } from '../src/v2/AppV2';
 import { quandOuaga } from '../src/sos/view';
 import { SERA, miniflareDuDepot } from './bundle-voisin';
+import { vueLogistique } from './alertes-porte-double';
 
 /**
  * ═══ RENDU-RÉEL + SEAM — Séra's alerts on the founder's console, closed with
@@ -63,6 +64,10 @@ const PAS_CONFIRME = "Séra n'a pas confirmé. L'alerte reste là. Réessayez.";
 const SANS_CLE = 'Les alertes Séra ont besoin de la clé Séra. Tapez-la dans « Coursiers ».';
 const RELU_IMPOSSIBLE = "Les alertes Séra n'ont pas pu être relues. Dernière lecture réussie ";
 const SUITE = 'Créez sa course dans Commandes, puis confiez-la à un coursier.';
+const TITRE_AVIS = "Colis payé à la porte, puis la cliente a changé d'avis";
+const ARGENT_AVIS = "Si le colis repart, elle sera remboursée de ce qu'elle a payé à la porte pour cette commande.";
+const TITRE_NON_LIVRE = 'Colis payé à la porte, mais il ne sera pas livré';
+const ARGENT_NON_LIVRE = "La cliente sera remboursée de ce qu'elle a payé à la porte pour cette commande.";
 const MASTHEAD = 'La page se met à jour toute seule, chaque minute.';
 const PERDU = 'Colis perdu en route';
 const SOS = `SOS de ${NOM} · ${TEL}`;
@@ -83,9 +88,16 @@ interface Livre {
   /** A ready parcel of one order, its facts dated so Séra counts it waiting past the hour. Returns the alert id. */
   lever(orderId: string): Promise<{ id: string; depuis: string }>;
   /** Custody's alert, as its `alerteEvent` builds it, on custody's own door. Returns the alert id. */
-  produire(scenario: 'impossible_custody' | 'evidence_not_validated_aging', orderId: string, serverTime: string, payload: Json): Promise<string>;
+  produire(
+    scenario: 'impossible_custody' | 'evidence_not_validated_aging' | 'door_paid_then_refused' | 'door_paid_but_course_refused',
+    orderId: string,
+    serverTime: string,
+    payload: Json,
+  ): Promise<string>;
   /** Ask the book, never the screen: the ids Séra holds open. */
   ouvertes(): Promise<string[]>;
+  /** The book's open lines, whole, as Séra serves them to the founder. */
+  entrees(): Promise<Json[]>;
   /** Who closed it, as Séra's stored row says (a second ack answers the first, unchanged); null when Séra holds no such alert. */
   fermeePar(id: string): Promise<string | null>;
   /** A course composed for this order on Séra's own door: the alert is no longer raised. */
@@ -170,6 +182,7 @@ async function livre(): Promise<Livre> {
       return `${scenario}:${orderId}`;
     },
     ouvertes: async () => ((await ok('/ops/alertes', OPS))['alertes'] as Json[]).map((a) => a['id'] as string),
+    entrees: async () => (await ok('/ops/alertes', OPS))['alertes'] as Json[],
     fermeePar: async (id) => {
       const r = await direct('/ops/alertes/ack', OPS, { id, by: 'le-livre-seulement' });
       if (r.status === 404) return null;
@@ -355,6 +368,53 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('ALERTES — Séra\'s alert
     expect(await l.fermeePar(garde), 'ASK THE BOOK: closed by the founder').toBe('founder');
     expect(await l.ouvertes(), 'ASK THE BOOK: nothing open').toEqual([]);
     expect(screen.shows(PERDU), 'the tree survived, on Opérations').toBe(true);
+    screen.unmount();
+  }, 60_000);
+
+  it('she paid at the door, then changed her mind: custody\'s alert reaches his Opérations with what becomes of her door payment, and « J\'ai vu » closes it in the book', async () => {
+    const l = await livre();
+    const O = 'ord-alertes-walk-porte-avis';
+    const noteA = iso(-3 * MINUTE);
+    const id = await l.produire('door_paid_then_refused', O, noteA, { reason_code: 'change_of_mind' });
+    // The book's line IS what the walk's double serves (`alertes-porte-double.ts`).
+    expect((await l.entrees()).find((a) => a['id'] === id), 'the double, certified against the real line').toEqual(vueLogistique('door_paid_then_refused', O, noteA));
+    storage({ [CLE_OPS]: 'cle-ops-boutik', [CLE_SERA]: OPS });
+    const screen = await ouvrirOperations();
+    await attendre(screen, () => screen.shows(TITRE_AVIS), 'the door alert on screen');
+    expect(screen.shows(`Commande ${O}`), 'which order').toBe(true);
+    expect(screen.shows(`Refus noté par Séra ${quandOuaga(noteA, new Date())}, heure de Ouagadougou.`), 'since when, on the Ouagadougou clock').toBe(true);
+    expect(screen.shows(ARGENT_AVIS), 'what becomes of her door payment').toBe(true);
+    expect(screen.shows(SUITE), 'no step he cannot take').toBe(false);
+    for (const brut of ['door_paid_then_refused', 'change_of_mind']) {
+      expect(screen.texts().some((t) => t.includes(brut)), `« ${brut} » never on screen`).toBe(false);
+    }
+    await screen.press(VU);
+    await attendre(screen, () => !screen.shows(TITRE_AVIS), 'the alert leaving on Séra\'s answer');
+    expect(await l.ouvertes(), 'ASK THE BOOK: closed').not.toContain(id);
+    expect(await l.fermeePar(id), 'ASK THE BOOK: by the founder').toBe('founder');
+    expect(screen.shows(PERDU), 'the tree survived the press').toBe(true);
+    screen.unmount();
+  }, 60_000);
+
+  it('her door payment confirmed once the parcel would not be delivered: custody\'s alert reaches his Opérations, her door payment said to come back, and « J\'ai vu » closes it in the book', async () => {
+    const l = await livre();
+    const O = 'ord-alertes-walk-porte-non-livre';
+    const apprisA = iso(-2 * MINUTE);
+    const id = await l.produire('door_paid_but_course_refused', O, apprisA, { fault_class: 'seller', fee_retained: false });
+    expect((await l.entrees()).find((a) => a['id'] === id), 'the double, certified against the real line').toEqual(vueLogistique('door_paid_but_course_refused', O, apprisA));
+    storage({ [CLE_OPS]: 'cle-ops-boutik', [CLE_SERA]: OPS });
+    const screen = await ouvrirOperations();
+    await attendre(screen, () => screen.shows(TITRE_NON_LIVRE), 'the door alert on screen');
+    expect(screen.shows(`Commande ${O}`), 'which order').toBe(true);
+    expect(screen.shows(`Séra a appris ce paiement ${quandOuaga(apprisA, new Date())}, heure de Ouagadougou.`), 'since when, on the Ouagadougou clock').toBe(true);
+    expect(screen.shows(ARGENT_NON_LIVRE), 'her door payment comes back').toBe(true);
+    expect(screen.shows(SUITE), 'no step he cannot take').toBe(false);
+    expect(screen.texts().some((t) => t.includes('door_paid_but_course_refused')), 'no raw Séra word on screen').toBe(false);
+    await screen.press(VU);
+    await attendre(screen, () => !screen.shows(TITRE_NON_LIVRE), 'the alert leaving on Séra\'s answer');
+    expect(await l.ouvertes(), 'ASK THE BOOK: closed').not.toContain(id);
+    expect(await l.fermeePar(id), 'ASK THE BOOK: by the founder').toBe('founder');
+    expect(screen.shows(PERDU), 'the tree survived the press').toBe(true);
     screen.unmount();
   }, 60_000);
 
