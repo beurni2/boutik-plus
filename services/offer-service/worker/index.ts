@@ -8,6 +8,7 @@ import { stockDueMs } from '../src/stock-freeze.js';
 import type { AttestedSuppliersEnv } from '../src/attested-suppliers.js';
 import { resolveOfferStore } from '../src/offer-store.js';
 import { tientRestauration } from './restauration.js';
+import { admis, refusLimite, type Limiteur } from './limite.js';
 import {
   isWrite,
   rejectUnauthorizedBearer,
@@ -352,6 +353,9 @@ interface Env extends SupplyReadAuthEnv, AttestedSuppliersEnv {
    *  expiry (`stockHoldTtlMs`) so the e2e can prove a stranded hold frees
    *  itself. Production never sets it. */
   STOCK_HOLD_TTL_MS?: string;
+  /** PLAFONDS-PORTES-1 — the ceiling on the supplier's own doors (wrangler.toml
+   *  `[[ratelimits]]`). UNSET ⇒ the doors stay open (worker/limite.ts). */
+  LIMITE_FOURNISSEURS?: Limiteur;
 }
 
 /**
@@ -611,6 +615,13 @@ export default {
   },
 };
 
+/** PLAFONDS-PORTES-1 — the eight doors his personal code opens: the only ones the ceiling counts. */
+const PORTES_FOURNISSEUR = new Set([
+  'GET /fulfillment/mine', 'GET /offers/mine',
+  'POST /fulfillment/accept', 'POST /fulfillment/refuse', 'POST /fulfillment/ready/challenge', 'POST /fulfillment/ready',
+  'POST /fulfillment/ramassage/verify', 'POST /fulfillment/retour/verify',
+]);
+
 async function handle(request: Request, env: Env): Promise<Response> {
     // ═══ ORDER-PAID-WIRE-1c — THE PREPARATION INTAKE, gated by ITS OWN secret
     // BEFORE the write gate (the write key ships in the supplier app bundle;
@@ -621,6 +632,11 @@ async function handle(request: Request, env: Env): Promise<Response> {
     // emitter's outbox absorbs that as retry-hourly, by design).
     const { pathname: fp } = new URL(request.url);
     if (fp === '/ops/restauration') return porteRestauration(request, env);
+    // PLAFONDS-PORTES-1 — the supplier's own doors meet one ceiling per caller
+    // address BEFORE the order book reads a code or a body (worker/limite.ts).
+    if (PORTES_FOURNISSEUR.has(`${request.method} ${fp}`) && !(await admis(env.LIMITE_FOURNISSEURS, request))) {
+      return refusLimite();
+    }
     if (fp === SUPPLY_GROUPING) {
       // Gated before any store is touched: the 401 is never an existence oracle.
       const refused = await rejectUnauthorizedSupplyRead(request, env);
