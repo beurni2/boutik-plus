@@ -3,6 +3,44 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-02 · FILS-BOUTIK-1 — one slow answer no longer holds every parcel, a « prêt » to Séra keeps trying, « accepté / prêt » is saved before it says so, and the founder sees a message that did not get through · lane B24 + coordinator · on the branch, NOT merged, NOT deployed
+
+**Founder.** Batch 15 « You can start working on the next batch » (2026-12-02 08:34 UTC). Batch 11's « Only after your go » reading holds: this work stays on this machine until he answers the report.
+
+**Spec.** Boutik-Plus-Build-Spec B+I-06 (a Séra pickup only after the supplier confirmed package-ready); Execution Contract §3 (every mock simulates timeouts), §4 (dead-letter handling), §6 (alert when a ready package has no task past SLA); platform-contracts assembly/E2-SCENARIOS.md scenario 3 (« past 60min »); CLAUDE.md Law #6 (catalog lines with `register`), Law #7 (queued is pending, never done); this journal's SERA-DELAIS-1 (« a call that does not answer in time counts as one failed try on the existing ladder, and the walk goes on to the next row ») and REMBOURSEMENT-2 (a supplier's refusal is never parked).
+
+**What changed.**
+- *Every send has the same 10-second limit.* The order book's walk already gave a message to Séra 10 seconds; a message to Shop+ now gets the same 10 seconds, counted as one failed try on the existing ladder, and the walk goes on to the next row. Same number as before, no new one.
+- *A « prêt » to Séra is never set aside.* A Séra refusal, or the sender's own shape check, keeps the row waiting on its existing backoff with its reason on the row. A second « prêt » wakes it at once. A row an older build had set aside goes back to waiting at its next wake. A message to Shop+ that Shop+ refused for good still stops, as before, and is now visible.
+- *« Accepté », « prêt », « Refuser » and « Annuler et rembourser » are saved together with their messages, or not at all.* One write holds the act and its messages; if it fails, the answer is 503 `not_saved` and nothing is written. Her screen says it was not saved and she can press again (walked).
+- *The founder's order line names a message that did not get through.* One hour after its first failed try (the E2 scenario-3 window, not a new number), the order's line on his board shows which message, to whom, since when, and whether Boutik+ still tries. A row an older build left failing takes its message's own instant as its first try. A message to Séra is always shown as still tried. When he cancelled the order himself the line says « l'annulation », not « le refus ».
+- *His console shows Séra's new alert.* `message_not_delivered` from Séra logistics shows one calm card: what did not arrive at Shop+, since when Séra said so, « Séra garde ce message et le renvoie. », and « J'ai vu » closes it.
+- *Two Shop+ dispatch classes have words.* `stuck_financement_sera` and `stuck_code_sera` join the known classes with their own lines (« … Shop+ le renvoie tout seul. »), so they are never shown as « autre ».
+- *A test that read a stale board.* Séra's board now re-reads the custodian fresh, so the « Reprendre » walk gets its stale board the one way still real: custody not answering during the board read. Every assertion kept, plus one that the cut was reported.
+- *Word gate.* Two allow lines in no-consumer-storefront for the two new test files that name Shop+ routes, each in its file's own class.
+
+**What did not change.** No money rule, no amount, no new message shape, no migration. The Séra readiness challenge is unchanged. Sixteen new catalog lines, each with its `register`; no existing line reworded. The « not saved » screens reuse the existing failure lines.
+
+**Evidence.** On the real offer Worker under Miniflare, asking the order book: fils-messages.e2e (the 10 s limit on a hanging Shop+, another supplier's « prêt » reaching Séra within about 11.5 s, a Séra 400 then 200, an older build's parked row reaching Séra, the founder's late line one hour after the first failed try, an older build's failing row keeping its first send) and fils-ecriture (the act and its messages in one write; a failed write answers 503 `not_saved` and writes nothing), each red first. Screen walks on the real console with only fetch faked: the four acts' « not saved » screens and a second press reaching the next step; the late lines under « Incidents », « l'annulation » for his own cancellation, and never « Shop+ l'a refusé » for a message to Séra; the Séra alert card and « J'ai vu »; the two Shop+ dispatch classes. Seams to the real Séra Workers: the alert card against Séra logistics' `/ops/alertes` and `/ops/alertes/ack` (2/2), and the « Reprendre » walk against logistics and custody (3/3). Mutations, each anchor matched once, red, restored and checked with `cmp`: 17 at the slice, one per new dispatch class, one on the « Reprendre » cut, and four on the review fixes. **Board (coordinator).** ALL GATES GREEN, exit 0, at `a7174af` with Séra's batch 15 head `764a266` beside the clone, turbo forced (0 cached, 21/21): supplier app 1559/1559, offer service 739/739, copy-lint 1049 entries 0 violations. An earlier board at `d0d7ea2` was red only on the « Reprendre » walk (fixed above), and green at `08cca74`. Console first load measured the deploy way (cold export) 544 768 B, 8 192 B under his signed 552 960 B.
+
+**Verifier (ONE pass, fresh context, handled once, not re-inspected).** 0 blocker, 0 major, 3 minor, 5 notes. Fixed: a row an older build left failing kept its first try; a Séra row is never said refused by Shop+, and « ne le renvoie plus » shows only for Shop+; the alert card's last line no longer contradicts « colis perdu »; the founder's own cancellation is named. Journalled below: the rest.
+
+**Still open.**
+- A Séra answer 401, 408 or 429 keeps the row waiting but writes no reason on it, and an earlier refusal's reason stays after later timeouts.
+- A message to Shop+ that cannot be built in canon shape never shows on the board (older than this slice).
+- The walk still sends one row at a time: with Shop+ silent, N due rows wait N × 10 s.
+- A message to Shop+ that Shop+ refused for good shows « Boutik+ ne le renvoie plus » and offers him nothing to do.
+- A second « prêt » wakes a waiting Séra row; on her screen that press is only reachable by replaying the act.
+- The order list's read cost grows with the message rows (page 401 to 701 reads, whole book 1200 to 2100; the whole-book read has no caller).
+- The order line's `marginTop: 4` matches its 26 siblings; no 4 token exists yet.
+- The ruled alert row is written twice, in the seam and in the walk.
+- A Séra link that was never set up raises no custody alert (Séra journal).
+- The two Shop+ dispatch classes are proven by words and walk here; their seam waits for Shop+'s own Worker test (same batch).
+
+**Release order.** Séra logistics, then Séra custody, then this console and the offer service (Boutik+ CI clones Séra main).
+
+---
+
 ## 2026-12-02 · Batches 12, 13 and 14 — MERGED; offer and photo services and console DEPLOYED; supplier app PUBLISHED
 
 **Founder.** « Go » on batch 12 (2026-12-01 09:46 UTC), batch 13 (16:34 UTC) and batch 14 (2026-12-02 01:42 UTC). Each deploy waited for his approval in the `production` environment (« tap done » 02:23 UTC, « done » 03:20 UTC).
