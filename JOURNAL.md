@@ -3,6 +3,27 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-02 · Batches 12, 13 and 14 — MERGED; offer and photo services and console DEPLOYED; supplier app PUBLISHED
+
+**Founder.** « Go » on batch 12 (2026-12-01 09:46 UTC), batch 13 (16:34 UTC) and batch 14 (2026-12-02 01:42 UTC). Each deploy waited for his approval in the `production` environment (« tap done » 02:23 UTC, « done » 03:20 UTC).
+
+**Merges.** PR #19 (batch 12) as `1f03f14`, PR #20 (batch 13) as `e3d95cd`, PR #21 (batch 14) as `13bba7d`, each a merge commit. Main's ci green on each: 429 (second attempt), 431, 434. Batch 12's own deploys (offer 61, media 21, web 100 at `1f03f14`) were cancelled as superseded: the batch 13 runs carried both. PR #21 merged only after those runs had gone live, because a deploy takes only main's newest commit.
+
+**Deployed from main at `e3d95cd`** (batches 12 and 13):
+- offer-deploy 62 (id 46698339097) green: « PROVENANCE OK — live Worker is e3d95cdf61dc43dab3bac3b903104b8b80ebf9d8 speaking canon 3.32.0 ».
+- media-deploy 22 (id 46698344217) green: « PROVENANCE OK — live media Worker is e3d95cdf61dc43dab3bac3b903104b8b80ebf9d8 speaking canon 3.32.0 ».
+- web-deploy 101 (id 46698350367) green: console first load 543 638 B gzip, within the signed 552 960 B.
+
+**Deployed from main at `13bba7d`** (batch 14, after Séra's logistics and custody went live at `e9c7de5`): web-deploy 102 (id 46801578810) green, console first load 543 861 B gzip, within 552 960 B (9 099 B free). Batch 14 changed only the supplier app, so the offer and photo services owe nothing.
+
+**Supplier app.** expo-preview 283 green on `e3d95cd` and 285 green on `13bba7d`.
+
+**Not checked.** The live services were not called from here; each deploy's own checks are the evidence above.
+
+**Still open.** As named in the slice entries below.
+
+---
+
 ## 2026-12-01 · ALERTES-PORTE-1 — the founder's console shows when a buyer who paid at the door says no, or pays after her parcel was turned home; Séra crossings arrive at her door before any door act · lane B23 + coordinator · on the branch, NOT merged, NOT deployed
 
 **Founder.** Batch 14 « Ok, you can start working for the next batch » (2026-12-01 17:04 UTC). His card 17:53 UTC « Only a change of mind » (after her door payment is confirmed, the rider may record only « ne veut plus »; the product money goes back; he gets an alert), confirmed « Ok » 19:12 UTC. The 2026-11-28 ruling on the alert book holds: the console re-reads it once a minute and he closes an alert with « J'ai vu ». Batch 11's « Only after your go » reading holds: this work stays on this machine until he answers the report.
