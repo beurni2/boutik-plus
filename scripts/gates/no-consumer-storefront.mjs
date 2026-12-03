@@ -140,5 +140,10 @@ runScanGate({
     { file: 'apps/supplier-app/test/rendu-retrait-paye.e2e.test.tsx', pattern: 'checkout-route', ruling: 'the Commandes screen’s walk over the dispatch/gains/dlq wires, certified stand-ins (RETRAIT-PAYE-1)' },
     { file: 'apps/supplier-app/test/rendu-a-verifier-paiements.test.tsx', pattern: 'checkout-route', ruling: 'the Commandes screen’s walk over the dispatch/gains/dlq wires: the « À vérifier » lines for Shop+’s payment checks (BUREAU-SUIT-1)' },
     { file: 'apps/supplier-app/test/rendu-a-verifier-sera.test.tsx', pattern: 'checkout-route', ruling: 'the Commandes screen’s walk over the dispatch/gains/dlq wires: the « À vérifier » lines for the two messages Séra has not received (FILS-BOUTIK-1)' },
+    { file: 'apps/supplier-app/test/renvoyer-sera-port.test.ts', pattern: 'storefront', ruling: 'names the Shop+ storefront Worker’s door as the certification source (RESTAURATION-TRACE-3)' },
+    { file: 'apps/supplier-app/test/renvoyer-sera-port.test.ts', pattern: 'checkout-route', ruling: 'the resend client’s own wire pins: the founder’s « Renvoyer à Séra » to Shop+’s dispatch door (RESTAURATION-TRACE-3)' },
+    { file: 'apps/supplier-app/test/rendu-renvoyer-sera.test.tsx', pattern: 'checkout-route', ruling: 'the Commandes screen’s walk over the dispatch/gains/dlq wires and the resend door, certified stand-ins (RESTAURATION-TRACE-3)' },
+    { file: 'apps/supplier-app/test/rendu-renvoyer-sera-reponses.test.tsx', pattern: 'checkout-route', ruling: 'the Commandes screen’s walk over each recorded answer of the resend door, certified stand-ins (RESTAURATION-TRACE-3)' },
+    { file: 'services/media-service/worker/index.ts', pattern: 'storefront', ruling: 'names the Shop+ storefront Worker as the one service bound to the voice-erase entrypoint (EFFACEMENT-VOIX-1)' },
   ],
 });
