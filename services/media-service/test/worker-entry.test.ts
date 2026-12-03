@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 /**
@@ -15,7 +15,7 @@ import { describe, expect, it } from 'vitest';
  * Nothing in this repo could see it, because every media test drove the default
  * export as a plain function in Node, where a stray string export means nothing.
  * `worker/entry.ts` now carries the deploy and exports only the handler, plus
- * the `AudioRead` entrypoint by name.
+ * the `AudioRead` and `AudioEffacement` entrypoints by name.
  *
  * ⚠ NOT A PRODUCTION OUTAGE, and the distinction matters: `media-deploy` has run
  * seven times successfully and Cloudflare accepts that module today. What was
@@ -27,20 +27,45 @@ import { describe, expect, it } from 'vitest';
  */
 
 /*
- * AUDIO-READ — the entry now carries ONE more entrypoint, by name: `AudioRead`
- * (a `WorkerEntrypoint` from `cloudflare:workers`). Node cannot load that
- * module, so the entry is pinned by its SOURCE here, and the proof that
- * workerd STARTS the bundle with exactly `default` and `AudioRead` lives in
- * `audio-read.e2e.test.ts`, on workerd itself — the runtime that refuses a
- * stray export.
+ * AUDIO-READ — the entry carries TWO more entrypoints, by name: `AudioRead`
+ * and `AudioEffacement` (each a `WorkerEntrypoint` from `cloudflare:workers`).
+ * Node cannot load that module, so the entry is pinned by its SOURCE here, and
+ * the proof that workerd STARTS the bundle with exactly `default`, `AudioRead`
+ * and `AudioEffacement` lives in `audio-read.e2e.test.ts`, on workerd itself —
+ * the runtime that refuses a stray export.
  */
 describe('the media Worker’s deployed entry module', () => {
   const src = readFileSync(new URL('../worker/entry.ts', import.meta.url), 'utf8');
   const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
 
-  it('exports the handler and AudioRead, by name, and NOTHING ELSE', () => {
+  it('exports the handler, AudioRead and AudioEffacement, by name, and NOTHING ELSE', () => {
     const exports = [...code.matchAll(/^\s*export\s+(.*)$/gm)].map((m) => m[1]!.trim()).sort();
-    expect(exports).toEqual(["default handler;", "{ AudioRead } from './audio-read.js';"]);
+    expect(exports).toEqual([
+      'default handler;',
+      "{ AudioEffacement } from './audio-effacement.js';",
+      "{ AudioRead } from './audio-read.js';",
+    ]);
+  });
+
+  it('the erase handler is reached ONLY through the AudioEffacement entrypoint: no route of the public handler names it', () => {
+    // The door has no key; being unreachable from the public fetch is its whole protection,
+    // so its call sites are pinned here, not only probed by the paths V5 tries.
+    const dir = new URL('../worker/', import.meta.url);
+    const sansCommentaires = (t: string): string => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+    const lieux: Record<string, number> = {};
+    const classe: Record<string, number> = {};
+    for (const f of readdirSync(dir).filter((n) => n.endsWith('.ts')).sort()) {
+      const t = sansCommentaires(readFileSync(new URL(f, dir), 'utf8'));
+      const n = (t.match(/\bhandleAudioEffacement\b/g) ?? []).length;
+      if (n > 0) lieux[f] = n;
+      const c = (t.match(/\bAudioEffacement\b/g) ?? []).length;
+      if (c > 0) classe[f] = c;
+    }
+    // index.ts: its definition only. audio-effacement.ts: the import and the one call.
+    expect(lieux).toEqual({ 'audio-effacement.ts': 2, 'index.ts': 1 });
+    expect(sansCommentaires(readFileSync(new URL('index.ts', dir), 'utf8'))).toMatch(/export async function handleAudioEffacement\(/);
+    // The class: declared in its own file, exported by name from entry.ts, named nowhere else.
+    expect(classe).toEqual({ 'audio-effacement.ts': 1, 'entry.ts': 1 });
   });
 
   it('the default export is the index handler with a fetch', async () => {

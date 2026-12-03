@@ -235,12 +235,12 @@ describe('AudioRead — the note plays only through a binding', () => {
   }, LIMITE);
 });
 
-describe('the deployed module: exactly two exports, workerd starts it, cloudflare:workers stays external', () => {
-  it('the bundle exports default and AudioRead, nothing else', () => {
+describe('the deployed module: exactly three exports, workerd starts it, cloudflare:workers stays external', () => {
+  it('the bundle exports default, AudioRead and AudioEffacement, nothing else', () => {
     const last = [...bundle.matchAll(/export\s*\{([^}]*)\}\s*;?/g)].at(-1);
     expect(last, 'the bundle ends with one export list').toBeDefined();
     const noms = last![1]!.split(',').map((s) => s.trim().split(/\s+as\s+/).at(-1)!).filter(Boolean).sort();
-    expect(noms).toEqual(['AudioRead', 'default']);
+    expect(noms).toEqual(['AudioEffacement', 'AudioRead', 'default']);
   });
 
   it('cloudflare:workers is imported by the bundle, never inlined', () => {

@@ -382,8 +382,8 @@ export async function handleMediaRead(
  * `private, no-store`; one range is the open read's own range road. Anything
  * else — a photograph, an unknown or malformed key, another method, no
  * binding — is one uniform 404. It never reads or writes the edge cache.
- * How long a note is kept is the founder's open decision: nothing here
- * deletes or revokes.
+ * This door itself never deletes: a note is erased only through
+ * `AudioEffacement` (apart from the founder's revoke, which removes any ref).
  */
 export const AUDIO_CACHE_CONTROL = 'private, no-store';
 const audioIntrouvable = (): Response => Response.json({ error: 'not_found' }, { status: 404 });
@@ -421,6 +421,46 @@ export async function handleAudioRead(request: Request, env: MediaWorkerEnv): Pr
     status: 200,
     headers: { 'Content-Type': contentType!, 'Cache-Control': AUDIO_CACHE_CONTROL, 'Accept-Ranges': 'bytes' },
   });
+}
+
+/**
+ * EFFACEMENT-VOIX-1 — `AudioEffacement`'s fetch (the class is in
+ * `audio-effacement.ts`, exported by name from `entry.ts`). It has no URL:
+ * only a Worker that declares the binding reaches it — Shop+'s storefront
+ * service, which erases a buyer's voice note 30 days after her order ends
+ * (founder, 2026-12-03). Who may call is who binds it, so it needs no secret.
+ *
+ * `POST`, body `{ ref }`; the path is not read. Each step before the next:
+ *   · another method → AudioRead's own 404;
+ *   · a ref that is not exactly the opaque minted shape → 400, before any
+ *     storage is consulted (a vignette slot or a bin copy cannot be named);
+ *   · no bucket → 503, as revoke;
+ *   · nothing stored there → 200 `efface` and no delete: existence never
+ *     enters the answer, and a later write at that key is never hit;
+ *   · a voice note by its STORED type → deleted, then 200 `efface`;
+ *   · anything else (a photograph, a clip) → 409 `not_audio`, never deleted.
+ * Erased is gone: the bin keeps photographs only. No cache holds a note (the
+ * open read never caches one, AudioRead is `no-store`), so nothing is purged.
+ * A delete that fails throws to the caller, never answered `efface`.
+ */
+export async function handleAudioEffacement(request: Request, env: MediaWorkerEnv): Promise<Response> {
+  if (request.method !== 'POST') return audioIntrouvable();
+  const body = (await request.json().catch(() => null)) as { ref?: unknown } | null;
+  const ref = body?.ref;
+  if (typeof ref !== 'string' || !isOpaqueMediaKey(ref)) {
+    return Response.json({ error: 'malformed', param: 'ref' }, { status: 400 });
+  }
+  const store = resolveMediaStore(env);
+  if (store === null) return storageUnbound();
+  // A store is resolved only when BUCKET is bound; its stored type is what decides.
+  const object = await env.BUCKET!.get(ref);
+  if (object === null) return Response.json({ status: 'efface', ref });
+  await object.body?.cancel();
+  if (!estAudio(object.httpMetadata?.contentType)) {
+    return Response.json({ error: 'rejected', reason: 'not_audio' }, { status: 409 });
+  }
+  await store.remove(ref);
+  return Response.json({ status: 'efface', ref });
 }
 
 const SERVICE_NAME = 'media-service';
