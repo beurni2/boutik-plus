@@ -33,6 +33,7 @@ import { resolveMediaBase } from '../supply/media';
 import { photoUri } from '../supply/produits-view';
 import { ConfierCoursier } from './confier';
 import { SignalerRefus } from './signaler';
+import { RenvoyerSera } from './renvoyer-sera';
 import { telEnPaires } from './telephone';
 import {
   aVerifierCommandes,
@@ -794,6 +795,20 @@ function RangCommande({
             ) : null}
           </>
         )
+      ) : null}
+      {/* RESTAURATION-TRACE-3 — « Renvoyer à Séra », on every opened card Shop+
+          listed with key C: Shop+ decides what goes again. On « À traiter », and
+          on an Incidents card the supplier or the rider refused, no other act
+          offers key C's door, so a refused key shows it here. */}
+      {ouvert && typeof livraison === 'object' ? (
+        <RenvoyerSera orderId={row.orderId} cleC={readStoredCleC()} onCleCRefusee={onCleCRefusee} />
+      ) : ouvert &&
+        (segment === 'a_traiter' ||
+          (segment === 'incidents' && (row.fulfillment?.refusedAt !== undefined || row.fulfillment?.pickupRefusedAt !== undefined))) &&
+        livraison === 'cle_c_absente' && cleCRefusee ? (
+        <View style={{ marginTop: 12 }}>
+          <PorteCleC refusee={cleCRefusee} onCleC={onCleC} />
+        </View>
       ) : null}
       {/* PURGE-ESSAI — the retire lives HERE, under whichever detail is open:
           one place for all five segments, and reachable only on a card the

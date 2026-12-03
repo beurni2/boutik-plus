@@ -134,9 +134,11 @@ jobs:
           START=$(date +%s)
           rearm() {
             case "$SERVICE:$1" in
-            offer-service:*) echo "run offer-deploy on main (it writes this key on every run)" ;;
-            media-service:*) echo "no workflow writes this key: put it again by hand (wrangler secret put, value piped), as when it was first set" ;;
-              *) echo "run this service's deploy on main, or put it again the way it was first set" ;;
+            # The rewind key lives for one rewind run: never written back.
+            *:RESTAURATION_CLE) echo "Never put this key back: it lives for one rewind run only. If it is still on the service, the red step « Rewind key still on this service » says how to remove it" ;;
+            offer-service:*) echo "To put today's value back: run offer-deploy on main (it writes this key on every run)" ;;
+            media-service:*) echo "To put today's value back: no workflow writes this key: put it again by hand (wrangler secret put, value piped), as when it was first set" ;;
+              *) echo "To put today's value back: run this service's deploy on main, or put it again the way it was first set" ;;
             esac
           }
           RB="$(mktemp)"
@@ -147,10 +149,43 @@ jobs:
             KEYS="$(awk '/secrets have changed/ { f = 1; next } f && /^[[:space:]]*\*[[:space:]]/ { print $2; next } f { f = 0 }' "$RB" | tr -cd 'A-Za-z0-9_\n')"
             [ -n "$KEYS" ] || echo "::warning title=Keys went back with the version::the deploy tool said keys changed since that version but named none here. Run this service's deploy on main to write its keys again."
             for K in $KEYS; do
-              echo "::warning title=Key $K went back with the version::$K now holds the value it had in that older version. To put today's value back: $(rearm "$K")."
+              echo "::warning title=Key $K went back with the version::$K now holds the value it had in that older version. $(rearm "$K")."
             done
           fi
           rm -f "$RB"
           # Cloudflare reports the switch, not the rollout: read /health for up to a minute.
           for attempt in $(seq 1 12); do sleep 5; health "live after ($attempt)"; done
           echo "rollback done in $(( $(date +%s) - START )) s — compare the release above with the one before."
+
+      # ═══ A rewind key left on the service (RESTAURATION-TRACE-3) ═══
+      # RESTAURATION_CLE lives for one restauration run. A version brought back
+      # that held it puts it back live, and a rewind run cut off before its last
+      # step leaves it. On every run, list only included: the names of the
+      # versions that are live are read, never a value, and the key is never
+      # taken off here (a rewind run may be live).
+      - name: A rewind key left on the service turns this run red (names only)
+        if: always()
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          SERVICE: ${{ inputs.service }}
+        run: |
+          set -uo pipefail
+          case "$SERVICE" in
+            offer-service|media-service) ;;
+            *) echo "::error::unknown service"; exit 1 ;;
+          esac
+          cd "services/$SERVICE"
+          HAND="Cloudflare dashboard, Workers, $SERVICE, Settings, Variables and Secrets."
+          # The versions that answer now, not the latest upload: after a rollback
+          # the live version is an older one, and it is the one that would open.
+          if ! LISTED=$(pnpm exec wrangler versions secret list); then
+            echo "::warning title=Rewind key not checked::the keys of $SERVICE could not be listed, so this run cannot say whether RESTAURATION_CLE is on it. Look by hand: $HAND"
+            exit 0
+          fi
+          # The bare name as a whole word: whatever the list's layout, the key is
+          # never missed, and RESTAURATION_CLE_NEXT (which opens nothing) is not it.
+          if grep -qw 'RESTAURATION_CLE' <<<"$LISTED"; then
+            echo "::error title=Rewind key still on this service::RESTAURATION_CLE is on $SERVICE: a rewind run was cut off, or a rollback brought back a version that held it. Remove it: $HAND"
+            exit 1
+          fi
+          echo "RESTAURATION_CLE: not on $SERVICE"

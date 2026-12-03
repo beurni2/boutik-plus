@@ -440,6 +440,17 @@ export type RefusResult =
   | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' | 'sans_contact' | 'deja_note' };
 
 /**
+ * RESTAURATION-TRACE-3 — « Renvoyer à Séra ». Shop+'s answers, each read for
+ * what it is: the order is already on its way, nothing has reached Séra yet,
+ * the parcel was lost, or Shop+ does not know the order. Anything else is
+ * « no answer », and a retry with the SAME commandId cannot send it twice
+ * (Shop+ keeps the first answer under that id).
+ */
+export type RenvoiSeraResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: 'deja_en_route' | 'rien_a_renvoyer' | 'livraison_finie' | 'inconnue' | 'bad_key' | 'unreachable' };
+
+/**
  * Record one refusal against the buyer of ONE ORDER.
  *
  * THE BUYER IS NOT A PARAMETER, and that is the point: the Shop+ route reads
@@ -449,6 +460,7 @@ export type RefusResult =
  */
 export interface RefusServicePort {
   signalerRefus(cleC: string, orderId: string, motif: MotifRefus): Promise<RefusResult>;
+  renvoyerASera(cleC: string, orderId: string, commandId: string): Promise<RenvoiSeraResult>;
 }
 
 export function resolveRefusService(): RefusServicePort | null {
@@ -492,6 +504,36 @@ export function resolveRefusService(): RefusServicePort | null {
       if (res.status === 409) return { ok: false, reason: 'deja_note' };
       if (!res.ok) return { ok: false, reason: 'unreachable' };
       return { ok: true };
+    },
+
+    async renvoyerASera(cleC: string, orderId: string, commandId: string): Promise<RenvoiSeraResult> {
+      let res: Response;
+      try {
+        res = await fetchBorne(`${trimmed}/checkout/dispatch/${encodeURIComponent(orderId)}/resend-sera`, {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${cleC}`,
+          },
+          // EXACTLY ONE FIELD: the route refuses any other by name.
+          body: JSON.stringify({ commandId }),
+        }, DISPATCH_TIMEOUT_MS);
+      } catch {
+        return { ok: false, reason: 'unreachable' };
+      }
+      if (res.status === 202) return { ok: true };
+      if (res.status === 401) return { ok: false, reason: 'bad_key' };
+      if (res.status !== 409 && res.status !== 404) return { ok: false, reason: 'unreachable' };
+      const corps = (await res.json().catch(() => null)) as { reason?: unknown; ending?: unknown } | null;
+      // Only the route's own words are read: a 404 from anywhere else, or a
+      // reason this console does not know, is not a sentence it may say.
+      if (res.status === 404) return corps?.reason === 'not_found' ? { ok: false, reason: 'inconnue' } : { ok: false, reason: 'unreachable' };
+      if (corps?.reason === 'already_pending') return { ok: false, reason: 'deja_en_route' };
+      if (corps?.reason === 'nothing_delivered') return { ok: false, reason: 'rien_a_renvoyer' };
+      // « le colis a été perdu » is said only when Shop+ says that ending.
+      if (corps?.reason === 'delivery_ended' && corps.ending === 'colis_perdu') return { ok: false, reason: 'livraison_finie' };
+      return { ok: false, reason: 'unreachable' };
     },
   };
 }

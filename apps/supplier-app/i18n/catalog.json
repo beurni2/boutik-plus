@@ -3498,6 +3498,54 @@
     "screenClass": "label"
   },
   {
+    "key": "commandes.renvoyer_sera",
+    "fr": "Renvoyer à Séra",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "commandes.renvoyer_sera_envoi",
+    "fr": "Envoi en cours…",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.renvoyer_sera_fait",
+    "fr": "C'est noté : Shop+ renvoie cette commande à Séra.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.renvoyer_sera_deja",
+    "fr": "Cette commande est déjà en route vers Séra. Rien à refaire.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.renvoyer_sera_rien",
+    "fr": "Rien à renvoyer pour l'instant : Shop+ n'a encore rien envoyé à Séra pour cette commande.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.renvoyer_sera_finie",
+    "fr": "Cette commande est finie : le colis a été perdu. Rien n'a été envoyé.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.renvoyer_sera_inconnue",
+    "fr": "Shop+ ne trouve pas cette commande. Rien n'a été envoyé.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.renvoyer_sera_echec",
+    "fr": "Pas de réponse. Vous pouvez réessayer : la commande ne partira pas deux fois.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
     "key": "commandes.seg_a_traiter",
     "fr": "À traiter",
     "register": "neutral",
