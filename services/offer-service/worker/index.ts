@@ -502,7 +502,7 @@ function journalRequete(request: Request, debut: number, issue: { reponse: Respo
     status,
     durationMs: Date.now() - debut,
     ...(orderId !== null && ORDER_ID_MINTED.test(orderId) ? { orderId } : {}),
-    ...(restauration !== undefined ? { classe: restauration.classe, action: restauration.action } : {}),
+    ...(restauration !== undefined ? { classe: restauration.classe, action: restauration.action, empreinte: restauration.empreinte } : {}),
     ...('erreur' in issue ? { error: nomDErreur(issue.erreur) } : {}),
   };
   createLogger({ service: SERVICE_NAME, correlationId })[niveauDe(status)]('request', fields);
@@ -541,7 +541,27 @@ const INSTANT_RESTAURATION = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$
 const TRENTE_JOURS_MS = 30 * 86_400_000;
 const AVANCE_MAX_MS = 60_000;
 /** What the request line may say of a door call that passed the key and every field — never the name. */
-const VUE_RESTAURATION = new WeakMap<Request, { classe: string; action: string }>();
+const VUE_RESTAURATION = new WeakMap<Request, { classe: string; action: string; empreinte: string }>();
+
+/**
+ * RESTAURATION-TRACE-3 — the object named without its name: the lowercase hex
+ * SHA-256 of « <classe>:<nom> ». The founder computes the same from a name he
+ * holds to find the runs that touched it; the name itself is never written.
+ */
+async function empreinteRestauration(classe: string, nom: string): Promise<string> {
+  const octets = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${classe}:${nom}`)));
+  return [...octets].map((o) => o.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * The object's own restart, and nothing else: workerd rejects the call with the
+ * reason worker/restauration.ts gives `abort('restauration')`, flagged as a
+ * reset (measured in test/restauration-trace.e2e.test.ts). A crash, an abort for
+ * another reason or a lost call can leave the rewind waiting, so it is never
+ * read as « restarted ».
+ */
+const estLeRedemarrage = (e: unknown): boolean =>
+  e instanceof Error && e.message === 'restauration' && (e as { durableObjectReset?: unknown }).durableObjectReset === true;
 
 const champRestauration = (raison: 'champ_invalide' | 'champ_inconnu', champ: string): Response =>
   Response.json({ ok: false, raison, champ }, { status: 400 });
@@ -580,16 +600,24 @@ async function porteRestauration(request: Request, env: Env): Promise<Response> 
   if (action === 'restaurer' ? !(typeof marque === 'string' && MARQUE_RESTAURATION.test(marque)) : 'marque' in c) {
     return champRestauration('champ_invalide', 'marque');
   }
-  VUE_RESTAURATION.set(request, { classe, action });
+  const empreinte = await empreinteRestauration(classe, nom);
+  VUE_RESTAURATION.set(request, { classe, action, empreinte });
 
   const ns = env[classe] as DurableObjectNamespace | undefined;
   if (ns === undefined) return Response.json({ ok: false, raison: 'classe_indisponible' }, { status: 503 });
   const corpsObjet = action === 'restaurer' ? { marque } : 'instant' in c ? { instant: c['instant'] } : {};
   try {
-    return await ns.get(ns.idFromName(nom)).fetch(`https://do/__restauration/${action}`, { method: 'POST', body: JSON.stringify(corpsObjet) });
-  } catch {
-    // A restart resets the object in the middle of the call: the broken call IS the restart.
-    if (action === 'redemarrer') return Response.json({ ok: true, redemarre: true }, { status: 202 });
+    const reponse = await ns.get(ns.idFromName(nom)).fetch(`https://do/__restauration/${action}`, { method: 'POST', body: JSON.stringify(corpsObjet) });
+    if (reponse.status < 200 || reponse.status > 299) return reponse;
+    // Every answer that says the object acted names it, by fingerprint alone.
+    const objet = (await reponse.json()) as Record<string, unknown>;
+    return Response.json({ ...objet, empreinte }, { status: reponse.status });
+  } catch (e) {
+    if (action === 'redemarrer') {
+      return estLeRedemarrage(e)
+        ? Response.json({ ok: true, redemarre: true, empreinte }, { status: 202 })
+        : Response.json({ ok: false, raison: 'redemarrage_non_confirme' }, { status: 503 });
+    }
     return Response.json({ ok: false, raison: 'objet_indisponible' }, { status: 503 });
   }
 }

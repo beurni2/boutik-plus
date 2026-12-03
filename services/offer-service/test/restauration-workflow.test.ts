@@ -1,4 +1,5 @@
 import { execFile, execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -175,11 +176,16 @@ const AVANT = '0000007b-0000b26e-00001538-0c3e87bb37b3db5cc52eedb93cd3b96b';
 const RETOUR = '0000007c-0000b26f-00001539-0c3e87bb37b3db5cc52eedb93cd3b96c';
 /** The bookmark the founder asks to go back to. */
 const VOULUE = '00000070-0000a000-00001000-0c3e87bb37b3db5cc52eedb93cd3b900';
+/** The book after a restart that took: neither the bookmark from before nor the undo one. */
+const APRES = '0000007d-0000b270-0000153a-0c3e87bb37b3db5cc52eedb93cd3b96d';
 const BASE = 'https://offer-service.exemple/';
 const ADRESSE = 'https://offer-service.exemple/ops/restauration';
-const REGARDE = `200 {"ok":true,"maintenant":"${AVANT}"}`;
-const RESTAURE = `200 {"ok":true,"retour":"${RETOUR}"}`;
-const REDEMARRE = '202 {"ok":true,"redemarre":true}';
+/** What the door answers for the run's object: the SHA-256 of « OFFER:<the name> », never the name. */
+const EMPREINTE = createHash('sha256').update('OFFER:offre-essai-restauration', 'utf8').digest('hex');
+const REGARDE = `200 {"ok":true,"maintenant":"${AVANT}","empreinte":"${EMPREINTE}"}`;
+const REGARDE_APRES = `200 {"ok":true,"maintenant":"${APRES}","empreinte":"${EMPREINTE}"}`;
+const RESTAURE = `200 {"ok":true,"retour":"${RETOUR}","empreinte":"${EMPREINTE}"}`;
+const REDEMARRE = `202 {"ok":true,"redemarre":true,"empreinte":"${EMPREINTE}"}`;
 const NON = '401 {"error":"unauthorized"}';
 
 const FAUX_CURL = `#!/usr/bin/env bash
@@ -251,7 +257,7 @@ const FAUX_SLEEP = `#!/usr/bin/env bash
 echo $(( $(cat "$FAUX_HORLOGE") + $1 )) > "$FAUX_HORLOGE"
 `;
 
-interface Jeu { code: number; sortie: string; journal: string[] }
+interface Jeu { code: number; sortie: string; journal: string[]; resume: string }
 interface Scene {
   env?: Record<string, string>;
   inputs?: Record<string, string>;
@@ -281,6 +287,8 @@ async function jouer(script: string, scene: Scene = {}): Promise<Jeu> {
     writeFileSync(evenement, JSON.stringify({ inputs: scene.inputs ?? { classe: 'OFFER', nom: 'offre-essai-restauration', action: 'regarder' } }));
     const journal = join(ici, 'journal');
     writeFileSync(journal, '');
+    const resume = join(ici, 'resume.md');
+    writeFileSync(resume, '');
     // Run without holding vitest's worker: while bash runs, the worker can still answer
     // its main process, which drops a worker silent for 60 s (this file's runs take about
     // a minute on GitHub's runner). stdin is closed at once, as the blocking call did.
@@ -293,6 +301,7 @@ async function jouer(script: string, scene: Scene = {}): Promise<Jeu> {
           env: {
             PATH: `${bin}:${process.env['PATH'] ?? ''}`, HOME: ici, RUNNER_TEMP: ici, GITHUB_EVENT_PATH: evenement,
             FAUX_JOURNAL: journal, FAUX_PORTE: porte, FAUX_LISTES: listes, FAUX_HORLOGE: horloge, FAUX_ADRESSE: ADRESSE,
+            GITHUB_STEP_SUMMARY: resume,
             ...scene.env,
           },
           encoding: 'utf8',
@@ -303,7 +312,7 @@ async function jouer(script: string, scene: Scene = {}): Promise<Jeu> {
       );
       enfant.stdin?.end();
     });
-    return { code, sortie, journal: readFileSync(journal, 'utf8').split('\n').filter(Boolean) };
+    return { code, sortie, journal: readFileSync(journal, 'utf8').split('\n').filter(Boolean), resume: readFileSync(resume, 'utf8') };
   } finally {
     rmSync(ici, { recursive: true, force: true });
   }
@@ -642,12 +651,12 @@ describe('RESTAURATION-1 — the acts, run under bash', () => {
   });
 
   it('restaurer: the bookmark now is read and printed first, then the rewind, the undo line, the restart and a new look', async () => {
-    const j = await agir('restaurer', { marque: VOULUE });
+    const j = await agir('restaurer', { marque: VOULUE }, { regarder: [REGARDE, REGARDE, REGARDE_APRES] });
     expect(j.code, j.sortie).toBe(0);
     const s = j.sortie;
     const avant = s.indexOf(`maintenant (this book just before the rewind): ${AVANT}`);
     const annuler = s.indexOf(`::notice title=How to undo this restore::to undo, run this again with action restaurer and marque ${RETOUR}. That undo is itself a rewind: it forgets what the book writes after this restore.`);
-    const apres = s.indexOf(`maintenant (this book now, after the rewind): ${AVANT}`);
+    const apres = s.indexOf(`maintenant (this book now, after the rewind): ${APRES}`);
     expect(avant).toBeGreaterThanOrEqual(0);
     expect(annuler).toBeGreaterThan(avant);
     expect(apres).toBeGreaterThan(annuler);
@@ -732,7 +741,7 @@ describe('RESTAURATION-1 — the acts, run under bash', () => {
   });
 
   it('restaurer: a slow restart is read again for 30 s; a book that never answers is named with the undo line', async () => {
-    const lent = await agir('restaurer', { marque: VOULUE }, { regarder: [REGARDE, REGARDE, 'perdu', '503 {"ok":false,"raison":"objet_indisponible"}', REGARDE] });
+    const lent = await agir('restaurer', { marque: VOULUE }, { regarder: [REGARDE, REGARDE, 'perdu', '503 {"ok":false,"raison":"objet_indisponible"}', REGARDE_APRES] });
     expect(lent.code, lent.sortie).toBe(0);
     expect(lent.journal.slice(4)).toEqual(['curl redemarrer', 'curl regarder', 'curl regarder', 'curl regarder']);
 
@@ -815,5 +824,167 @@ describe('RESTAURATION-1 — taking the key off, run under bash', () => {
     const apres = await retirer('success', ['avec', 'illisible']);
     expect(apres.code, apres.sortie).toBe(1);
     expect(ligneDe(apres.sortie, '::error title=The key list could not be read::')).toBe(`::error title=The key list could not be read::after the delete, so RESTAURATION_CLE may still be on the Worker. ${AMAIN}`);
+  });
+});
+
+/* ─────────────── RESTAURATION-TRACE-3 — the fingerprint, the summary, the restart confirmed ─────────────── */
+
+const LIGNE_EMPREINTE = `empreinte (this object's fingerprint): ${EMPREINTE}`;
+const lignesEmpreinte = (sortie: string): string[] => sortie.split('\n').filter((l) => l.startsWith('empreinte ('));
+/** The run summary: one list item per line the run said, in order. */
+const resumeDe = (...ls: string[]): string => ls.map((l) => `- ${l}\n`).join('');
+const SANS_EMPREINTE =
+  '::warning title=No fingerprint::the door gave no fingerprint for this object, so this run cannot be found by it later. The live service is a release from before fingerprints; the act goes on.';
+
+describe('RESTAURATION-TRACE-3 — the fingerprint and the run summary, run under bash', () => {
+  it('only appends to the run summary, and nothing else new is written', () => {
+    const tout = lire();
+    const ecrits = tout.split('\n').map(sansCommentaire).filter((l) => /GITHUB_STEP_SUMMARY/.test(l));
+    expect(ecrits.length).toBeGreaterThan(0);
+    for (const l of ecrits) expect(l).toMatch(/>> "\$GITHUB_STEP_SUMMARY"/);
+    expect(tout).not.toMatch(/GITHUB_ENV|GITHUB_OUTPUT/);
+  });
+
+  it('every act prints its fingerprint once, from the look that ends the key wait, and the summary holds the act, the fingerprint and the bookmarks', async () => {
+    const vue = await agir('regarder');
+    expect(vue.code, vue.sortie).toBe(0);
+    expect(lignesEmpreinte(vue.sortie)).toEqual([LIGNE_EMPREINTE]);
+    expect(vue.resume).toBe(resumeDe("action (this run's act): regarder", LIGNE_EMPREINTE, `maintenant (this book now): ${AVANT}`));
+
+    const instant = '2026-11-27T08:00:00Z';
+    const aInstant = await agir('regarder', { instant }, { regarder: [REGARDE, `200 {"ok":true,"maintenant":"${AVANT}","aInstant":"${RETOUR}","empreinte":"${EMPREINTE}"}`] });
+    expect(aInstant.code, aInstant.sortie).toBe(0);
+    expect(aInstant.resume).toBe(
+      resumeDe("action (this run's act): regarder", LIGNE_EMPREINTE, `maintenant (this book now): ${AVANT}`, `aInstant (this book at ${instant}): ${RETOUR}`),
+    );
+
+    // Every answer of a restore carries the fingerprint: it is still said once.
+    const rewind = await agir('restaurer', { marque: VOULUE }, { regarder: [REGARDE, REGARDE, REGARDE_APRES] });
+    expect(rewind.code, rewind.sortie).toBe(0);
+    expect(lignesEmpreinte(rewind.sortie)).toEqual([LIGNE_EMPREINTE]);
+    expect(rewind.sortie).toContain(`retour (the bookmark that undoes this restore): ${RETOUR}`);
+    expect(rewind.resume).toBe(
+      resumeDe(
+        "action (this run's act): restaurer",
+        LIGNE_EMPREINTE,
+        `maintenant (this book just before the rewind): ${AVANT}`,
+        `marque (the bookmark asked for): ${VOULUE}`,
+        `retour (the bookmark that undoes this restore): ${RETOUR}`,
+        `maintenant (this book now, after the rewind): ${APRES}`,
+      ),
+    );
+
+    const restart = await agir('redemarrer');
+    expect(restart.code, restart.sortie).toBe(0);
+    expect(lignesEmpreinte(restart.sortie)).toEqual([LIGNE_EMPREINTE]);
+    expect(restart.resume).toBe(resumeDe("action (this run's act): redemarrer", LIGNE_EMPREINTE));
+  });
+
+  it('a red run keeps what it reached in the summary; a run that never got past the key wait writes none', async () => {
+    const peutEtre = await agir('restaurer', { marque: VOULUE }, { restaurer: ['503 {"ok":false,"raison":"objet_indisponible"}'] });
+    expect(peutEtre.code, peutEtre.sortie).toBe(1);
+    expect(ligneDe(peutEtre.sortie, '::error title=The rewind may be set::')).not.toBe('');
+    expect(peutEtre.resume).toBe(
+      resumeDe("action (this run's act): restaurer", LIGNE_EMPREINTE, `maintenant (this book just before the rewind): ${AVANT}`, `marque (the bookmark asked for): ${VOULUE}`),
+    );
+
+    const ferme = await agir('restaurer', { marque: VOULUE }, { regarder: [NON] });
+    expect(ferme.code, ferme.sortie).toBe(1);
+    expect(ferme.resume).toBe('');
+    expect(lignesEmpreinte(ferme.sortie)).toEqual([]);
+  });
+
+  it('a fingerprint not exactly 64 lowercase hex never comes out: a warning, and the act goes on', async () => {
+    for (const mauvaise of [
+      undefined,
+      7,
+      'offre-essai-restauration',
+      'index',
+      EMPREINTE.toUpperCase(),
+      EMPREINTE.slice(1),
+      `${EMPREINTE}a`,
+      `${EMPREINTE}\n`,
+      ` ${EMPREINTE}`,
+      AVANT,
+      'objet_indisponible',
+    ]) {
+      const attente = `200 ${JSON.stringify({ ok: true, maintenant: AVANT, empreinte: mauvaise })}`;
+      const j = await agir('regarder', {}, { regarder: [attente, REGARDE] });
+      const dit = `${JSON.stringify(mauvaise)}\n${j.sortie}`;
+      expect(j.code, dit).toBe(0);
+      expect(lignesEmpreinte(j.sortie), dit).toEqual([]);
+      expect(ligneDe(j.sortie, '::warning title=No fingerprint::'), dit).toBe(SANS_EMPREINTE);
+      if (typeof mauvaise === 'string' && mauvaise !== AVANT) expect(j.sortie, dit).not.toContain(mauvaise.trim());
+      // The act still ran, and its own answer's fingerprint is not read in its place.
+      expect(j.journal, dit).toEqual([POSE, 'curl regarder', 'curl regarder']);
+      expect(j.resume, dit).toBe(resumeDe("action (this run's act): regarder", `maintenant (this book now): ${AVANT}`));
+    }
+  });
+
+  it('a marque that is not in a bookmark\'s shape (an object id typed in the wrong field) is sent for the door to refuse, never said in the log or the summary', async () => {
+    const tapee = 'pv:3f2b8c1e-5d4a-4e7b-9c6f-0a1d2e3f4b5c';
+    const j = await agir('restaurer', { marque: tapee }, { restaurer: ['400 {"ok":false,"raison":"champ_invalide","champ":"marque"}'] });
+    expect(j.code, j.sortie).toBe(1);
+    expect(ligneDe(j.sortie, '::error title=Nothing was set::')).toBe(
+      '::error title=Nothing was set::restaurer answered 400 champ_invalide marque: the door refused it before the book was touched.',
+    );
+    for (const morceau of [tapee, '3f2b8c1e-5d4a-4e7b-9c6f-0a1d2e3f4b5c', 'marque (']) {
+      expect(j.sortie, morceau).not.toContain(morceau);
+      expect(j.resume, morceau).not.toContain(morceau);
+    }
+    expect(j.resume).toBe(resumeDe("action (this run's act): restaurer", LIGNE_EMPREINTE, `maintenant (this book just before the rewind): ${AVANT}`));
+    expect(j.journal).toEqual([POSE, 'curl regarder', 'curl regarder', `curl restaurer marque=${tapee}`]);
+  });
+
+  it('the look that ends the key wait must be a 200: any other answer is red, nothing is asked, and nothing is said about a fingerprint', async () => {
+    for (const fin of ['503 {"ok":false,"raison":"objet_indisponible"}', '404 {"service":"offer-service","status":"not_found"}', '400 {"ok":false,"raison":"champ_invalide","champ":"nom"}', '502 <html>bad gateway</html>']) {
+      const code = fin.slice(0, 3);
+      const mots = fin.startsWith('503') ? `${code} objet_indisponible` : fin.startsWith('400') ? `${code} champ_invalide nom` : code;
+      for (const action of ['regarder', 'restaurer', 'redemarrer']) {
+        // After the refused look the door would answer 200: only the new check stops the act.
+        const j = await agir(action, action === 'restaurer' ? { marque: VOULUE } : {}, { regarder: [fin, REGARDE, REGARDE_APRES] });
+        const dit = `${action} ${fin}\n${j.sortie}`;
+        expect(j.code, dit).toBe(1);
+        expect(ligneDe(j.sortie, '::error title=The look was refused::'), dit).toBe(
+          `::error title=The look was refused::the door answered ${mots} to the look that ends the wait. Nothing was changed.`,
+        );
+        expect(j.sortie, dit).not.toContain('No fingerprint');
+        expect(j.journal, dit).toEqual([POSE, 'curl regarder']);
+        expect(j.resume, dit).toBe('');
+      }
+    }
+  });
+
+  it('the control: 64 hex in any field but the fingerprint still never comes out', async () => {
+    const X = 'ab'.repeat(32);
+    const vue = await agir('regarder', {}, { regarder: [REGARDE, `200 {"ok":true,"maintenant":"${X}","empreinte":"${EMPREINTE}"}`] });
+    expect(vue.code, vue.sortie).toBe(0);
+    expect(vue.sortie).not.toContain(X);
+    const non = await agir('regarder', { marque: VOULUE }, { regarder: [REGARDE, `400 {"ok":false,"raison":"${X}","champ":"${X}"}`] });
+    expect(non.code, non.sortie).toBe(1);
+    expect(ligneDe(non.sortie, '::error title=The look was refused::')).toBe('::error title=The look was refused::regarder answered 400. Nothing was changed.');
+    expect(non.sortie).not.toContain(X);
+  });
+});
+
+describe('RESTAURATION-TRACE-3 — a restart is confirmed by a moved bookmark, run under bash', () => {
+  const ATTEND = `::error title=Rewind still waiting::the rewind is still waiting: the book has not restarted (its bookmark is still ${AVANT}). The rewind happens at the book's next restart, and taking this run's key off at its end makes a new version of the Worker, which can be that restart. To make it happen now, run again with action redemarrer. To cancel it, run again with action restaurer and marque ${RETOUR}. That cancel is itself a rewind: it forgets what the book wrote since that bookmark.`;
+
+  it('restaurer: the look after the restart answers the bookmark from just before the rewind — red, still waiting, with both ways out', async () => {
+    const j = await agir('restaurer', { marque: VOULUE }, { regarder: [REGARDE, REGARDE, REGARDE] });
+    expect(j.code, j.sortie).toBe(1);
+    expect(ligneDe(j.sortie, '::error title=Rewind still waiting::')).toBe(ATTEND);
+    expect(j.journal).toEqual([POSE, 'curl regarder', 'curl regarder', `curl restaurer marque=${VOULUE}`, 'curl redemarrer', 'curl regarder']);
+
+    // A slow book that comes back with the same bookmark is still waiting too.
+    const lent = await agir('restaurer', { marque: VOULUE }, { regarder: [REGARDE, REGARDE, 'perdu', REGARDE] });
+    expect(lent.code, lent.sortie).toBe(1);
+    expect(ligneDe(lent.sortie, '::error title=Rewind still waiting::')).toBe(ATTEND);
+  });
+
+  it('the control: a bookmark that moved is green and says nothing of waiting', async () => {
+    const j = await agir('restaurer', { marque: VOULUE }, { regarder: [REGARDE, REGARDE, REGARDE_APRES] });
+    expect(j.code, j.sortie).toBe(0);
+    expect(j.sortie).not.toContain('still waiting');
   });
 });

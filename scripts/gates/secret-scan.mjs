@@ -18,7 +18,8 @@ import { inflateRawSync } from 'node:zlib';
  *
  *   1. a literal value assigned to a credential name — SECRET, TOKEN,
  *      PASSWORD, API_KEY alone or at the end of a name, anything ending in
- *      _WRITE_KEY, _REVOKE_KEY or _OPS_KEY, each also with _NEXT after it (the
+ *      _WRITE_KEY, _REVOKE_KEY, _OPS_KEY or _CLE (a rewind key, RESTAURATION_CLE),
+ *      each also with _NEXT after it (the
  *      next value of a key being changed is as secret as the key), plus
  *      VERIFIED_SUPPLIERS — in any
  *      `NAME=value`, `NAME: value`, `"NAME": "value"` form, or as the default
@@ -26,7 +27,8 @@ import { inflateRawSync } from 'node:zlib';
  *      unquoted one is a variable); elsewhere an unquoted one counts too. A
  *      `$…`/`${{ … }}` reference, another variable's NAME, or a value shorter
  *      than 8 characters is not a value;
- *   2. a SECRET/TOKEN/KEY name under [vars] or [env.<name>.vars], whatever
+ *   2. a SECRET/TOKEN/KEY name, or one ending in _CLE (RESTAURATION_CLE), under
+ *      [vars] or [env.<name>.vars], whatever
  *      its value — both are committed and published;
  *   3. a GitHub token (ghp_…, gho_…, ghs_…, github_pat_…);
  *   4. a PRIVATE KEY block.
@@ -50,7 +52,7 @@ import { inflateRawSync } from 'node:zlib';
  * Exit 0 clean · 1 a secret-shaped value found · 2 could not run.
  */
 const CODE = /\.(m?[jt]sx?|cjs|json|html)$/;
-const NAME = /\b((?:(?:[A-Z][A-Z0-9_]*_)?(?:SECRET|TOKEN|PASSWORD|API_KEY)|[A-Z][A-Z0-9_]*(?:_WRITE_KEY|_REVOKE_KEY|_OPS_KEY))(?:_NEXT)?|VERIFIED_SUPPLIERS)\b/;
+const NAME = /\b((?:(?:[A-Z][A-Z0-9_]*_)?(?:SECRET|TOKEN|PASSWORD|API_KEY)|[A-Z][A-Z0-9_]*(?:_WRITE_KEY|_REVOKE_KEY|_OPS_KEY|_CLE))(?:_NEXT)?|VERIFIED_SUPPLIERS)\b/;
 const ASSIGN = new RegExp(
   String.raw`["']?` + NAME.source + String.raw`["']?\s*(?::|=|\?\?=)\s*(?:(["'\`])([^"'\`\n]*)\2|([^\s"'\`,;)}\]]+))`,
   'g',
@@ -83,7 +85,7 @@ function findings(text, codeFile) {
   lines.forEach((line, i) => {
     const section = line.match(/^\s*\[([^\]]+)\]\s*$/);
     if (section) inVars = /^(?:env\.[^.\]]+\.)?vars$/.test(section[1].trim());
-    if (inVars && /^\s*[A-Za-z0-9_]*(SECRET|TOKEN|KEY)[A-Za-z0-9_]*\s*=/.test(line)) {
+    if (inVars && /^\s*(?:[A-Za-z0-9_]*(SECRET|TOKEN|KEY)[A-Za-z0-9_]*|[A-Za-z0-9_]*_CLE(?:_NEXT)?)\s*=/.test(line)) {
       out.push({ line: i + 1, what: `a credential name under [vars] (committed and published): ${line.trim().split('=')[0].trim()}` });
     }
     for (const m of line.matchAll(ASSIGN)) {

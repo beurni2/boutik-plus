@@ -1089,6 +1089,7 @@ describe('RETRAIT-ACCÈS — cutting a supplier off takes his products with him'
       }),
     });
     expect(created.status, await created.clone().text()).toBe(200);
+    expect((await opsPost('/fulfillment/supplier-contact', { supplierId: PARTI, name: 'Fournisseur Test', phone: '00 00 00 00' })).status).toBe(200);
     await opsPost('/fulfillment/supplier-code/revoke', { supplierId: PARTI });
 
     const res = await opsPost('/fulfillment/supplier/effacer', { supplierId: PARTI });
@@ -1111,6 +1112,8 @@ describe('RETRAIT-ACCÈS — cutting a supplier off takes his products with him'
     expect(JSON.stringify(inv.json)).not.toContain('pv-parti-9200');
     const codes = await opsGet('/fulfillment/supplier-codes');
     expect(JSON.stringify(codes.json), 'the supplier himself is gone').not.toContain(PARTI);
+    const cartes = await opsGet('/fulfillment/supplier-contacts');
+    expect(JSON.stringify(cartes.json), 'and his contact card with him').not.toContain(PARTI);
   });
 
   it('erasing again is the honest « inconnu », never a phantom success', async () => {

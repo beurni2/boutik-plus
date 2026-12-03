@@ -3,6 +3,48 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-03 · EFFACER-VRAIMENT-1 + RESTAURATION-TRACE-3 + EFFACEMENT-VOIX-1 + canon 3.33.0 — erasing a supplier erases his card, a rewind leaves a trace, the founder can send an order to Séra again, and a buyer's voice recording can be erased through a private door · lanes B27, B28, B29 + coordinator · on the branch, NOT merged, NOT deployed
+
+**Founder.** Batch 18 « You can start building the next batch » (2026-12-03 08:10 UTC). His card « 30 days after it ends » (08:15 UTC): a buyer's phone, map pin, landmark and voice note are erased everywhere 30 days after delivery or a closed refund. His card « Private link between the services » (11:26 UTC): the voice recording in Boutik+ media is erased through a private service-to-service link (like the existing AudioRead entrypoint), never a new key and never his console. His « Ok » on the rule-book items (12:06 UTC) gave canon 3.33.0. This work stays on this machine until he answers the batch report.
+
+**What changed.**
+- *Erasing a supplier erases his contact card in the same write (B27).* One delete names both keys; a refused delete keeps both and the retry erases both. The vignette door refuses a photo that still carries camera metadata, before it reads anything from storage, and the supplier app's real JPEG vignette crosses the real media Worker byte-identical once stripped.
+- *A catalogue rewind leaves a trace, and the founder can send an order to Séra again (B28).* The rewind names its object by fingerprint, a restart is confirmed or said as not, a rewind key left behind turns a release red, and the secret scan knows a rewind key. The console's « Renvoyer à Séra » calls Shop+'s door and says what Shop+ answered, each answer as Shop+ recorded it.
+- *A voice recording can be erased through a private door (B29).* Media gains the named entrypoint `AudioEffacement`, reached only by a service bound to it: POST `{ ref }` answers 200 when the recording is erased or already absent, 400 for a reference that is not the minted shape (no storage touched), 409 `not_audio` for anything that is not a voice note (never erased), 503 with no bucket, 404 for any other method. No secret, no setting, no new route on the public Worker.
+- *Canon 3.33.0.* contracts, kernel-types, certification and recorded-answers pinned at platform-contracts fc6214d; 12 docs copied and drift-checked; the board's declared canon moves with the pin; rules notes (Law 1's fees at 0; the canon's section 5 is each app's view). The storefront allow-list names B28's port test, both resend walks and media's voice-erase comment, each in its existing class.
+
+**What did not change.** No money rule, no message shape between the apps, no supplier screen. The public media routes are unchanged.
+
+**Evidence.**
+- *Real Workers under Miniflare, storage read back:* the supplier erase is one write; a photo carrying camera data is refused before any read; the voice door erases only a voice note and answers each case by name, and a public route cannot reach it (call sites pinned: the handler to its definition and its one entrypoint call, the class to its file and the entry export).
+- *Mutations:* every load-bearing guard, each anchor matched once, red, restored and checked with `cmp` (B27, B28, B29 tables), plus the coordinator's own per slice and on the resend answer walk (a 202 answered as « sent » is refused by the harness).
+- *Board (coordinator), turbo forced, 0 cached:* supplier-app 145 files / 1 584 (+4 skipped), offer 66 / 782, media 28 / 327, service-auth 186, fulfillment 45, catalog 16, inventory 8, observability 7, commerce-core 6, supplier-service 6, flags-client 3; ALL GATES GREEN (re-run after the declared canon moved). Console first load: board build 536 786 B, deploy build 545 442 B, under his signed 552 960 B; the supplier page's deploy build 469 224 B, under its 471 040 B.
+
+**Verifiers (ONE pass per slice, fresh context, handled once, not re-inspected).** B27: 0 blocker, 0 major, 2 minor, 2 notes (check-before-read and one-write erase now tested; the real JPEG crosses the door). B28: fixed in its follow-up commit (bookmark guarded, the wait ends on a 200, runbook steps exact, the rollback's re-arm, the incidents fallback). B29: 0 blocker, 1 major, 1 minor, 4 notes (call sites pinned; zero storage calls on every malformed shape).
+
+**Release order.** Media first (Shop+ binds its new door), then offer and the console, then Séra, then Shop+.
+
+---
+
+## 2026-12-02 · Batch 16 (PLAFONDS-PORTES-1) — MERGED; offer and photo services DEPLOYED
+
+**Founder.** « Go and Ok » on the batch 16 report (2026-12-02 21:46 UTC): push, open the pull requests, merge and release in order, Boutik+ after Séra, and his OK on the ceiling numbers as written. Each deploy waited for his approval in the `production` environment.
+
+**Merge.** PR #23 merged as `515eeb5` (merge commit) at 22:54 UTC, after Séra's PR #23 (main ci clones Séra main). Main's ci 438 green on its first attempt.
+
+**Deployed from main at `515eeb5`**, after Séra's logistics and custody went live (22:48 and 22:52 UTC):
+- offer-deploy 64 (id 46991214519) green at 23:08 UTC: « deploy allowed — 515eeb5… is main's newest commit and ci passed on it », the `LIMITE_FOURNISSEURS` binding (300 requests / 60 s) bound, « PROVENANCE OK — live Worker is 515eeb592de80eea77e6692cf7d48e854ead6d2e speaking canon 3.32.0 », « KEY OK — Séra accepts this key on Boutik+'s door, and only there. » (it was `07df961`).
+- media-deploy 23 (id 46991217709) green at 23:08 UTC: « deploy allowed » on the same commit, the `LIMITE_TELEVERSEMENTS` binding (100 / 60 s) bound, « PROVENANCE OK — live media Worker is 515eeb592de80eea77e6692cf7d48e854ead6d2e speaking canon 3.32.0 ».
+- Batch 16 changed the offer and photo services and one supplier-app test. The console and the supplier-only web surface owe nothing.
+
+**Supplier app.** expo-preview 287 green on `515eeb5` (only a test changed in it).
+
+**Not checked.** The live services were not called from here; each deploy's own checks are the evidence above. The ceilings are proven on the local limiter only; the platform's limiter is per location, so the numbers stay unproven under real load.
+
+**Still open.** As named in the slice entry below.
+
+---
+
 ## 2026-12-02 · PLAFONDS-PORTES-1 — the supplier's code doors and the photo uploads have a per-address ceiling, asked before the order book or the bucket · lane B25 + coordinator · on the branch, NOT merged, NOT deployed
 
 **Founder.** Batch 16 « Go » (2026-12-02 16:09 UTC). His card the same afternoon: « Per address, twice a busy area » (16:29 UTC). Batch 11's « Only after your go » reading holds: this work stays on this machine until he answers the report.

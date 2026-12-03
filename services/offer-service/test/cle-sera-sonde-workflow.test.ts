@@ -131,14 +131,17 @@ function rienDeSecret(j: Jeu): void {
 }
 
 describe('offer-deploy — the release checks Séra holds its key, on its own door only', () => {
-  it('runs last, after the key is armed and after every other check, behind production', () => {
+  it('runs after the key is armed and after every other check, behind production: the last step before the always-run rewind-key check, which is the final step', () => {
     const ls = lire('offer-deploy.yml');
     expect(ls.some((l) => /^ {4}environment:\s*production\s*$/.test(l))).toBe(true);
     const { rang, toutes } = etape('offer-deploy.yml', SONDE);
     const arme = toutes.findIndex((p) => /^Arm the Séra intake key/.test(nomDe(p)));
     expect(arme).toBeGreaterThanOrEqual(0);
     expect(rang).toBeGreaterThan(arme);
-    expect(rang).toBe(toutes.length - 1);
+    const { pas: cleOubliee, rang: fin } = etape('offer-deploy.yml', 'A rewind key left on the service turns this run red (names only)');
+    expect(fin).toBe(toutes.length - 1);
+    expect(rang).toBe(fin - 1);
+    expect(cleOubliee.filter((l) => /^ {8}if:/.test(l))).toEqual(['        if: always()']);
   });
 
   it('400 on its own door and 401 on Shop+\'s: the key is right, and the release stays green', () => {

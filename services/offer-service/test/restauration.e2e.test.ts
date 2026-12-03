@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -157,10 +158,15 @@ async function interieur(mf: Miniflare, liaison: string, nom: string, action: st
 const REFUS = '401 {"error":"unauthorized"}';
 const INTROUVABLE = '404 {"ok":false,"raison":"introuvable"}';
 const INDISPONIBLE = '501 {"ok":false,"raison":"restauration_indisponible"}';
-const REDEMARRE = '202 {"ok":true,"redemarre":true}';
 const vu = (r: Reponse): string => `${r.status} ${r.text}`;
 const invalide = (champ: string): string => `400 ${JSON.stringify({ ok: false, raison: 'champ_invalide', champ })}`;
 const zero = `200 ${JSON.stringify({ ok: true, maintenant: ZERO })}`;
+/** The door names the object it reached by the SHA-256 of « <classe>:<nom> », never by the name. */
+const empreinte = (classe: string, nom: string): string => createHash('sha256').update(`${classe}:${nom}`, 'utf8').digest('hex');
+const zeroPorte = (classe: string, nom: string): string =>
+  `200 ${JSON.stringify({ ok: true, maintenant: ZERO, empreinte: empreinte(classe, nom) })}`;
+const redemarrePorte = (classe: string, nom: string): string =>
+  `202 ${JSON.stringify({ ok: true, redemarre: true, empreinte: empreinte(classe, nom) })}`;
 
 /** An object's bookmark, read from inside (one look more on its count). */
 async function lecture(m: Miniflare, liaison: string, nom: string): Promise<string> {
@@ -265,7 +271,7 @@ describe('the paid-order book is never rewound on this road', () => {
     expect(vu(await interieur(mf, 'FULFILLMENT', neuf, 'regarder'))).toBe(zero);
     expect(await leCarnet()).toBe(carnetAvant);
     // The control: the same key and the same name reach the offer book.
-    expect(vu(await porte(mf, { classe: 'OFFER', nom: neuf, action: 'regarder' }))).toBe(zero);
+    expect(vu(await porte(mf, { classe: 'OFFER', nom: neuf, action: 'regarder' }))).toBe(zeroPorte('OFFER', neuf));
   });
 });
 
@@ -296,7 +302,9 @@ describe('401 — the one key of the run, closed when unset, never a twin', () =
     const maintenant = await lectures(mf);
     for (const [i, [liaison, nom]] of SUIVIS.entries()) {
       const ouverte = await porte(mf, { classe: liaison, nom, action: 'regarder' });
-      const attendu = LIVRES.includes(liaison) ? `200 ${JSON.stringify({ ok: true, maintenant: apresUneLecture(maintenant[i]!) })}` : invalide('classe');
+      const attendu = LIVRES.includes(liaison)
+        ? `200 ${JSON.stringify({ ok: true, maintenant: apresUneLecture(maintenant[i]!), empreinte: empreinte(liaison, nom) })}`
+        : invalide('classe');
       expect(vu(ouverte), `${liaison} ${nom}`).toBe(attendu);
     }
   });
@@ -363,7 +371,7 @@ describe('400 — every field is checked, by name, before any object is touched'
 
   it('inside every bound, the call reaches the real API: 200 characters of name, an instant 30 s ahead or 29 days back', async () => {
     const autre = { classe: 'OFFER', nom: 'restauration-controle-400', action: 'regarder' };
-    expect(vu(await porte(mf, { ...autre, nom: 'x'.repeat(200) }))).toBe(zero);
+    expect(vu(await porte(mf, { ...autre, nom: 'x'.repeat(200) }))).toBe(zeroPorte('OFFER', 'x'.repeat(200)));
     expect(vu(await porte(mf, { ...autre, instant: secondes(30) }))).toBe(INDISPONIBLE);
     expect(vu(await porte(mf, { ...autre, instant: jours(29) }))).toBe(INDISPONIBLE);
     expect(vu(await porte(mf, { ...autre, instant: `${jours(2).slice(0, 19)}Z` }))).toBe(INDISPONIBLE);
@@ -375,7 +383,8 @@ describe('400 — every field is checked, by name, before any object is touched'
 describe('the offer book answers its own bookmark through the door, and both books from inside', () => {
   it('regarder with no instant → 200 and the zero bookmark, for the book the door reaches', async () => {
     for (const classe of LIVRES) {
-      expect(vu(await porte(mf, { classe, nom: `restauration-essai-${classe.toLowerCase()}`, action: 'regarder' })), classe).toBe(zero);
+      const nom = `restauration-essai-${classe.toLowerCase()}`;
+      expect(vu(await porte(mf, { classe, nom, action: 'regarder' })), classe).toBe(zeroPorte(classe, nom));
     }
   });
 
@@ -390,11 +399,12 @@ describe('the offer book answers its own bookmark through the door, and both boo
 
   it('redemarrer → 202 for the offer book and each of its seeded objects, and the offer and the registry are still there afterwards', async () => {
     for (const classe of LIVRES) {
-      expect(vu(await porte(mf, { classe, nom: `restauration-essai-${classe.toLowerCase()}`, action: 'redemarrer' })), classe).toBe(REDEMARRE);
+      const nom = `restauration-essai-${classe.toLowerCase()}`;
+      expect(vu(await porte(mf, { classe, nom, action: 'redemarrer' })), classe).toBe(redemarrePorte(classe, nom));
     }
     const avant = await lectures(mf);
     for (const [liaison, nom] of SUIVIS.filter(([l]) => LIVRES.includes(l))) {
-      expect(vu(await porte(mf, { classe: liaison, nom, action: 'redemarrer' })), `${liaison} ${nom}`).toBe(REDEMARRE);
+      expect(vu(await porte(mf, { classe: liaison, nom, action: 'redemarrer' })), `${liaison} ${nom}`).toBe(redemarrePorte(liaison, nom));
     }
     // The ledger, through their own routes: as they were.
     expect(await laFiche()).toBe(ficheAvant);
@@ -430,7 +440,7 @@ describe('the offer book answers its own bookmark through the door, and both boo
     // The book left out is refused by name before that, bound or not.
     expect(vu(await porte(sansLivre, { classe: 'FULFILLMENT', nom: BOOK, action: 'regarder' }))).toBe(invalide('classe'));
     // The control: with its binding there, the same call reaches the offer book.
-    expect(vu(await porte(mf, { classe: 'OFFER', nom: 'restauration-sans-livre', action: 'regarder' }))).toBe(zero);
+    expect(vu(await porte(mf, { classe: 'OFFER', nom: 'restauration-sans-livre', action: 'regarder' }))).toBe(zeroPorte('OFFER', 'restauration-sans-livre'));
   });
 });
 
@@ -541,33 +551,36 @@ describe('the door writes one line: its route, its classe, its action and its st
     await porte(mf, { classe: 'OFFER', nom: NOM_SENTINELLE, action: 'regarder' }, CLE, 'cid-rst-b13-0001');
     const [vue, ...autresVue] = await lignesDe('cid-rst-b13-0001');
     expect(autresVue).toEqual([]);
-    expect(vue).toMatchObject({ level: 'info', msg: 'request', route: '/ops/restauration', method: 'POST', status: 200, classe: 'OFFER', action: 'regarder' });
+    const e = empreinte('OFFER', NOM_SENTINELLE);
+    expect(vue).toMatchObject({ level: 'info', msg: 'request', route: '/ops/restauration', method: 'POST', status: 200, classe: 'OFFER', action: 'regarder', empreinte: e });
 
     await porte(mf, { classe: 'OFFER', nom: NOM_SENTINELLE, action: 'restaurer', marque: MARQUE }, CLE, 'cid-rst-b13-0002');
     const [indispo] = await lignesDe('cid-rst-b13-0002');
-    expect(indispo).toMatchObject({ level: 'error', route: '/ops/restauration', status: 501, classe: 'OFFER', action: 'restaurer' });
+    expect(indispo).toMatchObject({ level: 'error', route: '/ops/restauration', status: 501, classe: 'OFFER', action: 'restaurer', empreinte: e });
 
     await porte(mf, { classe: 'OFFER', nom: NOM_SENTINELLE, action: 'redemarrer' }, CLE, 'cid-rst-b13-0003');
     const [redemarre] = await lignesDe('cid-rst-b13-0003');
-    expect(redemarre).toMatchObject({ level: 'info', route: '/ops/restauration', status: 202, classe: 'OFFER', action: 'redemarrer' });
+    expect(redemarre).toMatchObject({ level: 'info', route: '/ops/restauration', status: 202, classe: 'OFFER', action: 'redemarrer', empreinte: e });
 
     await porte(mf, { classe: 'OFFER', nom: NOM_SENTINELLE, action: 'regarder' }, 'pas-la-cle', 'cid-rst-b13-0004');
     const [refus] = await lignesDe('cid-rst-b13-0004');
     expect(refus).toMatchObject({ level: 'warn', route: '/ops/restauration', status: 401 });
     expect(refus).not.toHaveProperty('classe');
     expect(refus).not.toHaveProperty('action');
+    expect(refus).not.toHaveProperty('empreinte');
 
     await porte(mf, { classe: 'OFFER', nom: '', action: 'regarder' }, CLE, 'cid-rst-b13-0005');
     const [champ] = await lignesDe('cid-rst-b13-0005');
     expect(champ).toMatchObject({ route: '/ops/restauration', status: 400 });
     expect(champ).not.toHaveProperty('classe');
     expect(champ).not.toHaveProperty('action');
+    expect(champ).not.toHaveProperty('empreinte');
 
     await appel(mf, 'POST', `/offers/${NOM_SENTINELLE}/__restauration/regarder`, { 'x-correlation-id': 'cid-rst-b13-0006' }, '{}');
     const [garde] = await lignesDe('cid-rst-b13-0006');
     expect(garde).toMatchObject({ route: 'unmatched', status: 404 });
 
-    const permis = ['ts', 'level', 'correlation_id', 'service', 'msg', 'route', 'method', 'status', 'durationMs', 'classe', 'action'];
+    const permis = ['ts', 'level', 'correlation_id', 'service', 'msg', 'route', 'method', 'status', 'durationMs', 'classe', 'action', 'empreinte'];
     for (const l of [vue, indispo, redemarre, refus, champ, garde]) {
       expect(l).toBeDefined();
       expect(Object.keys(l!).filter((k) => !permis.includes(k))).toEqual([]);

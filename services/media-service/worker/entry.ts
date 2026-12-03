@@ -1,9 +1,10 @@
 import handler from './index.js';
 
 export { AudioRead } from './audio-read.js';
+export { AudioEffacement } from './audio-effacement.js';
 
 /**
- * ═══ THE DEPLOYED ENTRY MODULE — THE DEFAULT HANDLER, PLUS `AudioRead` BY NAME ═══
+ * ═══ THE DEPLOYED ENTRY MODULE — THE DEFAULT HANDLER, PLUS `AudioRead` AND `AudioEffacement` BY NAME ═══
  *
  * WHY THIS FILE EXISTS (found 2026-08-11, by the first test that ever tried to
  * run this Worker on real workerd): `worker/index.ts` exports its route paths
@@ -28,7 +29,7 @@ export { AudioRead } from './audio-read.js';
  *
  * THE FIX IS A SHAPE, NOT A BEHAVIOUR. This module re-exports the same handler
  * and adds nothing; `bundle:worker` points here, so the deployed artifact
- * carries the default handler and, by name, only the `AudioRead` entrypoint. `worker/index.ts` keeps its named exports for the
+ * carries the default handler and, by name, only the `AudioRead` and `AudioEffacement` entrypoints. `worker/index.ts` keeps its named exports for the
  * unit suites, which is what they are for.
  *
  * ⚠ ANY FUTURE ENTRYPOINT — a Durable Object class, a WorkerEntrypoint — is
@@ -38,5 +39,9 @@ export { AudioRead } from './audio-read.js';
  * AUDIO-READ — the first one: `AudioRead`, the buyer's voice note behind a
  * service binding (`audio-read.ts`). `cloudflare:workers` stays external in
  * `bundle:worker`; the runtime provides it.
+ *
+ * EFFACEMENT-VOIX-1 — the second: `AudioEffacement`, which erases a buyer's
+ * voice note and nothing else (`audio-effacement.ts`). Who may call it is
+ * who binds it, so it carries no secret.
  */
 export default handler;
