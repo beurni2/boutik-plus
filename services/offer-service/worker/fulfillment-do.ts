@@ -1588,7 +1588,9 @@ export class FulfillmentDO {
       const existing = await this.state.storage.get<{ hash?: string }>(`${SUPPLIERCODE_PREFIX}${supplierId}`);
       if (existing === undefined) return Response.json({ ok: true, status: 'absent' });
       if (existing.hash !== undefined) await this.state.storage.delete(`${CODEHASH_PREFIX}${existing.hash}`);
-      await this.state.storage.delete(`${SUPPLIERCODE_PREFIX}${supplierId}`);
+      // His contact card (name + phone) goes in the SAME delete as his row: one
+      // write, so the console can never keep his number for a supplier who is gone.
+      await this.state.storage.delete([`${SUPPLIERCODE_PREFIX}${supplierId}`, `${SUPPLIERCONTACT_PREFIX}${supplierId}`]);
       return Response.json({ ok: true, status: 'efface' });
     }
 

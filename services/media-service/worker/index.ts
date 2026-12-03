@@ -607,8 +607,8 @@ export async function handleThumbUpload(request: Request, env: MediaWorkerEnv, n
             ? 403
             : 400;
     // The validator's TYPED reason, verbatim — empty · too_large ·
-    // unsupported_type · bad_dimensions · no_parent · wrong_token ·
-    // window_closed · already_set.
+    // unsupported_type · bad_dimensions · metadata_present · no_parent ·
+    // wrong_token · window_closed · already_set.
     return Response.json({ error: 'rejected', reason: outcome.reason }, { status });
   }
   // THE FALLBACK'S CACHE ENTRY DIES HERE. A read that arrived between the

@@ -139,7 +139,7 @@ export function thumbKeyFor(parentKey: string): string {
 export const CORBEILLE_PREFIX = 'corbeille/';
 export const corbeilleDe = (key: string): string => `${CORBEILLE_PREFIX}${key}`;
 
-export type ThumbRejectReason = RejectReason | 'no_parent' | 'wrong_token' | 'already_set' | 'window_closed';
+export type ThumbRejectReason = RejectReason | 'metadata_present' | 'no_parent' | 'wrong_token' | 'already_set' | 'window_closed';
 
 /** Where the photograph's one-time vignette token lives in its R2 custom metadata. */
 export const THUMB_TOKEN_META = 'thumbToken';
@@ -184,6 +184,42 @@ export function imageDimensions(bytes: Uint8Array, fmt: ImageFormat): { width: n
     if (isSof) return { height: be16(bytes, i + 5), width: be16(bytes, i + 7) };
     if (marker === 0xd8 || marker === 0xd9 || (marker >= 0xd0 && marker <= 0xd7)) { i += 2; continue; } // no length
     i += 2 + be16(bytes, i + 2); // skip this segment by its length
+  }
+  return null;
+}
+
+/**
+ * ═══ CAMERA METADATA IN A JPEG HEADER — read, never edited ═══
+ *
+ * Imaging gate « EXIF stripped ». The phone strips before it sends (its own
+ * `jpegCarriesExif` post-condition); this is the same question asked again at
+ * the vignette door (`putThumb`), so a vignette still carrying metadata is
+ * refused before anything is stored. As the app's check: ANY APP1 (Exif,
+ * where a phone writes its GPS, and XMP) and ANY APP13 (IPTC) counts,
+ * whatever its identifier, and only the header is walked — up to the start
+ * of the scan.
+ *
+ * WHERE THE APP'S WALK STOPS AND ANSWERS « clean », THIS ONE REFUSES (`null`):
+ * a byte that is not a marker, a marker that carries no length (fill byte,
+ * TEM, RSTn, SOI, EOI) — read as one, its next bytes would be taken for a
+ * length and could step over an APP1 — and a header that ends before any
+ * scan. A length under 2 lands the next step on a byte that is not a marker,
+ * and a segment running past the end ends the header before any scan, so
+ * both are refused by those two. On the phone none of this reaches the check
+ * — the strip refuses it first; here nothing stands before this walk, and a
+ * check you can dodge by malforming the header is a suggestion.
+ *
+ * Bounded: every step moves forward, and no read leaves the buffer.
+ */
+export function jpegMetadataVerdict(bytes: Uint8Array): 'clean' | 'metadata' | null {
+  let i = 2; // after SOI
+  while (i + 4 <= bytes.length) {
+    if (bytes[i] !== 0xff) return null;
+    const marker = bytes[i + 1]!;
+    if (marker === 0xda) return 'clean'; // start of scan: the header is over
+    if (marker === 0xff || marker === 0x00 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd9)) return null;
+    if (marker === 0xe1 || marker === 0xed) return 'metadata';
+    i += 2 + be16(bytes, i + 2);
   }
   return null;
 }
@@ -646,7 +682,8 @@ export class ProductMediaService {
    *      route turns into a 400 — so `for=` can never address anything outside
    *      the minted namespace;
    *   2. the bytes must be a real, small image — same magic sniff and pure-JS
-   *      dimension read as every other door, with the vignette's own bounds;
+   *      dimension read as every other door, with the vignette's own bounds —
+   *      and a JPEG must carry no camera metadata (`jpegMetadataVerdict`);
    *   3. the PARENT must exist — a vignette for nothing is a write to nowhere;
    *   4. the caller must hold the PARENT'S OWN TOKEN — the one its upload
    *      answered (MEDIA-PORTE-1, F-41; the load-bearing gate, see above);
@@ -670,6 +707,13 @@ export class ProductMediaService {
     if (dims === null) return { ok: false, reason: 'bad_dimensions' };
     if (dims.width > THUMB_MAX_DIM || dims.height > THUMB_MAX_DIM) return { ok: false, reason: 'bad_dimensions' };
     if (dims.width < THUMB_MIN_DIM || dims.height < THUMB_MIN_DIM) return { ok: false, reason: 'bad_dimensions' };
+    // Every buyer tile loads the vignette: camera metadata is refused here,
+    // before any storage question, so a refused vignette leaves nothing behind.
+    if (fmt === 'jpeg') {
+      const metadonnees = jpegMetadataVerdict(bytes);
+      if (metadonnees === null) return { ok: false, reason: 'unsupported_type' };
+      if (metadonnees === 'metadata') return { ok: false, reason: 'metadata_present' };
+    }
 
     const parent = await this.store.stat(parentKey);
     if (parent === null) return { ok: false, reason: 'no_parent' };
