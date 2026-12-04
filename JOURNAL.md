@@ -3,6 +3,28 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-04 · Batch 18 on Boutik+ (EFFACER-VRAIMENT-1 + RESTAURATION-TRACE-3 + EFFACEMENT-VOIX-1 + canon 3.33.0) — MERGED; photo, offer and console DEPLOYED
+
+**Founder.** « Go for batch 18 » (2026-12-03 23:12 UTC) on the batch 18 report: push, open the pull requests and release in order, the photo service before Shop+, each deploy waiting for his approval in the `production` environment. He approved all three.
+
+**Canon first.** platform-contracts PR #12 merged as `132e9e3` (merge commit, so the pinned `fc6214d` stays on its main).
+
+**Merge.** PR #24 merged as `dd69a3d` (merge commit) at 23:23 UTC, its ci green on `831d5fd`. Main's ci 441 green on its first attempt.
+
+**Deployed from main at `dd69a3d`:**
+- media-deploy 24 (id 47227975157) green at 00:23 UTC: « deploy allowed — dd69a3dc7bcde3ebe9c50aa8e70876aa2cf424f8 is main's newest commit and ci passed on it », « PROVENANCE OK — live media Worker is dd69a3dc7bcde3ebe9c50aa8e70876aa2cf424f8 speaking canon 3.33.0. », « RESTAURATION_CLE: not on media-service ». The voice-erase entrypoint is live before Shop+ binds it (Shop+'s shop service went live after, at 00:28 UTC, with its `MEDIA_EFFACEMENT` link bound).
+- offer-deploy 65 (id 47227984317) green at 00:24 UTC: « PROVENANCE OK — live Worker is dd69a3dc7bcde3ebe9c50aa8e70876aa2cf424f8 speaking canon 3.33.0. », « RESTAURATION_CLE: not on offer-service ».
+- web-deploy 104 (id 47227994354) green at 00:24 UTC: « deploy allowed » on the same commit, « web-size OK — console first load: 532.8 KB gzip (545598 B) … within the signed ceiling of 540.0 KB (552960 B). » The founder's « Renvoyer à Séra » is on the live console.
+- Before, all three were live at `515eeb5` (media, offer) and `07df961` (console).
+
+**Supplier app.** expo-preview 289 green on `dd69a3d`. The supplier-only web surface owes nothing: no supplier screen changed.
+
+**Not checked.** The live services were not called from here; each deploy's own health poll and provenance line is the evidence above.
+
+**Still open.** As named in the slice entry below.
+
+---
+
 ## 2026-12-03 · EFFACER-VRAIMENT-1 + RESTAURATION-TRACE-3 + EFFACEMENT-VOIX-1 + canon 3.33.0 — erasing a supplier erases his card, a rewind leaves a trace, the founder can send an order to Séra again, and a buyer's voice recording can be erased through a private door · lanes B27, B28, B29 + coordinator · on the branch, NOT merged, NOT deployed
 
 **Founder.** Batch 18 « You can start building the next batch » (2026-12-03 08:10 UTC). His card « 30 days after it ends » (08:15 UTC): a buyer's phone, map pin, landmark and voice note are erased everywhere 30 days after delivery or a closed refund. His card « Private link between the services » (11:26 UTC): the voice recording in Boutik+ media is erased through a private service-to-service link (like the existing AudioRead entrypoint), never a new key and never his console. His « Ok » on the rule-book items (12:06 UTC) gave canon 3.33.0. This work stays on this machine until he answers the batch report.
