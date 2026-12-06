@@ -93,8 +93,16 @@ const metaIso = (entries: Array<[string, string]>): Uint8Array =>
   fullBox('meta', hdlr('mdta'), keys(...entries.map(([k]) => k)), ilstDe(...entries.map(([, v]) => v)));
 
 const XMP_UUID = new Uint8Array([0xbe, 0x7a, 0xcf, 0xcb, 0x97, 0xa9, 0x42, 0xe8, 0x9c, 0x71, 0x99, 0x94, 0x91, 0xe3, 0xaf, 0xac]);
-const xmpPaquet = (inner: string): Uint8Array =>
-  utf8(`<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description ${inner}/></rdf:RDF></x:xmpmeta><?xpacket end="w"?>`);
+const xmpTexte = (inner: string): string =>
+  `<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description ${inner}/></rdf:RDF></x:xmpmeta><?xpacket end="w"?>`;
+const xmpPaquet = (inner: string): Uint8Array => utf8(xmpTexte(inner));
+/** UTF-16LE with its byte-order mark — a packet an editor may write. */
+const utf16le = (s: string): Uint8Array => {
+  const out = new Uint8Array(2 + s.length * 2);
+  out.set([0xff, 0xfe], 0);
+  for (let i = 0; i < s.length; i += 1) { out[2 + i * 2] = s.charCodeAt(i) & 255; out[3 + i * 2] = s.charCodeAt(i) >>> 8; }
+  return out;
+};
 
 /** A `mebx` timed-metadata sample entry: SampleEntry fields, then its key table. */
 const mebx = (...keyNames: string[]): Uint8Array =>
@@ -157,6 +165,15 @@ const LOCALISEES: Array<[string, Uint8Array]> = [
   ['a udta/XMP_ packet names exif:GPSLatitude', clip([box('udta', box('XMP_', xmpPaquet('exif:GPSLatitude="12,22.284N" exif:GPSLongitude="1,31.182W"'))), trak()])],
   ['a file-level XMP uuid names GPSLongitude', clip([trak()], { top: [box('uuid', XMP_UUID, xmpPaquet('exif:GPSLongitude="1,31.182W"'))] })],
   ['a mebx timed-metadata track declares an Apple location key', clip([trak(), trak({ stsdEntry: mebx('com.apple.quicktime.location.ISO6709') })])],
+  // The same places under the other spellings real writers and readers use.
+  ['a key named location.ISO6709 with no Apple prefix (what ffmpeg writes)', clip([trak(), metaQt([['location.ISO6709', LIEU]])])],
+  ['a key ©xyz in the udta namespace of a key table', clip([trak(), box('meta', hdlr('mdta'), fullBox('keys', u32(1), concat(u32(12), enc('udta'), enc('©xyz'))), ilstDe(LIEU))])],
+  ['the movie user data carries @xyz', clip([box('udta', udtaTexte('@xyz', LIEU)), trak()])],
+  ['a UTF-16 XMP uuid names exif:GPSLatitude', clip([box('uuid', XMP_UUID, utf16le(xmpTexte('exif:GPSLatitude="12,22.284N"'))), trak()])],
+  ['a gpmd telemetry track (action camera GPS stream)', clip([trak(), trak({ stsdEntry: box('gpmd', zeros(6), u16(1)) })])],
+  ['a camm camera-motion track (360 camera GPS stream)', clip([trak(), trak({ stsdEntry: box('camm', zeros(6), u16(1)) })])],
+  ['an XMP packet names the place in words', clip([box('udta', box('XMP_', xmpPaquet('Iptc4xmpCore:Location="Gounghin" photoshop:City="Ouagadougou"'))), trak()])],
+  ['a mebx track declares location.ISO6709 with no Apple prefix', clip([trak(), trak({ stsdEntry: mebx('location.ISO6709') })])],
 ];
 
 /** Clean clips: each MUST be stored and read back byte-identical. */
