@@ -251,6 +251,18 @@ const STORAGE_BATCH_MAX = 128;
 const ORDERS_PAGE_MAX = 100;
 
 /**
+ * An order with nothing left to happen on its road, read off the marks this
+ * book keeps: his refusal or the founder's cancel, the rider's refusal at
+ * pickup, the delivery — or his confirmed return once its unit is no longer
+ * on its way back to the counter. Anything else is still on the road (a
+ * parcel refused at the buyer's door travels back until he confirms it).
+ */
+function commandeFinie(marques: ReadonlyMap<string, unknown>, orderId: string): boolean {
+  if (marques.has(`${REFUS_PREFIX}${orderId}`) || marques.has(`${PICKUP_REFUS_PREFIX}${orderId}`) || marques.has(`${LIVRAISON_PREFIX}${orderId}`)) return true;
+  return marques.has(`${RETOUR_PREFIX}${orderId}`) && (marques.get(rayonDe(orderId)) as { status?: string } | undefined)?.status !== 'pending';
+}
+
+/**
  * ETIQUETTE-FOURNISSEUR-1 — EACH ORDER FILED UNDER ITS SUPPLIER,
  * `commandefournisseur:{supplierId, escaped}:{orderId}`, beside the order
  * row, written in the SAME put that registers it. His refresh then lists his
@@ -1312,6 +1324,30 @@ export class FulfillmentDO {
             (marques.get(rayonDe(id)) as { status?: string } | undefined)?.status === 'pending',
         ),
       });
+    }
+
+    /**
+     * INTERNAL — his orders of ONE product that are not finished (see
+     * `commandeFinie`). The delete of a product asks this first: a paid order
+     * still needs its product after payment — the stock count, a refused
+     * unit's return to sale. Read through his labels, like `/mine`.
+     */
+    if (request.method === 'POST' && pathname === '/commandes-ouvertes') {
+      const body = (await request.json().catch(() => null)) as { supplierId?: unknown; productVersionId?: unknown } | null;
+      const supplierId = body?.supplierId;
+      const pv = body?.productVersionId;
+      if (typeof supplierId !== 'string' || supplierId === '' || typeof pv !== 'string' || pv === '') {
+        return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
+      }
+      const ids = await this.commandesDe(supplierId);
+      const lus = await this.lireParCles(ids.map((id) => `${ORDER_PREFIX}${id}`));
+      const siennes = ids.filter((id) => {
+        const r = lus.get(`${ORDER_PREFIX}${id}`) as PaidOrderRecord | undefined;
+        return r !== undefined && r.supplierResolved && r.supplierId === supplierId && r.productVersionId === pv;
+      });
+      const fins = [REFUS_PREFIX, PICKUP_REFUS_PREFIX, LIVRAISON_PREFIX, RETOUR_PREFIX];
+      const marques = await this.lireParCles(siennes.flatMap((id) => fins.map((p) => `${p}${id}`).concat(rayonDe(id))));
+      return Response.json({ ok: true, orderIds: siennes.filter((id) => !commandeFinie(marques, id)) });
     }
 
     /** THE OPS READ — every paid order, supplier ids included. The ROUTER

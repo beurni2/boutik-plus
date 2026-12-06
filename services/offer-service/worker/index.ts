@@ -309,6 +309,36 @@ async function colisEnAttente(env: Env, offerId: string): Promise<{ ids: string[
   return { ids: body.orderIds.filter((id): id is string => typeof id === 'string' && id !== '') };
 }
 
+/**
+ * The same join, for the delete: his orders of the offer's product that are
+ * not finished yet. A book that does not answer refuses the delete (503)
+ * rather than let it run blind; an offer already gone answers 404.
+ */
+async function commandesOuvertes(env: Env, offerId: string): Promise<{ ids: string[] } | { refus: Response }> {
+  const eRes = await offerRouter.fetch(new Request(`https://do/offers/entree?offerId=${encodeURIComponent(offerId)}`), env);
+  if (eRes.status === 404) return { refus: Response.json({ error: 'not_found' }, { status: 404 }) };
+  const entry = (await eRes.json().catch(() => null)) as { product?: { id?: unknown; supplierId?: unknown } } | null;
+  const pv = entry?.product?.id;
+  const supplierId = entry?.product?.supplierId;
+  if (eRes.status !== 200 || typeof pv !== 'string' || typeof supplierId !== 'string') {
+    return { refus: Response.json({ error: 'offre_indisponible' }, { status: 503 }) };
+  }
+  const book = env.FULFILLMENT.get(env.FULFILLMENT.idFromName(BOOK_NAME));
+  let res: Response;
+  try {
+    res = await book.fetch(
+      new Request('https://do/commandes-ouvertes', { method: 'POST', body: JSON.stringify({ supplierId, productVersionId: pv }) }),
+    );
+  } catch {
+    return { refus: Response.json({ error: 'carnet_indisponible' }, { status: 503 }) };
+  }
+  const body = (await res.json().catch(() => null)) as { ok?: unknown; orderIds?: unknown } | null;
+  if (res.status !== 200 || body?.ok !== true || !Array.isArray(body.orderIds)) {
+    return { refus: Response.json({ error: 'carnet_indisponible' }, { status: 503 }) };
+  }
+  return { ids: body.orderIds.filter((id): id is string => typeof id === 'string' && id !== '') };
+}
+
 interface Env extends SupplyReadAuthEnv, AttestedSuppliersEnv {
   OFFER: DurableObjectNamespace;
   /** ORDER-PAID-WIRE-1c — the paid-order book (one singleton instance). */
@@ -1063,7 +1093,27 @@ async function handle(request: Request, env: Env): Promise<Response> {
 
     // POST /offers/delete — OFFER-DELETE-1 (founder feature 2026-07-27). A
     // WRITE like the two above: the gate has already run; same key, same 401.
-    if (request.method === 'POST' && pathname === '/offers/delete') return offerRouter.fetch(request, env);
+    // NOT WHILE ONE OF ITS ORDERS IS ON THE ROAD: asked of the book BEFORE any
+    // removal, so a refusal leaves the offer and its journal exactly as they
+    // were. An offer already gone walks on — the replay of a half-finished
+    // delete must still converge.
+    if (request.method === 'POST' && pathname === '/offers/delete') {
+      const raw = await request.text();
+      let offerId = '';
+      try {
+        const body = JSON.parse(raw) as { offerId?: unknown } | null;
+        if (typeof body?.offerId === 'string') offerId = body.offerId;
+      } catch { /* the DO's validation owns malformed */ }
+      if (offerId !== '') {
+        const ouvertes = await commandesOuvertes(env, offerId);
+        if ('refus' in ouvertes) {
+          if (ouvertes.refus.status !== 404) return ouvertes.refus;
+        } else if (ouvertes.ids.length > 0) {
+          return Response.json({ error: 'commande_ouverte' }, { status: 409 });
+        }
+      }
+      return offerRouter.fetch(new Request(request.url, { method: 'POST', headers: request.headers, body: raw }), env);
+    }
 
 
     // GET /offers (the founder's admin list, any supplier by id) is a GET, so

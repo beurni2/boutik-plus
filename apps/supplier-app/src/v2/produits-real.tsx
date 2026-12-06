@@ -334,7 +334,7 @@ export function SProduitsReal({ st, d, supplierId, cache }: {
   // a server echo, ON PURPOSE — on an idempotent replay (first answer lost in
   // transit) the entry is already gone but the row still names its photos, so
   // the retry still cleans them.
-  const deleteOpen = async (): Promise<boolean | 'reservee'> => {
+  const deleteOpen = async (): Promise<boolean | 'reservee' | 'ouverte'> => {
     if (service === null || openOffer === null) return false;
     const res = await service.deleteOffer({
       commandId: mintCommandId(),
@@ -346,6 +346,11 @@ export function SProduitsReal({ st, d, supplierId, cache }: {
     // the network. The hold lapses on its own within a quarter of an hour.
     if (!res.ok && res.cause === 'http' && /^HTTP 409\b/.test(res.reason) && res.reason.includes('"unite_reservee"')) {
       return 'reservee';
+    }
+    // An order of this product is still on the road: refused by name too, and
+    // the fiche says so — a retry cannot succeed until that order ends.
+    if (!res.ok && res.cause === 'http' && /^HTTP 409\b/.test(res.reason) && res.reason.includes('"commande_ouverte"')) {
+      return 'ouverte';
     }
     if (!res.ok) return false;
     // F-68 — the photos that did not go are KEPT and SAID (see `photosRestantes`),

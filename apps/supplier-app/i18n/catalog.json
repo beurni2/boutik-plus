@@ -978,6 +978,12 @@
     "screenClass": "status"
   },
   {
+    "key": "produits.supprimer_commande_ouverte",
+    "fr": "Une commande de ce produit est encore en route. Vous pourrez le supprimer quand elle sera terminée.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
     "key": "produits.stock_gele",
     "fr": "Le stock n’a pas été confirmé depuis trop longtemps. Les revendeuses ne voient plus cette offre.",
     "register": "neutral",
