@@ -253,6 +253,23 @@ capture imaging-architecture-positive pass node scripts/gates/imaging-architectu
 log "gate: imaging-architecture — NEGATIVE FIXTURE (tensorflow dep + onnx import, must fail)"
 capture imaging-architecture-negative fail node scripts/gates/imaging-architecture.mjs gates/fixtures/negative/imaging-architecture
 
+# A run over the whole product reads the ROOT manifest too, and no fixture run
+# does (platform's no-ML gate keeps the same rule). This builds a throwaway
+# layout with stub product roots and a root manifest carrying one banned dev
+# dependency, and requires a refusal.
+log "gate: imaging-architecture — a banned dependency in the ROOT manifest only (must fail)"
+IMG_TMP="$(mktemp -d)"
+cleanup_img() { rm -rf "$IMG_TMP"; }
+trap cleanup_img EXIT
+for dir in apps services packages; do
+  mkdir -p "$IMG_TMP/$dir"
+  printf 'export const stub = 0;\n' > "$IMG_TMP/$dir/stub.ts"
+done
+printf '{\n  "name": "root-manifest-probe",\n  "private": true,\n  "devDependencies": { "@tensorflow/tfjs": "4.22.0" }\n}\n' > "$IMG_TMP/package.json"
+capture imaging-architecture-negative-root-manifest fail bash -c 'cd "$1" && node "$2/scripts/gates/imaging-architecture.mjs"' _ "$IMG_TMP" "$ROOT"
+cleanup_img
+trap - EXIT
+
 log "gate: no-wallet-no-funds — repo source (must pass)"
 capture no-wallet-no-funds-positive pass node scripts/gates/no-wallet-no-funds.mjs
 

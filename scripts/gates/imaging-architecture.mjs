@@ -73,7 +73,12 @@ export const PATTERNS = BANNED_LIBS.map((lib) => ({
 if (isMainModule) {
   const args = process.argv.slice(2);
   const roots = args.length > 0 ? args : DEFAULT_ROOTS;
-  const manifestRoots = roots;
+  /* The ROOT manifest sits under no product root, so a run that covers the
+     whole product reads it as well (the same test scan.mjs uses for its layout
+     check, and platform's no-ML gate already applies); a fixture run reads
+     exactly what it names. */
+  const wholeProduct = args.length === 0 || DEFAULT_ROOTS.every((r) => roots.includes(r));
+  const manifestRoots = wholeProduct ? ['package.json', ...roots] : roots;
 
   // (a) dependency scan over workspace package manifests
   const problems = [];
