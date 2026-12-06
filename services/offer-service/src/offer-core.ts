@@ -346,7 +346,10 @@ export type CreateOfferDecision =
         | 'too_many_asset_refs'
         | 'commission_leaves_no_net'
         /** CLE-FONDATEUR-1 (F-34) — the product version is already a LIVE offer's. */
-        | 'product_version_taken';
+        | 'product_version_taken'
+        /** MODE-VENDEUR-SEUL — only the seller-held supply mode is published;
+         *  the platform-owned mode stays behind its build gate (B+9). */
+        | 'supply_mode_gated';
       readonly floor?: number;
       /** On `too_many_asset_refs`: the cap and what was actually presented — the caller can read why. */
       readonly max?: number;
@@ -444,6 +447,13 @@ export function decideCreateOffer(
     throw new OfferAvailableError(`declared available must be an integer ≥ 0: ${JSON.stringify(cmd.available)}`);
   }
   const product = ProductVersionSchema.parse(cmd.product); // boundary validation — never trust the wire
+  // MODE-VENDEUR-SEUL — the canon types both supply modes, but only the
+  // seller-held one is built: a platform-owned product is the PackLab layer,
+  // build-gated (B+9). Refused here, inside the one create decision, so no
+  // caller and no future screen can publish it before its gate opens.
+  if (product.supplyMode !== 'SELLER_HELD') {
+    return { decision: { status: 'refused', reason: 'supply_mode_gated' } };
+  }
   // Images: boundary-validate the canon shape, then CAP THE WIRE REFS HERE — at
   // the create command, never at the wire (founder ruling). The refusal is TYPED
   // and names both numbers; the array is NEVER truncated, because dropping a
