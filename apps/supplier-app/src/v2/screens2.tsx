@@ -20,10 +20,11 @@ import type { SellerNetLine } from '../supply/preview';
 import { disabled, type A, type S } from './machine';
 import { t as tr } from '../i18n';
 import {
-  Banner, BtnSoft, C07BtnPrimary, Card, CartePhotos, ChipCategory, CochePhotos, HeaderStacked, PhotoViewer,
+  Banner, BtnSoft, C07BtnPrimary, Card, ChipCategory, HeaderStacked, PhotoViewer,
   Icon, IconTile, Input, MoneyBreakdown, Overline,
   ProgressDots, Stepper, WizardFooter,
 } from './components';
+import { CartePhotos, CochePhotos } from './carte-photos';
 
 type D = (a: A) => void;
 
