@@ -2812,7 +2812,43 @@ export async function handleSupplierContactsList(env: FulfillmentEnv): Promise<R
  *
  * A missing/malformed Authorization answers the SAME 401 shape an unknown
  * code answers — the door never says which part was wrong.
+ *
+ * CORPS-BORNE-FOURNISSEUR — the body is BOUNDED BEFORE ANYTHING READS IT, the
+ * rule Shop+'s storefront Worker already keeps (its `bornerCorps` and
+ * `CORPS_MAX`, copied rather than imported): a declared length over the cap
+ * is refused at once, an undeclared one is counted as it streams and refused
+ * the byte it crosses. Every act here carries a few hundred bytes (the
+ * readiness proof names its photo by reference), so a body past the cap is
+ * never an act — and the one book every supplier shares never parses it.
  */
+const CORPS_MAX = 64 * 1024;
+
+async function lireBorne(request: Request, max: number): Promise<Uint8Array | null> {
+  const declared = Number(request.headers.get('Content-Length') ?? Number.NaN);
+  if (Number.isFinite(declared) && declared > max) return null;
+  if (request.body === null) return new Uint8Array(0);
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
+
 export async function forwardSupplierAct(
   request: Request,
   env: FulfillmentEnv,
@@ -2821,7 +2857,16 @@ export async function forwardSupplierAct(
   const auth = request.headers.get('Authorization') ?? '';
   const code = auth.startsWith('Bearer ') ? auth.slice('Bearer '.length).trim() : '';
   if (code === '') return Response.json({ ok: false, reason: 'unauthorized' }, { status: 401 });
-  const raw: unknown = request.method === 'GET' ? null : await request.json().catch(() => null);
+  let raw: unknown = null;
+  if (request.method !== 'GET') {
+    const bytes = await lireBorne(request, CORPS_MAX);
+    if (bytes === null) return Response.json({ ok: false, reason: 'body_too_large' }, { status: 413 });
+    try {
+      raw = JSON.parse(new TextDecoder().decode(bytes));
+    } catch {
+      raw = null;
+    }
+  }
   // THE BEARER ALWAYS WINS: `code` is set AFTER the spread, so a body that
   // smuggles its own `code` field cannot substitute the authenticated one —
   // the identity is the header, never a body byte.
