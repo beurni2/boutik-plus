@@ -1883,6 +1883,44 @@ export class FulfillmentDO {
     }
 
     /**
+     * « LE COURSIER NE REVIENT PAS » — HIS act, sent only after Séra annulled
+     * the first rider's stall check (its own door answered `annule`, and the
+     * course has a fresh pickup code). The handover this book wrote on the
+     * supplier's confirmed code is cleared for every article of the parcel, so
+     * his card is « prête » again with the box for the next rider's code. Only
+     * the handover mark goes: no stock, no money, no other mark.
+     *
+     * Refused by name: an order this book does not know; a parcel whose every
+     * article ended at the stall (his refusal or the founder's cancel, the
+     * rider's refusal at pickup) — one that ended alone keeps its marks and
+     * its mates go on; a parcel already past the stall (delivered, refused at
+     * the buyer's door, returned) — it did leave his hands. Nothing left to
+     * clear answers the same `ok`, naming no article.
+     */
+    if (request.method === 'POST' && pathname === '/order/coursier-absent') {
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      const orderId = body?.['orderId'];
+      if (typeof orderId !== 'string' || orderId === '' || orderId.length > 256 || Object.keys(body ?? {}).length !== 1) {
+        return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
+      }
+      const order = await this.state.storage.get<PaidOrderRecord>(`${ORDER_PREFIX}${orderId}`);
+      if (order === undefined) return Response.json({ ok: false, reason: 'unknown_order' }, { status: 404 });
+      // The same parcel the stall check handed over (see `/ramassage/verify`).
+      const membres = order.supplierResolved ? await this.membresDuColis(order, order.supplierId) : [orderId];
+      // An article that ended at the stall keeps its marks; the parcel's others go on.
+      const fins = await this.lireParCles(membres.flatMap((id) => [`${REFUS_PREFIX}${id}`, `${PICKUP_REFUS_PREFIX}${id}`]));
+      const vivants = membres.filter((id) => !fins.has(`${REFUS_PREFIX}${id}`) && !fins.has(`${PICKUP_REFUS_PREFIX}${id}`));
+      if (vivants.length === 0) return Response.json({ ok: false, reason: 'commande_finie' }, { status: 409 });
+      const route = [LIVRAISON_PREFIX, PORTE_REFUS_PREFIX, RETOUR_PREFIX];
+      const parti = await this.lireParCles(vivants.flatMap((id) => route.map((p) => `${p}${id}`)));
+      if (parti.size > 0) return Response.json({ ok: false, reason: 'past_stall' }, { status: 409 });
+      const remises = await this.lireParCles(vivants.map((id) => `${HANDOVER_PREFIX}${id}`));
+      const effaces = vivants.filter((id) => remises.has(`${HANDOVER_PREFIX}${id}`));
+      if (effaces.length > 0) await this.state.storage.delete(effaces.map((id) => `${HANDOVER_PREFIX}${id}`));
+      return Response.json({ ok: true, orderIds: effaces });
+    }
+
+    /**
      * REMBOURSABLE-1 (AUDIT-B+2 F-02) — « ANNULER ET REMBOURSER », the
      * founder's own cancellation of a paid order (his ops key, checked at the
      * router). B6.1: « timeout → refund saga »; B+I-13: « No seller-caused
@@ -3071,4 +3109,14 @@ export async function handleOrderRetirer(request: Request, env: FulfillmentEnv):
 export async function handleOrderAnnuler(request: Request, env: FulfillmentEnv): Promise<Response> {
   const stub = env.FULFILLMENT.get(env.FULFILLMENT.idFromName(BOOK_NAME));
   return stub.fetch(new Request('https://do/order/annuler', { method: 'POST', body: await request.text() }));
+}
+
+/**
+ * « Le coursier ne revient pas » — forward HIS clearing of a parcel's handover
+ * (ops-gated at the composition root). The body crosses verbatim so the
+ * object's exact-key check refuses a smuggled field by name.
+ */
+export async function handleOrderCoursierAbsent(request: Request, env: FulfillmentEnv): Promise<Response> {
+  const stub = env.FULFILLMENT.get(env.FULFILLMENT.idFromName(BOOK_NAME));
+  return stub.fetch(new Request('https://do/order/coursier-absent', { method: 'POST', body: await request.text() }));
 }

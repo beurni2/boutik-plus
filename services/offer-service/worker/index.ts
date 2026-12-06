@@ -1,5 +1,5 @@
 import offerRouter, { OfferDO } from './offer-do.js';
-import { BOOK_NAME, FulfillmentDO, ORDER_ID_MINTED, champRefuse, nomDErreur, forwardOpsCodeAdmin, forwardSupplierAct, handleDeliveredIntake, handleOrderConfirmedIntake, handleRefusedIntake, handleOrderAnnuler, handleOrderEvidence, handleOrderRetirer, handlePaidOrdersList, handleRelance, handleSupplierCodesList, handleSupplierContactSet, handleSupplierContactsList, resolveSupplierIdByCode, supplierHasActiveCode } from './fulfillment-do.js';
+import { BOOK_NAME, FulfillmentDO, ORDER_ID_MINTED, champRefuse, nomDErreur, forwardOpsCodeAdmin, forwardSupplierAct, handleDeliveredIntake, handleOrderConfirmedIntake, handleRefusedIntake, handleOrderAnnuler, handleOrderCoursierAbsent, handleOrderEvidence, handleOrderRetirer, handlePaidOrdersList, handleRelance, handleSupplierCodesList, handleSupplierContactSet, handleSupplierContactsList, resolveSupplierIdByCode, supplierHasActiveCode } from './fulfillment-do.js';
 import { StockHoldMessageV1Schema, StockReleaseMessageV1Schema } from '@platform/contracts';
 import { CORRELATION_HEADER, createLogger, makeHealthFetch, type LogSink } from '@boutik/observability';
 import { makeSupplyFetch, OPAQUE_MEDIA_REF, SERVICE_NAME } from '../src/supply-endpoint.js';
@@ -494,7 +494,7 @@ const ROUTES = new Set([
   '/fulfillment/stock-hold', '/fulfillment/stock-hold/release',
   '/fulfillment/orders', '/fulfillment/order-evidence', '/fulfillment/repere-audio',
   '/fulfillment/supplier-contact', '/fulfillment/supplier-contacts', '/fulfillment/relance',
-  '/fulfillment/order/retirer', '/fulfillment/order/annuler',
+  '/fulfillment/order/retirer', '/fulfillment/order/annuler', '/fulfillment/order/coursier-absent',
   '/offers/inventaire', '/offers/stock', '/offers/stock/attente', '/offers/prolonger', '/offers/journal',
   '/fulfillment/supplier-codes', '/fulfillment/supplier-code', '/fulfillment/supplier/effacer',
   '/fulfillment/supplier-code/revoke', '/fulfillment/supplier-acces/suite', '/fulfillment/supplier-code/reveal',
@@ -845,6 +845,13 @@ async function handle(request: Request, env: Env): Promise<Response> {
       const refused = await rejectUnauthorizedBearer(request, env.FULFILLMENT_OPS_SECRET, env.FULFILLMENT_OPS_SECRET_NEXT);
       if (refused) return refused;
       return handleOrderAnnuler(request, env);
+    }
+    // « Le coursier ne revient pas » — HIS credential alone, like the two
+    // doors above: it clears what the supplier's own confirmed code wrote.
+    if (request.method === 'POST' && fp === '/fulfillment/order/coursier-absent') {
+      const refused = await rejectUnauthorizedBearer(request, env.FULFILLMENT_OPS_SECRET, env.FULFILLMENT_OPS_SECRET_NEXT);
+      if (refused) return refused;
+      return handleOrderCoursierAbsent(request, env);
     }
     // ═══ READINESS-WIRE-1b-i — THE PERSONAL CODE DOOR (founder ruling
     // 2026-08-02: authoring is HIS webapp alone; suppliers are fulfillment-
