@@ -1,0 +1,464 @@
+import React from 'react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { mountEcran, storage, wire, wiredEnv, type Route, type Screen } from './rendu';
+import { SZoneCoursiers } from '../src/coursiers/zone';
+import { ConfierCoursier } from '../src/commandes/confier';
+import type { PaidOrderRow } from '../src/operations/service';
+import type { LivraisonRow } from '../src/operations/dispatch-service';
+
+/**
+ * ═══ RENDU-RÉEL — « Le coursier ne revient pas », driven ═══
+ *
+ * The first rider checked the parcel at the stall and never came back. Séra
+ * keeps the course with him (the take-back answers `pickup_verified_not_sealed`)
+ * and Confier cannot give it to another rider (the assign answers the same).
+ * The founder's way out: « Le coursier ne revient pas », a confirm step that
+ * says what it does, then TWO doors in order — Séra annuls the stall check
+ * and takes the course back with a fresh pickup code, then his own order
+ * book clears the handover the supplier's confirmed code wrote, so the
+ * supplier's card takes the next rider's code. « C'est fait » is said only
+ * after both answered; when the book half fails, only that half is retried.
+ *
+ * ⚠ The Séra stand-in answers only in the forms Séra's own suite recorded
+ * (the harness fails the walk otherwise). The book's door is pinned on real
+ * workerd by `services/offer-service/test/coursier-absent.e2e.test.ts`; its
+ * outage here is a 503 that names no reason, the network's and not the
+ * door's. No app code is stubbed. Appearance is NOT claimed here.
+ *
+ * The four questions: the tree survives every tap · the button is present,
+ * pressable and CALLS Séra then the book, only after the confirm · each
+ * refusal is said and leaves a way out · he reaches the next step: the
+ * course off the rider, and in Confier the course given to another rider.
+ */
+
+const CLE_SERA = 'cle-sera-test';
+const CLE_OPS = 'cle-ops-test';
+const T = '2026-12-06T09:00:00.000Z';
+const LOC = { directions: '', landmark: "À l'échangeur", maskedRelay: '', zone: 'Zogona' };
+const WIN = { start: T, end: '2026-12-06T15:00:00.000Z' };
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+const VERIFIE = 'Le coursier a déjà vérifié le colis : la course continue avec lui.';
+const POINTEUR = "S'il ne revient pas, vous pouvez annuler sa vérification.";
+const BOUTON = 'Le coursier ne revient pas';
+const CONFIRMER = "Faites-le seulement si le colis est encore chez le fournisseur. Sa vérification est annulée, et le prochain coursier reçoit un nouveau code d'enlèvement.";
+const FAIT = "C'est fait : sa vérification est annulée. La course revient dans « Prêt à livrer », vous pouvez la confier à un autre coursier.";
+const RIEN = "Rien n'a été vérifié chez le fournisseur. Utilisez « Reprendre ».";
+const ECHEC = "Ça n'a pas marché. Réessayez.";
+const EN_COURSE = 'Ce coursier a encore une course ou un colis. Son code ne peut pas changer avant la fin.';
+const LEAD = 'Un coursier a déjà vérifié ce colis chez le fournisseur.';
+const PLUS_LIBRE = 'Ce coursier n’est plus libre. Choisissez-en un autre.';
+
+type Absent = 'annule' | 'rien' | 'scelle' | 'muet' | 'cle';
+
+function file(orderId: string, taskId: string): Record<string, unknown> {
+  return { admittedAt: T, location: LOC, orderId, taskId, window: WIN };
+}
+function affectation(orderId: string, taskId: string, assignmentId: string, riderId = 'rider-absent'): Record<string, unknown> {
+  return {
+    ackDeadline: T, assignedAt: T, assignmentId, correlationId: `corr-${assignmentId}`, dispatcherId: 'fondateur',
+    lease: { riderId, taskId, version: 1 }, orderId, riderId, status: 'acknowledged', taskId,
+  };
+}
+const RIDER_LIBRE = {
+  assignable: true,
+  certified: true,
+  displayName: 'Awa',
+  phoneAlias: 'alias-awa',
+  privacyAck: { ackAt: T, noticeVersion: 'privacy-notice.v1' },
+  riderId: 'rider-awa',
+  shift: { confirmedBy: 'server', startedAt: T, status: 'on_shift' },
+};
+
+/**
+ * Séra's board and its doors as ONE book, answering in recorded forms. The
+ * course `ord-paye` is paid (the retire keeps it), its rider checked the
+ * parcel at the stall (the take-back and the assign answer
+ * `pickup_verified_not_sealed`). `absent`: how its « coursier absent » door
+ * answers, in turn; `annule` takes the course off the rider, and the same
+ * command id again is Séra's duplicate.
+ */
+function sera(init: { absent: Absent[]; confiee: boolean }): { routes: Route[] } {
+  const etat = {
+    assignments: init.confiee ? [affectation('ord-paye', 'task-p', 'asg-p')] : [],
+    queued: init.confiee ? [] : [file('ord-paye', 'task-p')],
+    verifie: true,
+  };
+  const annules = new Set<string>();
+  const reponses = [...init.absent];
+  const stops = (a: Record<string, unknown>) =>
+    ['ramassage', 'livraison'].map((kind) => ({ stopId: `${kind}-${String(a['assignmentId'])}`, kind, assignmentId: a['assignmentId'], taskId: a['taskId'], orderId: a['orderId'] }));
+  const manifestes = () =>
+    Object.fromEntries(
+      etat.assignments.map((a) => {
+        const s = stops(a);
+        return [a['riderId'] as string, {
+          id: `man-${String(a['riderId'])}`, riderId: a['riderId'], version: 1, orderedStops: s.map((x) => x.stopId), custodyInventory: [], status: 'active',
+          stops: s, currentStop: s[0], custodyReadings: [{ orderId: a['orderId'], reading: 'inconnue', asOf: null }],
+        }];
+      }),
+    );
+  return {
+    routes: [
+      (path) => (path === '/ops/riders' ? { status: 200, json: { ok: true, riders: [] } as never } : null),
+      (path) => (path === '/ops/rider-codes' ? { status: 200, json: { ok: true, codes: [] } as never } : null),
+      (path) =>
+        path === '/ops/board'
+          ? {
+              status: 200,
+              json: {
+                ok: true,
+                board: {
+                  queued: etat.queued, riders: init.confiee ? [] : [RIDER_LIBRE], assignments: etat.assignments, aReprogrammer: [], enDeuxiemePassage: [],
+                  manifestes: manifestes(), finDeService: {}, colisEnCourse: {},
+                },
+              } as never,
+            }
+          : null,
+      (path, body) => {
+        if (path !== '/ops/order/retirer') return null;
+        if (typeof body?.['command_id'] !== 'string' || typeof body?.['orderId'] !== 'string') return { status: 400, json: { ok: false, reason: 'malformed' } };
+        return { status: 409, json: { ok: false, reason: 'commande_payee_en_cours', orderIds: [body['orderId'] as string] } };
+      },
+      (path, body) => {
+        if (path !== '/ops/assignment/take-back') return null;
+        if (body?.['custodyNotBegun'] !== true) return { status: 428, json: { ok: false, reason: 'custody_bound_not_asserted' } };
+        const a = etat.assignments.find((x) => x['assignmentId'] === body['assignmentId']);
+        if (a === undefined) return { status: 404, json: { ok: false, reason: 'unknown_assignment' } };
+        if (etat.verifie) return { status: 409, json: { ok: false, reason: 'pickup_verified_not_sealed', orderIds: [a['orderId'] as string] } };
+        // Nothing checked at the stall any more: « Reprendre » takes it back, as its own walk records.
+        etat.assignments = etat.assignments.filter((x) => x !== a);
+        return {
+          status: 200,
+          json: {
+            ok: true, duplicate: false, leaseReleased: true,
+            assignment: {
+              assignmentId: a['assignmentId'], taskId: a['taskId'], orderId: a['orderId'], riderId: a['riderId'],
+              status: 'taken_back_by_dispatch', takenBackAt: T, takenBackBy: 'fondateur',
+            },
+          },
+        };
+      },
+      (path, body) => {
+        if (path !== '/ops/assign') return null;
+        if (typeof body?.['command_id'] !== 'string' || typeof body?.['taskId'] !== 'string' || typeof body?.['riderId'] !== 'string') {
+          return { status: 400, json: { ok: false, reason: 'malformed' } };
+        }
+        if (etat.verifie) return { status: 409, json: { ok: false, reason: 'pickup_verified_not_sealed', orderIds: ['ord-paye'] } };
+        const assignment = affectation('ord-paye', body['taskId'] as string, 'asg-2', body['riderId'] as string);
+        etat.queued = [];
+        etat.assignments = [assignment];
+        return {
+          status: 200,
+          json: {
+            ok: true, duplicate: false,
+            assignment: { ...assignment, status: 'active_unacknowledged' },
+            lease: { correlationId: 'corr-asg-2', eligibilityCheckedAt: T, expiresAt: T, grantedAt: T, riderId: body['riderId'], status: 'active', taskId: body['taskId'], version: 1 },
+          },
+        };
+      },
+      (path, body) => {
+        if (path !== '/ops/course/coursier-absent') return null;
+        if (typeof body?.['command_id'] !== 'string' || body['command_id'] === '' || typeof body?.['orderId'] !== 'string' || body['orderId'] === '') {
+          return { status: 400, json: { ok: false, reason: 'malformed' } };
+        }
+        if (annules.has(body['command_id'] as string)) return { status: 200, json: { ok: true, status: 'annule', orderIds: ['ord-paye'], duplicate: true } };
+        const r = reponses.shift() ?? 'annule';
+        if (r === 'cle') return { status: 401, json: { error: 'unauthorized' } };
+        if (r === 'rien') {
+          // Nothing is checked at the stall now: the assign and the take-back go through.
+          etat.verifie = false;
+          return { status: 409, json: { ok: false, reason: 'pickup_not_verified' } };
+        }
+        if (r === 'scelle') return { status: 409, json: { ok: false, reason: 'custody_begun', orderIds: ['ord-paye'] } };
+        if (r === 'muet') return { status: 503, json: { ok: false, reason: 'custody_unreachable' } };
+        annules.add(body['command_id'] as string);
+        etat.verifie = false;
+        // Taken back like « Reprendre »: off the rider, back to be confided again.
+        etat.assignments = [];
+        return { status: 200, json: { ok: true, status: 'annule', orderIds: ['ord-paye'] } };
+      },
+    ],
+  };
+}
+
+/** His order book's door: `ok` clears, `panne` is an outage (no answer the door would give). */
+function carnet(reponses: ('ok' | 'panne')[]): Route {
+  const suite = [...reponses];
+  return (path, body) => {
+    if (path !== '/fulfillment/order/coursier-absent') return null;
+    if (typeof body?.['orderId'] !== 'string' || Object.keys(body).length !== 1) return { status: 400, json: { ok: false, reason: 'malformed' } };
+    return (suite.shift() ?? 'ok') === 'ok' ? { status: 200, json: { ok: true, orderIds: [body['orderId'] as string] } } : { status: 503, json: {} };
+  };
+}
+
+beforeEach(() => {
+  wiredEnv();
+  process.env['EXPO_PUBLIC_SERA_LOGISTICS_BASE'] = 'http://logistics.test';
+  storage({ 'boutik.coursiers.cle': CLE_SERA, 'boutik.operateur.cle': CLE_OPS });
+});
+afterEach(() => {
+  delete (globalThis as { fetch?: unknown }).fetch;
+});
+
+/** The desk's road to the « déjà vérifié » state: retire refused (paid), « Reprendre », his answer, Séra's refusal. */
+async function jusquaVerifie(screen: Screen): Promise<void> {
+  await screen.press('Retirer cette course');
+  await screen.press('Oui, retirer');
+  await screen.press('Reprendre');
+  await screen.press('Non, reprendre la course');
+  expect(screen.shows(VERIFIE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+}
+
+describe('« Le coursier ne revient pas » on the riders desk', () => {
+  it('the line and the button stand under « déjà vérifié »; the first tap only asks; the confirm calls Séra then his book, says it is done, and the board no longer has the course on a rider', async () => {
+    const { routes } = sera({ absent: ['annule'], confiee: true });
+    const w = wire([...routes, carnet(['ok'])]);
+    const screen = await mountEcran(<SZoneCoursiers />);
+    await screen.settle();
+    await jusquaVerifie(screen);
+    const seraAbs = () => w.calls.filter((c) => c.path === '/ops/course/coursier-absent');
+    const livre = () => w.calls.filter((c) => c.path === '/fulfillment/order/coursier-absent');
+
+    expect(screen.shows(POINTEUR)).toBe(true);
+    await screen.press(BOUTON);
+    expect(seraAbs().length, 'the first tap asks; it sends nothing').toBe(0);
+    expect(screen.shows(CONFIRMER)).toBe(true);
+    expect(screen.canPress('Retour')).toBe(true);
+
+    const lectures = w.calls.filter((c) => c.path === '/ops/board').length;
+    await screen.press(BOUTON);
+    await screen.settle();
+    expect(seraAbs().map((c) => c.body), 'Séra is asked once, with the order and a fresh command id').toEqual([{ command_id: expect.stringMatching(UUID_V4), orderId: 'ord-paye' }]);
+    expect(seraAbs()[0]!.headers['authorization']).toBe(`Bearer ${CLE_SERA}`);
+    expect(livre().map((c) => c.body), 'then his book, with the order alone').toEqual([{ orderId: 'ord-paye' }]);
+    expect(livre()[0]!.headers['authorization'], 'his console key, never the Séra key').toBe(`Bearer ${CLE_OPS}`);
+    expect(w.calls.findIndex((c) => c.path === '/ops/course/coursier-absent')).toBeLessThan(w.calls.findIndex((c) => c.path === '/fulfillment/order/coursier-absent'));
+    expect(screen.shows(FAIT), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(w.calls.filter((c) => c.path === '/ops/board').length, 'the BOARD is asked again').toBeGreaterThan(lectures);
+    expect(screen.shows('Aucune course sur le tableau.'), 'the course is off the rider').toBe(true);
+    expect(screen.shows(ECHEC)).toBe(false);
+    screen.unmount();
+  });
+
+  it('« Retour » at the confirm step sends nothing and brings the button back', async () => {
+    const { routes } = sera({ absent: ['annule'], confiee: true });
+    const w = wire([...routes, carnet(['ok'])]);
+    const screen = await mountEcran(<SZoneCoursiers />);
+    await screen.settle();
+    await jusquaVerifie(screen);
+    await screen.press(BOUTON);
+    await screen.press('Retour');
+    expect(w.calls.filter((c) => c.path === '/ops/course/coursier-absent' || c.path === '/fulfillment/order/coursier-absent').length).toBe(0);
+    expect(screen.shows(CONFIRMER)).toBe(false);
+    expect(screen.canPress(BOUTON)).toBe(true);
+    screen.unmount();
+  });
+
+  it('nothing was checked at the supplier: the line says so, his book is not asked, and « Reprendre » is there to use', async () => {
+    const { routes } = sera({ absent: ['rien'], confiee: true });
+    const w = wire([...routes, carnet(['ok'])]);
+    const screen = await mountEcran(<SZoneCoursiers />);
+    await screen.settle();
+    await jusquaVerifie(screen);
+    await screen.press(BOUTON);
+    await screen.press(BOUTON);
+    await screen.settle();
+    expect(screen.shows(RIEN), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(w.calls.filter((c) => c.path === '/fulfillment/order/coursier-absent').length).toBe(0);
+    expect(screen.shows(FAIT)).toBe(false);
+    expect(screen.canPress('Reprendre'), 'the act the line points to').toBe(true);
+    await screen.press('Reprendre');
+    await screen.press('Non, reprendre la course');
+    await screen.settle();
+    expect(w.calls.filter((c) => c.path === '/ops/assignment/take-back').length, 'the take-back was asked again').toBe(2);
+    expect(screen.shows('Course reprise : ord-paye.'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows('Aucune course sur le tableau.'), 'the course is off the rider').toBe(true);
+    screen.unmount();
+  });
+
+  it('the parcel was sealed meanwhile: « déjà vérifié » stays, the button goes, and his book is not asked', async () => {
+    const { routes } = sera({ absent: ['scelle'], confiee: true });
+    const w = wire([...routes, carnet(['ok'])]);
+    const screen = await mountEcran(<SZoneCoursiers />);
+    await screen.settle();
+    await jusquaVerifie(screen);
+    await screen.press(BOUTON);
+    await screen.press(BOUTON);
+    await screen.settle();
+    expect(screen.shows(VERIFIE)).toBe(true);
+    expect(screen.canPress(BOUTON)).toBe(false);
+    expect(screen.shows(ECHEC)).toBe(false);
+    expect(w.calls.filter((c) => c.path === '/fulfillment/order/coursier-absent').length).toBe(0);
+    screen.unmount();
+  });
+
+  it('Séra cannot reach custody: « Ça n\'a pas marché. Réessayez. », the button stays, and the retry carries the SAME command id until Séra answers for sure', async () => {
+    const { routes } = sera({ absent: ['muet', 'annule'], confiee: true });
+    const w = wire([...routes, carnet(['ok'])]);
+    const screen = await mountEcran(<SZoneCoursiers />);
+    await screen.settle();
+    await jusquaVerifie(screen);
+    await screen.press(BOUTON);
+    await screen.press(BOUTON);
+    await screen.settle();
+    expect(screen.shows(ECHEC), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(FAIT)).toBe(false);
+    expect(w.calls.filter((c) => c.path === '/fulfillment/order/coursier-absent').length).toBe(0);
+    await screen.press(BOUTON);
+    await screen.press(BOUTON);
+    await screen.settle();
+    const ids = w.calls.filter((c) => c.path === '/ops/course/coursier-absent').map((c) => c.body?.['command_id']);
+    expect(ids.length).toBe(2);
+    expect(ids[1], 'one command id per confirm until a definite answer').toBe(ids[0]);
+    expect(screen.shows(FAIT)).toBe(true);
+    screen.unmount();
+  });
+
+  it('Séra said yes but his book did not answer: no « C\'est fait », and « Réessayer » asks his book alone, then it is done', async () => {
+    const { routes } = sera({ absent: ['annule'], confiee: true });
+    const w = wire([...routes, carnet(['panne', 'ok'])]);
+    const screen = await mountEcran(<SZoneCoursiers />);
+    await screen.settle();
+    await jusquaVerifie(screen);
+    await screen.press(BOUTON);
+    await screen.press(BOUTON);
+    await screen.settle();
+    expect(screen.shows(FAIT), 'never « C\'est fait » before both answered').toBe(false);
+    expect(screen.shows(ECHEC), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    await screen.press('Réessayer');
+    await screen.settle();
+    expect(w.calls.filter((c) => c.path === '/ops/course/coursier-absent').length, 'Séra is not asked twice').toBe(1);
+    expect(w.calls.filter((c) => c.path === '/fulfillment/order/coursier-absent').length).toBe(2);
+    expect(screen.shows(FAIT)).toBe(true);
+    screen.unmount();
+  });
+
+  it('Séra refuses the key: the desk goes back to the key door, and his book is not asked', async () => {
+    const { routes } = sera({ absent: ['cle'], confiee: true });
+    const w = wire([...routes, carnet(['ok'])]);
+    const screen = await mountEcran(<SZoneCoursiers />);
+    await screen.settle();
+    await jusquaVerifie(screen);
+    await screen.press(BOUTON);
+    await screen.press(BOUTON);
+    await screen.settle();
+    expect(screen.shows(VERIFIE)).toBe(false);
+    expect(screen.shows(FAIT)).toBe(false);
+    expect(w.calls.filter((c) => c.path === '/fulfillment/order/coursier-absent').length).toBe(0);
+    screen.unmount();
+  });
+});
+
+describe('the « Coursiers » desk: a code change while the rider carries', () => {
+  const roster = (reponse: { status: number; json: Record<string, unknown> }, porte: string): Route[] => [
+    (path) => (path === '/ops/riders' ? { status: 200, json: { ok: true, riders: [{ ...RIDER_LIBRE, assignable: false }] } as never } : null),
+    (path) => (path === '/ops/rider-codes' ? { status: 200, json: { ok: true, codes: [{ riderId: 'rider-awa', mintedAt: T, revelable: true }] } as never } : null),
+    (path) => (path === '/ops/board' ? { status: 200, json: { ok: true, board: { queued: [], riders: [], assignments: [], aReprogrammer: [], enDeuxiemePassage: [], manifestes: {}, finDeService: {}, colisEnCourse: {} } } as never } : null),
+    (path) => (path === porte ? reponse : null),
+  ];
+
+  it('« Retirer le code » refused rider_carrying: the desk says why, never « Ça n\'a pas marché »', async () => {
+    const w = wire(roster({ status: 409, json: { ok: false, reason: 'rider_carrying' } }, '/ops/rider-code/revoke'));
+    const screen = await mountEcran(<SZoneCoursiers />);
+    await screen.settle();
+    await screen.press('Retirer le code');
+    await screen.settle();
+    expect(w.calls.filter((c) => c.path === '/ops/rider-code/revoke').length).toBe(1);
+    expect(screen.shows(EN_COURSE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(ECHEC)).toBe(false);
+    screen.unmount();
+  });
+
+  it('a new code refused rider_carrying says the same; an outage still says « Ça n\'a pas marché »', async () => {
+    wire(roster({ status: 409, json: { ok: false, reason: 'rider_carrying' } }, '/ops/rider-code/mint'));
+    const screen = await mountEcran(<SZoneCoursiers />);
+    await screen.settle();
+    await screen.press('Donner un nouveau code');
+    await screen.settle();
+    expect(screen.shows(EN_COURSE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(ECHEC)).toBe(false);
+    screen.unmount();
+
+    wire(roster({ status: 503, json: { ok: false, reason: 'custody_unverifiable' } }, '/ops/rider-code/mint'));
+    const encore = await mountEcran(<SZoneCoursiers />);
+    await encore.settle();
+    await encore.press('Donner un nouveau code');
+    await encore.settle();
+    expect(encore.shows(ECHEC)).toBe(true);
+    expect(encore.shows(EN_COURSE)).toBe(false);
+    encore.unmount();
+  });
+});
+
+describe('Confier: the course was checked at the supplier and not sealed', () => {
+  const ROW: PaidOrderRow = {
+    orderId: 'ord-paye', productVersionId: 'pv-1', productName: 'Pagne tissé', productPhotoRef: '', offerVersion: 'v1',
+    paymentMode: 'FULL_PREPAY', paidAt: T, zoneTo: 'Ouagadougou', sellerBasePrice: 10000, supplierId: 'sup-1', supplierResolved: true, registeredAt: T,
+  };
+  const BUYER: LivraisonRow = {
+    orderId: 'ord-paye', state: 'paid', createdAt: T, contact: { phone: '70 00 00 00', quartier: 'Zogona', repere: "À l'échangeur" }, productVersionId: 'pv-1', zoneTo: 'Ouagadougou',
+  };
+
+  it('the refused assign says who checked it, the line and the button; confirm, done; then the course is given to the free rider', async () => {
+    const { routes } = sera({ absent: ['annule'], confiee: false });
+    const w = wire([...routes, carnet(['ok'])]);
+    const screen = await mountEcran(<ConfierCoursier row={ROW} buyer={BUYER} />);
+    await screen.settle();
+    await screen.press('Confier à Awa');
+    await screen.settle();
+    expect(screen.shows(LEAD), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(POINTEUR)).toBe(true);
+    expect(screen.shows(PLUS_LIBRE), 'the rider is free; the course is what is held').toBe(false);
+    expect(screen.shows(VERIFIE), 'no « continue avec lui » here').toBe(false);
+
+    await screen.press(BOUTON);
+    expect(screen.shows(CONFIRMER)).toBe(true);
+    await screen.press(BOUTON);
+    await screen.settle();
+    expect(w.calls.filter((c) => c.path === '/ops/course/coursier-absent').map((c) => c.body)).toEqual([{ command_id: expect.stringMatching(UUID_V4), orderId: 'ord-paye' }]);
+    expect(w.calls.filter((c) => c.path === '/fulfillment/order/coursier-absent').map((c) => c.body)).toEqual([{ orderId: 'ord-paye' }]);
+    expect(screen.shows(FAIT), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+
+    await screen.press('Confier à Awa');
+    await screen.settle();
+    expect(w.calls.filter((c) => c.path === '/ops/assign').length).toBe(2);
+    expect(screen.shows('Course confiée à Awa'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    screen.unmount();
+  });
+
+  it('Séra finds nothing checked any more: the lead goes, no line points to a control this card lacks, his book is not asked, and the course can be given', async () => {
+    const { routes } = sera({ absent: ['rien'], confiee: false });
+    const w = wire([...routes, carnet(['ok'])]);
+    const screen = await mountEcran(<ConfierCoursier row={ROW} buyer={BUYER} />);
+    await screen.settle();
+    await screen.press('Confier à Awa');
+    await screen.settle();
+    expect(screen.shows(LEAD)).toBe(true);
+    await screen.press(BOUTON);
+    await screen.press(BOUTON);
+    await screen.settle();
+    expect(screen.shows(LEAD), `On screen: ${JSON.stringify(screen.texts())}`).toBe(false);
+    expect(screen.shows(RIEN), '« Reprendre » is not on this card').toBe(false);
+    expect(screen.shows(FAIT)).toBe(false);
+    expect(w.calls.filter((c) => c.path === '/fulfillment/order/coursier-absent').length).toBe(0);
+    await screen.press('Confier à Awa');
+    await screen.settle();
+    expect(screen.shows('Course confiée à Awa'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    screen.unmount();
+  });
+
+  it('every other refused assign keeps « Ce coursier n\'est plus libre »', async () => {
+    const { routes } = sera({ absent: [], confiee: false });
+    const autre: Route = (path) => (path === '/ops/assign' ? { status: 409, json: { ok: false, reason: 'rider_already_has_active_assignment' } } : null);
+    wire([autre, ...routes, carnet([])]);
+    const screen = await mountEcran(<ConfierCoursier row={ROW} buyer={BUYER} />);
+    await screen.settle();
+    await screen.press('Confier à Awa');
+    await screen.settle();
+    expect(screen.shows(PLUS_LIBRE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(LEAD)).toBe(false);
+    expect(screen.canPress(BOUTON)).toBe(false);
+    screen.unmount();
+  });
+});

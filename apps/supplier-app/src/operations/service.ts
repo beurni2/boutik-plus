@@ -158,6 +158,11 @@ export type AnnulerResult =
   | { readonly ok: true; readonly status: 'annulee' | 'already_refused' }
   | { readonly ok: false; readonly reason: 'bad_key' | 'deja_prete' | 'inconnue' | 'unreachable' };
 
+/** « Le coursier ne revient pas », the book's half: the articles whose handover went. */
+export type RemiseAnnuleeResult =
+  | { readonly ok: true; readonly orderIds: readonly string[] }
+  | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' };
+
 /**
  * CONSOLE-3 — one active door per supplier, as the book holds it. Mirrors the
  * DO's /codes allowlist: supplierId + mintedAt, NOTHING else ever arrives
@@ -347,6 +352,10 @@ export interface OperationsServicePort {
    *  paid order not yet ready. One id; the Worker stamps the clock and names the
    *  act as his. */
   annulerCommande(opsKey: string, orderId: string): Promise<AnnulerResult>;
+  /** « Le coursier ne revient pas » — after Séra annulled the first rider's
+   *  stall check, the book clears the handover the supplier's confirmed code
+   *  wrote, so his card takes the next rider's code. One id; idempotent. */
+  annulerRemise(opsKey: string, orderId: string): Promise<RemiseAnnuleeResult>;
   /** CONSOLE-3 — the code inventory (who holds a door, since when). */
   listCodes(opsKey: string): Promise<CodesResult>;
   /** Mint (or re-mint — the book replaces atomically) one supplier's code. */
@@ -828,6 +837,29 @@ export function resolveOperationsService(): OperationsServicePort | null {
         return { ok: false, reason: 'unreachable' };
       }
       return { ok: true, status: body.status };
+    },
+
+    async annulerRemise(opsKey: string, orderId: string): Promise<RemiseAnnuleeResult> {
+      let res: Response;
+      try {
+        res = await fetchBorne(`${trimmed}/fulfillment/order/coursier-absent`, {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${opsKey}`,
+          },
+          // ONLY the id: the book refuses any other field by name.
+          body: JSON.stringify({ orderId }),
+        }, LECTURE_MS);
+      } catch {
+        return { ok: false, reason: 'unreachable' };
+      }
+      if (res.status === 401) return { ok: false, reason: 'bad_key' };
+      const body = (await res.json().catch(() => null)) as { ok?: unknown; orderIds?: unknown } | null;
+      // A refusal by name is still « not cleared »: the card offers the retry.
+      if (!res.ok || body?.ok !== true || !Array.isArray(body.orderIds)) return { ok: false, reason: 'unreachable' };
+      return { ok: true, orderIds: body.orderIds.filter((x): x is string => typeof x === 'string') };
     },
 
     async listCodes(opsKey: string): Promise<CodesResult> {

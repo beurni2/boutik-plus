@@ -4254,6 +4254,12 @@
     "screenClass": "status"
   },
   {
+    "key": "confier.absent_verifie",
+    "fr": "Un coursier a déjà vérifié ce colis chez le fournisseur.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
     "key": "confier.blocage_certif",
     "fr": "pas encore certifié — passez par l'onglet Coursiers",
     "register": "neutral",
@@ -4802,6 +4808,42 @@
   {
     "key": "coursiers.course_reprise_verifie",
     "fr": "Le coursier a déjà vérifié le colis : la course continue avec lui.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.absent_pointeur",
+    "fr": "S'il ne revient pas, vous pouvez annuler sa vérification.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.absent_bouton",
+    "fr": "Le coursier ne revient pas",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "coursiers.absent_confirmer",
+    "fr": "Faites-le seulement si le colis est encore chez le fournisseur. Sa vérification est annulée, et le prochain coursier reçoit un nouveau code d'enlèvement.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.absent_fait",
+    "fr": "C'est fait : sa vérification est annulée. La course revient dans « Prêt à livrer », vous pouvez la confier à un autre coursier.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.absent_rien",
+    "fr": "Rien n'a été vérifié chez le fournisseur. Utilisez « Reprendre ».",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.code_en_course",
+    "fr": "Ce coursier a encore une course ou un colis. Son code ne peut pas changer avant la fin.",
     "register": "neutral",
     "screenClass": "status"
   },

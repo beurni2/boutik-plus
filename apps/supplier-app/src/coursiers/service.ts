@@ -121,6 +121,12 @@ export interface CoursiersServicePort {
   /** RETOUR-NOMMÉ-1 — take ONE course back from its rider so it can be given
    *  to another (Séra's take-back door, by assignment, never by rider). */
   reprendreCourse(assignmentId: string, commandId: string): Promise<CoursierAnswer<null>>;
+  /** « Le coursier ne revient pas » — Séra annuls the first rider's stall
+   *  check on ONE course whose custody has not begun, and takes the course
+   *  back with a fresh pickup code. `orderIds`: every article it carries. The
+   *  caller keeps one command id until a definite answer, so a retry after a
+   *  lost answer is Séra's duplicate, never a second annulment. */
+  coursierAbsent(orderId: string, commandId: string): Promise<CoursierAnswer<{ readonly orderIds: readonly string[] }>>;
   inscrire(r: { riderId: string; displayName: string; phoneAlias: string }): Promise<CoursierAnswer<null>>;
   donnerCode(riderId: string): Promise<CoursierAnswer<string>>;
   retirerCode(riderId: string): Promise<CoursierAnswer<null>>;
@@ -391,6 +397,11 @@ export function httpCoursiersService(
         { method: 'POST', body: JSON.stringify({ command_id: commandId, assignmentId, custodyNotBegun: true }) },
         () => null,
       ),
+    coursierAbsent: (orderId, commandId) =>
+      call('/ops/course/coursier-absent', { method: 'POST', body: JSON.stringify({ command_id: commandId, orderId }) }, (b) => {
+        const ids = b !== null && typeof b === 'object' ? (b as Record<string, unknown>)['orderIds'] : null;
+        return { orderIds: Array.isArray(ids) ? ids.filter((x): x is string => typeof x === 'string') : [] };
+      }),
     inscrire: (r) => call('/ops/riders', { method: 'POST', body: JSON.stringify(r) }, () => null),
     donnerCode: (riderId) =>
       call('/ops/rider-code/mint', { method: 'POST', body: JSON.stringify({ riderId }) }, (b) => {
