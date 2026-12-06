@@ -414,3 +414,35 @@ describe('the relance — the founder’s credential alone, his act, our clock',
     expect((rec?.['relance'] as { count: number }).count).toBe(1);
   });
 });
+
+describe('a paid order keeps the price it was paid at — stored and echoed, never re-read from the offer', () => {
+  it('PAID AT 8 000 WHILE THE OFFER SAYS 10 000: the founder’s board and the supplier’s own list both say 8 000', async () => {
+    await seedOffer();
+    const minted = await mf.dispatchFetch('http://o/fulfillment/supplier-code', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${OPS_SECRET}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ supplierId: SEED.product.supplierId }),
+    });
+    expect(minted.status).toBe(200);
+    const code = ((await minted.json()) as { code: string }).code;
+
+    // The precondition this test exists for, read from the service, not assumed:
+    // the offer's price today is NOT the price the order was paid at.
+    const offres = await mf.dispatchFetch('http://o/offers/mine', { headers: { Authorization: `Bearer ${code}` } });
+    expect(offres.status).toBe(200);
+    const offre = ((await offres.json()) as { items: Record<string, unknown>[] }).items.find((i) => i['productVersionId'] === PV);
+    expect(offre?.['basePrice'], 'the offer says 10 000 today').toBe(10_000);
+
+    const orderId = 'ord-prix-paye-001';
+    const r = await postIntake(confirmedEvent(orderId, {}, { sellerBasePrice: 8_000 }));
+    expect(r.status, r.text).toBe(200);
+
+    const board = (await listOrders()).orders.find((o) => o['orderId'] === orderId);
+    expect(board?.['sellerBasePrice'], 'the founder’s board keeps the paid price').toBe(8_000);
+
+    const mine = await mf.dispatchFetch('http://o/fulfillment/mine', { headers: { Authorization: `Bearer ${code}` } });
+    expect(mine.status).toBe(200);
+    const sienne = ((await mine.json()) as { orders: Record<string, unknown>[] }).orders.find((o) => o['orderId'] === orderId);
+    expect(sienne?.['sellerBasePrice'], 'his own list keeps the paid price').toBe(8_000);
+  });
+});
