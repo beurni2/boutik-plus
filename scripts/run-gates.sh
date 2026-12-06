@@ -437,8 +437,11 @@ done
 log "gate: publish-decision — proof of the first step of every app publish (must pass)"
 capture publish-decision-proof pass node scripts/gates/publish-decision-proof.mjs
 
-log "gate: live-watch — proof of the daily « live runs main » watch (must pass)"
+log "gate: live-watch — proof of the « live runs main » watch, three times a day (must pass)"
 capture live-watch-proof pass node scripts/gates/live-watch-proof.mjs
+
+log "gate: watch-age — proof of the « last passed » line each watch prints first (must pass)"
+capture watch-age-proof pass node scripts/gates/watch-age-proof.mjs
 
 log "gate: public logs — live-check prints counts only (must pass)"
 capture live-check-log-proof pass node scripts/gates/live-check-log-proof.mjs
