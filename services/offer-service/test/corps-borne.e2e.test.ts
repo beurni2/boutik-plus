@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
  * at the Worker, before a byte is parsed or forwarded: a declared length over
  * the cap is refused at once, and a body with no declared length is read up
  * to the cap and refused the byte it crosses — the bound is the bytes, never
- * the header's word. The cap and the refusal are the ones Shop+'s storefront
+ * the header's word. The cap and the refusal are the ones Shop+'s own
  * Worker already applies to its own writes (CORPS-BORNE, 64 KiB,
  * `413 body_too_large`), in these doors' own `{ ok, reason }` shape.
  *
@@ -37,7 +37,7 @@ const ORDER_PILE = 'ord-corps-pile';
 const ORDER_FLUX = 'ord-corps-flux';
 const ORDER_DECLARE = 'ord-corps-declare';
 
-/** The storefront Worker's own write cap (CORPS_MAX). */
+/** Shop+'s own Worker write cap (CORPS_MAX). */
 const CAP = 64 * 1024;
 const MIB = 1024 * 1024;
 
