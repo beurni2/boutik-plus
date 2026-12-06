@@ -1717,13 +1717,19 @@
   },
   {
     "key": "operations.code_saisie",
-    "fr": "Nom du fournisseur",
+    "fr": "Numéro du fournisseur",
     "register": "neutral",
     "screenClass": "label"
   },
   {
+    "key": "operations.code_saisie_aide",
+    "fr": "Lettres, chiffres et tirets, sans espace. Exemple : F-0012",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
     "key": "operations.code_avis_inconnu",
-    "fr": "Aucune commande ne porte ce nom. Vérifiez l'écriture avant de créer le code.",
+    "fr": "Aucune commande ne porte ce numéro. Vérifiez l'écriture avant de créer le code.",
     "register": "neutral",
     "screenClass": "general"
   },
@@ -1748,6 +1754,12 @@
   {
     "key": "operations.code_creation_echec",
     "fr": "La création n'est pas passée. Réessayez.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "operations.code_numero_refuse",
+    "fr": "Ce numéro ne convient pas : seulement des lettres sans accent, des chiffres et des tirets, sans espace.",
     "register": "neutral",
     "screenClass": "status"
   },

@@ -11,6 +11,7 @@ import {
   PlatformEventSchema,
   ReadinessMessageV1Schema,
   ReturnCheckAnswerV1Schema,
+  SupplierRefSchema,
   type CodeCheckAskV1,
   type OrderConfirmedEvent,
   type PackageReadinessConfirmation,
@@ -1356,6 +1357,11 @@ export class FulfillmentDO {
       const supplierId = body?.['supplierId'];
       if (typeof supplierId !== 'string' || supplierId === '' || Object.keys(body ?? {}).length !== 1) {
         return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
+      }
+      // The number travels to Séra: the canon's shape, judged on the value AS
+      // SENT. Nothing is trimmed here — « F-0012 » with a space is not « F-0012 ».
+      if (!SupplierRefSchema.safeParse(supplierId).success) {
+        return Response.json({ ok: false, reason: 'supplier_ref_shape' }, { status: 400 });
       }
       const code = mintSupplierCode();
       const hash = await sha256Hex(code);

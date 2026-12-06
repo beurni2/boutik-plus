@@ -240,7 +240,8 @@ export type MintResult =
        *  retired is back on sale yet: « Finir » walks the rest. */
       readonly produitsIncomplets?: true;
     }
-  | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' };
+  /** The book refused the number itself: it does not have the canon's shape. */
+  | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' | 'numero_refuse' };
 
 /**
  * PURGE-FOURNISSEUR (founder 2026-08-11: « add a button to remove and erase
@@ -866,6 +867,12 @@ export function resolveOperationsService(): OperationsServicePort | null {
         return { ok: false, reason: 'unreachable' };
       }
       if (res.status === 401) return { ok: false, reason: 'bad_key' };
+      // ONLY the shape refusal is « this number cannot be used »; any other 400
+      // is a broken request, and says so the way it always has.
+      if (res.status === 400) {
+        const refus = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+        if (refus?.['reason'] === 'supplier_ref_shape') return { ok: false, reason: 'numero_refuse' };
+      }
       if (!res.ok) return { ok: false, reason: 'unreachable' };
       const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
       if (

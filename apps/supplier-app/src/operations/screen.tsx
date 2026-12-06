@@ -35,6 +35,7 @@ import {
   mintAvis,
   mintSettled,
   mintStart,
+  numeroConvient,
   operationsView,
   revealSettled,
   revealStart,
@@ -310,6 +311,12 @@ function SBoard({ service, opsKey, onBadKeyReset }: {
     if (service === null) return;
     const started = mintStart(codesUi);
     if (started === null) return;
+    // A number that cannot travel to Séra is refused HERE, in words, and
+    // nothing is sent — for a typed number (already trimmed) and a stored one.
+    if (!numeroConvient(supplierId)) {
+      await settleCodes(mintSettled({ ok: false, reason: 'numero_refuse' }));
+      return;
+    }
     setCodesUi(started);
     let result;
     try {
@@ -1500,6 +1507,7 @@ function SCodes({ read, ui, draft, avis, onDraft, onCreer, onRedonner, arme, cle
 
       <Card variant="Llg" style={{ marginTop: 14 }}>
         <Input label={t('operations.code_saisie')} value={draft} onChangeText={onDraft} />
+        <Text style={[role({ f: 'IS', w: 400, s: 12 }, P.sub), { marginTop: 6 }]}>{t('operations.code_saisie_aide')}</Text>
         {avis === 'inconnu' && (
           <View style={{ marginTop: 8 }}>
             <Banner tone="warn">{t('operations.code_avis_inconnu')}</Banner>
@@ -1528,6 +1536,11 @@ function SCodes({ read, ui, draft, avis, onDraft, onCreer, onRedonner, arme, cle
           {ui.echec === 'mint' && (
             <View style={{ marginTop: 6 }}>
               <Text style={role({ f: 'IS', w: 600, s: 12 }, P.warnFg)}>{t('operations.code_creation_echec')}</Text>
+            </View>
+          )}
+          {ui.echec === 'numero' && (
+            <View style={{ marginTop: 6 }}>
+              <Text style={role({ f: 'IS', w: 600, s: 12 }, P.warnFg)}>{t('operations.code_numero_refuse')}</Text>
             </View>
           )}
         </View>

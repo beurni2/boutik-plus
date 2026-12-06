@@ -1,3 +1,4 @@
+import { SupplierRefSchema } from '@platform/contracts';
 import type { CodeRow, CodesResult, FinirProduitsResult, MintResult, PaidOrderRow, RetraitResult, RevealResult, RevokeResult } from './service';
 import type {
   CodeAccesResult,
@@ -314,8 +315,12 @@ export interface CodesUi {
   readonly nouveau: { readonly supplierId: string; readonly code: string; readonly revele?: boolean } | null;
   /** Which act failed — namespaced like `busy`, so a supplier literally
    *  named « mint » can never light the wrong sentence (verifier note). */
-  readonly echec: 'mint' | `revoke:${string}` | `reveal:${string}` | `anterieur:${string}` | null;
+  readonly echec: 'mint' | 'numero' | `revoke:${string}` | `reveal:${string}` | `anterieur:${string}` | null;
 }
+
+/** The supplier number travels to Séra: it must have the canon's shape. The
+ *  screen trims what he typed BEFORE asking; the book judges what it is sent. */
+export const numeroConvient = (supplierId: string): boolean => SupplierRefSchema.safeParse(supplierId).success;
 
 export const CODES_IDLE: CodesUi = { busy: null, nouveau: null, echec: null };
 
@@ -354,6 +359,7 @@ export function mintSettled(result: MintResult): CodesSettlement {
     return { ui: { busy: null, nouveau: { supplierId: result.supplierId, code: result.code }, echec: null }, then: 'refresh' };
   }
   if (result.reason === 'bad_key') return { ui: CODES_IDLE, then: 'bad_key' };
+  if (result.reason === 'numero_refuse') return { ui: { busy: null, nouveau: null, echec: 'numero' }, then: 'none' };
   return { ui: { busy: null, nouveau: null, echec: 'mint' }, then: 'none' };
 }
 
