@@ -276,6 +276,24 @@ describe('THE HOLD — one unit set aside, seen by every reader, given back or c
     expect((await projection(mf, 'pv-hold-two')).json.value?.available).toBe(0);
     expect((await journal('offer-hold-two')).rows!.map((r) => [r.kind, r.from, r.to])).toEqual([['declare', 0, 2], ['vendu', 2, 1], ['vendu', 1, 0]]);
   });
+
+
+  it('an order ALREADY SOLD asks for a hold again (a late or replayed ask): answered as done — no unit set aside, nothing moved', async () => {
+    await seed(mf, 'pv-hold-vendu', 'offer-hold-vendu', 2);
+    expect((await hold(mf, { productVersionId: 'pv-hold-vendu', reservationId: 'res-v1', orderId: 'ord-v' })).json['status']).toBe('held');
+    expect(await postIntake('ord-v', 'pv-hold-vendu')).toBe(200);
+    expect((await projection(mf, 'pv-hold-vendu')).json.value?.available).toBe(1);
+    const tard = await hold(mf, { productVersionId: 'pv-hold-vendu', reservationId: 'res-v2', orderId: 'ord-v' });
+    expect(tard.status, JSON.stringify(tard.json)).toBe(200);
+    expect(tard.json['status']).toBe('idempotent');
+    expect(tard.json['reservationId']).toBe('res-v2');
+    expect(tard.json['available']).toBe(1);
+    // ASK THE LEDGER: the unit is still for sale to everyone else, and nothing is held for the sold order
+    expect((await projection(mf, 'pv-hold-vendu')).json.value?.available).toBe(1);
+    expect((await release(mf, { productVersionId: 'pv-hold-vendu', reservationId: 'res-v2', reason: 'payment_failed' })).json).toEqual({ status: 'idempotent', available: 1 });
+    expect((await hold(mf, { productVersionId: 'pv-hold-vendu', reservationId: 'res-autre', orderId: 'ord-autre' })).json['status']).toBe('held');
+    expect((await journal('offer-hold-vendu')).rows!.map((r) => r.kind)).toEqual(['declare', 'vendu']);
+  });
 });
 
 describe('CONCURRENCY — « concurrent reservation cannot oversell », on the runtime’s own input gate', () => {
