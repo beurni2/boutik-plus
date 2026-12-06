@@ -128,12 +128,13 @@ describe('the open read never answers a voice note — asked of the bucket and t
     const lu = await ouv().media(`/${ref}`, { headers: ETRANGER });
     expect(lu.status).toBe(404);
     expect(await lu.json()).toEqual(UNIFORME);
-    expect(lu.headers.get('Cache-Control')).toBeNull();
+    expect(lu.headers.get('Cache-Control')).toBe('private, no-store');
     expect(await ouv().enCache(`/${ref}`), 'ASK THE CACHE: no edge copy of her voice').toBe(false);
 
     const inconnu = await ouv().media('/media/00000000-0000-4000-8000-000000000000');
     expect(inconnu.status).toBe(404);
     expect(await inconnu.json(), 'one uniform answer: a note is indistinguishable from nothing').toEqual(UNIFORME);
+    expect(inconnu.headers.get('Cache-Control'), 'one uniform answer').toBe(lu.headers.get('Cache-Control'));
   }, LIMITE);
 
   it('a slice, a probe past the end, and ?v=thumb on a note → the same 404', async () => {
