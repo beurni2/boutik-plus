@@ -18,7 +18,7 @@ import { t as tr } from '../i18n';
 import { FicheVideo } from './fiche-video';
 import { dateCourte, fenetreVente, galleryPhotos, lireQuantite, phraseCachee, photoSlot, stockEtat, type GalleryPhoto, type HiddenReason } from '../supply/produits-view';
 import {
-  Banner, BtnGhost, BtnSoft, Card, HeaderStacked, Input, PageTitle,
+  Banner, BtnGhost, BtnSoft, C07BtnPrimary, Card, HeaderStacked, Input, PageTitle,
   OfferTile, PhotoViewer, SkeletonBoot,
 } from './components';
 
@@ -151,7 +151,7 @@ export interface StockConfirme {
   readonly enAttente: number | null;
 }
 
-export function SOffreFiche({ row, mediaBase, onBack, onDelete, suppressionSansClePhotos, onConfirmStock, onAttente, onProlonger }: {
+export function SOffreFiche({ row, mediaBase, onBack, onDelete, suppressionSansClePhotos, onConfirmStock, onAttente, onProlonger, onAjouterPhotos }: {
   row: SupplierOfferRow;
   mediaBase: string | null;
   onBack: () => void;
@@ -177,6 +177,9 @@ export function SOffreFiche({ row, mediaBase, onBack, onDelete, suppressionSansC
    *  end date when it extended (the parent also re-reads); false shows the
    *  designed failure with the act still reachable. HIS act alone. */
   onProlonger?: (() => Promise<string | false>) | undefined;
+  /** A product with NO photo is not on sale: this opens the Studio for it.
+   *  Absent (offer or media service not wired) ⇒ no button, like the delete. */
+  onAjouterPhotos?: (() => void) | undefined;
 }) {
   const [viewing, setViewing] = useState<GalleryPhoto | null>(null);
   // The delete walk: idle → confirm (the warning states what happens, in
@@ -266,9 +269,19 @@ export function SOffreFiche({ row, mediaBase, onBack, onDelete, suppressionSansC
       )}
       <FicheVideo src={clipUri} poster={photos[0]?.uri} />
       {photos.length === 0 ? (
-        <Text style={[role({ f: 'IS', w: 400, s: 13, lh: 1.55 }, P.sub), { marginTop: 14 }]}>
-          {tr(sansGalerie.kind === 'unavailable' ? sansGalerie.message : 'produits.sans_photo')}
-        </Text>
+        <>
+          <Text style={[role({ f: 'IS', w: 400, s: 13, lh: 1.55 }, P.sub), { marginTop: 14 }]}>
+            {tr(sansGalerie.kind === 'unavailable' ? sansGalerie.message : 'produits.sans_photo')}
+          </Text>
+          {/* Only a TRUE absence offers the Studio: photographs he has but this
+              build cannot fetch are not missing, and adding a second set would
+              be refused by the attach anyway. */}
+          {sansGalerie.kind === 'none' && onAjouterPhotos !== undefined && (
+            <View style={{ marginTop: 12 }}>
+              <C07BtnPrimary label={tr('publier.ouvrir_studio')} icon="camera" onPress={onAjouterPhotos} />
+            </View>
+          )}
+        </>
       ) : (
         photos.map((ph) => (
           <Pressable key={ph.uri} onPress={() => setViewing(ph)} accessibilityRole="button" style={{ marginTop: 14 }}>

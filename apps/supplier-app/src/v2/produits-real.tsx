@@ -8,13 +8,14 @@ import { S03Produits, SOffreFiche, type StockConfirme } from './screens1';
 import { ChipCategory } from './components';
 import { offerBaseConfigured, resolveSupplyService, type SupplierOfferRow, type SupplyServicePort } from '../supply/service';
 import { mintCommandId } from '../offline/commandId';
-import { effacerPhotos, garderPhotosRestantes, photosRestantes as photosRestantesTenues, reessayerPhotosRestantes, resolveMediaBase } from '../supply/media';
+import { effacerPhotos, garderPhotosRestantes, photosRestantes as photosRestantesTenues, reessayerPhotosRestantes, resolveMediaBase, resolveMediaService } from '../supply/media';
 import { produitsView, type ProduitsRead } from '../supply/produits-view';
 import { chipsProduits, fournisseursALire, fusionner, memeEnsemble, montreAttribution, TOUS, type RangeeAttribuee } from './produits-filtre';
 import { lireFournisseurs } from './lister-pour-choix';
 import { readStoredClePhotos, readStoredOpsKey, resolveOperationsService } from '../operations/service';
 import type { A, S } from './machine';
 import { useCouche } from '../ui/retour-web';
+import { SAjoutPhotos } from './ajout-photos';
 
 /**
  * PRODUITS-READ-1 — « Produits », REAL (founder rulings 2026-07-25).
@@ -78,6 +79,10 @@ export function SProduitsReal({ st, d, supplierId, cache }: {
   const [openOffer, setOpenOffer] = useState<SupplierOfferRow | null>(null);
   // F-57: a product's fiche is a layer — Back returns to his list.
   useCouche(openOffer === null ? null : `fiche:${openOffer.offerId}`, () => setOpenOffer(null));
+  /** AJOUT-PHOTOS — the product whose photographs he is adding, a layer over its fiche.
+   *  Uploading needs the media service as well as the offer service. */
+  const [ajout, setAjout] = useState<SupplierOfferRow | null>(null);
+  const mediaService = useMemo(() => resolveMediaService(), []);
   const inFlight = useRef(false);
   /** The scope a read asked for while another was running — replayed after it. */
   const enAttente = useRef<string | null>(null);
@@ -419,6 +424,20 @@ export function SProduitsReal({ st, d, supplierId, cache }: {
   }, [read]);
 
   if (openOffer !== null) {
+    if (ajout !== null && service !== null && mediaService !== null) {
+      return (
+        <SAjoutPhotos
+          row={ajout}
+          offerService={service}
+          mediaService={mediaService}
+          onJointes={() => {
+            cache.current = { rows: null, asOf: null };
+            void load();
+          }}
+          onRetour={() => setAjout(null)}
+        />
+      );
+    }
     // CLE-FONDATEUR-1 — a product WITH photographs is deleted only when the
     // photo key is on this device: deleting it without the key would leave
     // every photo readable at its url with no way left to reach it. Its clip
@@ -433,6 +452,7 @@ export function SProduitsReal({ st, d, supplierId, cache }: {
         {...(service === null || clePhotosManquante ? {} : { onDelete: deleteOpen })}
         {...(service !== null && clePhotosManquante ? { suppressionSansClePhotos: true } : {})}
         {...(opsIci ? { onConfirmStock: confirmOpen, onAttente: attenteOpen, onProlonger: prolongerOpen } : {})}
+        {...(service !== null && mediaService !== null ? { onAjouterPhotos: () => setAjout(openOffer) } : {})}
       />
     );
   }

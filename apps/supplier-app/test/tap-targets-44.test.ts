@@ -92,7 +92,7 @@ describe('§5 doctrine — every tap target reaches 44 px on the SHIPPED web roo
   });
 
   it('the photo role chip and the Studio\'s « Retirer » are 44 px boxes', () => {
-    const chip = bloc(lire('src/v2/screens2.tsx'), '<Pressable onPress={p.onRole}', '</Pressable>');
+    const chip = bloc(lire('src/v2/components.tsx'), '<Pressable onPress={p.onRole}', '</Pressable>');
     expect(chip).toContain('minHeight: 44');
     expect(chip).toContain("justifyContent: 'center'");
     const retirer = bloc(lire('src/v2/studio-real.tsx'), 'setShots((cur) => cur.filter', '</Pressable>');
