@@ -12,6 +12,7 @@ import {
 import { stockDueMs } from '../src/stock-freeze.js';
 import { buildSupplyProjection } from '../src/projection.js';
 import { buildSupplierList } from '../src/supplier-list.js';
+import { PHOTOS } from './photos.js';
 
 /**
  * STOCK-JOURNAL-1 (B5.2 « Immutable adjustments + reconfirmation freeze ») —
@@ -60,6 +61,7 @@ const cmd = (available = 10): CreateOfferCommand => ({
   },
   available,
   asOf: '2020-01-01T00:00:00.000Z', // a DEVICE clock, deliberately absurd — must never be the stamp
+  assets: PHOTOS,
 });
 
 function created(available = 10, now = T0): OfferEntry {
@@ -200,21 +202,21 @@ describe('THE LADDER — `stock_unconfirmed` is the LAST rung', () => {
   const e = created(10, T0);
 
   it('confirmed within the window → the projection serves', () => {
-    const out = buildSupplyProjection(e.product, e.offer, e.available, plus(T0, 6 * DAY), undefined, undefined, {
+    const out = buildSupplyProjection(e.product, e.offer, e.available, plus(T0, 6 * DAY), PHOTOS, undefined, {
       confirmedAt: e.stockConfirmedAt,
     });
     expect(out.ok).toBe(true);
   });
 
   it('confirmed OUTSIDE the window → refused as stock_unconfirmed', () => {
-    const out = buildSupplyProjection(e.product, e.offer, e.available, plus(T0, 8 * DAY), undefined, undefined, {
+    const out = buildSupplyProjection(e.product, e.offer, e.available, plus(T0, 8 * DAY), PHOTOS, undefined, {
       confirmedAt: e.stockConfirmedAt,
     });
     expect(out).toEqual({ ok: false, reason: 'stock_unconfirmed' });
   });
 
   it('the rung is LAST: an expired offer answers offer_not_effective even when the stock is also overdue', () => {
-    const out = buildSupplyProjection(e.product, e.offer, e.available, '2028-01-01T00:00:00.000Z', undefined, undefined, {
+    const out = buildSupplyProjection(e.product, e.offer, e.available, '2028-01-01T00:00:00.000Z', PHOTOS, undefined, {
       confirmedAt: e.stockConfirmedAt,
     });
     expect(out).toEqual({ ok: false, reason: 'offer_not_effective' });
@@ -222,11 +224,11 @@ describe('THE LADDER — `stock_unconfirmed` is the LAST rung', () => {
 
   it('no stock argument at all → no freeze decided (the pure caller’s choice, never a default here)', () => {
     // 200 days: far past the window, still inside the offer's own validity.
-    expect(buildSupplyProjection(e.product, e.offer, e.available, plus(T0, 200 * DAY)).ok).toBe(true);
+    expect(buildSupplyProjection(e.product, e.offer, e.available, plus(T0, 200 * DAY), PHOTOS).ok).toBe(true);
   });
 
   it('a custom window flows through', () => {
-    const out = buildSupplyProjection(e.product, e.offer, e.available, plus(T0, 2_000), undefined, undefined, {
+    const out = buildSupplyProjection(e.product, e.offer, e.available, plus(T0, 2_000), PHOTOS, undefined, {
       confirmedAt: e.stockConfirmedAt,
       dueMs: 1_000,
     });

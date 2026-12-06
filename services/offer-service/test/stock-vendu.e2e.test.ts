@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it } from 'vitest';
+import { PHOTOS } from './photos.js';
 
 /**
  * STOCK-VENDU-1 — THE SEAM, ON REAL WORKERD through the combined bundle
@@ -59,6 +60,7 @@ const SEED = {
   },
   available: 3,
   asOf: T0,
+  assets: PHOTOS,
 };
 
 function makeMf(persistDir: string = persist): Miniflare {

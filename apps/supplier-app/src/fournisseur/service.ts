@@ -99,8 +99,10 @@ export interface ProduitRow {
   readonly videoRef?: string;
   readonly variantsNote?: string;
   /** ABSENT means live to resellers right now; present names WHY it is not —
-   *  the refusal ladder's own reason, never a local re-derivation. */
-  readonly hiddenReason?: 'product_not_active' | 'product_not_approved' | 'offer_not_active' | 'offer_not_effective' | 'stock_unconfirmed';
+   *  the refusal ladder's own reason, never a local re-derivation.
+   *  `raison_inconnue` is this app's own word for a reason it does not know
+   *  yet (a newer Worker's rung): hidden, cause unnamed — never live. */
+  readonly hiddenReason?: 'product_not_active' | 'product_not_approved' | 'offer_not_active' | 'offer_not_effective' | 'no_photo' | 'stock_unconfirmed' | 'raison_inconnue';
   /** STOCK-VRAI-1 (AUDIT-B+2 F-12) — the sale window as the stored offer holds
    *  it; absent from an older Worker or unreadable (no date is then said). */
   readonly effective?: string;
@@ -372,9 +374,9 @@ export function resolveFournisseurService(): FournisseurServicePort | null {
 }
 
 /** Every reason the ladder can send (`projection.ts` ProjectionRefusal). A
- *  reason missing here DROPS the row — how a frozen product vanished from his
+ *  reason missing here USED TO DROP the row — how a frozen product vanished from his
  *  list while it was only paused (AUDIT-B+2 F-07). */
-const HIDDEN_REASONS = ['product_not_active', 'product_not_approved', 'offer_not_active', 'offer_not_effective', 'stock_unconfirmed'] as const;
+const HIDDEN_REASONS = ['product_not_active', 'product_not_approved', 'offer_not_active', 'offer_not_effective', 'no_photo', 'stock_unconfirmed'] as const;
 
 /** Strict, like `readCommandeRow`: a malformed row is DROPPED WHOLE — a
  *  product with an unreadable price must not render a wrong one. */
@@ -389,8 +391,7 @@ function readProduitRow(value: unknown): ProduitRow | null {
     typeof r['basePrice'] === 'number' && Number.isSafeInteger(r['basePrice']) &&
     typeof r['available'] === 'number' && Number.isSafeInteger(r['available']) &&
     Array.isArray(r['assetRefs']) && (r['assetRefs'] as unknown[]).every((a) => typeof a === 'string') &&
-    (r['variantsNote'] === undefined || typeof r['variantsNote'] === 'string') &&
-    (r['hiddenReason'] === undefined || (HIDDEN_REASONS as readonly string[]).includes(r['hiddenReason'] as string));
+    (r['variantsNote'] === undefined || typeof r['variantsNote'] === 'string');
   if (!ok) return null;
   return {
     offerId: r['offerId'] as string,
@@ -404,7 +405,15 @@ function readProduitRow(value: unknown): ProduitRow | null {
     // clip, never a key that exists with nothing behind it.
     ...(typeof r['videoRef'] === 'string' && r['videoRef'] !== '' ? { videoRef: r['videoRef'] } : {}),
     ...(r['variantsNote'] === undefined ? {} : { variantsNote: r['variantsNote'] as string }),
-    ...(r['hiddenReason'] === undefined ? {} : { hiddenReason: r['hiddenReason'] as Exclude<ProduitRow['hiddenReason'], undefined> }),
+    // A reason this app does not know KEEPS the row, hidden: dropping it
+    // hid his product from him, and reading it as live told him it was on sale.
+    ...(r['hiddenReason'] === undefined
+      ? {}
+      : {
+          hiddenReason: (HIDDEN_REASONS as readonly unknown[]).includes(r['hiddenReason'])
+            ? (r['hiddenReason'] as Exclude<ProduitRow['hiddenReason'], undefined>)
+            : 'raison_inconnue',
+        }),
     ...(typeof r['effective'] === 'string' && Number.isFinite(Date.parse(r['effective'])) ? { effective: r['effective'] } : {}),
     ...(typeof r['expiry'] === 'string' && Number.isFinite(Date.parse(r['expiry'])) ? { expiry: r['expiry'] } : {}),
   };

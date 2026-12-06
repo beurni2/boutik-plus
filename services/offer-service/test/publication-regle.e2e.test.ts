@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PHOTOS } from './photos.js';
 
 /**
  * ═══ PUBLICATION-REGLE — WHO MAY PUBLISH, ON THE OFFER WORKER THAT RUNS ═══
@@ -65,6 +66,7 @@ const offre = (pv: string, supplierId: string, n: string) => ({
   },
   available: 4,
   asOf: T0,
+  assets: PHOTOS,
 });
 
 beforeAll(async () => {

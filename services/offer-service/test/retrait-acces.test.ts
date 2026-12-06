@@ -3,6 +3,7 @@ import { estRetireAcces, restaurerApresAcces, retirerPourAcces, STATUT_RETIRE } 
 import { buildFullInventory, buildSupplierList } from '../src/supplier-list.js';
 import { buildSupplyProjection } from '../src/projection.js';
 import type { OfferEntry } from '../src/offer-core.js';
+import { PHOTOS } from './photos.js';
 
 /**
  * RETRAIT-ACCÈS — the pure decision, at the unit level.
@@ -34,6 +35,7 @@ function entry(over: Partial<OfferEntry> = {}, statut = 'active'): OfferEntry {
     },
     available: 3,
     asOf: AT,
+    assets: PHOTOS,
     createCommandId: 'cmd-ra-1',
     ...over,
   } as OfferEntry;

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it } from 'vitest';
+import { PHOTOS } from './photos.js';
 
 /**
  * ═══ B5.1 (RESERVATION-FOURNISSEUR-1) — THE SEAM, on REAL workerd ═══
@@ -91,6 +92,7 @@ function seedFor(pv: string, offerId: string, available: number) {
     },
     available,
     asOf: T0,
+    assets: PHOTOS,
   };
 }
 

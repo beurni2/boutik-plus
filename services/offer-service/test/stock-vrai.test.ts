@@ -9,6 +9,7 @@ import {
   type OfferEntry,
 } from '../src/offer-core.js';
 import { buildSupplierList } from '../src/supplier-list.js';
+import { PHOTOS } from './photos.js';
 
 /**
  * STOCK-VRAI-1 (AUDIT-B+2 slice 6) — the units of two laws.
@@ -55,6 +56,7 @@ const cmd = (available: number, expiry = '2027-07-01T00:00:00.000Z'): CreateOffe
   },
   available,
   asOf: T0,
+  assets: PHOTOS,
 });
 
 function created(available: number, expiry?: string): OfferEntry {

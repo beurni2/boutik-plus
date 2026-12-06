@@ -164,14 +164,16 @@ describe('the images reach the wire, and the guards still hold on a NON-empty ar
     expect(() => assertServableValue(built.projection, SUPPLIER_ID)).toThrow();
   });
 
-  it('an offer created WITHOUT assets still emits [] — the honest empty, never a seed image', () => {
+  it('an offer created WITHOUT assets is refused at the read — no_photo (founder ruling) — and never given a seed image', () => {
     const { next } = decideCreateOffer(undefined, cmd());
     if (!next) throw new Error('setup');
     expect(next.assets).toBeUndefined();
     const built = buildSupplyProjection(next.product, next.offer, next.available, NOW, next.assets);
-    expect(built.ok).toBe(true);
-    if (!built.ok) throw new Error('setup');
-    expect(built.projection.assetRefs).toEqual([]);
+    expect(built.ok).toBe(false);
+    if (built.ok) throw new Error('setup');
+    expect(built.reason).toBe('no_photo');
+    // the helper still answers the honest empty — no stand-in ref is invented
+    expect(wireAssetRefs(next.assets)).toEqual([]);
   });
 });
 

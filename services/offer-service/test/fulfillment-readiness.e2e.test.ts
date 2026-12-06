@@ -5,6 +5,7 @@ import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { READINESS_CHALLENGE_TTL_MS } from '../worker/fulfillment-do.js';
 import { READINESS_CHALLENGE_TTL_MS as REFERENCE_TTL_MS } from '@boutik/fulfillment-service';
+import { PHOTOS } from './photos.js';
 
 /**
  * READINESS-WIRE-1a/1b-i — B6.1/B6.2 on REAL workerd, through the PERSONAL
@@ -57,6 +58,7 @@ function seedFor(pv: string, supplierId: string, n: string) {
     },
     available: 3,
     asOf: T0,
+    assets: PHOTOS,
   };
 }
 
@@ -927,6 +929,7 @@ describe('RETRAIT-ACCÈS — cutting a supplier off takes his products with him'
         },
         available: 5,
         asOf: '2026-08-11T08:00:00.000Z',
+        assets: PHOTOS,
       }),
     });
     expect(created.status, await created.clone().text()).toBe(200);

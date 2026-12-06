@@ -3,6 +3,7 @@ import { certifyAdapter, CERTIFICATION_BEHAVIORS, formatScorecard } from '@platf
 import { buildSupplyProjection } from '../src/projection.js';
 import { ShopProjectionConsumerMock } from '../mocks/shop-projection-consumer-mock.js';
 import { ProductVersionSchema, SupplierOfferSchema } from '@platform/contracts';
+import { PHOTOS } from './photos.js';
 
 describe('Shop+ projection-consumer mock — certified by the pinned §3 suite', () => {
   it('scores 8/8 — CERTIFIED', async () => {
@@ -31,7 +32,7 @@ describe('Shop+ projection-consumer mock — certified by the pinned §3 suite',
       platformFeeVersion: 'fee-v1', eligibleVariants: [], zones: [], effective: '2026-07-10T00:00:00.000Z',
       expiry: '2026-08-10T00:00:00.000Z', status: 'active',
     });
-    const built = buildSupplyProjection(product, offer, 3, '2026-07-15T00:00:00.000Z');
+    const built = buildSupplyProjection(product, offer, 3, '2026-07-15T00:00:00.000Z', PHOTOS);
     if (!built.ok) throw new Error('setup');
     const event = { ...published, envelope: { ...published.envelope, command_id: 'cmd-real-1' }, payload: built.projection };
     expect(mock.consumeProjection(event)).toEqual({ accepted: true, duplicate: false });

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { attestedTier, parseAttestedSuppliers } from '../src/attested-suppliers.js';
 import { serveProjection, founderOneCreateCommand, FOUNDER_001_SUPPLIER_ID, FOUNDER_001_PRODUCT_VERSION_ID } from '../src/supply-endpoint.js';
 import { InMemoryOfferStore } from '../src/offer-store.js';
+import { PHOTOS } from './photos.js';
 
 /**
  * SELLER-TIER-WIRE-1 — the founder's attestation, and the fail-closed contract
@@ -58,7 +59,7 @@ describe('attestedTier — only an EXACT configured id is verified', () => {
 describe('the served projection carries the attested tier — or omits it', () => {
   const served = async (env: { VERIFIED_SUPPLIERS?: string } | undefined) => {
     const store = new InMemoryOfferStore();
-    await store.create(founderOneCreateCommand(NOW));
+    await store.create({ ...founderOneCreateCommand(NOW), assets: PHOTOS });
     const entry = await store.getEntryByProductVersion(FOUNDER_001_PRODUCT_VERSION_ID);
     const out = serveProjection('offer-service', entry, NOW, env);
     if (!out.ok) throw new Error(`served refused: ${JSON.stringify(out.body)}`);

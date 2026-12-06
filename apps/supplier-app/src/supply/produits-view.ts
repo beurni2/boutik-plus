@@ -108,6 +108,14 @@ export function hiddenSentence(reason: HiddenReason): string {
       // STOCK-JOURNAL-1 — frozen for want of a confirmation. The sentence
       // names the cause AND the way back, because there IS one this time.
       return 'produits.stock_gele';
+    case 'no_photo':
+      // PAS DE PHOTO, PAS EN VENTE — the cause, and that a photo brings it back.
+      return 'produits.pas_de_photo';
+    default:
+      // `raison_inconnue`, and any text the inventory road carries that this
+      // console does not know: the one fact true of every hidden offer —
+      // resellers are not seeing it. Never undefined: t() throws on a miss.
+      return 'produits.hors_fenetre';
   }
 }
 

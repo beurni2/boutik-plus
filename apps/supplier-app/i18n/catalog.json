@@ -984,6 +984,12 @@
     "screenClass": "status"
   },
   {
+    "key": "produits.pas_de_photo",
+    "fr": "Pas de photo : les revendeuses ne voient pas cette offre. Elle revient en ligne dès que vous ajoutez une photo.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
     "key": "produits.stock_gele_action",
     "fr": "Confirmez le stock pour la remettre en ligne.",
     "register": "neutral",
@@ -2144,6 +2150,12 @@
   {
     "key": "fournisseur.produit_stock_gele",
     "fr": "Plus en vente pour le moment : l'équipe Boutik+ doit confirmer votre stock.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "fournisseur.produit_sans_photo",
+    "fr": "Pas en vente pour le moment : l'équipe Boutik+ doit ajouter une photo de l'article.",
     "register": "neutral",
     "screenClass": "status"
   },

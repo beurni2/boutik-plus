@@ -5,6 +5,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PHOTOS } from './photos.js';
 
 /**
  * ═══ RETOUR-RAYON-1 — back on sale when the SUPPLIER confirms the return ═══
@@ -117,6 +118,7 @@ beforeAll(async () => {
     draft: { productVersionId: PV, basePrice: 10_000, resellerCommission: 1_000, eligibleVariants: [], zones: [], effective: '2026-07-01T00:00:00.000Z', expiry: '2027-12-31T00:00:00.000Z' },
     available: 10,
     asOf: T0,
+    assets: PHOTOS,
   }, `Bearer ${OPS_SECRET}`);
   expect(seeded.status).toBe(200);
 });

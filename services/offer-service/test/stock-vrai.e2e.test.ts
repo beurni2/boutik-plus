@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PHOTOS } from './photos.js';
 
 /**
  * STOCK-VRAI-1 (AUDIT-B+2 slice 6) — THE SEAM, on REAL workerd through the
@@ -52,6 +53,7 @@ const seedCmd = (offerId: string, pv: string, available: number, effective: stri
   draft: { productVersionId: pv, basePrice: 10_000, resellerCommission: 1_000, eligibleVariants: [], zones: [], effective, expiry },
   available,
   asOf: T0,
+  assets: PHOTOS,
 });
 
 const PV_A = 'pv-stock-vrai-a';

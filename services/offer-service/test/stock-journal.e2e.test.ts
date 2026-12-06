@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it } from 'vitest';
+import { PHOTOS } from './photos.js';
 
 /**
  * STOCK-JOURNAL-1 (B5.2) — THE SEAM, on REAL workerd through the combined
@@ -62,6 +63,7 @@ const SEED = {
   },
   available: 3,
   asOf: '2020-01-01T00:00:00.000Z', // a device clock, deliberately absurd — never the stamp
+  assets: PHOTOS,
 };
 
 const mf = new Miniflare({

@@ -180,3 +180,44 @@ describe('read-only STRUCTURALLY — the source scan that keeps it true', () => 
     expect(ecrituresVersOffers.some((f) => f.test(plantedConcat)), 'the write-scan cannot see a concatenated write').toBe(true);
   });
 });
+
+describe('PAS DE PHOTO — no photo, not on sale: his row says so, and a reason this app does not know never hides a product', () => {
+  const service = () => {
+    vi.stubEnv('EXPO_PUBLIC_OFFER_BASE', 'https://offer.example');
+    const svc = resolveFournisseurService();
+    if (svc === null) throw new Error('service should resolve with a base');
+    return svc;
+  };
+  const ligne = (offerId: string, hiddenReason: unknown) => ({
+    offerId, productVersionId: `pv-${offerId}`, name: `Produit ${offerId}`, category: 'c', basePrice: 8_000, available: 3, assetRefs: [], hiddenReason,
+  });
+
+  it('no_photo reads through as its own reason, and maps to its own sentence, word for word', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ asOf: '2026-08-02T08:00:00.000Z', items: [ligne('sans', 'no_photo')] })));
+    const res = await service().listProduits('BF-XXXX');
+    if (!res.ok) throw new Error('expected ok');
+    expect(res.produits.map((p) => p.hiddenReason)).toEqual(['no_photo']);
+    expect(produitEtatKey('no_photo')).toBe('fournisseur.produit_sans_photo');
+    expect(catalog.find((e) => e.key === 'fournisseur.produit_sans_photo')?.fr).toBe(
+      "Pas en vente pour le moment : l'équipe Boutik+ doit ajouter une photo de l'article.",
+    );
+  });
+
+  it('an UNKNOWN reason no longer drops his row: it stays, NOT live, with the plain « retiré » sentence', async () => {
+    const inconnues = ['offer_exploded', '', 'NO_PHOTO', 42];
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+      asOf: '2026-08-02T08:00:00.000Z',
+      items: [ligne('vivant', undefined), ...inconnues.map((r, i) => ligne(`x${i}`, r))],
+    })));
+    const res = await service().listProduits('BF-XXXX');
+    if (!res.ok) throw new Error('expected ok');
+    expect(res.produits.map((p) => p.offerId)).toEqual(['vivant', 'x0', 'x1', 'x2', 'x3']);
+    for (const p of res.produits.slice(1)) {
+      expect(p.hiddenReason, p.offerId).toBeDefined();
+      expect(produitEtatKey(p.hiddenReason), p.offerId).toBe('fournisseur.produit_retire');
+    }
+    const vue = produitsVue({ kind: 'ok', rows: res.produits });
+    if (vue.kind !== 'liste') throw new Error('expected a list');
+    expect(vue.enLigne).toBe(1);
+  });
+});

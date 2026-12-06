@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { PHOTOS } from './photos.js';
 
 /**
  * CATALOGUE-PAGES-1 · CROISSANCE-1 (AUDIT-B+2 slice 5: F-05, F-89 c) — THE SEAM,
@@ -96,6 +97,7 @@ beforeAll(async () => {
         effective: '2026-07-10T00:00:00.000Z', expiry: '2026-12-31T00:00:00.000Z',
       },
       available: 3, asOf: T0,
+      ...(sien ? {} : { assets: PHOTOS }),
     }, OPS);
     expect(res.status, await res.clone().text()).toBe(200);
     if (sien) {
@@ -307,6 +309,7 @@ describe('ETIQUETTE-FOURNISSEUR-1 · products written before the labels are lear
           effective: '2026-07-10T00:00:00.000Z', expiry: '2026-12-31T00:00:00.000Z',
         },
         available: 3, asOf: T0,
+        assets: PHOTOS,
       };
       const cree = await OFFER.get(OFFER.idFromName(offerId)).fetch('https://do/entry/create', { method: 'POST', body: JSON.stringify(cmd) });
       expect(cree.status, await cree.clone().text()).toBe(200);

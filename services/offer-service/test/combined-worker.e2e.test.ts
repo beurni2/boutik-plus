@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it, beforeAll } from 'vitest';
+import { PHOTOS } from './photos.js';
 
 /**
  * BOUTIK-OFFER-DURABLE-1 — the COMBINED Worker (OfferDO + the service routes) on
@@ -75,6 +76,7 @@ const SEED = {
   },
   available: 5,
   asOf: T0,
+  assets: PHOTOS,
 };
 
 const persist = mkdtempSync(join(tmpdir(), 'offer-do-'));
@@ -207,7 +209,11 @@ describe('combined Worker — durable offers on real workerd', () => {
       resellerCommission: 1_000,
       name: 'Pagne tissé Faso (démo)',
       category: 'fashion_bags_fabrics',
-      assetRefs: [],
+      assetRefs: [
+        'media/aaaaaaaa-1111-4111-8111-111111111111',
+        'media/aaaaaaaa-2222-4222-8222-222222222222',
+        'media/aaaaaaaa-3333-4333-8333-333333333333',
+      ],
       // STOCK-JOURNAL-1 — when the count was last vouched for (server clock at create)
       stockConfirmedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
       // STOCK-VRAI-1 (F-12) — the sale window, verbatim from the stored offer
@@ -321,25 +327,44 @@ describe('combined Worker — durable offers on real workerd', () => {
     hashes: ['a'.repeat(64)],
     processingVersion: 'premium-frame.v1',
   };
+  // The completion path's own subject: a second offer, created with NO photo
+  // (a product with none is not on sale until one is added).
+  const PV_SANS = 'pv-sans-photo-attach';
+  const { assets: _photosDuSeed, ...seedSansPhotos } = SEED;
+  const SANS_PHOTO = {
+    ...seedSansPhotos,
+    commandId: 'seed-sans-photo-attach',
+    offerId: 'offer-sans-photo-attach',
+    product: { ...SEED.product, id: PV_SANS, productCode: 'FASO-SP1' },
+    draft: { ...SEED.draft, productVersionId: PV_SANS },
+  };
 
   it('ATTACH: POST /offers/assets is a WRITE — 401 without the key, before any lookup', async () => {
     const open = await mf.dispatchFetch('http://o/offers/assets', {
       method: 'POST',
-      body: JSON.stringify({ commandId: 'att-1', offerId: SEED.offerId, assets: ATTACH_ASSETS }),
+      body: JSON.stringify({ commandId: 'att-1', offerId: SANS_PHOTO.offerId, assets: ATTACH_ASSETS }),
     });
     expect(open.status).toBe(401);
   });
 
-  it('ATTACH: with the key, photographs land on the SEEDED offer and the wire serves them', async () => {
+  it('ATTACH: with the key, photographs land on the photo-less offer and the wire serves them', async () => {
+    const created = await mf.dispatchFetch('http://o/offers', { method: 'POST', headers: authed, body: JSON.stringify(SANS_PHOTO) });
+    expect(created.status).toBe(200);
+    // BEFORE: no photo, not on sale — the single read refuses it by name
+    const avant = await mf.dispatchFetch(`http://o/supply-projection/${PV_SANS}`, { method: 'GET', headers: readAuthed });
+    expect(avant.status).toBe(409);
+    expect(((await avant.json()) as { reason: string }).reason).toBe('no_photo');
+
     const res = await mf.dispatchFetch('http://o/offers/assets', {
       method: 'POST', headers: authed,
-      body: JSON.stringify({ commandId: 'att-1', offerId: SEED.offerId, assets: ATTACH_ASSETS }),
+      body: JSON.stringify({ commandId: 'att-1', offerId: SANS_PHOTO.offerId, assets: ATTACH_ASSETS }),
     });
     expect(res.status).toBe(200);
     expect(((await res.json()) as { status: string }).status).toBe('attached');
 
-    // the wire NOW carries the refs — hero first, master never
-    const read = await mf.dispatchFetch(`http://o/supply-projection/${PV}`, { method: 'GET', headers: readAuthed });
+    // AFTER: the wire NOW serves it and carries the refs — hero first, master never
+    const read = await mf.dispatchFetch(`http://o/supply-projection/${PV_SANS}`, { method: 'GET', headers: readAuthed });
+    expect(read.status).toBe(200);
     const body = (await read.json()) as { value: { assetRefs: string[] } };
     expect(body.value.assetRefs).toEqual([
       ATTACH_ASSETS.heroSquare.ref, ATTACH_ASSETS.heroVertical.ref, ATTACH_ASSETS.proof.ref,
@@ -350,13 +375,13 @@ describe('combined Worker — durable offers on real workerd', () => {
   it('ATTACH: a replay is idempotent, and a SECOND attach (new commandId) is refused — completion is not replacement', async () => {
     const replay = await mf.dispatchFetch('http://o/offers/assets', {
       method: 'POST', headers: authed,
-      body: JSON.stringify({ commandId: 'att-1', offerId: SEED.offerId, assets: ATTACH_ASSETS }),
+      body: JSON.stringify({ commandId: 'att-1', offerId: SANS_PHOTO.offerId, assets: ATTACH_ASSETS }),
     });
     expect(((await replay.json()) as { status: string }).status).toBe('idempotent');
 
     const second = await mf.dispatchFetch('http://o/offers/assets', {
       method: 'POST', headers: authed,
-      body: JSON.stringify({ commandId: 'att-2', offerId: SEED.offerId, assets: ATTACH_ASSETS }),
+      body: JSON.stringify({ commandId: 'att-2', offerId: SANS_PHOTO.offerId, assets: ATTACH_ASSETS }),
     });
     expect((await second.json()) as object).toEqual({ status: 'refused', reason: 'assets_already_present' });
   });
@@ -492,6 +517,7 @@ describe('OFFER-DELETE — gone from every wire, idempotent, still key-gated', (
     draft: { ...SEED.draft, productVersionId: 'pv-todelete-001' },
     available: 3,
     asOf: T0,
+    assets: PHOTOS,
   };
   const deleteCmd = { commandId: 'del-cmd-002', offerId: DEL.offerId, productVersionId: 'pv-todelete-001' };
 

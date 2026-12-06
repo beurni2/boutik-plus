@@ -442,11 +442,17 @@ export function produitEtatKey(reason: ProduitRow['hiddenReason']): string {
       return 'fournisseur.produit_en_ligne';
     case 'product_not_active':
     case 'offer_not_active':
+    // a reason this app does not know yet: the plain fact, never a cause it cannot name
+    case 'raison_inconnue':
       return 'fournisseur.produit_retire';
     case 'product_not_approved':
       return 'fournisseur.produit_en_attente';
     case 'offer_not_effective':
       return 'fournisseur.produit_pas_encore';
+    // PAS DE PHOTO, PAS EN VENTE — the founder's team adds the photo, so the
+    // sentence names who, and asks nothing of him.
+    case 'no_photo':
+      return 'fournisseur.produit_sans_photo';
     // FOURNISSEUR-VRAI-1 (AUDIT-B+2 F-07) — STOCK-JOURNAL-1's freeze. The
     // cause only: the founder confirms stock, so there is no act to ask of him.
     case 'stock_unconfirmed':
