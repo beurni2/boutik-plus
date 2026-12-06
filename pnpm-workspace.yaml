@@ -103,10 +103,14 @@ onlyBuiltDependencies:
 # 3.31.0 (sha 13ffb6a): the return check's answer names the articles it
 # covers. contracts, kernel-types and certification move together; ui-tokens
 # and i18n keep theirs.
+# CANON 3.34.0 (batch 20) — re-pinned to canon 3.34.0 (sha 8e5b0fe): every
+# canon package moves together (contracts, kernel-types, certification, i18n,
+# ui-tokens, taxonomy, recorded-answers), as Séra did in batch 19. Its
+# packages declare zod ^4.6.7, the version this workspace already runs.
 overrides:
-  "@platform/kernel-types": "git+https://github.com/beurni2/platform-contracts.git#fc6214dbab798174073e1e8ab3f9ab89c5ce3478&path:packages/kernel-types"
-  "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#fc6214dbab798174073e1e8ab3f9ab89c5ce3478&path:packages/contracts"
-  "@platform/ui-tokens": "git+https://github.com/beurni2/platform-contracts.git#ac64d43e1b8496af2dfcf134bab622462892f79d&path:packages/ui-tokens"
+  "@platform/kernel-types": "git+https://github.com/beurni2/platform-contracts.git#8e5b0feac2c4f0902f2c660a265caae5552e9303&path:packages/kernel-types"
+  "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#8e5b0feac2c4f0902f2c660a265caae5552e9303&path:packages/contracts"
+  "@platform/ui-tokens": "git+https://github.com/beurni2/platform-contracts.git#8e5b0feac2c4f0902f2c660a265caae5552e9303&path:packages/ui-tokens"
 
 # AUDIT-B+1 F12 (2026-08-06) — @platform/i18n moved on its own wave to
 # 199bc2ab: the copy-lint's banned-register list gained administrative-process
