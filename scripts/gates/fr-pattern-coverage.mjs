@@ -30,6 +30,12 @@ const GATES = [
   { gate: 'no-seller-debit', fixtures: 'gates/fixtures/negative/no-seller-debit' },
   { gate: 'single-level', fixtures: 'gates/fixtures/negative/single-level' },
   { gate: 'retired-names', fixtures: 'gates/fixtures/negative/retired-names' },
+  { gate: 'imaging-architecture', fixtures: 'gates/fixtures/negative/imaging-architecture' },
+  /* The one law gate whose scope is narrower by ruling: Boutik+'s packages/
+     legitimately carry canonical buyer-side field names (its own header says
+     why). `roots` pins EXACTLY those two — any other `defaultRoots`, or a
+     second one, still fails below. */
+  { gate: 'no-consumer-storefront', fixtures: 'gates/fixtures/negative/no-consumer-storefront', roots: ['services', 'apps'] },
 ];
 const ROSTER_PATH = 'gates/pattern-roster.json';
 
@@ -73,7 +79,7 @@ const roster = JSON.parse(readFileSync(ROSTER_PATH, 'utf8'));
 let checkedGates = 0;
 let checkedPatterns = 0;
 
-for (const { gate, fixtures } of GATES) {
+for (const { gate, fixtures, roots } of GATES) {
   const gatePath = `scripts/gates/${gate}.mjs`;
   /* A DELETED law gate used to be skipped silently — `continue` ran BEFORE the
      roster was consulted, so removing the file left the roster listing patterns
@@ -132,7 +138,17 @@ for (const { gate, fixtures } of GATES) {
     failed = true;
   }
 
+  if (roots !== undefined) {
+    const declared = [...gateSrc.matchAll(/\bdefaultRoots\s*:\s*([^\n]*)/g)].map((m) => m[1].trim());
+    const pinned = `[${roots.map((r) => `'${r}'`).join(', ')}],`;
+    if (declared.length !== 1 || declared[0] !== pinned) {
+      console.error(`fr-pattern-coverage FAILED — ${gate} must pass exactly \`defaultRoots: ${pinned}\` and nothing else.`);
+      console.error(`    found: ${declared.length === 0 ? '(none)' : declared.join(' | ')}`);
+      failed = true;
+    }
+  }
   for (const narrowing of ['defaultRoots', 'scanExtensions']) {
+    if (narrowing === 'defaultRoots' && roots !== undefined) continue;
     if (new RegExp(`\\b${narrowing}\\s*:`).test(gateSrc)) {
       console.error(`fr-pattern-coverage FAILED — ${gate} passes \`${narrowing}\` to runScanGate.`);
       console.error('  That narrows what the law gate scans without changing a single pattern.');

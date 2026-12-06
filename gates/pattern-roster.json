@@ -276,5 +276,177 @@
       "name": "retired brand, identifier (monShop, mon-shop, mon_shop)",
       "regex": "/(?<![A-Za-zÀ-ÿ0-9])mon[-_]?shop/i"
     }
+  ],
+  "imaging-architecture": [
+    {
+      "name": "import:tensorflow",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*tensorflow/i"
+    },
+    {
+      "name": "import:@tensorflow",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*@tensorflow/i"
+    },
+    {
+      "name": "import:onnx",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*onnx/i"
+    },
+    {
+      "name": "import:torch",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*torch/i"
+    },
+    {
+      "name": "import:pytorch",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*pytorch/i"
+    },
+    {
+      "name": "import:mediapipe",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*mediapipe/i"
+    },
+    {
+      "name": "import:@mediapipe",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*@mediapipe/i"
+    },
+    {
+      "name": "import:ml5",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*ml5/i"
+    },
+    {
+      "name": "import:brain.js",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*brain\\.js/i"
+    },
+    {
+      "name": "import:@xenova",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*@xenova/i"
+    },
+    {
+      "name": "import:@huggingface",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*@huggingface/i"
+    },
+    {
+      "name": "import:openai",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*openai/i"
+    },
+    {
+      "name": "import:@anthropic-ai",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*@anthropic-ai/i"
+    },
+    {
+      "name": "import:replicate",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*replicate/i"
+    },
+    {
+      "name": "import:cohere",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*cohere/i"
+    },
+    {
+      "name": "import:diffusers",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*diffusers/i"
+    },
+    {
+      "name": "import:stable-diffusion",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*stable-diffusion/i"
+    },
+    {
+      "name": "import:face-api",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*face-api/i"
+    },
+    {
+      "name": "import:opencv",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*opencv/i"
+    },
+    {
+      "name": "import:deepface",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*deepface/i"
+    },
+    {
+      "name": "import:clarifai",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*clarifai/i"
+    },
+    {
+      "name": "import:background-removal",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*background-removal/i"
+    },
+    {
+      "name": "import:rembg",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*rembg/i"
+    },
+    {
+      "name": "import:u2net",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*u2net/i"
+    },
+    {
+      "name": "import:tesseract",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*tesseract/i"
+    },
+    {
+      "name": "import:paddleocr",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*paddleocr/i"
+    },
+    {
+      "name": "import:easyocr",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*easyocr/i"
+    },
+    {
+      "name": "import:@google/generative-ai",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*@google\\/generative-ai/i"
+    },
+    {
+      "name": "import:@google/genai",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*@google\\/genai/i"
+    },
+    {
+      "name": "import:@google-cloud/vertexai",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*@google-cloud\\/vertexai/i"
+    },
+    {
+      "name": "import:@google-cloud/vision",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*@google-cloud\\/vision/i"
+    },
+    {
+      "name": "import:@mistralai",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*@mistralai/i"
+    },
+    {
+      "name": "import:groq-sdk",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*groq-sdk/i"
+    },
+    {
+      "name": "import:ollama",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*ollama/i"
+    },
+    {
+      "name": "import:langchain",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*langchain/i"
+    },
+    {
+      "name": "import:@ai-sdk",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*@ai-sdk/i"
+    },
+    {
+      "name": "import:@aws-sdk/client-bedrock",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*@aws-sdk\\/client-bedrock/i"
+    },
+    {
+      "name": "import:@fal-ai",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*@fal-ai/i"
+    }
+  ],
+  "no-consumer-storefront": [
+    {
+      "name": "storefront",
+      "regex": "/\\bstorefront\\b/i"
+    },
+    {
+      "name": "checkout-route",
+      "regex": "/\\bcheckout\\b/i"
+    },
+    {
+      "name": "cart",
+      "regex": "/\\bcart\\b/i"
+    },
+    {
+      "name": "buyer-order-create",
+      "regex": "/create[_-]?buyer[_-]?order/i"
+    }
   ]
 }

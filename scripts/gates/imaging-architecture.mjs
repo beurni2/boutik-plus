@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
-import { DEFAULT_ROOTS, countScannedFiles, scanForPatterns, walkFiles } from './scan.mjs';
+import { pathToFileURL } from 'node:url';
+import { DEFAULT_ROOTS, runScanGate, walkFiles } from './scan.mjs';
 
 /**
  * CI gate: imaging-architecture stubs (B+I-11, Ten Laws #5).
@@ -11,7 +12,14 @@ import { DEFAULT_ROOTS, countScannedFiles, scanForPatterns, walkFiles } from './
  * and (b) a banned import scan over source. Deterministic image libs are not
  * on the list; models are.
  */
-const BANNED_LIBS = [
+
+/* Run the gate only when EXECUTED, not when imported. `fr-pattern-coverage`
+   imports PATTERNS to prove every one of them is exercised by a fixture and
+   matches the checked-in roster; without this guard that import would run the
+   gate and exit the coverage process. */
+const isMainModule = import.meta.url === pathToFileURL(process.argv[1] ?? '').href;
+
+export const BANNED_LIBS = [
   'tensorflow',
   '@tensorflow',
   'onnx',
@@ -33,54 +41,76 @@ const BANNED_LIBS = [
   'opencv',
   'deepface',
   'clarifai',
+  /* Model cutout: a background remover is a segmentation model whatever its
+     package calls itself. */
+  'background-removal',
+  'rembg',
+  'u2net',
+  /* Reading text off a photo is inference too (an AI-derived fact). */
+  'tesseract',
+  'paddleocr',
+  'easyocr',
+  /* Generative clients beyond the two above. */
+  '@google/generative-ai',
+  '@google/genai',
+  '@google-cloud/vertexai',
+  '@google-cloud/vision',
+  '@mistralai',
+  'groq-sdk',
+  'ollama',
+  'langchain',
+  '@ai-sdk',
+  '@aws-sdk/client-bedrock',
+  '@fal-ai',
 ];
 
-const args = process.argv.slice(2);
-const roots = args.length > 0 ? args : DEFAULT_ROOTS;
-if (countScannedFiles(roots) === 0) {
-  console.error(`imaging-architecture ERROR — no scannable files under ${roots.join(', ')}; refusing to pass on an empty scan`);
-  process.exit(2);
-}
-const problems = [];
+/** One import pattern per banned library — the list the roster pins, regex by regex. */
+export const PATTERNS = BANNED_LIBS.map((lib) => ({
+  name: `import:${lib}`,
+  regex: new RegExp(`(from\\s+|require\\(|import\\()\\s*['"\`][^'"\`]*${lib.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i'),
+}));
 
-// (a) dependency scan over workspace package manifests
-for (const root of roots) {
-  for (const file of walkFiles(root)) {
-    if (!file.endsWith('package.json')) continue;
-    let manifest;
-    try {
-      manifest = JSON.parse(readFileSync(file, 'utf8'));
-    } catch {
-      continue;
-    }
-    const depNames = [
-      ...Object.keys(manifest.dependencies ?? {}),
-      ...Object.keys(manifest.devDependencies ?? {}),
-      ...Object.keys(manifest.peerDependencies ?? {}),
-    ];
-    for (const dep of depNames) {
-      for (const banned of BANNED_LIBS) {
-        if (dep.toLowerCase().includes(banned)) {
-          problems.push(`${file}: banned ML/inference dependency "${dep}" (matches "${banned}")`);
+if (isMainModule) {
+  const args = process.argv.slice(2);
+  const roots = args.length > 0 ? args : DEFAULT_ROOTS;
+  const manifestRoots = roots;
+
+  // (a) dependency scan over workspace package manifests
+  const problems = [];
+  for (const root of manifestRoots) {
+    for (const file of walkFiles(root)) {
+      if (!file.endsWith('package.json')) continue;
+      let manifest;
+      try {
+        manifest = JSON.parse(readFileSync(file, 'utf8'));
+      } catch {
+        continue;
+      }
+      const depNames = [
+        ...Object.keys(manifest.dependencies ?? {}),
+        ...Object.keys(manifest.devDependencies ?? {}),
+        ...Object.keys(manifest.peerDependencies ?? {}),
+      ];
+      for (const dep of depNames) {
+        for (const banned of BANNED_LIBS) {
+          if (dep.toLowerCase().includes(banned)) {
+            problems.push(`${file}: banned ML/inference dependency "${dep}" (matches "${banned}")`);
+          }
         }
       }
     }
   }
-}
+  if (problems.length > 0) {
+    console.error(`imaging-architecture FAILED (B+I-11 deterministic only) — ${problems.length} problem(s):`);
+    for (const p of problems) console.error(`  ${p}`);
+    process.exit(1);
+  }
+  console.log(`imaging-architecture — no ML/generative/inference dependency in ${manifestRoots.join(', ')}`);
 
-// (b) import scan over source
-const importPatterns = BANNED_LIBS.map((lib) => ({
-  name: `import:${lib}`,
-  regex: new RegExp(`(from\\s+|require\\(|import\\()\\s*['"\`][^'"\`]*${lib.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i'),
-}));
-for (const hit of scanForPatterns(roots, importPatterns)) {
-  problems.push(`${hit.file}:${hit.lineNo} [${hit.pattern}] ${hit.line}`);
+  // (b) import scan over source
+  runScanGate({
+    gateName: 'imaging-architecture',
+    invariant: 'B+I-11 deterministic only — no ML/generative/inference import',
+    patterns: PATTERNS,
+  });
 }
-
-if (problems.length === 0) {
-  console.log(`imaging-architecture OK — no ML/generative/inference dependency or import in ${roots.join(', ')} (B+I-11 deterministic only)`);
-  process.exit(0);
-}
-console.error(`imaging-architecture FAILED (B+I-11 deterministic only) — ${problems.length} problem(s):`);
-for (const p of problems) console.error(`  ${p}`);
-process.exit(1);
