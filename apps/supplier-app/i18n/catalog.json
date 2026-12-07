@@ -523,7 +523,7 @@
   },
   {
     "key": "moderation.reason.authenticity_concern",
-    "fr": "On a besoin d'une preuve de plus que l'article est bien authentique.",
+    "fr": "On a besoin d'une photo de plus, de près, pour bien voir l'article.",
     "register": "neutral",
     "screenClass": "general"
   },

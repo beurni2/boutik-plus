@@ -367,6 +367,12 @@ capture neutral-packaging-positive pass node scripts/gates/neutral-packaging.mjs
 log "gate: neutral-packaging — NEGATIVE FIXTURE (supplier branding/contact on the exterior, must fail)"
 capture neutral-packaging-negative fail node scripts/gates/neutral-packaging.mjs gates/fixtures/negative/neutral-packaging
 
+log "gate: proof-honesty — repo source (B+I-09: a proof photo is never sold as proof of ownership, authenticity or stock, must pass)"
+capture proof-honesty-positive pass node scripts/gates/proof-honesty.mjs
+
+log "gate: proof-honesty — NEGATIVE FIXTURE (a photo presented as proof of what it cannot show, must fail)"
+capture proof-honesty-negative fail node scripts/gates/proof-honesty.mjs gates/fixtures/negative/proof-honesty
+
 log "gate: French Voice copy-lint — supplier-app catalog (must pass)"
 capture copy-lint-positive pass pnpm exec copy-lint apps/supplier-app/i18n/catalog.json
 

@@ -448,5 +448,19 @@
       "name": "buyer-order-create",
       "regex": "/create[_-]?buyer[_-]?order/i"
     }
+  ],
+  "proof-honesty": [
+    {
+      "name": "proof word→claim it cannot carry (fr)",
+      "regex": "/(?<![\\w])(?:photos?|images?|preuves?|vid[ée]os?|clich[ée]s?)[^\\n]{0,60}(?:authenti\\w*|garanti\\w*|certifi[ée]e?s?(?![a-zA-ZÀ-ÿ])|(?:produit|article)s?\\s+origina(?:l|le|les|ux)(?![a-zA-ZÀ-ÿ])|propri[ée]taire|propri[ée]t[ée]s?(?![a-zA-ZÀ-ÿ])|stock\\s+r[ée]el|en\\s+stock|vrai\\s+produit|m[êe]me\\s+(?:article|produit)|ce\\s+que\\s+vous\\s+(?:allez\\s+)?recev)/i"
+    },
+    {
+      "name": "claim it cannot carry→proof word (fr)",
+      "regex": "/(?:authenti\\w*|garanti\\w*|certifi[ée]e?s?(?![a-zA-ZÀ-ÿ])|(?:produit|article)s?\\s+origina(?:l|le|les|ux)(?![a-zA-ZÀ-ÿ])|propri[ée]taire|propri[ée]t[ée]s?(?![a-zA-ZÀ-ÿ])|stock\\s+r[ée]el|en\\s+stock|vrai\\s+produit|m[êe]me\\s+(?:article|produit)|ce\\s+que\\s+vous\\s+(?:allez\\s+)?recev)[^\\n]{0,60}(?<![\\w])(?:photos?|images?|preuves?|vid[ée]os?|clich[ée]s?)/i"
+    },
+    {
+      "name": "proof-of-claim identifier",
+      "regex": "/(proof|preuve)[_-]?(?:of|de|d)?[_-]?(?:authenti|ownership|propri[ée]t|stock)/i"
+    }
   ]
 }

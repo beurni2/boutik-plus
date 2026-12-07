@@ -31,6 +31,7 @@ const GATES = [
   { gate: 'single-level', fixtures: 'gates/fixtures/negative/single-level' },
   { gate: 'retired-names', fixtures: 'gates/fixtures/negative/retired-names' },
   { gate: 'imaging-architecture', fixtures: 'gates/fixtures/negative/imaging-architecture' },
+  { gate: 'proof-honesty', fixtures: 'gates/fixtures/negative/proof-honesty' },
   /* The one law gate whose scope is narrower by ruling: Boutik+'s packages/
      legitimately carry canonical buyer-side field names (its own header says
      why). `roots` pins EXACTLY those two — any other `defaultRoots`, or a
