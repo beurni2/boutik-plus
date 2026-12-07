@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { admettre } from './admettre.js';
 
 /**
  * ═══ SE-LIVE-2b — THE READINESS FACT REACHES SÉRA'S DOOR ═══
@@ -32,7 +33,7 @@ const PROGRESS_SECRET = 'test-progress-write-secret-0009';
 const SERA_SECRET = 'test-sera-intake-secret-0009';
 const T0 = '2026-08-06T08:00:00.000Z';
 const PV = 'pv-sera-001';
-const SUPPLIER = 'supplier-sera-001';
+const SUPPLIER = 'F-0001'; // the number the book gives at the first admission, on each fresh book
 const ORDER = 'ord-sera-0001';
 
 /** Every request Séra's door received, verbatim. */
@@ -159,14 +160,26 @@ async function waitForSera(n: number, timeoutMs = 8_000): Promise<void> {
   }
 }
 
-/** The whole real path: mint a code, seed the offer, take the paid order,
- *  accept it, then confirm readiness with a live challenge. */
+/** The Workers on which the supplier has been admitted (each has a book of its own). */
+const admisSur = new WeakSet<Miniflare>();
+
+/** The whole real path: mint a code (his admission, on a Worker that never
+ *  saw him), seed the offer, take the paid order, accept it, then confirm
+ *  readiness with a live challenge. */
 async function driveToReady(m: Miniflare, orderId: string): Promise<{ confirmedAt: string; challenge: string; code: string }> {
-  const minted = await post(m, '/fulfillment/supplier-code', { supplierId: SUPPLIER }, {
-    Authorization: `Bearer ${OPS_SECRET}`,
-  });
-  expect(minted.status, minted.text).toBe(200);
-  const code = minted.json['code'] as string;
+  let code: string;
+  if (!admisSur.has(m)) {
+    const admis = await admettre(m, OPS_SECRET, 'Awa Ouédraogo');
+    expect(admis.supplierId).toBe(SUPPLIER);
+    admisSur.add(m);
+    code = admis.code;
+  } else {
+    const minted = await post(m, '/fulfillment/supplier-code', { supplierId: SUPPLIER }, {
+      Authorization: `Bearer ${OPS_SECRET}`,
+    });
+    expect(minted.status, minted.text).toBe(200);
+    code = minted.json['code'] as string;
+  }
   expect((await post(m, '/offers', seed, { Authorization: `Bearer ${OPS_SECRET}` })).status).toBe(200);
   const confirmed = await post(
     m,

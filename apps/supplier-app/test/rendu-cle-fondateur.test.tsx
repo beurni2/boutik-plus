@@ -509,12 +509,12 @@ describe('OPÉRATIONS — the photo key door, and every key can be forgotten her
     wire([
       (path) =>
         path === '/fulfillment/supplier-code'
-          ? { status: 200, json: { ok: true, supplierId: 'supplier-neuf-003', code: 'BTK-1234-5678', mintedAt: '2026-09-26T08:00:00.000Z' } }
+          ? { status: 200, json: { ok: true, supplierId: 'F-0003', code: 'BTK-1234-5678', mintedAt: '2026-09-26T08:00:00.000Z' } }
           : null,
       ...autourBoard([]),
     ]);
     const screen = await mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
-    await screen.type('supplier-neuf-003', 'Numéro du fournisseur');
+    await screen.type('Awa Ouédraogo', 'Nom du fournisseur');
     await screen.press('Créer le code');
     await screen.settle();
     expect(screen.shows('BTK-1234-5678')).toBe(true);

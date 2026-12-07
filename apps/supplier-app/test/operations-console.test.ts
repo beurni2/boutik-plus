@@ -40,7 +40,6 @@ import {
   ageMinutes,
   codesReadOf,
   codesView,
-  mintAvis,
   mintSettled,
   mintStart,
   operationsView,
@@ -602,20 +601,22 @@ describe('CONSOLE-3 — the code inventory: honest states, the mint pre-flight, 
     expect(liste).toEqual({ kind: 'liste', codes: [codeRow('supplier-2')] });
   });
 
-  it('mintAvis — the footgun guard: an id NO paid order names is « inconnu », an UNRESOLVED row never vouches, an existing code says « remplace »', () => {
-    const orders = [
-      rowAt('o1', paidAgo(5)), // supplier-2, resolved
-      rowAt('o2', paidAgo(5), { supplierId: 'supplier-ghost', supplierResolved: false }),
-    ];
-    const codes = [codeRow('supplier-armed')];
-    expect(mintAvis(orders, codes, 'supplier-2')).toBe('pret');
-    expect(mintAvis(orders, codes, 'supplier-typo')).toBe('inconnu');
-    // an unresolved order must NOT count as knowing the supplier — it is the
-    // anomaly row, not evidence the id exists
-    expect(mintAvis(orders, codes, 'supplier-ghost')).toBe('inconnu');
-    // replace beats known: the supplier already holds a door
-    expect(mintAvis(orders, [...codes, codeRow('supplier-2')], 'supplier-2')).toBe('remplace');
-    expect(mintAvis(orders, codes, 'supplier-armed')).toBe('remplace');
+  it('the footgun guard, now the book\'s (founder choice 2, batch 21): he admits by NAME and the book gives the number; a number nobody was given is « inconnu », and the list is read again', async () => {
+    vi.stubEnv('EXPO_PUBLIC_OFFER_BASE', 'https://offer.example');
+    // the admission names no number at all: EXACTLY {nom}
+    let spy = stubFetch(async () => new Response(JSON.stringify({ ok: true, code: 'BF-N', supplierId: 'F-0013', mintedAt: 't' })));
+    const admis = await resolveOperationsService()!.admettreFournisseur('cle-ops', 'Awa Ouédraogo');
+    if (!admis.ok) throw new Error(admis.reason);
+    expect(admis.supplierId).toBe('F-0013');
+    expect(JSON.parse(String(stubCall(spy)?.body))).toEqual({ nom: 'Awa Ouédraogo' });
+    // a typed or stale number the book never gave arms nothing: the book's 404 is named
+    spy = stubFetch(async () => new Response(JSON.stringify({ ok: false, reason: 'inconnu' }), { status: 404 }));
+    expect(await resolveOperationsService()!.mintCode('cle-ops', 'supplier-typo')).toEqual({ ok: false, reason: 'inconnu' });
+    // any other 404 is no answer at all, never « inconnu »
+    stubFetch(async () => new Response('no', { status: 404 }));
+    expect(await resolveOperationsService()!.mintCode('cle-ops', 'supplier-typo')).toEqual({ ok: false, reason: 'unreachable' });
+    // the row that named it leaves on the re-read of the stored list
+    expect(mintSettled({ ok: false, reason: 'inconnu' })).toEqual({ ui: CODES_IDLE, then: 'refresh' });
   });
 
   it('the reducer: one act at a time; a fresh code STAYS on screen through the refresh (the founder is mid-handover); failures name their act', () => {
@@ -709,8 +710,10 @@ describe('CONSOLE-3 — the code inventory: honest states, the mint pre-flight, 
     // third application (verifier MAJOR-2)
     expect(source).toContain('codesSeq.current += 1');
     expect(source).toContain('if (seq !== codesSeq.current) return;');
-    // the avis is computed ONLY from a successful codes read (verifier MINOR-3)
-    expect(source).toContain("codesRead.kind !== 'ok'");
+    // founder choice 2 (batch 21): the field admits by NAME — no pre-flight
+    // guesses about a typed number remain; the book gives the number
+    expect(source).toContain('service.admettreFournisseur(opsKey, nom)');
+    expect(source).not.toContain('mintAvis');
     // while a one-time code is live, the other acts show the noter-d'abord
     // sentence in place of their buttons — never a dead tap (MAJOR-1's UI half)
     expect((source.match(/code_noter_dabord/g) ?? []).length).toBe(2);

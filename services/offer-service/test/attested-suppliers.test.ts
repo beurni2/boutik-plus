@@ -50,8 +50,9 @@ describe('attestedTier — only an EXACT configured id is verified', () => {
     expect(attestedTier('trusted', { VERIFIED_SUPPLIERS: 'trusted' })).toBe('verified'); // it is just an id, not a tier
   });
 
-  it('parses commas and whitespace, dropping blanks', () => {
-    expect(parseAttestedSuppliers('a,b c,,  d ')).toEqual(['a', 'b', 'c', 'd']);
+  it('parses commas and line breaks, dropping blanks — a space inside a piece is not a separator, and that piece matches nobody', () => {
+    expect(parseAttestedSuppliers('a,b c,,  d ')).toEqual(['a', 'd']);
+    expect(parseAttestedSuppliers('a,b\nc,,  d ')).toEqual(['a', 'b', 'c', 'd']);
     expect(parseAttestedSuppliers(undefined)).toEqual([]);
   });
 });

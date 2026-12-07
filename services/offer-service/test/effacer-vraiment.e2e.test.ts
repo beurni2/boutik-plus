@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { deserialize } from 'node:v8';
 import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it } from 'vitest';
+import { admettre } from './admettre.js';
 
 /**
  * ═══ « SUPPRIMER DÉFINITIVEMENT » TAKES THE SUPPLIER'S CONTACT CARD WITH HIM ═══
@@ -23,8 +24,9 @@ import { afterAll, describe, expect, it } from 'vitest';
 const SCRIPT = 'dist/worker/worker.mjs';
 const persist = mkdtempSync(join(tmpdir(), 'effacer-vraiment-'));
 const OPS = 'test-fulfillment-ops-secret-effacer';
-const PARTI = 'supplier-efface-carte-01';
-const RESTE = 'supplier-garde-carte-02';
+// The numbers the book gives, in admission order (asserted at admission).
+const PARTI = 'F-0001';
+const RESTE = 'F-0002';
 const CARTE_PARTI = { supplierId: PARTI, name: 'Fournisseur Test Un', phone: '00 00 00 01' };
 const CARTE_RESTE = { supplierId: RESTE, name: 'Fournisseur Test Deux', phone: '00 00 00 02' };
 
@@ -96,8 +98,8 @@ function rangeesSous(dir: string, prefixe: string): Map<string, unknown> {
 
 describe('erasing a supplier who left erases his contact card in the same write', () => {
   it('his card leaves the console’s list and the stored rows; another supplier’s card stays', async () => {
-    for (const id of [PARTI, RESTE]) {
-      expect((await ops('POST', '/fulfillment/supplier-code', { supplierId: id })).status).toBe(200);
+    for (const carte of [CARTE_PARTI, CARTE_RESTE]) {
+      expect((await admettre(mf!, OPS, carte.name)).supplierId).toBe(carte.supplierId);
     }
     for (const carte of [CARTE_PARTI, CARTE_RESTE]) {
       const saved = await ops('POST', '/fulfillment/supplier-contact', carte);

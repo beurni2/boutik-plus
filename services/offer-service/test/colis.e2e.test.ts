@@ -5,6 +5,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { admettre } from './admettre.js';
 
 /**
  * ═══ COLIS-FOURNISSEUR-1 — BOUTIK+'S HALF, THROUGH THE REAL WORKER ═══
@@ -38,8 +39,9 @@ const PROGRESS_SECRET = 'test-progress-write-secret-colis';
 const SERA_SECRET = 'test-sera-intake-secret-colis';
 const READ_SECRET = 'test-supply-read-secret-colis';
 const T0 = '2026-09-23T08:00:00.000Z';
-const SUPPLIER_A = 'supplier-colis-a';
-const SUPPLIER_B = 'supplier-colis-b';
+// The numbers the book gives, in admission order (asserted at admission).
+const SUPPLIER_A = 'F-0001';
+const SUPPLIER_B = 'F-0002';
 const PV1 = 'pv-colis-pagne';
 const PV2 = 'pv-colis-sandales';
 const PV3 = 'pv-colis-ailleurs';
@@ -166,8 +168,10 @@ describe('COLIS-FOURNISSEUR-1 — Boutik+ groups a panier by supplier (never nam
       },
       serviceBindings: { STOREFRONT: async () => Response.json({ ok: true, status: 'recorded' }) },
     });
-    codeA = (await post('/fulfillment/supplier-code', { supplierId: SUPPLIER_A }, { Authorization: `Bearer ${OPS_SECRET}` })).json['code'] as string;
-    await post('/fulfillment/supplier-code', { supplierId: SUPPLIER_B }, { Authorization: `Bearer ${OPS_SECRET}` });
+    const admisA = await admettre(mf, OPS_SECRET, 'Awa Ouédraogo');
+    expect(admisA.supplierId).toBe(SUPPLIER_A);
+    codeA = admisA.code;
+    expect((await admettre(mf, OPS_SECRET, 'Fatou Sawadogo')).supplierId).toBe(SUPPLIER_B);
     for (const [pv, s, n, name] of [[PV1, SUPPLIER_A, '1', 'Pagne wax'], [PV2, SUPPLIER_A, '2', 'Sandales cuir'], [PV3, SUPPLIER_B, '3', 'Panier tressé']] as const) {
       const seeded = await post('/offers', offre(pv, s, n, name), { Authorization: `Bearer ${OPS_SECRET}` });
       expect(seeded.status, seeded.text).toBe(200);

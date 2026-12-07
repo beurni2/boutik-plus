@@ -3,6 +3,7 @@ import offerRouter, { OfferDO } from '../worker/offer-do.js';
 import { FulfillmentDO } from '../worker/fulfillment-do.js';
 import { founderOneCreateCommand } from '../src/supply-endpoint.js';
 import { EspaceOffres, StockageCompteur } from './doubles/stockage-compteur.js';
+import { admettreAuCarnet } from './admettre.js';
 
 /**
  * RETOUR-RAYON-1 — THE LADDER a refused unit rides back to sale, when the
@@ -18,7 +19,7 @@ import { EspaceOffres, StockageCompteur } from './doubles/stockage-compteur.js';
  */
 
 const T0 = '2026-09-28T08:00:00.000Z';
-const SUPPLIER = 'supplier-rayon-u';
+const SUPPLIER = 'F-0001'; // the number the book gives at the first admission
 
 let espace: EspaceOffres;
 let storage: StockageCompteur;
@@ -65,7 +66,9 @@ beforeEach(async () => {
   espace = new EspaceOffres((etat) => new OfferDO(etat as unknown as DurableObjectState, {}));
   storage = new StockageCompteur();
   book = new FulfillmentDO({ storage } as unknown as DurableObjectState, { OFFER: espace as unknown as DurableObjectNamespace });
-  code = ((await (await livre('/code/mint', { supplierId: SUPPLIER })).json()) as { code: string }).code;
+  const admis = await admettreAuCarnet(book, 'Awa Ouédraogo');
+  expect(admis.supplierId).toBe(SUPPLIER);
+  code = admis.code;
 });
 afterEach(() => {
   vi.useRealTimers();

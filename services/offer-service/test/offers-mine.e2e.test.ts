@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it } from 'vitest';
+import { admettre } from './admettre.js';
 
 /**
  * LISTER-POUR-1a — A SUPPLIER WATCHES HIS OWN PRODUCTS, on real workerd.
@@ -31,8 +32,9 @@ const WRITE_SECRET = 'test-offer-write-secret-0004';
 const OPS_SECRET = 'test-fulfillment-ops-secret-0004';
 const T0 = '2026-08-02T08:00:00.000Z';
 
-const SUPPLIER_A = 'supplier-mine-alpha';
-const SUPPLIER_B = 'supplier-mine-beta';
+// Every number in this file is the one the book gives, in admission order — mint() asserts it.
+const SUPPLIER_A = 'F-0001';
+const SUPPLIER_B = 'F-0002';
 /** B's figures are chosen to be UNIQUE BYTE STRINGS in this world, so a raw
  *  scan on A's response proves absence of B's cost structure, not luck. */
 const PRICE_B = 13_777;
@@ -85,14 +87,11 @@ async function call(path: string, init: { method?: string; headers?: Record<stri
   return { status: res.status, text, json };
 }
 
+/** The founder admits the next supplier; the book must give exactly `supplierId`. */
 async function mint(supplierId: string): Promise<string> {
-  const res = await call('/fulfillment/supplier-code', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${OPS_SECRET}` },
-    body: { supplierId },
-  });
-  expect(res.status, `mint for ${supplierId}: ${res.text}`).toBe(200);
-  return res.json['code'] as string;
+  const admis = await admettre(mf, OPS_SECRET, 'Awa Ouédraogo');
+  expect(admis.supplierId, `admission meant to give ${supplierId}`).toBe(supplierId);
+  return admis.code;
 }
 
 describe('LISTER-POUR-1a — his own products, through his own door, and no pen', () => {
@@ -128,13 +127,13 @@ describe('LISTER-POUR-1a — his own products, through his own door, and no pen'
     // The typo scenario the guard exists for: one wrong character in the id
     // and the product would land where `/offers/mine` can never show it — a
     // paid-for listing invisible to the very supplier it was meant for.
-    const ghost = seedFor('supplier-mine-ghost', 'pv-mine-g1', 'offer-mine-g1', 'Produit fantôme', 6_000, 600);
+    const ghost = seedFor('F-0003', 'pv-mine-g1', 'offer-mine-g1', 'Produit fantôme', 6_000, 600);
     const refused = await call('/offers', { method: 'POST', headers: { Authorization: `Bearer ${OPS_SECRET}` }, body: ghost });
     expect(refused.status, refused.text).toBe(400);
     expect(refused.json['error']).toBe('unknown_supplier');
-    expect(refused.json['supplierId']).toBe('supplier-mine-ghost');
+    expect(refused.json['supplierId']).toBe('F-0003');
     // …and the refusal REFUSED: the ghost owns nothing.
-    const ghostCode = await mint('supplier-mine-ghost');
+    const ghostCode = await mint('F-0003');
     const empty = await call('/offers/mine', { headers: { Authorization: `Bearer ${ghostCode}` } });
     expect(empty.status).toBe(200);
     expect((empty.json['items'] as unknown[]).length).toBe(0);
@@ -148,17 +147,17 @@ describe('LISTER-POUR-1a — his own products, through his own door, and no pen'
   });
 
   it('a REVOKED supplier can no longer be listed for — cut off cuts the pen too', async () => {
-    await mint('supplier-mine-delta');
+    await mint('F-0004');
     const revoke = await call('/fulfillment/supplier-code/revoke', {
       method: 'POST',
       headers: { Authorization: `Bearer ${OPS_SECRET}` },
-      body: { supplierId: 'supplier-mine-delta' },
+      body: { supplierId: 'F-0004' },
     });
     expect(revoke.status, revoke.text).toBe(200);
     const res = await call('/offers', {
       method: 'POST',
       headers: { Authorization: `Bearer ${OPS_SECRET}` },
-      body: seedFor('supplier-mine-delta', 'pv-mine-d1', 'offer-mine-d1', 'Après révocation', 6_500, 650),
+      body: seedFor('F-0004', 'pv-mine-d1', 'offer-mine-d1', 'Après révocation', 6_500, 650),
     });
     expect(res.status).toBe(400);
     expect(res.json['error']).toBe('unknown_supplier');
@@ -204,11 +203,11 @@ describe('LISTER-POUR-1a — his own products, through his own door, and no pen'
   });
 
   it('ONE uniform 401: missing, garbage, and revoked codes are byte-identical', async () => {
-    const revokedCode = await mint('supplier-mine-gamma');
+    const revokedCode = await mint('F-0005');
     const revoke = await call('/fulfillment/supplier-code/revoke', {
       method: 'POST',
       headers: { Authorization: `Bearer ${OPS_SECRET}` },
-      body: { supplierId: 'supplier-mine-gamma' },
+      body: { supplierId: 'F-0005' },
     });
     expect(revoke.status, revoke.text).toBe(200);
 

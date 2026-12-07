@@ -4,6 +4,7 @@ import { restaurerApresAcces, retirerPourAcces } from '../src/retrait-acces.js';
 import { stockDueMs } from '../src/stock-freeze.js';
 import { activeHolds, decideHold, decideHoldRelease, heldUnits, holdForOrder, stockHoldTtlMs, type StockHolds } from '../src/stock-hold.js';
 import { estRestauration, repondreRestauration } from './restauration.js';
+import { buildSupplyProjection } from '../src/projection.js';
 
 /**
  * OfferDO — the DURABLE offer authority (BOUTIK-OFFER-DURABLE-1). One DO instance
@@ -56,9 +57,10 @@ function idsEnAttente(v: unknown): string[] | null {
   return [...new Set(v)];
 }
 
-/** What the Durable Object reads off the Worker env: the hold-expiry knob only. */
+/** What the Durable Object reads off the Worker env: the hold-expiry and stock-reconfirmation knobs. */
 interface OfferDoEnv {
   readonly STOCK_HOLD_TTL_MS?: string;
+  readonly STOCK_RECONFIRM_DUE_MS?: string;
 }
 
 interface PvPointer {
@@ -231,6 +233,19 @@ export class OfferDO {
       if ((await this.state.storage.get(`vendu-${orderId}`)) !== undefined) {
         const now = new Date().toISOString();
         return Response.json({ status: 'idempotent', reservationId, expiresAt: now, available: Math.max(0, entry.available - heldUnits(holds, now)) });
+      }
+      // A NEW HOLD ONLY ON A PRODUCT STILL ON SALE, by the product
+      // page's own ladder (cut supplier, not approved, out of its dates, no
+      // photo, stock not reconfirmed): refused by the page's reason, nothing
+      // touched. A hold already set aside for this same reservation is kept
+      // — the buyer whose payment has started keeps her unit.
+      const nowIso = new Date().toISOString();
+      if (activeHolds(holds, nowIso)[reservationId] === undefined) {
+        const page = buildSupplyProjection(entry.product, entry.offer, entry.available, nowIso, entry.assets, undefined, {
+          confirmedAt: entry.stockConfirmedAt,
+          dueMs: stockDueMs(this.env),
+        });
+        if (!page.ok) return Response.json({ error: 'unavailable', reason: page.reason }, { status: 409 });
       }
       const d = decideHold(entry.available, holds, { reservationId, orderId }, new Date().toISOString(), stockHoldTtlMs(this.env));
       if (d.status === 'insufficient_stock') {

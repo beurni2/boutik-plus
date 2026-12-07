@@ -1657,7 +1657,7 @@
   },
   {
     "key": "operations.codes_sens",
-    "fr": "Un code par fournisseur. Créer un nouveau code remplace l'ancien.",
+    "fr": "Un code par fournisseur. « Changer son code » remplace l'ancien tout de suite.",
     "register": "money",
     "screenClass": "general"
   },
@@ -1723,25 +1723,13 @@
   },
   {
     "key": "operations.code_saisie",
-    "fr": "Numéro du fournisseur",
+    "fr": "Nom du fournisseur",
     "register": "neutral",
     "screenClass": "label"
   },
   {
     "key": "operations.code_saisie_aide",
-    "fr": "Lettres, chiffres et tirets, sans espace. Exemple : F-0012",
-    "register": "neutral",
-    "screenClass": "general"
-  },
-  {
-    "key": "operations.code_avis_inconnu",
-    "fr": "Aucune commande ne porte ce numéro. Vérifiez l'écriture avant de créer le code.",
-    "register": "neutral",
-    "screenClass": "general"
-  },
-  {
-    "key": "operations.code_avis_remplace",
-    "fr": "Ce fournisseur a déjà un code. Le nouveau remplace l'ancien tout de suite.",
+    "fr": "Ce nom reste ici, pour vous. Boutik+ lui donne un numéro, comme F-0013.",
     "register": "neutral",
     "screenClass": "general"
   },
@@ -1976,6 +1964,12 @@
   {
     "key": "fournisseur.etape_annulee",
     "fr": "Boutik+ a annulé cette commande. Le client sera remboursé. Ne la préparez pas.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "fournisseur.etape_annulee_prete",
+    "fr": "Boutik+ a annulé cette commande. Le client sera remboursé. Le colis reste chez vous : ne le donnez à aucun coursier.",
     "register": "money",
     "screenClass": "status"
   },
@@ -3996,6 +3990,18 @@
     "screenClass": "status"
   },
   {
+    "key": "commandes.annuler_remis",
+    "fr": "Le fournisseur a déjà remis le colis à un coursier. Si ce coursier ne revient pas, appuyez d'abord sur « Le coursier ne revient pas » dans Coursiers. Puis annulez ici.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.annuler_verification",
+    "fr": "Un coursier vérifie ce colis en ce moment. Réessayez dans un instant.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
     "key": "commandes.remb_bloque_prestataire",
     "fr": "Le service de paiement a refusé de rembourser la cliente. Appelez le service de paiement avec ce numéro de commande.",
     "register": "money",
@@ -4906,6 +4912,54 @@
     "fr": "Redonner un code",
     "register": "neutral",
     "screenClass": "general"
+  },
+  {
+    "key": "operations.code_changer",
+    "fr": "Changer son code",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "operations.limite_ligne",
+    "fr": "Une commande à la fois pour les fournisseurs pas encore vérifiés : {etat}.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "operations.limite_actif",
+    "fr": "activé",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "operations.limite_inactif",
+    "fr": "désactivé",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "operations.limite_activer",
+    "fr": "Activer",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "operations.limite_desactiver",
+    "fr": "Désactiver",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "operations.limite_echec",
+    "fr": "Le changement n'est pas passé. Réessayez.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "operations.limite_lecture_echec",
+    "fr": "Impossible de lire ce réglage. Réessayez.",
+    "register": "neutral",
+    "screenClass": "status"
   },
   {
     "key": "operations.supprimer_def",

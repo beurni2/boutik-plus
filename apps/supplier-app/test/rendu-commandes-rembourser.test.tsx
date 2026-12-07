@@ -229,10 +229,10 @@ describe('F-02 — « Annuler et rembourser », HIS act on an order nobody will 
     screen.unmount();
   });
 
-  it('never offered once the parcel is ready, nor on an order already refunding', async () => {
+  it('offered on a ready parcel until a rider takes it (founder choice 3), never once handed over, nor on an order already refunding', async () => {
     storage({ [OPS_KEY_SLOT]: 'cle-ops' });
     wire([
-      livre(() => [PRETE, commande('ord-refusee', 'Tissu', { refusedAt: '2026-09-26T08:00:00.000Z' })]),
+      livre(() => [PRETE, REMISE, commande('ord-refusee', 'Tissu', { refusedAt: '2026-09-26T08:00:00.000Z' })]),
       contacts,
       preuve,
     ]);
@@ -240,7 +240,10 @@ describe('F-02 — « Annuler et rembourser », HIS act on an order nobody will 
     await screen.settle();
     await screen.press('Prêt à livrer');
     await screen.press('Sac en cuir');
-    expect(screen.canPress('Annuler et rembourser')).toBe(false);
+    expect(screen.canPress('Annuler et rembourser'), 'ready, still at the stall: his cancel is there').toBe(true);
+    await screen.press('En route');
+    await screen.press('Pagne wax');
+    expect(screen.canPress('Annuler et rembourser'), 'handed to a rider: no cancel here').toBe(false);
     await screen.press('Incidents');
     await screen.press('Tissu');
     expect(screen.canPress('Retirer cette commande'), 'the card did not open').toBe(true);

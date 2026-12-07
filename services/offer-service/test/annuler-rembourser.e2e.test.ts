@@ -6,6 +6,8 @@ import type { AddressInfo } from 'node:net';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FulfillmentProgressPayloadSchema, PlatformEventSchema } from '@platform/contracts';
+import { admettre } from './admettre.js';
+import { PHOTOS } from './photos.js';
 
 /**
  * ═══ REMBOURSABLE-1 — every paid order has a road to its refund, on real workerd ═══
@@ -43,10 +45,11 @@ const T0 = '2026-09-26T08:00:00.000Z';
 const T1 = '2026-09-26T10:15:00.000Z';
 const T2 = '2026-09-26T11:40:00.000Z';
 
-const SUPPLIER_A = 'supplier-remb-001';
-const SUPPLIER_B = 'supplier-remb-002';
-const SUPPLIER_C = 'supplier-remb-003';
-const SUPPLIER_D = 'supplier-remb-004';
+// The numbers the book gives, in admission order (asserted at each admission).
+const SUPPLIER_A = 'F-0001';
+const SUPPLIER_B = 'F-0002';
+const SUPPLIER_C = 'F-0003';
+const SUPPLIER_D = 'F-0004';
 const PV_A = 'pv-remb-a';
 const PV_B = 'pv-remb-b';
 const PV_C = 'pv-remb-c';
@@ -215,9 +218,9 @@ async function mineOf(code: string, orderId: string): Promise<Record<string, unk
   return (mine.json['orders'] as Record<string, unknown>[]).find((o) => o['orderId'] === orderId);
 }
 const mint = async (supplierId: string) => {
-  const m = await post('/fulfillment/supplier-code', { supplierId });
-  expect(m.status, m.text).toBe(200);
-  return m.json['code'] as string;
+  const admis = await admettre(mf, OPS_SECRET, 'Fournisseur');
+  expect(admis.supplierId).toBe(supplierId);
+  return admis.code;
 };
 
 let codeA = '';
@@ -302,14 +305,19 @@ describe('F-02 — « Annuler et rembourser »: the founder refunds a paid order
     expect(rejectedFor(ORDER)).toHaveLength(1);
   });
 
-  it('an order already READY is on Séra\'s road: refused by name, nothing announced', async () => {
-    const ORDER = 'ord-remb-03';
+  it('an order already READY but not yet handed to a rider (founder choice 3, batch 21): cancellable too, as the third step', async () => {
+    // 03 is made ready and LEFT open — the open counts below read it; 07 is the one cancelled.
+    await pret('ord-remb-03', PV_A, codeA);
+    const ORDER = 'ord-remb-07';
+    expect((await confirmer(ORDER, PV_A)).status).toBe(200);
     await pret(ORDER, PV_A, codeA);
     const r = await post('/fulfillment/order/annuler', { orderId: ORDER });
-    expect(`${r.status} ${r.json['reason']}`).toBe('409 already_ready');
-    expect((await rowOf(ORDER))?.['fulfillment']).not.toHaveProperty('refusedAt');
-    await new Promise((res) => setTimeout(res, 300));
-    expect(rejectedFor(ORDER)).toHaveLength(0);
+    expect(`${r.status} ${r.json['status']}`).toBe('200 annulee');
+    expect((await rowOf(ORDER))?.['fulfillment']).toHaveProperty('refusedAt', r.json['refusedAt']);
+    await waitFor(() => rejectedFor(ORDER).length === 1);
+    expect(rejectedFor(ORDER)).toHaveLength(1);
+    const e = JSON.parse(rejectedFor(ORDER)[0]!.body) as { envelope?: { aggregateVersion?: number } };
+    expect(e.envelope?.aggregateVersion, 'after « accepté » and « prêt », the cancel is the third step').toBe(3);
   });
 
   it('his access CUT: the supplier\'s own door is closed, his is not — the buyer is refunded without giving him his code back', async () => {
@@ -351,7 +359,7 @@ describe('F-02 — « Annuler et rembourser »: the founder refunds a paid order
     const codes = await get('/fulfillment/supplier-codes');
     expect(codes.status, codes.text).toBe(200);
     const of = (id: string) => (codes.json['codes'] as Record<string, unknown>[]).find((c) => c['supplierId'] === id);
-    // A: 01 cancelled, 02 cancelled, 03 ready (open), 06 refused by him.
+    // A: 01 cancelled, 02 cancelled, 03 ready (open), 06 refused by him, 07 cancelled after « prêt ».
     expect(of(SUPPLIER_A)?.['commandesOuvertes']).toBe(1);
     expect(of(SUPPLIER_B)?.['commandesOuvertes']).toBe(0);
     // Never a code, never a hash, never an order id on this read.
@@ -482,6 +490,8 @@ describe('F-37 — « retirer » never destroys a refund notice Shop+ has not re
 });
 
 describe('F-33 — no product and no supplier vanishes while a buyer is paying for a unit', () => {
+  // A unit is set aside only from a product on sale (its photographs are part of that).
+  const enVente = (pv: string, supplierId: string) => ({ ...seed(pv, supplierId, 2), assets: PHOTOS });
   const hold = (pv: string, reservationId: string) =>
     post('/fulfillment/stock-hold', { productVersionId: pv, reservationId, orderId: `ord-${reservationId}` }, `Bearer ${FULFILL_SECRET}`);
   const release = (pv: string, reservationId: string) =>
@@ -494,7 +504,7 @@ describe('F-33 — no product and no supplier vanishes while a buyer is paying f
 
   it('delete: refused by name while a unit is held, done once it is released', async () => {
     await mint(SUPPLIER_C);
-    expect((await post('/offers', seed(PV_C, SUPPLIER_C, 2))).status).toBe(200);
+    expect((await post('/offers', enVente(PV_C, SUPPLIER_C))).status).toBe(200);
     expect((await hold(PV_C, 'res-c-1')).status).toBe(200);
     const del = { commandId: 'del-c-1', offerId: `offer-${PV_C}`, productVersionId: PV_C };
     const refused = await post('/offers/delete', del);
@@ -508,7 +518,7 @@ describe('F-33 — no product and no supplier vanishes while a buyer is paying f
 
   it('erase: refused by name while a unit is held, nothing purged; done once it is released', async () => {
     await mint(SUPPLIER_D);
-    expect((await post('/offers', seed(PV_D, SUPPLIER_D, 2))).status).toBe(200);
+    expect((await post('/offers', enVente(PV_D, SUPPLIER_D))).status).toBe(200);
     expect((await hold(PV_D, 'res-d-1')).status).toBe(200);
     expect((await post('/fulfillment/supplier-code/revoke', { supplierId: SUPPLIER_D })).status).toBe(200);
     const refused = await post('/fulfillment/supplier/effacer', { supplierId: SUPPLIER_D });

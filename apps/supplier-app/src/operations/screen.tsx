@@ -16,6 +16,7 @@ import {
   storeClePhotos,
   storeOpsKey,
   type OperationsServicePort,
+  type SupplierContact,
 } from './service';
 import {
   clearStoredCleC,
@@ -32,7 +33,6 @@ import {
   CODES_IDLE,
   codesReadOf,
   codesView,
-  mintAvis,
   mintSettled,
   mintStart,
   numeroConvient,
@@ -259,6 +259,8 @@ function SBoard({ service, opsKey, onBadKeyReset }: {
   const [codesRead, setCodesRead] = useState<CodesRead>({ kind: 'loading' });
   const [codesUi, setCodesUi] = useState<CodesUi>(CODES_IDLE);
   const [codeDraft, setCodeDraft] = useState('');
+  /** His contact cards: the name he typed at admission labels each number on his list. */
+  const [contacts, setContacts] = useState<readonly SupplierContact[]>([]);
   // CONSOLE-GT-1 — which zone the founder is looking at. Pure navigation: no
   // read waits for it (everything loads at mount exactly as before), and no
   // section's STATE lives behind it — a zone switch hides pixels, never facts.
@@ -293,8 +295,14 @@ function SBoard({ service, opsKey, onBadKeyReset }: {
     if (service === null) return;
     codesSeq.current += 1;
     const seq = codesSeq.current;
-    const read = codesReadOf(await service.listCodes(opsKey).catch(() => ({ ok: false, reason: 'unreachable' } as const)));
+    const [codesRes, cartes] = await Promise.all([
+      service.listCodes(opsKey).catch(() => ({ ok: false, reason: 'unreachable' } as const)),
+      service.listSupplierContacts(opsKey).catch(() => ({ ok: false, reason: 'unreachable' } as const)),
+    ]);
+    const read = codesReadOf(codesRes);
     if (seq !== codesSeq.current) return; // a newer read owns the section
+    // A card read that failed leaves each number alone on its row — true, only colder.
+    if (cartes.ok) setContacts(cartes.contacts);
     // ONE door, one sentence: a refused key on the codes read escalates the
     // whole board, exactly as the orders read does.
     if (read.kind === 'bad_key') setRead({ kind: 'bad_key' });
@@ -307,12 +315,28 @@ function SBoard({ service, opsKey, onBadKeyReset }: {
     else if (settlement.then === 'bad_key') setRead({ kind: 'bad_key' });
   };
 
-  const creerCode = async (supplierId: string): Promise<void> => {
+  /** Founder choice 2 (batch 21) — he admits a supplier by NAME; the book gives the number. */
+  const admettre = async (nom: string): Promise<void> => {
     if (service === null) return;
     const started = mintStart(codesUi);
     if (started === null) return;
-    // A number that cannot travel to Séra is refused HERE, in words, and
-    // nothing is sent — for a typed number (already trimmed) and a stored one.
+    setCodesUi(started);
+    let result;
+    try {
+      result = await service.admettreFournisseur(opsKey, nom);
+    } catch {
+      result = { ok: false, reason: 'unreachable' } as const;
+    }
+    if (result.ok) setCodeDraft('');
+    await settleCodes(mintSettled(result));
+  };
+
+  /** « Changer son code » and « Redonner un code »: a new code for a number already on his list. */
+  const nouveauCode = async (supplierId: string): Promise<void> => {
+    if (service === null) return;
+    const started = mintStart(codesUi);
+    if (started === null) return;
+    // A stored number that cannot travel to Séra is refused HERE, in words, and nothing is sent.
     if (!numeroConvient(supplierId)) {
       await settleCodes(mintSettled({ ok: false, reason: 'numero_refuse' }));
       return;
@@ -324,11 +348,8 @@ function SBoard({ service, opsKey, onBadKeyReset }: {
     } catch {
       result = { ok: false, reason: 'unreachable' } as const;
     }
-    if (result.ok) {
-      setCodeDraft('');
-      // CATALOGUE-PAGES-1 — the products this cut had retired: all back, or said on his row
-      setInacheves(result.produitsIncomplets === true ? noterInacheve(result.supplierId, 'mint') : oublierInacheve(result.supplierId));
-    }
+    // CATALOGUE-PAGES-1 — the products this cut had retired: all back, or said on his row
+    if (result.ok) setInacheves(result.produitsIncomplets === true ? noterInacheve(result.supplierId, 'mint') : oublierInacheve(result.supplierId));
     await settleCodes(mintSettled(result));
   };
 
@@ -589,17 +610,10 @@ function SBoard({ service, opsKey, onBadKeyReset }: {
             read={codesRead}
             ui={codesUi}
             draft={codeDraft}
-            avis={
-              // the pre-flight speaks ONLY from data it truly has (verifier
-              // MINOR-3): with the codes read failed, « remplace » could never
-              // be said — so nothing is said, never a confidently wrong avis
-              codeDraft.trim() === '' || read.kind !== 'ok' || codesRead.kind !== 'ok'
-                ? null
-                : mintAvis(read.rows, codesRead.codes, codeDraft.trim())
-            }
+            contacts={contacts}
             onDraft={setCodeDraft}
-            onCreer={() => { void creerCode(codeDraft.trim()); }}
-            onRedonner={(supplierId) => { void creerCode(supplierId); }}
+            onCreer={() => { void admettre(codeDraft.trim()); }}
+            onRedonner={(supplierId) => { void nouveauCode(supplierId); }}
             arme={aEffacer}
             clePhotosPresente={clePhotos !== null}
             onArmer={setAEffacer}
@@ -612,6 +626,9 @@ function SBoard({ service, opsKey, onBadKeyReset }: {
             onVu={() => setCodesUi(CODES_IDLE)}
             onRetry={() => { setCodesRead({ kind: 'loading' }); void loadCodes(); }}
           />
+        )}
+        {zone === 'fournisseurs' && service !== null && (
+          <SLimiteProvisoire service={service} opsKey={opsKey} onCleRefusee={() => setRead({ kind: 'bad_key' })} />
         )}
         {zone === 'fournisseurs' && (
           <SClePhotos
@@ -1286,17 +1303,85 @@ function SClePhotos({ cle, onEnregistree, onOubliee }: {
   );
 }
 
-function SCodes({ read, ui, draft, avis, onDraft, onCreer, onRedonner, arme, clePhotosPresente, onArmer, onEffacer, echecEffacer, onCouper, onFinir, inacheves, onVoir, onVu, onRetry }: {
+/**
+ * Founder choice 1 (batch 21) — HIS SWITCH: one open order at a time for the
+ * suppliers he has not checked yet. The card says what the BOOK says (on or
+ * off) with the one act that turns it the other way; a turn is shown only once
+ * the book confirms it. A book that could not be read claims neither state and
+ * offers no turn — only « Réessayer ».
+ */
+function SLimiteProvisoire({ service, opsKey, onCleRefusee }: {
+  service: OperationsServicePort;
+  opsKey: string;
+  onCleRefusee: () => void;
+}) {
+  const [etat, setEtat] = useState<{ kind: 'lecture' } | { kind: 'echec' } | { kind: 'ok'; actif: boolean }>({ kind: 'lecture' });
+  const [envoi, setEnvoi] = useState(false);
+  const [rate, setRate] = useState(false);
+  const lire = async (): Promise<void> => {
+    setEtat({ kind: 'lecture' });
+    const r = await service.lireLimiteProvisoire(opsKey).catch(() => ({ ok: false, reason: 'unreachable' } as const));
+    if (!r.ok && r.reason === 'bad_key') return onCleRefusee();
+    setEtat(r.ok ? { kind: 'ok', actif: r.actif } : { kind: 'echec' });
+  };
+  useEffect(() => {
+    void lire();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (etat.kind === 'lecture') return null;
+  if (etat.kind === 'echec') {
+    return (
+      <View style={{ marginTop: 14 }}>
+        <Banner tone="warn">{t('operations.limite_lecture_echec')}</Banner>
+        <View style={{ marginTop: 8 }}>
+          <BtnSoft label={t('operations.reessayer')} icon="retry" onPress={() => { void lire(); }} />
+        </View>
+      </View>
+    );
+  }
+  const tourner = async (): Promise<void> => {
+    if (envoi) return;
+    setEnvoi(true);
+    setRate(false);
+    const r = await service.tournerLimiteProvisoire(opsKey, !etat.actif).catch(() => ({ ok: false, reason: 'unreachable' } as const));
+    setEnvoi(false);
+    if (!r.ok && r.reason === 'bad_key') return onCleRefusee();
+    if (r.ok) setEtat({ kind: 'ok', actif: r.actif });
+    else setRate(true);
+  };
+  return (
+    <Card variant="Llg" style={{ marginTop: 14 }}>
+      <Text style={role({ f: 'IS', w: 600, s: 13 }, P.ink)}>
+        {t('operations.limite_ligne').replace('{etat}', t(etat.actif ? 'operations.limite_actif' : 'operations.limite_inactif'))}
+      </Text>
+      <View style={{ marginTop: 10 }}>
+        <BtnSoft label={t(etat.actif ? 'operations.limite_desactiver' : 'operations.limite_activer')} onPress={() => { void tourner(); }} />
+      </View>
+      {rate ? <Text style={[role({ f: 'IS', w: 600, s: 12 }, P.warnFg), { marginTop: 6 }]}>{t('operations.limite_echec')}</Text> : null}
+    </Card>
+  );
+}
+
+/** « F-0013 · Awa Ouédraogo » — the number the book gave, and the name on his own card when there is one. */
+function libelleFournisseur(supplierId: string, contacts: readonly SupplierContact[]): string {
+  const nom = contacts.find((c) => c.supplierId === supplierId)?.name ?? '';
+  return nom === '' ? supplierId : `${supplierId} · ${nom}`;
+}
+
+function SCodes({ read, ui, draft, contacts, onDraft, onCreer, onRedonner, arme, clePhotosPresente, onArmer, onEffacer, echecEffacer, onCouper, onFinir, inacheves, onVoir, onVu, onRetry }: {
   read: CodesRead;
   ui: CodesUi;
   draft: string;
-  avis: ReturnType<typeof mintAvis> | null;
+  /** His contact cards — the name beside each number, for him alone. */
+  contacts: readonly SupplierContact[];
   onDraft: (v: string) => void;
+  /** Admits the supplier whose NAME is typed in the field; the book gives the number. */
   onCreer: () => void;
-  /** RETRAIT-ACCÈS — mint for a supplier ALREADY on the list (a tombstone),
-   *  which is what lifts it. Distinct from `onCreer` on purpose: that one mints
-   *  whatever is typed in the field, this one names a supplier already known,
-   *  and conflating them would let a stray draft value ride a row's button. */
+  /** RETRAIT-ACCÈS — a new code for a supplier ALREADY on the list: « Redonner
+   *  un code » on a cut row (which lifts it) and « Changer son code » on a live
+   *  one. Distinct from `onCreer` on purpose: that one admits whoever is typed
+   *  in the field, this one names a number already given, and conflating them
+   *  would let a stray draft value ride a row's button. */
   onRedonner: (supplierId: string) => void;
   /** PURGE-FOURNISSEUR — which row is ARMED (null = none), who arms it, and the
    *  refusal to show. Held by the screen, not the row, so only ever ONE row is
@@ -1354,7 +1439,10 @@ function SCodes({ read, ui, draft, avis, onDraft, onCreer, onRedonner, arme, cle
           <Card key={c.supplierId} variant="Llist" style={{ marginTop: 10 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <View style={{ flex: 1, paddingRight: 12 }}>
-                <Text style={role({ f: 'BG', w: 700, s: 15 }, P.ink)} numberOfLines={1}>{c.supplierId}</Text>
+                <Text style={role({ f: 'BG', w: 700, s: 15 }, P.ink)} numberOfLines={1}>{libelleFournisseur(c.supplierId, contacts)}</Text>
+                {c.verifie === true && (
+                  <Text style={[role({ f: 'IS', w: 600, s: 12 }, P.successFg), { marginTop: 3 }]}>{t('confiance.tier_verified')}</Text>
+                )}
                 {/* RETRAIT-ACCÈS — A CUT-OFF SUPPLIER STAYS ON THIS SCREEN,
                     MARKED (founder 2026-08-11: « the supplier's name and
                     everything is gone, there is no way to remint code under the
@@ -1435,6 +1523,8 @@ function SCodes({ read, ui, draft, avis, onDraft, onCreer, onRedonner, arme, cle
                       {c.revelable ? (
                         <BtnSoft label={t('operations.code_voir')} onPress={() => onVoir(c.supplierId)} />
                       ) : null}
+                      {/* The same number, a new code: the old one opens nothing from that instant. */}
+                      <BtnSoft label={t('operations.code_changer')} onPress={() => onRedonner(c.supplierId)} />
                       <BtnSoft label={t('operations.code_couper')} onPress={() => onCouper(c.supplierId)} />
                     </>
                   )}
@@ -1508,16 +1598,6 @@ function SCodes({ read, ui, draft, avis, onDraft, onCreer, onRedonner, arme, cle
       <Card variant="Llg" style={{ marginTop: 14 }}>
         <Input label={t('operations.code_saisie')} value={draft} onChangeText={onDraft} />
         <Text style={[role({ f: 'IS', w: 400, s: 12 }, P.sub), { marginTop: 6 }]}>{t('operations.code_saisie_aide')}</Text>
-        {avis === 'inconnu' && (
-          <View style={{ marginTop: 8 }}>
-            <Banner tone="warn">{t('operations.code_avis_inconnu')}</Banner>
-          </View>
-        )}
-        {avis === 'remplace' && (
-          <View style={{ marginTop: 8 }}>
-            <Banner tone="info">{t('operations.code_avis_remplace')}</Banner>
-          </View>
-        )}
         <View style={{ marginTop: 12 }}>
           {ui.busy === 'mint' ? (
             <Text style={role({ f: 'IS', w: 600, s: 13 }, P.sub)}>{t('operations.code_creation_encours')}</Text>

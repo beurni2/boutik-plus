@@ -5,7 +5,8 @@ import { CORRELATION_HEADER, createLogger, makeHealthFetch, type LogSink } from 
 import { makeSupplyFetch, OPAQUE_MEDIA_REF, SERVICE_NAME } from '../src/supply-endpoint.js';
 import { handleSupplyGrouping } from '../src/supply-grouping.js';
 import { stockDueMs } from '../src/stock-freeze.js';
-import type { AttestedSuppliersEnv } from '../src/attested-suppliers.js';
+import { attestedTier, type AttestedSuppliersEnv } from '../src/attested-suppliers.js';
+import { stockHoldTtlMs } from '../src/stock-hold.js';
 import { resolveOfferStore } from '../src/offer-store.js';
 import { tientRestauration } from './restauration.js';
 import { admis, refusLimite, type Limiteur } from './limite.js';
@@ -310,6 +311,54 @@ async function colisEnAttente(env: Env, offerId: string): Promise<{ ids: string[
 }
 
 /**
+ * FOUNDER CHOICE 1 (batch 21) — BEFORE A UNIT IS SET ASIDE, the order book
+ * decides whether this supplier may have one more open order (his switch,
+ * off until he turns it on). A supplier on his checked list is never asked
+ * about. `pose` names the supplier whose one place this ask has just taken,
+ * so a refusal at the counter gives it back. A book that does not answer
+ * refuses the hold (503) rather than set a unit aside blind.
+ */
+async function placeProvisoire(
+  env: Env,
+  productVersionId: string,
+  reservationId: string,
+  orderId: string,
+): Promise<{ refus: Response } | { pose: string | null }> {
+  const store = resolveOfferStore({ OFFER_DO: { fetch: (req: Request): Promise<Response> => offerRouter.fetch(req, env) } });
+  const entree = await store.getEntryByProductVersion(productVersionId);
+  // An unknown product is the counter's own 404; a checked supplier is never limited.
+  if (entree === undefined || attestedTier(entree.product.supplierId, env) === 'verified') return { pose: null };
+  const book = env.FULFILLMENT.get(env.FULFILLMENT.idFromName(BOOK_NAME));
+  // The place lasts as long as the hold the counter sets: the same expiry, from the same knob.
+  const expiresAt = new Date(Date.now() + stockHoldTtlMs(env)).toISOString();
+  let res: Response;
+  try {
+    res = await book.fetch(new Request('https://do/limite-provisoire/retenir', {
+      method: 'POST',
+      body: JSON.stringify({ supplierId: entree.product.supplierId, orderId, reservationId, expiresAt }),
+    }));
+  } catch {
+    return { refus: Response.json({ error: 'carnet_indisponible' }, { status: 503 }) };
+  }
+  const body = (await res.json().catch(() => null)) as { ok?: unknown; status?: unknown; reason?: unknown } | null;
+  if (res.status === 409 && body?.reason === 'one_open_order') {
+    return { refus: Response.json({ error: 'one_open_order' }, { status: 409 }) };
+  }
+  if (res.status !== 200 || body?.ok !== true) return { refus: Response.json({ error: 'carnet_indisponible' }, { status: 503 }) };
+  return { pose: body.status === 'pose' ? entree.product.supplierId : null };
+}
+
+/** The supplier's one place, given back. A book that does not answer keeps it only until the hold's own expiry. */
+async function rendrePlace(env: Env, supplierId: string, reservationId: string): Promise<void> {
+  const book = env.FULFILLMENT.get(env.FULFILLMENT.idFromName(BOOK_NAME));
+  try {
+    await book.fetch(new Request('https://do/limite-provisoire/rendre', { method: 'POST', body: JSON.stringify({ supplierId, reservationId }) }));
+  } catch {
+    // Nothing to undo: the place frees itself when its expiry passes.
+  }
+}
+
+/**
  * The same join, for the delete: his orders of the offer's product that are
  * not finished yet. A book that does not answer refuses the delete (503)
  * rather than let it run blind; an offer already gone answers 404.
@@ -496,7 +545,7 @@ const ROUTES = new Set([
   '/fulfillment/supplier-contact', '/fulfillment/supplier-contacts', '/fulfillment/relance',
   '/fulfillment/order/retirer', '/fulfillment/order/annuler', '/fulfillment/order/coursier-absent',
   '/offers/inventaire', '/offers/stock', '/offers/stock/attente', '/offers/prolonger', '/offers/journal',
-  '/fulfillment/supplier-codes', '/fulfillment/supplier-code', '/fulfillment/supplier/effacer',
+  '/fulfillment/supplier-codes', '/fulfillment/supplier-code', '/fulfillment/supplier/effacer', '/fulfillment/limite-provisoire',
   '/fulfillment/supplier-code/revoke', '/fulfillment/supplier-acces/suite', '/fulfillment/supplier-code/reveal',
   '/fulfillment/mine', '/offers/mine',
   '/fulfillment/accept', '/fulfillment/refuse', '/fulfillment/ready/challenge', '/fulfillment/ready',
@@ -767,13 +816,36 @@ async function handle(request: Request, env: Env): Promise<Response> {
         return Response.json({ error: 'malformed', param: champRefuse(canon.error.issues) }, { status: 400 });
       }
       const road = fp === '/fulfillment/stock-hold' ? 'supply-hold' : 'supply-hold-release';
-      return offerRouter.fetch(
-        new Request(`https://do/${road}/${encodeURIComponent(pv)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-        }),
-        env,
+      const auCompteur = (): Promise<Response> =>
+        offerRouter.fetch(
+          new Request(`https://do/${road}/${encodeURIComponent(pv)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          }),
+          env,
+        );
+      const { reservationId } = canon.data;
+      if (fp === '/fulfillment/stock-hold') {
+        const place = await placeProvisoire(env, pv, reservationId, (canon.data as { orderId: string }).orderId);
+        if ('refus' in place) return place.refus;
+        const res = await auCompteur();
+        if (res.status !== 200 && place.pose !== null) await rendrePlace(env, place.pose, reservationId);
+        return res;
+      }
+      const res = await auCompteur();
+      const store = resolveOfferStore({ OFFER_DO: { fetch: (req: Request): Promise<Response> => offerRouter.fetch(req, env) } });
+      const entree = await store.getEntryByProductVersion(pv);
+      if (entree !== undefined) await rendrePlace(env, entree.product.supplierId, reservationId);
+      return res;
+    }
+    // FOUNDER CHOICE 1 (batch 21) — his switch for « one open order at a time »: read and turned with his key only.
+    if (fp === '/fulfillment/limite-provisoire' && (request.method === 'GET' || request.method === 'POST')) {
+      const refused = await rejectUnauthorizedBearer(request, env.FULFILLMENT_OPS_SECRET, env.FULFILLMENT_OPS_SECRET_NEXT);
+      if (refused) return refused;
+      const book = env.FULFILLMENT.get(env.FULFILLMENT.idFromName(BOOK_NAME));
+      return book.fetch(
+        new Request('https://do/limite-provisoire', request.method === 'GET' ? {} : { method: 'POST', body: await request.text() }),
       );
     }
     // The OPS READ of the book — gated by the FOUNDER'S OWN credential, never

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { resolveFournisseurService, type FournisseurServicePort } from '../src/fournisseur/service';
 import { SERA, miniflareDuDepot, voisin } from './bundle-voisin';
+import { admettre } from './admettre';
 import { expirerALaPorte } from './porte-objet-custody';
 
 /**
@@ -95,8 +96,9 @@ const LIVREE = 'test-seam-sera-livree-codes';
 const SHOP_PROGRESS = 'test-seam-shop-progress-codes';
 const SERA_BASE = 'http://sera.test';
 const OFFER_BASE = 'http://offer';
-const SUPPLIER = 'supplier-codes-1';
-const AUTRE = 'supplier-codes-2';
+// The numbers the book gives, in admission order (asserted at admission).
+const SUPPLIER = 'F-0001';
+const AUTRE = 'F-0002';
 const PV = 'pv-codes-1';
 const T0 = '2026-11-20T08:00:00.000Z';
 const T0_PLUS_16 = '2026-11-20T08:16:00.000Z';
@@ -348,9 +350,9 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
       process.env['EXPO_PUBLIC_OFFER_BASE'] = OFFER_BASE;
 
       for (const [supplierId, set] of [[SUPPLIER, (c: string) => { code = c; }], [AUTRE, (c: string) => { codeAutre = c; }]] as const) {
-        const minted = await fondateur('/fulfillment/supplier-code', { supplierId });
-        expect(minted.status, JSON.stringify(minted.json)).toBe(200);
-        set(minted.json['code'] as string);
+        const admis = await admettre(offre, OFFER_BASE, OPS, supplierId === SUPPLIER ? 'Awa Ouédraogo' : 'Fatou Sawadogo');
+        expect(admis.supplierId).toBe(supplierId);
+        set(admis.code);
       }
       expect(code.length).toBeGreaterThan(0);
       expect(codeAutre.length).toBeGreaterThan(0);

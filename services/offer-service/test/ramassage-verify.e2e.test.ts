@@ -5,6 +5,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { admettre } from './admettre.js';
 
 /**
  * ═══ RAMASSAGE-VERIFY — the supplier door, through the REAL Worker ═══
@@ -31,8 +32,9 @@ const PROGRESS_SECRET = 'test-progress-write-secret-0011';
 const SERA_SECRET = 'test-sera-intake-secret-0011';
 const T0 = '2026-08-09T08:00:00.000Z';
 const PV = 'pv-ramv-001';
-const SUPPLIER_A = 'supplier-ramv-001';
-const SUPPLIER_B = 'supplier-ramv-002';
+// The numbers the book gives, in admission order on each fresh book (asserted at admission).
+const SUPPLIER_A = 'F-0001';
+const SUPPLIER_B = 'F-0002';
 const ORDER = 'ord-ramv-0001';
 
 /** What each course's code IS, as Séra's book would hold it. */
@@ -155,12 +157,11 @@ const verifier = (m: Miniflare, bearer: string, orderId: string, dit: string) =>
  * reason that had nothing to do with what it was testing.
  */
 async function seedWorld(m: Miniflare): Promise<{ a: string; b: string }> {
-  const a = (await post(m, '/fulfillment/supplier-code', { supplierId: SUPPLIER_A }, {
-    Authorization: `Bearer ${OPS_SECRET}`,
-  })).json['code'] as string;
-  const b = (await post(m, '/fulfillment/supplier-code', { supplierId: SUPPLIER_B }, {
-    Authorization: `Bearer ${OPS_SECRET}`,
-  })).json['code'] as string;
+  const admisA = await admettre(m, OPS_SECRET, 'Awa Ouédraogo');
+  const admisB = await admettre(m, OPS_SECRET, 'Fatou Sawadogo');
+  expect([admisA.supplierId, admisB.supplierId]).toEqual([SUPPLIER_A, SUPPLIER_B]);
+  const a = admisA.code;
+  const b = admisB.code;
   expect((await post(m, '/offers', {
     commandId: 'seed-ramv-1',
     offerId: 'offer-ramv-1',

@@ -702,6 +702,8 @@ function RangCommande({
   // Shared by « Annuler et rembourser » below and the retire's own sentence,
   // so the sentence never points at a button the card does not show.
   const annulerOuvert = row.fulfillment?.readyAt === undefined && row.fulfillment?.refusedAt === undefined && remboursement === undefined;
+  // Founder choice 3 (batch 21): after « prêt » too, until the supplier hands the parcel to a rider.
+  const annulerApresPret = (segment === 'pret' || segment === 'en_route') && row.fulfillment?.handedOverAt === undefined && remboursement === undefined;
   return (
     <Card variant="Llg">
       <Pressable onPress={onToggle} accessibilityRole="button">
@@ -741,7 +743,12 @@ function RangCommande({
       {ouvert && aVerifier !== undefined ? <ElementsAVerifier av={aVerifier} nowMs={nowMs} /> : null}
       {ouvert ? (
         segment === 'pret' || segment === 'en_route' || segment === 'terminees' ? (
-          <DetailTerminee row={row} service={service} cle={cle} mediaBase={mediaBase} etape={segment} coursier={coursier} articlesColis={articlesColis} buyer={livraison} cleCRefusee={cleCRefusee} onCleC={onCleC} onChanged={onChanged} onCleRefusee={onCleRefusee} />
+          <>
+            <DetailTerminee row={row} service={service} cle={cle} mediaBase={mediaBase} etape={segment} coursier={coursier} articlesColis={articlesColis} buyer={livraison} cleCRefusee={cleCRefusee} onCleC={onCleC} onChanged={onChanged} onCleRefusee={onCleRefusee} />
+            {annulerApresPret ? (
+              <AnnulerRembourser row={row} service={service} cle={cle} onChanged={onChanged} onCleRefusee={onCleRefusee} />
+            ) : null}
+          </>
         ) : (
           <>
             <DetailATraiter
@@ -768,8 +775,8 @@ function RangCommande({
               onCleRefusee={onCleRefusee}
             />
             {/* REMBOURSABLE-1 (F-02) — HIS « Annuler et rembourser », while the
-                order can still be cancelled: before « prêt » (after it the colis
-                is on Séra's road) and before any refund has begun. */}
+                order can still be cancelled and before any refund has begun.
+                After « prêt » it is offered on the ready card (above). */}
             {annulerOuvert ? (
               <AnnulerRembourser row={row} service={service} cle={cle} onChanged={onChanged} onCleRefusee={onCleRefusee} />
             ) : null}
@@ -1001,11 +1008,13 @@ function AnnulerRembourser({ row, service, cle, onChanged, onCleRefusee }: {
   onChanged: () => void;
   onCleRefusee: () => void;
 }) {
-  const [etat, setEtat] = useState<'repos' | 'question' | 'envoi' | 'echec' | 'deja_prete' | 'inconnue'>('repos');
-  if (etat === 'deja_prete' || etat === 'inconnue') {
+  const [etat, setEtat] = useState<'repos' | 'question' | 'envoi' | 'echec' | 'verification' | 'deja_prete' | 'remis' | 'inconnue'>('repos');
+  if (etat === 'deja_prete' || etat === 'remis' || etat === 'inconnue') {
     return (
       <View style={{ marginTop: 14 }}>
-        <Text style={CORPS}>{t(etat === 'deja_prete' ? 'commandes.annuler_deja_prete' : 'commandes.annuler_inconnue')}</Text>
+        <Text style={CORPS}>
+          {t(etat === 'deja_prete' ? 'commandes.annuler_deja_prete' : etat === 'remis' ? 'commandes.annuler_remis' : 'commandes.annuler_inconnue')}
+        </Text>
       </View>
     );
   }
@@ -1029,6 +1038,9 @@ function AnnulerRembourser({ row, service, cle, onChanged, onCleRefusee }: {
                 }
                 if (r.reason === 'bad_key') onCleRefusee();
                 else if (r.reason === 'deja_prete') setEtat('deja_prete');
+                else if (r.reason === 'remis_au_coursier') setEtat('remis');
+                // A rider's code is being checked right now: said, and the button stays.
+                else if (r.reason === 'verification_en_cours') setEtat('verification');
                 else if (r.reason === 'inconnue') setEtat('inconnue');
                 else setEtat('echec');
               });
@@ -1039,6 +1051,7 @@ function AnnulerRembourser({ row, service, cle, onChanged, onCleRefusee }: {
         <>
           <BtnSoft label={t('commandes.annuler_action')} onPress={() => setEtat('question')} />
           {etat === 'echec' ? <Text style={PETIT}>{t('commandes.annuler_echec')}</Text> : null}
+          {etat === 'verification' ? <Text style={PETIT}>{t('commandes.annuler_verification')}</Text> : null}
         </>
       )}
     </View>

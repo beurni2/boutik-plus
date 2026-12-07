@@ -19,6 +19,7 @@ import {
 } from '@platform/contracts';
 import { createLogger, provenance } from '@boutik/observability';
 import { restockOnRefusal } from '../src/offer-core.js';
+import { attestedTier } from '../src/attested-suppliers.js';
 import { OPAQUE_MEDIA_REF, SERVICE_NAME } from '../src/supply-endpoint.js';
 import { resolveOfferStore, type OfferStore } from '../src/offer-store.js';
 import offerRouter from './offer-do.js';
@@ -129,6 +130,24 @@ const rayonDe = (orderId: string): string => `${PROGRESS_OUTBOX_PREFIX}${orderId
  *  his ops key on both verbs. See the /supplier-contact handler for why this
  *  exists at all (founder decision 2026-08-08). */
 const SUPPLIERCONTACT_PREFIX = 'suppliercontact:';
+/**
+ * The last supplier number this book GAVE (founder choice, batch 21: « Boutik+
+ * gives the number »). Kept apart from the code rows so an erased supplier's
+ * number is never given again: erasing deletes his row, never this count.
+ */
+const SUPPLIER_NUMBER_KEY = 'suppliernumber:dernier';
+/**
+ * Founder choice 1 (batch 21) — his switch for « one open order at a time »
+ * for a supplier he has not checked yet. Absent reads OFF: it ships off.
+ */
+const LIMITE_PROVISOIRE_KEY = 'limiteprovisoire';
+/** The unit set aside for that supplier's one order while its buyer pays, one row per supplier. */
+const RETENUE_PREFIX = 'retenueprovisoire:';
+interface RetenueRecord {
+  readonly orderId: string;
+  readonly reservationId: string;
+  readonly expiresAt: string;
+}
 
 export interface SupplierContactRecord {
   readonly supplierId: string;
@@ -727,6 +746,14 @@ function ligneDuCarnet(r: PaidOrderRecord, marques: ReadonlyMap<string, unknown>
 export class FulfillmentDO {
   /** ETIQUETTE-FOURNISSEUR-1 — the labels were rebuilt since this object started. */
   private etiquettesVerifiees = false;
+  /**
+   * Batch 21 choice 3 — the articles whose stall check is waiting on Séra's
+   * answer right now (a count per article: the supplier may tap twice). The
+   * founder's cancel is refused while one is, so a parcel is never both
+   * cancelled and handed to a rider. In memory on purpose: a check lives no
+   * longer than its own request.
+   */
+  private readonly verificationsEnCours = new Map<string, number>();
 
   constructor(
     private readonly state: DurableObjectState,
@@ -758,6 +785,8 @@ export class FulfillmentDO {
        * to sale stays pending and the ladder retries; never a fabricated one.
        */
       readonly OFFER?: DurableObjectNamespace;
+      /** The founder's checked-suppliers list — the same setting the supply projection reads. */
+      readonly VERIFIED_SUPPLIERS?: string;
     },
   ) {}
 
@@ -865,6 +894,8 @@ export class FulfillmentDO {
           : PlatformEventSchema.refine((e) => FulfillmentProgressPayloadSchema.safeParse(e.payload).success);
     const order = await this.state.storage.get<PaidOrderRecord>(`${ORDER_PREFIX}${orderId}`);
     const accepte = kind === 'rejected' ? await this.state.storage.get(`${ACCEPT_PREFIX}${orderId}`) : undefined;
+    // Batch 21 choice 3: the founder may cancel after « prêt » — the third transition then.
+    const prete = kind === 'rejected' ? await this.state.storage.get(`${READY_PREFIX}${orderId}`) : undefined;
     const composed = schema.safeParse({
       name,
       envelope: {
@@ -880,7 +911,7 @@ export class FulfillmentDO {
         correlation_id: order?.correlationId ?? `corr-${orderId}`,
         /** VERIFIER M3 — acceptance and readiness are two DISTINCT transitions
          *  of the same aggregate; declaring both version 1 said otherwise. */
-        aggregateVersion: kind === 'accepted' ? 1 : kind === 'ready' ? 2 : accepte !== undefined ? 2 : 1,
+        aggregateVersion: kind === 'accepted' ? 1 : kind === 'ready' ? 2 : prete !== undefined ? 3 : accepte !== undefined ? 2 : 1,
         actor: 'offer-service:fulfillment',
         serverTime: at,
         version: 'v1',
@@ -1451,8 +1482,45 @@ export class FulfillmentDO {
      *  order read) still never carry it. */
     if (request.method === 'POST' && pathname === '/code/mint') {
       const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      const cles = body !== null && typeof body === 'object' && !Array.isArray(body) ? Object.keys(body) : [];
+      if (cles.length !== 1) return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
+
+      /**
+       * FOUNDER CHOICE (batch 21) — HE ADMITS A SUPPLIER BY NAME; THE BOOK GIVES
+       * THE NUMBER. `{nom}` alone: the next number after the highest ever
+       * given — the count, and every `F-<digits>` row still here, cut ones
+       * included — so no number is ever given twice. The name goes on his
+       * contact card only (his address book, behind his key); it is never a
+       * key, a code row, or a byte of what leaves for Séra. A refused request
+       * spends no number.
+       */
+      if (cles[0] === 'nom') {
+        const nom = typeof body?.['nom'] === 'string' ? body['nom'].trim() : '';
+        if (nom === '' || nom.length > 120) return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
+        let plusHaut = (await this.state.storage.get<number>(SUPPLIER_NUMBER_KEY)) ?? 0;
+        for (const key of (await this.state.storage.list({ prefix: SUPPLIERCODE_PREFIX })).keys()) {
+          // Fifteen digits at most, so the count stays an exact integer; ids
+          // written before numbers (« supplier-… ») are not counted at all.
+          const m = /^F-(\d{1,15})$/.exec(key.slice(SUPPLIERCODE_PREFIX.length));
+          if (m !== null) plusHaut = Math.max(plusHaut, Number(m[1]));
+        }
+        const numero = plusHaut + 1;
+        const supplierId = `F-${String(numero).padStart(4, '0')}`;
+        const code = mintSupplierCode();
+        const hash = await sha256Hex(code);
+        const mintedAt = new Date().toISOString();
+        await this.state.storage.put({
+          [`${CODEHASH_PREFIX}${hash}`]: { supplierId, mintedAt } satisfies SupplierCodeRecord,
+          [`${SUPPLIERCODE_PREFIX}${supplierId}`]: { hash, mintedAt, code },
+          [`${SUPPLIERCONTACT_PREFIX}${supplierId}`]: { supplierId, name: nom, phone: '' } satisfies SupplierContactRecord,
+          [SUPPLIER_NUMBER_KEY]: numero,
+        });
+        return Response.json({ ok: true, code, supplierId, mintedAt });
+      }
+
+      // « Changer son code » / « Redonner un code »: a number already given.
       const supplierId = body?.['supplierId'];
-      if (typeof supplierId !== 'string' || supplierId === '' || Object.keys(body ?? {}).length !== 1) {
+      if (cles[0] !== 'supplierId' || typeof supplierId !== 'string' || supplierId === '') {
         return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
       }
       // The number travels to Séra: the canon's shape, judged on the value AS
@@ -1460,13 +1528,16 @@ export class FulfillmentDO {
       if (!SupplierRefSchema.safeParse(supplierId).success) {
         return Response.json({ ok: false, reason: 'supplier_ref_shape' }, { status: 400 });
       }
+      const previous = await this.state.storage.get<{ hash?: string }>(`${SUPPLIERCODE_PREFIX}${supplierId}`);
+      // Only a number this book gave (a live row or a cut one) gets a code: a
+      // typed number nobody was given gets nothing.
+      if (previous === undefined) return Response.json({ ok: false, reason: 'inconnu' }, { status: 404 });
       const code = mintSupplierCode();
       const hash = await sha256Hex(code);
       const mintedAt = new Date().toISOString();
-      const previous = await this.state.storage.get<{ hash?: string }>(`${SUPPLIERCODE_PREFIX}${supplierId}`);
       // `hash` is absent on a TOMBSTONE (a revoked supplier) — deleting by an
       // undefined key would throw, and there is nothing to delete anyway.
-      if (previous?.hash !== undefined) await this.state.storage.delete(`${CODEHASH_PREFIX}${previous.hash}`);
+      if (previous.hash !== undefined) await this.state.storage.delete(`${CODEHASH_PREFIX}${previous.hash}`);
       // The new row carries NO `revokedAt`: minting is what lifts a tombstone,
       // which is exactly what makes « redonner un code » put him back.
       await this.state.storage.put({
@@ -1546,6 +1617,8 @@ export class FulfillmentDO {
           // false for codes minted before the plaintext was kept.
           revelable: v.code !== undefined,
           commandesOuvertes: ouvertes.get(key.slice(SUPPLIERCODE_PREFIX.length)) ?? 0,
+          // He checked this supplier himself (his settings list): « Vérifié » on his row.
+          verifie: attestedTier(key.slice(SUPPLIERCODE_PREFIX.length), this.env) === 'verified',
         }))
         .sort((a, b) => (a.supplierId < b.supplierId ? -1 : 1));
       return Response.json({ ok: true, codes });
@@ -1984,6 +2057,76 @@ export class FulfillmentDO {
     }
 
     /**
+     * FOUNDER CHOICE 1 (batch 21) — ONE OPEN ORDER AT A TIME FOR A SUPPLIER HE
+     * HAS NOT CHECKED YET, behind his switch (his key, at the router). Off
+     * until he turns it on; off means no limit at all. Only orders are
+     * counted — no money amount is involved anywhere.
+     */
+    if (pathname === '/limite-provisoire' && request.method === 'GET') {
+      const r = await this.state.storage.get<{ actif?: boolean }>(LIMITE_PROVISOIRE_KEY);
+      return Response.json({ ok: true, actif: r?.actif === true });
+    }
+    if (pathname === '/limite-provisoire' && request.method === 'POST') {
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      const cles = body !== null && typeof body === 'object' && !Array.isArray(body) ? Object.keys(body) : [];
+      if (cles.length !== 1 || typeof body?.['actif'] !== 'boolean') {
+        return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
+      }
+      const actif = body['actif'];
+      const at = new Date().toISOString();
+      await this.state.storage.put(LIMITE_PROVISOIRE_KEY, { actif, at });
+      return Response.json({ ok: true, actif, at });
+    }
+    /**
+     * The hold door asks here BEFORE a unit is set aside for a supplier he has
+     * not checked. Open = one of his paid orders still on its road, or a unit
+     * set aside for an order not paid yet and not expired. Any open order
+     * other than this one refuses; this order's own retry never counts
+     * against it. Decided inside this one object, so two asks at the same
+     * moment are answered one after the other.
+     */
+    if (request.method === 'POST' && pathname === '/limite-provisoire/retenir') {
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      const supplierId = body?.['supplierId'];
+      const orderId = body?.['orderId'];
+      const reservationId = body?.['reservationId'];
+      const expiresAt = body?.['expiresAt'];
+      if (
+        typeof supplierId !== 'string' || supplierId === '' || typeof orderId !== 'string' || orderId === '' ||
+        typeof reservationId !== 'string' || reservationId === '' || typeof expiresAt !== 'string' || Number.isNaN(Date.parse(expiresAt))
+      ) {
+        return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
+      }
+      if ((await this.state.storage.get<{ actif?: boolean }>(LIMITE_PROVISOIRE_KEY))?.actif !== true) {
+        return Response.json({ ok: true, status: 'libre' });
+      }
+      const siennes = await this.commandesDe(supplierId);
+      const fins = [REFUS_PREFIX, PICKUP_REFUS_PREFIX, LIVRAISON_PREFIX, RETOUR_PREFIX];
+      const marques = await this.lireParCles(siennes.flatMap((id) => [...fins.map((p) => `${p}${id}`), rayonDe(id)]));
+      const refus = (): Response => Response.json({ ok: false, reason: 'one_open_order' }, { status: 409 });
+      if (siennes.some((id) => id !== orderId && !commandeFinie(marques, id))) return refus();
+      const key = `${RETENUE_PREFIX}${supplierId}`;
+      const retenue = await this.state.storage.get<RetenueRecord>(key);
+      const vive = retenue !== undefined && Date.parse(retenue.expiresAt) > Date.now() ? retenue : undefined;
+      // A set-aside unit whose order is paid is counted by its order above, never twice.
+      if (vive !== undefined && vive.orderId !== orderId && !siennes.includes(vive.orderId)) return refus();
+      await this.state.storage.put(key, { orderId, reservationId, expiresAt } satisfies RetenueRecord);
+      return Response.json({ ok: true, status: vive?.orderId === orderId ? 'deja' : 'pose' });
+    }
+    /** The unit is given back, or the counter refused it: that order no longer holds the supplier's one place. */
+    if (request.method === 'POST' && pathname === '/limite-provisoire/rendre') {
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      const supplierId = body?.['supplierId'];
+      const reservationId = body?.['reservationId'];
+      if (typeof supplierId !== 'string' || supplierId === '' || typeof reservationId !== 'string' || reservationId === '') {
+        return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
+      }
+      const key = `${RETENUE_PREFIX}${supplierId}`;
+      if ((await this.state.storage.get<RetenueRecord>(key))?.reservationId === reservationId) await this.state.storage.delete(key);
+      return Response.json({ ok: true });
+    }
+
+    /**
      * REMBOURSABLE-1 (AUDIT-B+2 F-02) — « ANNULER ET REMBOURSER », the
      * founder's own cancellation of a paid order (his ops key, checked at the
      * router). B6.1: « timeout → refund saga »; B+I-13: « No seller-caused
@@ -1994,10 +2137,11 @@ export class FulfillmentDO {
      * THE SAME ROW AND THE SAME FACT as his refusal, so Shop+'s refund road
      * does not change: a refusal row, marked `par: 'fondateur'` so both
      * screens say who did it, and the canon `fulfillment.rejected.v1` through
-     * the never-parked outbox. The SAME RULE too: before « prêt » only — after
-     * it the colis is on Séra's road, and the rider's pickup check is the
-     * refusal there. It needs no supplier: an order whose product this book
-     * could not attribute is exactly the one only he can refund.
+     * the never-parked outbox. Until the supplier hands the colis to a rider
+     * (founder choice 3, batch 21 — before it was until « prêt »); from that
+     * handover on it is on Séra's road. It needs no supplier: an order whose
+     * product this book could not attribute is exactly the one only he can
+     * refund.
      *
      * The automatic timer (B6.1's clock) is NOT here: whether the ratified
      * 120 minutes refunds on its own, and on which clock, is his ruling.
@@ -2018,8 +2162,20 @@ export class FulfillmentDO {
         if (!(await this.ecrireAvecMessages(orderId, 'storefront', {}, [['rejected', existing.refusedAt]]))) return pasSauve();
         return Response.json({ ok: true, status: 'already_refused', refusedAt: existing.refusedAt });
       }
-      if ((await this.state.storage.get(`${READY_PREFIX}${orderId}`)) !== undefined) {
+      // After « prêt », a parcel of several articles keeps today's rule: the
+      // founder's cancel of one of its articles completes in a later release.
+      if ((order.colis?.orderIds.length ?? 0) > 1 && (await this.state.storage.get(`${READY_PREFIX}${orderId}`)) !== undefined) {
         return Response.json({ ok: false, reason: 'already_ready' }, { status: 409 });
+      }
+      // Batch 21 choice 3: after « prêt » too, until the supplier hands the
+      // parcel to a rider at his stall. From that handover on it is on Séra's
+      // road, and « Le coursier ne revient pas » is the way back.
+      const route = [HANDOVER_PREFIX, PICKUP_REFUS_PREFIX, LIVRAISON_PREFIX, PORTE_REFUS_PREFIX, RETOUR_PREFIX];
+      if ((await this.lireParCles(route.map((p) => `${p}${orderId}`))).size > 0) {
+        return Response.json({ ok: false, reason: 'remis_au_coursier' }, { status: 409 });
+      }
+      if ((this.verificationsEnCours.get(orderId) ?? 0) > 0) {
+        return Response.json({ ok: false, reason: 'verification_en_cours' }, { status: 409 });
       }
       const refus: RefusRecord = { orderId, supplierId: order.supplierId, refusedAt: new Date().toISOString(), par: 'fondateur' };
       if (!(await this.ecrireAvecMessages(orderId, 'storefront', { [key]: refus }, [['rejected', refus.refusedAt]]))) return pasSauve();
@@ -2128,6 +2284,11 @@ export class FulfillmentDO {
       if (order === undefined || !order.supplierResolved || order.supplierId !== resolved.supplierId) {
         return Response.json({ ok: false, reason: 'not_yours_or_unknown' }, { status: 404 });
       }
+      // Batch 21 choice 3: a cancelled order is never handed to a rider, and
+      // Séra is not even asked.
+      if ((await this.state.storage.get(`${REFUS_PREFIX}${orderId}`)) !== undefined) {
+        return Response.json({ ok: false, reason: 'refusee' }, { status: 409 });
+      }
       const base = (this.env?.SERA_INTAKE_BASE ?? '').replace(/\/+$/, '');
       const secret = this.env?.SERA_INTAKE_SECRET ?? '';
       if (base === '' || secret === '') {
@@ -2142,43 +2303,54 @@ export class FulfillmentDO {
       if (!CodeCheckAskV1Schema.safeParse(ask).success) {
         return Response.json({ ok: false, reason: 'sera_unreachable' }, { status: 503 });
       }
-      let res: Response;
+      // While Séra is asked, the founder's cancel of this parcel waits (see `verificationsEnCours`).
+      const enVol = await this.membresDuColis(order, resolved.supplierId);
+      for (const id of enVol) this.verificationsEnCours.set(id, (this.verificationsEnCours.get(id) ?? 0) + 1);
       try {
-        res = await fetch(`${base}/intake/ramassage/verify`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${secret}` },
-          body: JSON.stringify(ask),
-          signal: AbortSignal.timeout(SERA_VERIFY_TIMEOUT_MS),
-        });
-      } catch {
-        return Response.json({ ok: false, reason: 'sera_unreachable' }, { status: 503 });
-      }
-      // An answer that does not fit the canon is no verdict at all, never a
-      // guess at one: the supplier is told Séra could not be heard.
-      const lu = CodeCheckAnswerV1Schema.safeParse(res.status === 200 ? await res.json().catch(() => null) : null);
-      if (!lu.success) {
-        return Response.json({ ok: false, reason: 'sera_unreachable' }, { status: 503 });
-      }
-      const verdict = lu.data.verdict;
-      // BOUTIK-SUIVI — a CONFIRMED code is the colis leaving his hands, so the
-      // row leaves « Mes commandes » for « En route ». Written only on Séra's
-      // own verdict, first-wins (a second confirmation keeps the first clock —
-      // the same law `/accept` follows), and never on `non_confirme`.
-      if (verdict === 'confirme') {
-        // COLIS-FOURNISSEUR-1 — ONE code at the stall for the whole colis:
-        // every article of HIS package that he made ready (and did not
-        // refuse) leaves his hands with it.
-        const handedOverAt = new Date().toISOString();
-        for (const id of await this.membresDuColis(order, resolved.supplierId)) {
-          if (id !== orderId && (await this.state.storage.get(`${READY_PREFIX}${id}`)) === undefined) continue;
-          if ((await this.state.storage.get(`${REFUS_PREFIX}${id}`)) !== undefined) continue;
-          const key = `${HANDOVER_PREFIX}${id}`;
-          if ((await this.state.storage.get<HandoverRecord>(key)) === undefined) {
-            await this.state.storage.put(key, { orderId: id, handedOverAt } satisfies HandoverRecord);
+        let res: Response;
+        try {
+          res = await fetch(`${base}/intake/ramassage/verify`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${secret}` },
+            body: JSON.stringify(ask),
+            signal: AbortSignal.timeout(SERA_VERIFY_TIMEOUT_MS),
+          });
+        } catch {
+          return Response.json({ ok: false, reason: 'sera_unreachable' }, { status: 503 });
+        }
+        // An answer that does not fit the canon is no verdict at all, never a
+        // guess at one: the supplier is told Séra could not be heard.
+        const lu = CodeCheckAnswerV1Schema.safeParse(res.status === 200 ? await res.json().catch(() => null) : null);
+        if (!lu.success) {
+          return Response.json({ ok: false, reason: 'sera_unreachable' }, { status: 503 });
+        }
+        const verdict = lu.data.verdict;
+        // BOUTIK-SUIVI — a CONFIRMED code is the colis leaving his hands, so the
+        // row leaves « Mes commandes » for « En route ». Written only on Séra's
+        // own verdict, first-wins (a second confirmation keeps the first clock —
+        // the same law `/accept` follows), and never on `non_confirme`.
+        if (verdict === 'confirme') {
+          // COLIS-FOURNISSEUR-1 — ONE code at the stall for the whole colis:
+          // every article of HIS package that he made ready (and did not
+          // refuse) leaves his hands with it.
+          const handedOverAt = new Date().toISOString();
+          for (const id of await this.membresDuColis(order, resolved.supplierId)) {
+            if (id !== orderId && (await this.state.storage.get(`${READY_PREFIX}${id}`)) === undefined) continue;
+            if ((await this.state.storage.get(`${REFUS_PREFIX}${id}`)) !== undefined) continue;
+            const key = `${HANDOVER_PREFIX}${id}`;
+            if ((await this.state.storage.get<HandoverRecord>(key)) === undefined) {
+              await this.state.storage.put(key, { orderId: id, handedOverAt } satisfies HandoverRecord);
+            }
           }
         }
+        return Response.json({ ok: true, verdict });
+      } finally {
+        for (const id of enVol) {
+          const n = (this.verificationsEnCours.get(id) ?? 1) - 1;
+          if (n > 0) this.verificationsEnCours.set(id, n);
+          else this.verificationsEnCours.delete(id);
+        }
       }
-      return Response.json({ ok: true, verdict });
     }
 
     /**

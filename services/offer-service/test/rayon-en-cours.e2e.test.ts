@@ -5,6 +5,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
 
 /**
@@ -32,7 +33,7 @@ const FULFILL_SECRET = 'test-fulfillment-write-secret-rayon-ec';
 const OPS_SECRET = 'test-fulfillment-ops-secret-rayon-ec';
 const SERA_SECRET = 'test-sera-intake-secret-rayon-ec';
 const T0 = '2026-09-28T08:00:00.000Z';
-const SUPPLIER = 'supplier-rayon-ec-001';
+const SUPPLIER = 'F-0001'; // the number the book gives at the first admission
 const PV = 'pv-rayon-ec-pagne';
 const OFFER = 'offer-rayon-ec-pagne';
 const ORDER = 'ord-rec-retour';
@@ -125,9 +126,9 @@ beforeAll(async () => {
 
   // 1 — whole: his code, his product, the order sold, his return confirmed, 40 newer orders he refused.
   const entier = instance(true);
-  const minted = await post(entier, '/fulfillment/supplier-code', { supplierId: SUPPLIER }, `Bearer ${OPS_SECRET}`);
-  expect(minted.status).toBe(200);
-  code = minted.json['code'] as string;
+  const admis = await admettre(entier, OPS_SECRET, 'Awa Ouédraogo');
+  expect(admis.supplierId).toBe(SUPPLIER);
+  code = admis.code;
   const seeded = await post(entier, '/offers', {
     commandId: 'seed-rayon-ec', offerId: OFFER,
     product: {

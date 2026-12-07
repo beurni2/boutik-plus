@@ -348,6 +348,7 @@ describe('F-05 · the erase finishes page by page and hands back EVERY photograp
   });
 
   it('a buyer holding one of his units stops the read-only pass BEFORE anything is removed', async () => {
+    avecPhotos(); // a unit is set aside only from a product on sale
     const r = await poster('/supply-hold/pv-0003', { reservationId: 'res-1', orderId: 'ord-1', qty: 1 });
     expect(r.status).toBe(200);
     const v = await poster('/offers/purge-fournisseur', { supplierId: 'supplier-coupe', limit: 40, verifier: true });

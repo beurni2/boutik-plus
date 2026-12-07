@@ -8,6 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { deserialize, serialize } from 'node:v8';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { admettre } from './admettre.js';
 import {
   CodeCheckAnswerV1Schema,
   CodeCheckAskV1Schema,
@@ -69,7 +70,7 @@ const SERA_SECRET = 'test-sera-intake-secret-mp01';
 const T0 = '2026-11-29T08:00:00.000Z';
 const T1 = '2026-11-29T09:00:00.000Z';
 const T2 = '2026-11-29T10:00:00.000Z';
-const SUPPLIER = 'supplier-mp-001';
+const SUPPLIER = 'F-0001'; // the number the book gives at the first admission, on each fresh book
 const PV = 'pv-mp-pagne';
 const PV_HOLD = 'pv-mp-hold';
 const PV_HOLD_NEG = 'pv-mp-hold-neg';
@@ -155,15 +156,15 @@ function demarrer(dir: string, opts: { sera: boolean; lignes?: string[] }): Mini
   });
 }
 
-/** His code minted first, then his products seeded: the world every door here needs. */
+/** He is admitted first (his code given), then his products seeded: the world every door here needs. */
 async function monde(m: Miniflare, produits: readonly (readonly [string, number])[]): Promise<string> {
-  const minted = await appelSur(m, 'POST', '/fulfillment/supplier-code', OPS_SECRET, { supplierId: SUPPLIER });
-  expect(minted.status, JSON.stringify(minted.json)).toBe(200);
+  const admis = await admettre(m, OPS_SECRET, 'Awa Ouédraogo');
+  expect(admis.supplierId).toBe(SUPPLIER);
   for (const [pv, available] of produits) {
     const seeded = await appelSur(m, 'POST', '/offers', OPS_SECRET, offre(pv, available));
     expect(seeded.status, JSON.stringify(seeded.json)).toBe(200);
   }
-  return minted.json['code'] as string;
+  return admis.code;
 }
 
 const persist = mkdtempSync(join(tmpdir(), 'messages-partages-'));

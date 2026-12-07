@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { deserialize, serialize } from 'node:v8';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { admettre } from './admettre.js';
 import {
   FulfillmentAcceptedEventSchema,
   FulfillmentProgressPayloadSchema,
@@ -66,8 +67,9 @@ const READ_SECRET = 'test-supply-read-secret-fils';
 const SERA_SECRET = 'test-sera-intake-secret-fils';
 const PROGRESS_SECRET = 'test-progress-write-secret-fils';
 const T0 = '2026-11-29T08:00:00.000Z';
-const SUP_A = 'supplier-fils-a';
-const SUP_B = 'supplier-fils-b';
+// The numbers the book gives, in admission order on each fresh book (asserted at admission).
+const SUP_A = 'F-0001';
+const SUP_B = 'F-0002';
 const PV_A = 'pv-fils-a';
 const PV_B = 'pv-fils-b';
 const PHOTO = { ref: 'media/0f8fad5b-d9cb-469f-a165-70867728950e', sha256: 'd'.repeat(64), mimeType: 'image/jpeg' };
@@ -222,10 +224,10 @@ async function appel(m: Miniflare, method: 'GET' | 'POST', path: string, bearer:
   return { status: res.status, json, text };
 }
 
-/** A supplier's code minted, then his one product seeded. */
+/** A supplier admitted (his code given), then his one product seeded. */
 async function fournisseur(m: Miniflare, supplierId: string, pv: string, available: number): Promise<string> {
-  const minted = await appel(m, 'POST', '/fulfillment/supplier-code', OPS_SECRET, { supplierId });
-  expect(minted.status, minted.text).toBe(200);
+  const admis = await admettre(m, OPS_SECRET, 'Awa Ouédraogo');
+  expect(admis.supplierId).toBe(supplierId);
   const seeded = await appel(m, 'POST', '/offers', OPS_SECRET, {
     commandId: `seed-${pv}`,
     offerId: `offer-${pv}`,
@@ -241,7 +243,7 @@ async function fournisseur(m: Miniflare, supplierId: string, pv: string, availab
     asOf: T0,
   });
   expect(seeded.status, seeded.text).toBe(200);
-  return minted.json['code'] as string;
+  return admis.code;
 }
 
 /** Shop+'s paid order, on the intake it already uses. */

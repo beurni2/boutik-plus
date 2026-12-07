@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { deserialize } from 'node:v8';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { admettre } from './admettre.js';
 import { ReadinessMessageV1Schema } from '@platform/contracts';
 
 /**
@@ -36,7 +37,7 @@ const PROGRESS_SECRET = 'test-progress-write-secret-rv02';
 const SERA_SECRET = 'test-sera-intake-secret-rv02';
 const T0 = '2026-11-29T08:00:00.000Z';
 const PV = 'pv-reveil-001';
-const SUPPLIER = 'supplier-reveil-001';
+const SUPPLIER = 'F-0001'; // the number the book gives at the first admission
 const PHOTO = { ref: 'media/0f8fad5b-d9cb-469f-a165-70867728950e', sha256: 'b'.repeat(64), mimeType: 'image/jpeg' };
 
 // The ids sort in this order, so in any one walk the sibling's row comes before the third order's.
@@ -108,9 +109,9 @@ beforeAll(async () => {
       STOREFRONT: async () => Response.json({ ok: true, status: 'recorded' }),
     },
   });
-  const minted = await post('/fulfillment/supplier-code', { supplierId: SUPPLIER }, OPS_SECRET);
-  expect(minted.status, minted.text).toBe(200);
-  code = minted.json['code'] as string;
+  const admis = await admettre(mf!, OPS_SECRET, 'Awa Ouédraogo');
+  expect(admis.supplierId).toBe(SUPPLIER);
+  code = admis.code;
   const seeded = await post('/offers', {
     commandId: 'seed-reveil-1',
     offerId: 'offer-reveil-1',

@@ -5,6 +5,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
 
 /**
@@ -37,7 +38,7 @@ const OPS_SECRET = 'test-fulfillment-ops-secret-rayon';
 const READ_SECRET = 'test-supply-read-secret-rayon';
 const SERA_SECRET = 'test-sera-intake-secret-rayon';
 const T0 = '2026-09-28T08:00:00.000Z';
-const SUPPLIER = 'supplier-rayon-001';
+const SUPPLIER = 'F-0001'; // the number the book gives at the first admission
 const PV = 'pv-rayon-pagne';
 const OFFER = 'offer-rayon-pagne';
 
@@ -105,9 +106,9 @@ beforeAll(async () => {
       SERA_INTAKE_SECRET: SERA_SECRET,
     },
   });
-  const minted = await post('/fulfillment/supplier-code', { supplierId: SUPPLIER }, `Bearer ${OPS_SECRET}`);
-  expect(minted.status).toBe(200);
-  code = minted.json['code'] as string;
+  const admis = await admettre(mf, OPS_SECRET, 'Awa Ouédraogo');
+  expect(admis.supplierId).toBe(SUPPLIER);
+  code = admis.code;
   const seeded = await post('/offers', {
     commandId: 'seed-rayon',
     offerId: OFFER,

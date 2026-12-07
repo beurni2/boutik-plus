@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
 
 /**
@@ -25,7 +26,7 @@ const FULFILL_SECRET = 'test-fulfillment-write-secret-0001';
 const OPS_SECRET = 'test-fulfillment-ops-secret-0001';
 const READ_SECRET = 'test-supply-read-secret-0001';
 const T0 = '2026-09-28T08:00:00.000Z';
-const SUPPLIER = 'supplier-founder-001';
+const SUPPLIER = 'F-0001'; // the number the book gives at the first admission
 
 const PV_SANS = 'pv-sans-photo';
 const OFFER_SANS = 'offer-sans-photo';
@@ -107,9 +108,9 @@ async function ligneInventaire(pv: string) {
 }
 
 beforeAll(async () => {
-  const minted = await post('/fulfillment/supplier-code', { supplierId: SUPPLIER });
-  expect(minted.status).toBe(200);
-  supplierCode = minted.json['code'] as string;
+  const admis = await admettre(mf, OPS_SECRET, 'Awa Ouédraogo');
+  expect(admis.supplierId).toBe(SUPPLIER);
+  supplierCode = admis.code;
   expect((await post('/offers', seedCmd(OFFER_SANS, PV_SANS, false))).status).toBe(200);
   expect((await post('/offers', seedCmd(OFFER_AVEC, PV_AVEC, true))).status).toBe(200);
 });

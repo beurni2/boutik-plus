@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FulfillmentDO } from '../worker/fulfillment-do.js';
 import { StockageCompteur } from './doubles/stockage-compteur.js';
+import { admettreAuCarnet } from './admettre.js';
 
 /**
  * PREUVE-PRETE-1 (AUDIT-B+2 F-39, verifier MINOR 2) — an act confirmed BEFORE
@@ -15,7 +16,7 @@ import { StockageCompteur } from './doubles/stockage-compteur.js';
  */
 
 const T0 = '2026-09-20T08:00:00.000Z';
-const SUPPLIER = 'supplier-preuve-u';
+const SUPPLIER = 'F-0001'; // the number the book gives at the first admission
 const ORDER = 'ord-preuve-ancienne';
 
 describe('PREUVE-PRETE-1 — a readiness confirmed before the rule', () => {
@@ -26,7 +27,9 @@ describe('PREUVE-PRETE-1 — a readiness confirmed before the rule', () => {
       const res = await book.fetch(new Request(`https://do${path}`, { method: 'POST', body: JSON.stringify(body) }));
       return { status: res.status, json: (await res.json()) as Record<string, unknown> };
     };
-    const code = (await post('/code/mint', { supplierId: SUPPLIER })).json['code'] as string;
+    const admis = await admettreAuCarnet(book, 'Awa Ouédraogo');
+    expect(admis.supplierId).toBe(SUPPLIER);
+    const code = admis.code;
 
     const confirmation = {
       orderId: ORDER,

@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { offerBaseConfigured, resolveSupplyService, SUPPLIER_ID } from '../src/supply/service';
+import { avecLigneDAvant } from './admettre';
 import { effacerPhotos, resolveMediaService } from '../src/supply/media';
 import { resolveOperationsService } from '../src/operations/service';
 import { publish, type AuthoringContext, type AuthoringForm } from '../src/supply/authoring';
@@ -65,12 +66,14 @@ let media!: InstanceType<MiniflareCtor>;
 const dirs: string[] = [];
 const previous = globalThis.fetch;
 
-beforeAll(() => {
+beforeAll(async () => {
   if (Miniflare === null || !existsSync(OFFER_BUNDLE) || !existsSync(MEDIA_BUNDLE)) return;
   const d1 = mkdtempSync(join(tmpdir(), 'cle-seam-offre-'));
   const d2 = mkdtempSync(join(tmpdir(), 'cle-seam-media-'));
   dirs.push(d1, d2);
-  offre = new Miniflare({
+  // The app's own founder id was in the book before numbers were given: his
+  // row as the previous release left it, so « mintCode » below re-codes him.
+  offre = await avecLigneDAvant(() => new Miniflare!({
     modules: [{ type: 'ESModule', path: 'offer.mjs', contents: readFileSync(OFFER_BUNDLE, 'utf8') }],
     compatibilityDate: compat('offer-service'),
     durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
@@ -78,7 +81,7 @@ beforeAll(() => {
     // The retired secret stays BOUND, as it may on the live Worker until the
     // founder deletes it — a door that still read it would open here.
     bindings: { FULFILLMENT_OPS_SECRET: OPS, OFFER_WRITE_SECRET: OLD_WRITE },
-  });
+  }), d1, 'http://offer', OPS, SUPPLIER_ID);
   media = new Miniflare({
     modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(MEDIA_BUNDLE, 'utf8') }],
     compatibilityDate: compat('media-service'),

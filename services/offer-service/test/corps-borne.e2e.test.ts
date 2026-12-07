@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { admettre } from './admettre.js';
 
 /**
  * ═══ CORPS-BORNE-FOURNISSEUR — WHAT A BODY MAY WEIGH ON THE SUPPLIER'S OWN
@@ -30,7 +31,7 @@ const SCRIPT = 'dist/worker/worker.mjs';
 const OPS = 'test-ops-corps-0030';
 const INTAKE = 'test-intake-corps-0030';
 const T0 = '2026-12-06T08:00:00.000Z';
-const SUPPLIER = 'supplier-corps-001';
+const SUPPLIER = 'F-0001'; // the number the book gives at the first admission
 const PV = 'pv-corps-001';
 const ORDER_TROP = 'ord-corps-trop';
 const ORDER_PILE = 'ord-corps-pile';
@@ -178,9 +179,9 @@ beforeAll(async () => {
     durableObjectsPersist: persist,
     bindings: { FULFILLMENT_OPS_SECRET: OPS, FULFILLMENT_WRITE_SECRET: INTAKE },
   });
-  const mint = await fondateur('POST', '/fulfillment/supplier-code', { supplierId: SUPPLIER });
-  expect(mint.json['ok'], mint.text).toBe(true);
-  code = mint.json['code'] as string;
+  const admis = await admettre(mf, OPS, 'Awa Ouédraogo');
+  expect(admis.supplierId).toBe(SUPPLIER);
+  code = admis.code;
   const offre = await fondateur('POST', '/offers', {
     commandId: 'seed-corps-1',
     offerId: 'offer-corps-1',

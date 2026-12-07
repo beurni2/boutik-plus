@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
 
 /**
@@ -35,7 +36,7 @@ const FULFILL_SECRET = 'test-fulfillment-write-secret-absent';
 const OPS_SECRET = 'test-fulfillment-ops-secret-absent';
 const SERA_SECRET = 'test-sera-intake-secret-absent';
 const T0 = '2026-12-06T08:00:00.000Z';
-const SUPPLIER = 'supplier-absent-001';
+const SUPPLIER = 'F-0001'; // the number the book gives at the first admission
 const PV = 'pv-absent-pagne';
 const PV_COLIS = 'pv-absent-sandales';
 const PV_AUTRE = 'pv-absent-panier';
@@ -172,9 +173,9 @@ beforeAll(async () => {
       SERA_INTAKE_SECRET: SERA_SECRET,
     },
   });
-  const minted = await call('POST', '/fulfillment/supplier-code', OPS_SECRET, { supplierId: SUPPLIER });
-  expect(minted.json['ok'], minted.text).toBe(true);
-  code = minted.json['code'] as string;
+  const admis = await admettre(mf, OPS_SECRET, 'Awa Ouédraogo');
+  expect(admis.supplierId).toBe(SUPPLIER);
+  code = admis.code;
   for (const [pv, n] of [[PV, '1'], [PV_COLIS, '2'], [PV_AUTRE, '3']] as const) {
     const seeded = await call('POST', '/offers', OPS_SECRET, offre(pv, n));
     expect(seeded.status, seeded.text).toBe(200);

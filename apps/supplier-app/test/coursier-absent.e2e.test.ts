@@ -11,6 +11,7 @@ import { resolveFournisseurService, type FournisseurServicePort } from '../src/f
 import { etapeOf } from '../src/fournisseur/view';
 import { resolveOperationsService } from '../src/operations/service';
 import { SERA, miniflareDuDepot, voisin } from './bundle-voisin';
+import { admettre } from './admettre';
 import { mountEcran, storage, type Screen } from './rendu';
 
 /**
@@ -81,7 +82,7 @@ const LIVREE = 'test-seam-sera-livree-absent';
 const SHOP_PROGRESS = 'test-seam-shop-progress-absent';
 const SERA_BASE = 'http://sera.test';
 const OFFER_BASE = 'http://offer';
-const SUPPLIER = 'supplier-absent-1';
+const SUPPLIER = 'F-0001'; // the number the book gives at the first admission
 const PV = 'pv-absent-1';
 const T0 = '2026-12-06T08:00:00.000Z';
 const LOC = { zone: 'Zogona, Ouagadougou', landmark: 'Pres du marche', directions: '', maskedRelay: '' };
@@ -276,9 +277,9 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
       process.env['EXPO_PUBLIC_OFFER_BASE'] = OFFER_BASE;
       process.env['EXPO_PUBLIC_SERA_LOGISTICS_BASE'] = SERA_BASE;
 
-      const minted = await fondateur('/fulfillment/supplier-code', { supplierId: SUPPLIER });
-      expect(minted.status, JSON.stringify(minted.json)).toBe(200);
-      code = minted.json['code'] as string;
+      const admis = await admettre(offre, OFFER_BASE, OPS, 'Awa Ouédraogo');
+      expect(admis.supplierId).toBe(SUPPLIER);
+      code = admis.code;
       const seeded = await fondateur('/offers', {
         commandId: 'seed-absent-1',
         offerId: 'offer-absent-1',

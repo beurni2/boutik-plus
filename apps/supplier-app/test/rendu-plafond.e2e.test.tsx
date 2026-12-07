@@ -10,6 +10,7 @@ import { act } from 'react-test-renderer';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountEcran, storage, wiredEnv, type Screen } from './rendu';
 import { miniflareDuDepot } from './bundle-voisin';
+import { admettre } from './admettre';
 import { FournisseurApp } from '../src/fournisseur/FournisseurApp';
 import { t } from '../src/i18n';
 
@@ -67,7 +68,7 @@ const OPS = 'seam-ops-secret-plafond';
 const FULFILL = 'seam-fulfillment-write-plafond';
 const SERA_INTAKE = 'seam-sera-intake-plafond';
 const T0 = '2026-12-02T08:00:00.000Z';
-const SUPPLIER = 'supplier-rendu-plafond';
+const SUPPLIER = 'F-0001'; // the number the book gives at the first admission
 const PV = 'pv-rendu-plafond';
 const ORDER = 'ord-rendu-plafond';
 const CODE_COURSIER = 'KVN-38M';
@@ -113,9 +114,9 @@ async function livreAppel(method: 'GET' | 'POST', path: string, body: unknown, a
 
 /** His code, his product, one paid order he accepted and made ready — a coursier is coming. */
 async function scene(): Promise<string> {
-  const m = await livreAppel('POST', '/fulfillment/supplier-code', { supplierId: SUPPLIER }, `Bearer ${OPS}`);
-  expect(m.status, m.text).toBe(200);
-  const sien = m.json['code'] as string;
+  const admis = await admettre(livre, 'http://offer', OPS, 'Awa Ouédraogo');
+  expect(admis.supplierId).toBe(SUPPLIER);
+  const sien = admis.code;
   const s = await livreAppel('POST', '/offers', {
     commandId: 'seed-rendu-plafond', offerId: 'offer-rendu-plafond',
     product: {

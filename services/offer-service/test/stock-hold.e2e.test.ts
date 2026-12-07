@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it } from 'vitest';
+import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
 
 /**
@@ -70,7 +71,7 @@ function seedFor(pv: string, offerId: string, available: number) {
     offerId,
     product: {
       id: pv,
-      supplierId: 'supplier-founder-001',
+      supplierId: 'F-0001',
       version: 1,
       name: 'Pagne tissé (hold e2e)',
       productCode: `SH-${offerId}`.slice(0, 20),
@@ -98,13 +99,10 @@ function seedFor(pv: string, offerId: string, available: number) {
 
 async function seed(inst: Miniflare, pv: string, offerId: string, available: number): Promise<void> {
   if (supplierCode === '' || inst !== mf) {
-    const minted = await inst.dispatchFetch('http://o/fulfillment/supplier-code', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${OPS_SECRET}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ supplierId: 'supplier-founder-001' }),
-    });
-    if (minted.status !== 200) throw new Error(`mint: ${minted.status} ${await minted.text()}`);
-    if (inst === mf) supplierCode = ((await minted.json()) as { code: string }).code;
+    // His admission on this Worker's own book: the first one gives F-0001, the number the offer names.
+    const admis = await admettre(inst, OPS_SECRET, 'Awa Ouédraogo');
+    if (admis.supplierId !== 'F-0001') throw new Error(`admission gave ${admis.supplierId}`);
+    if (inst === mf) supplierCode = admis.code;
   }
   const res = await inst.dispatchFetch('http://o/offers', {
     method: 'POST',

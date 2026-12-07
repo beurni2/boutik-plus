@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
 
 /**
@@ -21,7 +22,7 @@ const persist = mkdtempSync(join(tmpdir(), 'commandes-pages-'));
 const WRITE_SECRET = 'test-offer-write-secret-pages';
 const FULFILL_SECRET = 'test-fulfillment-write-secret-pages';
 const OPS_SECRET = 'test-fulfillment-ops-secret-pages';
-const SUPPLIER = 'supplier-pages-001';
+const SUPPLIER = 'F-0001'; // the number the book gives at the first admission
 const PV = 'pv-pages-pagne';
 const T0 = '2026-09-01T08:00:00.000Z';
 
@@ -41,7 +42,7 @@ const NEUVE_OUVERTE = { orderId: 'ord-ouverte-neuve', paidAt: at(60) };
  *  page ends on an order, not a package — exactly 40, then the cursor. His two
  *  oldest were paid in the same minute and the edge falls between them: the
  *  order id breaks the tie, so the cursor's place is one place. */
-const SUPPLIER_2 = 'supplier-pages-002';
+const SUPPLIER_2 = 'F-0002'; // … and at the second
 const PV_2 = 'pv-pages-bazin';
 const SEULES_2 = Array.from({ length: 41 }, (_, i) => ({ orderId: `ord-b-${String(i).padStart(2, '0')}`, paidAt: at(i === 0 ? 101 : 100 + i) }));
 
@@ -96,7 +97,9 @@ const paye = (orderId: string, paidAt: string, pkg?: typeof COLIS, pv = PV) => (
 });
 
 beforeAll(async () => {
-  code = (await post('/fulfillment/supplier-code', { supplierId: SUPPLIER }, `Bearer ${OPS_SECRET}`)).json['code'] as string;
+  const admis = await admettre(mf, OPS_SECRET, 'Awa Ouédraogo');
+  expect(admis.supplierId).toBe(SUPPLIER);
+  code = admis.code;
   const seeded = await post('/offers', {
     commandId: 'seed-pages', offerId: 'offer-pages',
     product: {
@@ -129,7 +132,9 @@ beforeAll(async () => {
   await enregistrer(VIEILLE_OUVERTE.orderId, VIEILLE_OUVERTE.paidAt);
   await enregistrer(NEUVE_OUVERTE.orderId, NEUVE_OUVERTE.paidAt);
 
-  code2 = (await post('/fulfillment/supplier-code', { supplierId: SUPPLIER_2 }, `Bearer ${OPS_SECRET}`)).json['code'] as string;
+  const admis2 = await admettre(mf, OPS_SECRET, 'Fatou Sawadogo');
+  expect(admis2.supplierId).toBe(SUPPLIER_2);
+  code2 = admis2.code;
   const seeded2 = await post('/offers', {
     commandId: 'seed-pages-2', offerId: 'offer-pages-2',
     product: {

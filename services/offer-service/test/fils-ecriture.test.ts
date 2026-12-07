@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FulfillmentDO } from '../worker/fulfillment-do.js';
 import { StockageCompteur } from './doubles/stockage-compteur.js';
+import { admettreAuCarnet } from './admettre.js';
 
 /**
  * AN ACT IS ANSWERED DONE ONLY ONCE ITS MESSAGES ARE SAVED.
@@ -23,7 +24,7 @@ import { StockageCompteur } from './doubles/stockage-compteur.js';
  * walks' stand-ins give (apps/supplier-app/test/rendu-fils-actes.test.tsx).
  */
 
-const SUPPLIER = 'supplier-fils-ecriture';
+const SUPPLIER = 'F-0001'; // the number the book gives at the first admission
 const T = Date.parse('2026-12-02T08:00:00.000Z');
 const MESSAGE = 'sentinelle-message-de-la-plateforme';
 const PHOTO = 'media/3c9e1f20-5a6b-4c7d-8e9f-a0b1c2d3e4f5';
@@ -67,7 +68,9 @@ async function ouvrir(orderId: string) {
     const r = await book.fetch(new Request(`https://do${path}`, { method: 'POST', body: JSON.stringify(body) }));
     return { status: r.status, json: (await r.json()) as Record<string, unknown> };
   };
-  const { code } = (await post('/code/mint', { supplierId: SUPPLIER })).json as { code: string };
+  const admis = await admettreAuCarnet(book, 'Awa Ouédraogo');
+  expect(admis.supplierId).toBe(SUPPLIER);
+  const { code } = admis;
   await storage.put(`order:${orderId}`, {
     orderId,
     productVersionId: 'pv-fils',

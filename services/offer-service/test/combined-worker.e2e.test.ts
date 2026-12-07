@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it, beforeAll } from 'vitest';
+import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
 
 /**
@@ -54,7 +55,7 @@ const SEED = {
   offerId: 'offer-founder-001',
   product: {
     id: PV,
-    supplierId: 'supplier-founder-001',
+    supplierId: 'F-0001',
     version: 1,
     name: 'Pagne tissé Faso (démo)',
     productCode: 'FASO-001',
@@ -100,15 +101,12 @@ let mf = mkWorker(persist, true);
 const mfNoSecret = mkWorker(persistNoSecret, false);
 
 /** MINT BEFORE SEED (LISTER-POUR-1a'): every fixture in this file lists for
- *  `supplier-founder-001`, so his code exists before the first create. The
- *  restarted worker shares the persist dir — the mint survives it. */
+ *  `F-0001` — the number the book gives at the first admission — so his code
+ *  exists before the first create. The restarted worker shares the persist
+ *  dir — the mint survives it. */
 beforeAll(async () => {
-  const minted = await mf.dispatchFetch('http://o/fulfillment/supplier-code', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${OPS_SECRET}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ supplierId: SEED.product.supplierId }),
-  });
-  if (minted.status !== 200) throw new Error(`mint: ${minted.status} ${await minted.text()}`);
+  const admis = await admettre(mf, OPS_SECRET, 'Awa Ouédraogo');
+  if (admis.supplierId !== SEED.product.supplierId) throw new Error(`admission gave ${admis.supplierId}`);
 });
 
 afterAll(async () => {
@@ -187,7 +185,7 @@ describe('combined Worker — durable offers on real workerd', () => {
     expect(stranger.status).toBe(200);
     expect(((await stranger.json()) as { items: unknown[] }).items).toEqual([]);
 
-    const res = await mf.dispatchFetch(`http://o/offers?supplierId=${encodeURIComponent('supplier-founder-001')}`, { method: 'GET', headers: { Authorization: `Bearer ${OPS_SECRET}` } });
+    const res = await mf.dispatchFetch(`http://o/offers?supplierId=${encodeURIComponent('F-0001')}`, { method: 'GET', headers: { Authorization: `Bearer ${OPS_SECRET}` } });
     expect(res.status).toBe(200);
     const body = (await res.json()) as { asOf: string; items: { offerId: string; productVersionId: string; available: number; basePrice: number; resellerCommission: number; name: string; category: string; assetRefs: string[] }[] };
     // the ENVELOPE, with a SERVE clock — seconds old, not the write time
@@ -255,7 +253,7 @@ describe('combined Worker — durable offers on real workerd', () => {
     const open = await mf.dispatchFetch(`http://o/supply-projection/${PV}`, { method: 'GET' });
     expect(open.status).toBe(401);
     // and the supplier's cost structure is NOT in the refusal body
-    expect(await open.text()).not.toMatch(/basePrice|resellerCommission|10000|1000|supplier-founder/);
+    expect(await open.text()).not.toMatch(/basePrice|resellerCommission|10000|1000|F-0001/);
   });
 
   it('the 401 is NOT AN EXISTENCE ORACLE: a real pv and a nonsense pv are byte-identical without the secret', async () => {
@@ -435,7 +433,7 @@ describe('AN ORPHANED ENTRY IS REPAIRED BY REPLAYING ITS CREATE (idempotent writ
     const created = await stub.fetch('https://do/entry/create', { method: 'POST', body: JSON.stringify(ORPHAN) });
     expect(((await created.json()) as { status: string }).status).toBe('created');
 
-    const list = await mf.dispatchFetch('http://o/offers?supplierId=supplier-founder-001', { headers: authed });
+    const list = await mf.dispatchFetch('http://o/offers?supplierId=F-0001', { headers: authed });
     const body = (await list.json()) as { items: { offerId: string }[] };
     expect(body.items.map((i) => i.offerId)).not.toContain(ORPHAN.offerId); // published, invisible
   });
@@ -445,7 +443,7 @@ describe('AN ORPHANED ENTRY IS REPAIRED BY REPLAYING ITS CREATE (idempotent writ
     expect(replay.status).toBe(200);
     expect(((await replay.json()) as { status: string }).status).toBe('idempotent');
 
-    const list = await mf.dispatchFetch('http://o/offers?supplierId=supplier-founder-001', { headers: authed });
+    const list = await mf.dispatchFetch('http://o/offers?supplierId=F-0001', { headers: authed });
     const body = (await list.json()) as { items: { offerId: string }[] };
     expect(body.items.map((i) => i.offerId)).toContain(ORPHAN.offerId); // visible — the retry repaired it
   });
@@ -453,7 +451,7 @@ describe('AN ORPHANED ENTRY IS REPAIRED BY REPLAYING ITS CREATE (idempotent writ
   it('and the dedup HOLDS — a replay of a HEALTHY offer does not double its row', async () => {
     const replay = await mf.dispatchFetch('http://o/offers', { method: 'POST', headers: authed, body: JSON.stringify(SEED) });
     expect(((await replay.json()) as { status: string }).status).toBe('idempotent');
-    const list = await mf.dispatchFetch('http://o/offers?supplierId=supplier-founder-001', { headers: authed });
+    const list = await mf.dispatchFetch('http://o/offers?supplierId=F-0001', { headers: authed });
     const body = (await list.json()) as { items: { offerId: string }[] };
     expect(body.items.filter((i) => i.offerId === SEED.offerId)).toHaveLength(1);
   });
@@ -489,13 +487,13 @@ describe('CORS — the browser can ask, the key still gates (BOUTIK-WEB-W1)', ()
   });
 
   it('the authed admin list carries Access-Control-Allow-Origin — without it a browser discards the body', async () => {
-    const res = await mf.dispatchFetch('http://o/offers?supplierId=supplier-founder-001', { headers: authed });
+    const res = await mf.dispatchFetch('http://o/offers?supplierId=F-0001', { headers: authed });
     expect(res.status).toBe(200);
     expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
   });
 
   it('CORS does NOT weaken the gate: the unkeyed GET is still 401 — and the 401 is stamped too, so the app can render its designed failed state instead of an opaque network error', async () => {
-    const res = await mf.dispatchFetch('http://o/offers?supplierId=supplier-founder-001');
+    const res = await mf.dispatchFetch('http://o/offers?supplierId=F-0001');
     expect(res.status).toBe(401);
     expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
   });

@@ -633,6 +633,8 @@ function SMesCommandes({ code, zone, onCodeCleared }: { code: string; zone: Zone
       if (res.ok && res.verdict === 'confirme') tenir(cle, nom, 'ramassage.confirme');
       if (res.ok) return res.verdict;
       if (res.reason === 'bad_code') setRead({ kind: 'bad_code' });
+      // Boutik+ cancelled it: re-reading his list turns the card into the cancelled one.
+      if (res.reason === 'annulee') await load(true);
       return 'echec';
     } catch {
       return 'echec';
@@ -1103,7 +1105,8 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
           colis never left, so no return code is asked for). */}
       {commande.etape === 'annulee' && (
         <View style={{ marginTop: 10 }}>
-          <Banner tone="info">{t('fournisseur.etape_annulee')}</Banner>
+          {/* Founder choice 3 (batch 21): cancelled after he made it ready — he keeps the parcel. */}
+          <Banner tone="info">{t(commande.fulfillment?.readyAt !== undefined ? 'fournisseur.etape_annulee_prete' : 'fournisseur.etape_annulee')}</Banner>
         </View>
       )}
 
@@ -1351,7 +1354,9 @@ function CarteColis({ carte, pret, accepting, acceptEchec, photos, mediaBase, on
 
       {carte.etape === 'annulee' && (
         <View style={{ marginTop: 12 }}>
-          <Banner tone="info">{t('fournisseur.etape_annulee')}</Banner>
+          <Banner tone="info">
+            {t(carte.articles.some((a) => a.fulfillment?.readyAt !== undefined) ? 'fournisseur.etape_annulee_prete' : 'fournisseur.etape_annulee')}
+          </Banner>
         </View>
       )}
 

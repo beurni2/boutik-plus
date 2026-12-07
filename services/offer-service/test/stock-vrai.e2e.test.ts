@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
 
 /**
@@ -29,7 +30,7 @@ const FULFILL_SECRET = 'test-fulfillment-write-secret-0001';
 const OPS_SECRET = 'test-fulfillment-ops-secret-0001';
 const READ_SECRET = 'test-supply-read-secret-0001';
 const T0 = '2026-09-28T08:00:00.000Z';
-const SUPPLIER = 'supplier-founder-001';
+const SUPPLIER = 'F-0001'; // the number the book gives at the first admission
 const DAY = 24 * 60 * 60 * 1000;
 
 const produit = (id: string, name: string) => ({
@@ -123,9 +124,9 @@ async function saLigne(pv: string) {
 }
 
 beforeAll(async () => {
-  const minted = await post('/fulfillment/supplier-code', { supplierId: SUPPLIER });
-  expect(minted.status).toBe(200);
-  supplierCode = minted.json['code'] as string;
+  const admis = await admettre(mf, OPS_SECRET, 'Awa Ouédraogo');
+  expect(admis.supplierId).toBe(SUPPLIER);
+  supplierCode = admis.code;
   expect((await post('/offers', seedCmd(OFFER_A, PV_A, 3, '2026-07-01T00:00:00.000Z', '2027-12-31T00:00:00.000Z'))).status).toBe(200);
   // B's year ended on 1 August: the founder's own date, long past.
   expect((await post('/offers', seedCmd(OFFER_B, PV_B, 2, '2025-08-01T00:00:00.000Z', '2026-08-01T00:00:00.000Z'))).status).toBe(200);

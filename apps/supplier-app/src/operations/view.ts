@@ -255,11 +255,9 @@ export function operationsView(read: OperationsRead, nowMs: number): OperationsV
 
 /**
  * The founder's door registry: who holds an active code, since when — and the
- * mint form with the one guard the footgun demanded. A supplierId the paid-
- * order book has NEVER seen gets a WARNING, not a block (safest default,
- * flagged in JOURNAL): pre-provisioning a door before a first sale is
- * legitimate; silently arming a typo is not. The warning names the exact
- * situation in plain words and the founder decides.
+ * admission form. Founder choice 2 (batch 21): he types the supplier's NAME and
+ * the book gives the number, so a typed number can no longer arm a phantom
+ * door; a number nobody was given is refused by the book itself (`inconnu`).
  */
 export type CodesRead =
   | { readonly kind: 'loading' }
@@ -283,23 +281,6 @@ export function codesView(read: CodesRead): CodesView | null {
   return { kind: 'liste', codes: read.codes };
 }
 
-/** The mint form's honest pre-flight, from data the board already holds:
- *  · `remplace` — this supplier HAS a code; minting kills the old one now.
- *  · `inconnu` — no paid order has ever named this supplier; a typo would
- *    arm a phantom door (the footgun this slice exists to close).
- *  · `pret` — known supplier, no active code: the plain case. */
-export type MintAvis = 'pret' | 'remplace' | 'inconnu';
-
-export function mintAvis(
-  orders: readonly PaidOrderRow[],
-  codes: readonly CodeRow[],
-  supplierId: string,
-): MintAvis {
-  if (codes.some((c) => c.supplierId === supplierId)) return 'remplace';
-  if (orders.some((o) => o.supplierResolved && o.supplierId === supplierId)) return 'pret';
-  return 'inconnu';
-}
-
 /**
  * The interaction, one act at a time (the relance reducer's shape): a mint or
  * a revoke is in flight, or a fresh code is ON SCREEN (shown once — this app
@@ -318,8 +299,9 @@ export interface CodesUi {
   readonly echec: 'mint' | 'numero' | `revoke:${string}` | `reveal:${string}` | `anterieur:${string}` | null;
 }
 
-/** The supplier number travels to Séra: it must have the canon's shape. The
- *  screen trims what he typed BEFORE asking; the book judges what it is sent. */
+/** The supplier number travels to Séra: it must have the canon's shape. A
+ *  stored number is checked before a new code is asked for it; the book judges
+ *  what it is sent. */
 export const numeroConvient = (supplierId: string): boolean => SupplierRefSchema.safeParse(supplierId).success;
 
 export const CODES_IDLE: CodesUi = { busy: null, nouveau: null, echec: null };
@@ -360,6 +342,8 @@ export function mintSettled(result: MintResult): CodesSettlement {
   }
   if (result.reason === 'bad_key') return { ui: CODES_IDLE, then: 'bad_key' };
   if (result.reason === 'numero_refuse') return { ui: { busy: null, nouveau: null, echec: 'numero' }, then: 'none' };
+  // The book never gave that number (erased meanwhile): the list is read again, so the row leaves.
+  if (result.reason === 'inconnu') return { ui: CODES_IDLE, then: 'refresh' };
   return { ui: { busy: null, nouveau: null, echec: 'mint' }, then: 'none' };
 }
 

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { Miniflare } from 'miniflare';
 import { unstable_readConfig } from 'wrangler';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { admettre } from './admettre.js';
 
 /**
  * ═══ RESTAURATION-1 — the offer book can be brought back to an earlier
@@ -56,7 +57,7 @@ const MARQUE = '0000007b-0000b26e-00001538-0c3e87bb37b3db5cc52eedb93cd3b96b';
 const NOM_SENTINELLE = 'qxnom-sentinelle-restauration-b13';
 
 const T0 = '2026-11-20T08:00:00.000Z';
-const SUPPLIER = 'fournisseur-restauration-b13';
+const SUPPLIER = 'F-0001'; // the number the book gives at the first admission
 const OFFER_ID = 'offre-restauration-b13';
 const PV = 'pv-restauration-b13';
 const BOOK = 'paid-orders';
@@ -211,8 +212,8 @@ beforeAll(async () => {
     [],
     true,
   );
-  const code = await appel(mf, 'POST', '/fulfillment/supplier-code', fondateur, JSON.stringify({ supplierId: SUPPLIER }));
-  if (code.status !== 200) throw new Error(`setup: code ${code.status} ${code.text}`);
+  const admis = await admettre(mf, OPS, 'Awa Ouédraogo');
+  if (admis.supplierId !== SUPPLIER) throw new Error(`setup: admission gave ${admis.supplierId}`);
   const offre = await appel(mf, 'POST', '/offers', fondateur, JSON.stringify(SEED));
   if (offre.status !== 200) throw new Error(`setup: offer ${offre.status} ${offre.text}`);
   ficheAvant = await laFiche();

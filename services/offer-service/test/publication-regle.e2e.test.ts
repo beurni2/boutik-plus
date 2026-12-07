@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
 
 /**
@@ -28,9 +29,10 @@ const READ_SECRET = 'test-supply-read-secret-pr01';
 /** The retired shared write key, bound so its refusal is a real comparison. */
 const RETIRED_WRITE_KEY = 'test-offer-write-secret-pr01';
 const T0 = '2026-11-28T08:00:00.000Z';
-const ACTIF = 'supplier-publie-actif';
+// ACTIF and COUPE are the numbers the book gives, in admission order (asserted at admission).
+const ACTIF = 'F-0001';
 const FANTOME = 'supplier-publie-fantome';
-const COUPE = 'supplier-publie-coupe';
+const COUPE = 'F-0002';
 
 const persist = mkdtempSync(join(tmpdir(), 'publication-regle-'));
 let mf: Miniflare;
@@ -81,9 +83,9 @@ beforeAll(async () => {
       OFFER_WRITE_SECRET: RETIRED_WRITE_KEY,
     },
   });
-  const minted = await call('POST', '/fulfillment/supplier-code', fondateur, { supplierId: ACTIF });
-  expect(minted.json['ok'], minted.text).toBe(true);
-  codeActif = minted.json['code'] as string;
+  const admis = await admettre(mf, OPS_SECRET, 'Awa Ouédraogo');
+  expect(admis.supplierId).toBe(ACTIF);
+  codeActif = admis.code;
 });
 
 afterAll(async () => {
@@ -158,7 +160,7 @@ describe('PUBLICATION-REGLE — the founder lists only for a supplier whose code
 
   it('(d) a supplier whose code was revoked is refused the same way, and nothing is published', async () => {
     const pv = 'pv-publie-d-coupe';
-    expect((await call('POST', '/fulfillment/supplier-code', fondateur, { supplierId: COUPE })).json['ok']).toBe(true);
+    expect((await admettre(mf, OPS_SECRET, 'Fatou Sawadogo')).supplierId).toBe(COUPE);
     const revoked = await call('POST', '/fulfillment/supplier-code/revoke', fondateur, { supplierId: COUPE });
     expect(revoked.json['status'], revoked.text).toBe('revoked');
     const res = await call('POST', '/offers', fondateur, offre(pv, COUPE, 'd'));
