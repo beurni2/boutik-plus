@@ -396,6 +396,11 @@ describe('F-09 — his price on its own line; the payment way alone, and only wh
     expect(screen.shows('Reste à payer à la porte')).toBe(false);
     expect(screen.shows('Tout est payé')).toBe(false);
     expect(screen.texts().filter((t) => t === `Votre prix : ${formatF(PRIX)}`), 'his price, once per order and once per parcel article').toHaveLength(4);
+    // what is true today about being paid: under each DELIVERED card once (the order, the parcel), never under the refusal
+    expect(
+      screen.texts().filter((t) => t === "L'application ne verse pas encore l'argent aux fournisseurs. L'équipe Boutik+ vous dira comment vous serez payé."),
+      `on screen: ${JSON.stringify(screen.texts())}`,
+    ).toHaveLength(2);
     screen.unmount();
   });
 

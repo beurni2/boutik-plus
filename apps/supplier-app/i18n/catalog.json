@@ -2071,7 +2071,7 @@
   },
   {
     "key": "fournisseur.pret_attestation",
-    "fr": "En envoyant, vous confirmez : le colis est complet et disponible.",
+    "fr": "En envoyant, vous confirmez : le colis est complet et disponible, dans un emballage simple, sans votre nom ni votre numéro.",
     "register": "money",
     "screenClass": "general"
   },
@@ -2242,6 +2242,12 @@
     "fr": "Livré au client. Cette commande est terminée.",
     "register": "neutral",
     "screenClass": "status"
+  },
+  {
+    "key": "fournisseur.livree_paiement",
+    "fr": "L'application ne verse pas encore l'argent aux fournisseurs. L'équipe Boutik+ vous dira comment vous serez payé.",
+    "register": "money",
+    "screenClass": "general"
   },
   {
     "key": "fournisseur.vide_a_faire",

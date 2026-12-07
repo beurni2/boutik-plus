@@ -209,6 +209,10 @@ describe('F-16 — « Envoyer la preuve » pressed for real: the proof goes, in 
     const apercu = screen.images().find((u) => u.startsWith('data:image/jpeg;base64,'));
     expect(apercu, `no photo in his hand after the pick. On screen: ${JSON.stringify(screen.texts())}`).toBeDefined();
     expect(screen.canPress('Envoyer la preuve')).toBe(true);
+    // the promise he makes by sending, read where he makes it — plain packaging included
+    expect(screen.texts(), 'the promise he makes by sending').toContain(
+      'En envoyant, vous confirmez : le colis est complet et disponible, dans un emballage simple, sans votre nom ni votre numéro.',
+    );
 
     await screen.press('Envoyer la preuve');
     await screen.settle();

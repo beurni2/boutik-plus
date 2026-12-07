@@ -1079,6 +1079,9 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
       {commande.etape === 'livree' && (
         <View style={{ marginTop: 10 }}>
           <Banner tone="success" check>{t('fournisseur.etape_livree')}</Banner>
+          <View style={{ marginTop: 8 }}>
+            <Text style={role({ f: 'IS', w: 400, s: 12 }, P.sub)}>{t('fournisseur.livree_paiement')}</Text>
+          </View>
         </View>
       )}
 
@@ -1328,6 +1331,9 @@ function CarteColis({ carte, pret, accepting, acceptEchec, photos, mediaBase, on
       {carte.etape === 'livree' && (
         <View style={{ marginTop: 12 }}>
           <Banner tone="success" check>{t('fournisseur.etape_livree')}</Banner>
+          <View style={{ marginTop: 8 }}>
+            <Text style={role({ f: 'IS', w: 400, s: 12 }, P.sub)}>{t('fournisseur.livree_paiement')}</Text>
+          </View>
         </View>
       )}
 
