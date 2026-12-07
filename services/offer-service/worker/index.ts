@@ -315,8 +315,10 @@ async function colisEnAttente(env: Env, offerId: string): Promise<{ ids: string[
  * decides whether this supplier may have one more open order (his switch,
  * off until he turns it on). A supplier on his checked list is never asked
  * about. `pose` names the supplier whose one place this ask has just taken,
- * so a refusal at the counter gives it back. A book that does not answer
- * refuses the hold (503) rather than set a unit aside blind.
+ * so a refusal at the counter gives it back. A book that cannot be asked
+ * (no answer, or any answer but yes or `one_open_order`) leaves this one ask
+ * unlimited: the unit is set aside at the counter as it would be with the
+ * switch off, no place is taken, and one warn line names the supplier number.
  */
 async function placeProvisoire(
   env: Env,
@@ -331,6 +333,10 @@ async function placeProvisoire(
   const book = env.FULFILLMENT.get(env.FULFILLMENT.idFromName(BOOK_NAME));
   // The place lasts as long as the hold the counter sets: the same expiry, from the same knob.
   const expiresAt = new Date(Date.now() + stockHoldTtlMs(env)).toISOString();
+  const sansLimite = (): { pose: null } => {
+    createLogger({ service: SERVICE_NAME, correlationId: crypto.randomUUID() }).warn('one_order_limit_unread', { supplierId: entree.product.supplierId });
+    return { pose: null };
+  };
   let res: Response;
   try {
     res = await book.fetch(new Request('https://do/limite-provisoire/retenir', {
@@ -338,13 +344,13 @@ async function placeProvisoire(
       body: JSON.stringify({ supplierId: entree.product.supplierId, orderId, reservationId, expiresAt }),
     }));
   } catch {
-    return { refus: Response.json({ error: 'carnet_indisponible' }, { status: 503 }) };
+    return sansLimite();
   }
   const body = (await res.json().catch(() => null)) as { ok?: unknown; status?: unknown; reason?: unknown } | null;
   if (res.status === 409 && body?.reason === 'one_open_order') {
     return { refus: Response.json({ error: 'one_open_order' }, { status: 409 }) };
   }
-  if (res.status !== 200 || body?.ok !== true) return { refus: Response.json({ error: 'carnet_indisponible' }, { status: 503 }) };
+  if (res.status !== 200 || body?.ok !== true) return sansLimite();
   return { pose: body.status === 'pose' ? entree.product.supplierId : null };
 }
 

@@ -1,8 +1,11 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
+import { deserialize } from 'node:v8';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { resolveCoursiersService } from '../src/coursiers/service';
 import { resolveFournisseurService, type FournisseurServicePort } from '../src/fournisseur/service';
 import { etapeOf } from '../src/fournisseur/view';
 import { resolveOperationsService } from '../src/operations/service';
@@ -22,10 +25,12 @@ import { SERA, miniflareDuDepot, voisin } from './bundle-voisin';
  * a rider's code is being checked at the stall, the cancel is refused by name
  * and can be tried again; once the code is confirmed, the parcel is in the
  * rider's hands and the cancel is refused by name — « Le coursier ne revient
- * pas » is the road from there.
+ * pas » is the road from there: once Séra has annulled the rider's check and
+ * the book has let go of the handover, the founder's cancel closes the order,
+ * and a stall code typed afterwards is refused by the book without asking Séra.
  *
- * WHAT RUNS: the console's port (resolveOperationsService) and the supplier's
- * port (resolveFournisseurService), each resolved from the app's own env. Only
+ * WHAT RUNS: the console's ports (resolveOperationsService, resolveCoursiersService)
+ * and the supplier's port (resolveFournisseurService), each resolved from the app's own env. Only
  * globalThis.fetch is replaced, and only to route each call to the Worker its
  * base names. The offer Worker's calls to Séra go through its outboundService
  * to Séra logistics unchanged — held at the door for one stall check only, to
@@ -34,7 +39,8 @@ import { SERA, miniflareDuDepot, voisin } from './bundle-voisin';
  *
  * After every act the BOOKS are asked: the offer book's founder list, the
  * supplier's own list, what reached Shop+'s progress door, what reached Séra's
- * stall-check door, the rider's session and custody's ledger.
+ * stall-check door, the rider's session and custody's ledger — and, at the end
+ * of the last road, the offer book's own store, read once its Worker is closed.
  *
  * STATED STAND-INS, for Shop+ only: the offer Worker's Shop+ progress door
  * records what it receives and answers as Shop+'s door does; custody's Shop+
@@ -88,6 +94,7 @@ const LOC = { zone: 'Zogona, Ouagadougou', landmark: 'Pres du marche', direction
 const WIN = { start: T0, end: new Date(Date.now() + 8 * 3_600_000).toISOString() };
 const PHOTO_REF = { ref: 'media/0f8fad5b-d9cb-469f-a165-70867728950e', sha256: 'b'.repeat(64), mimeType: 'image/jpeg' };
 const PREPAY = 'FULL_PREPAY';
+const ALL_PASS = { produit_conforme: true, quantite_complete: true, emballage_intact: true };
 
 type Json = Record<string, unknown>;
 type Mf = { dispatchFetch(url: string, init?: unknown): Promise<Response>; dispose(): Promise<void> };
@@ -99,6 +106,7 @@ const previous = globalThis.fetch;
 let offre!: Mf;
 let logistics!: Mf;
 let custody!: Mf;
+let persistOffre = '';
 let code = '';
 
 /** What reached Shop+'s progress door, verbatim. */
@@ -126,6 +134,38 @@ const fondateur = (path: string, body?: unknown) => appel(offre, `${OFFER_BASE}$
 const opsSera = (path: string, body?: unknown) => appel(logistics, `${SERA_BASE}${path}`, SERA_OPS, body);
 const rider = (path: string, codeRider: string, body?: unknown) => appel(logistics, `${SERA_BASE}${path}`, codeRider, body ?? {});
 const ledger = (orderId: string) => appel(custody, `http://custody/ops/ledger?orderId=${orderId}`, CUSTODY_OPS);
+const riderCustody = (path: string, codeRider: string, body: unknown) => appel(custody, `http://custody${path}`, codeRider, body);
+/** The rider's own check of the parcel at the stall, at custody. */
+const verifier = (orderId: string, codeRider: string, pickup: string, prefix: string) =>
+  riderCustody('/rider/verification', codeRider, {
+    orderId, command_id: `${prefix}-v`, presentedPickupCode: pickup, checkResults: ALL_PASS, dwellSec: 150, evidenceBundleId: `ev-${prefix}`,
+  });
+
+/** THE OFFER BOOK'S STORE, read from disk once its Worker is closed: every row, by key. */
+function rangees(dir: string): Map<string, unknown> {
+  const fichiers: string[] = [];
+  const marcher = (d: string): void => {
+    for (const nom of readdirSync(d)) {
+      const p = join(d, nom);
+      if (statSync(p).isDirectory()) marcher(p);
+      else fichiers.push(p);
+    }
+  };
+  marcher(dir);
+  const out = new Map<string, unknown>();
+  for (const f of fichiers.filter((x) => x.endsWith('.sqlite') && !x.includes('metadata'))) {
+    const db = new DatabaseSync(f, { readOnly: true });
+    try {
+      if (db.prepare("select 1 from sqlite_master where type = 'table' and name = '_cf_KV'").get() === undefined) continue;
+      for (const r of db.prepare('select key, value from _cf_KV').all() as unknown as { key: string; value: Uint8Array }[]) {
+        out.set(r.key, deserialize(Buffer.from(r.value)));
+      }
+    } finally {
+      db.close();
+    }
+  }
+  return out;
+}
 
 async function patienter<T>(lire: () => Promise<T>, fini: (v: T) => boolean, pourquoi: string): Promise<T> {
   let v = await lire();
@@ -160,6 +200,11 @@ async function moi(codeRider: string): Promise<Json> {
   const a = (r.json['rider'] as Json)['assignment'] as Json | null;
   expect(a, 'the rider has no course on his session').not.toBeNull();
   return a!;
+}
+/** After the supplier confirmed his code: the stall check reaches the rider's session. */
+async function codeDeVerification(codeRider: string): Promise<string> {
+  const a = await patienter(() => moi(codeRider), (x) => typeof x['codeVerification'] === 'string', 'the stall check never reached the rider');
+  return a['codeVerification'] as string;
 }
 async function enAttenteChezSera(orderId: string): Promise<boolean> {
   const r = await opsSera('/ops/a-preparer');
@@ -239,7 +284,7 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
         modules: [{ type: 'ESModule', path: 'offer.mjs', contents: readFileSync(OFFER_BUNDLE, 'utf8') }],
         compatibilityDate: OFFER_COMPAT,
         durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
-        durableObjectsPersist: dossier('offre'),
+        durableObjectsPersist: (persistOffre = dossier('offre')),
         bindings: {
           FULFILLMENT_OPS_SECRET: OPS, FULFILLMENT_WRITE_SECRET: INTAKE, PROGRESS_WRITE_SECRET: PROGRESS,
           SERA_INTAKE_BASE: SERA_BASE, SERA_INTAKE_SECRET: SERA_INTAKE,
@@ -387,5 +432,84 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
       expect(refusPourShop(O), 'Shop+ was told to refund a parcel a rider holds').toHaveLength(0);
       expect(await saCarte(svc, O)).toBe('en_route');
     }, 180_000);
+
+    // LAST in this file: it closes the offer Worker to read its store.
+    it('the parcel is in the rider\'s hands and he never comes back: the cancel is refused by name and writes nothing; « Le coursier ne revient pas » at Séra, then in his book; the cancel then closes the order as his act, Shop+ hears it once as the third step; a stall code typed afterwards is refused by the book without asking Séra', async () => {
+      const O = 'ord-apres-absent-1';
+      const X = 'rider-apres-z';
+      const Y = 'rider-apres-w';
+      const svc = resolveFournisseurService();
+      const carnet = resolveOperationsService();
+      const bureau = resolveCoursiersService(SERA_OPS);
+      expect(svc !== null && carnet !== null && bureau !== null, 'a port did not resolve on a wired build').toBe(true);
+      if (svc === null || carnet === null || bureau === null) return;
+
+      // Ready; the first rider's code confirmed at the stall; he checks the parcel and never seals.
+      await jusquAPret(svc, O);
+      const codeX = await coursier(X, 'az');
+      await course(O, X, codeX, 'az');
+      const ditX = (await moi(codeX))['codeRamassage'] as string;
+      expect(await svc.verifierRamassage(code, O, ditX), 'the stall check').toEqual({ ok: true, verdict: 'confirme' });
+      expect((await marques(O))['handedOverAt'], 'the confirmed code wrote the handover').toEqual(expect.any(String));
+      await patienter(async () => (await ledger(O)).status, (s) => s === 200, `custody never opened the file of ${O}`);
+      const pickupX = await codeDeVerification(codeX);
+      expect((await verifier(O, codeX, pickupX, 'az')).json, 'his check at the stall').toMatchObject({ ok: true, kind: 'accepted' });
+
+      // The cancel while the parcel is in his hands: refused by name, nothing written.
+      const tot = await carnet.annulerCommande(OPS, O);
+      expect(tot, 'the cancel once the parcel is in the rider\'s hands').toEqual({ ok: false, reason: 'remis_au_coursier' });
+      const avant = await marques(O);
+      expect(avant['refusedAt'], 'a refused cancel closed the order').toBeUndefined();
+      expect(avant['refusPar'], 'a refused cancel wrote whose act it was').toBeUndefined();
+      await new Promise((r) => setTimeout(r, 500));
+      expect(refusPourShop(O), 'a refused cancel told Shop+ to refund').toHaveLength(0);
+
+      // « Le coursier ne revient pas »: Séra annuls his check, then the book lets go of the handover.
+      expect(await bureau.coursierAbsent(O, 'abs-az'), 'Séra\'s half').toEqual({ kind: 'ok', value: { orderIds: [O] } });
+      expect(await carnet.annulerRemise(OPS, O), 'the book\'s half').toEqual({ ok: true, orderIds: [O] });
+      expect((await marques(O))['handedOverAt'], 'the book still holds a handover').toBeUndefined();
+      expect(await saCarte(svc, O), 'his card is « prête » again').toBe('prete');
+
+      // Now the cancel closes the order as his act; Shop+ hears it once, as the third step.
+      const r = await carnet.annulerCommande(OPS, O);
+      expect(r, 'the cancel once the rider is declared gone').toEqual({ ok: true, status: 'annulee' });
+      const m = await marques(O);
+      expect(m['refusedAt'], 'the book did not close the order').toEqual(expect.any(String));
+      expect(m['refusPar']).toBe('fondateur');
+      await patienter(async () => refusPourShop(O).length, (n) => n === 1, `Shop+ never heard the refusal of ${O}`);
+      const refus = refusPourShop(O)[0]!;
+      expect(refus['payload']).toEqual({ orderId: O, at: m['refusedAt'] });
+      expect((refus['envelope'] as Json)['aggregateVersion'], 'after « accepté » (1) and « prêt » (2), the cancel is the third step').toBe(3);
+      expect(await saCarte(svc, O), 'his card').toBe('annulee');
+
+      // A new rider, a live code, typed at the stall afterwards: the book refuses it and Séra is not asked.
+      const verifsAvant = verifsVersSera.filter((o) => o === O).length;
+      expect(verifsAvant, 'the one stall check that was confirmed').toBe(1);
+      const codeY = await coursier(Y, 'aw');
+      await course(O, Y, codeY, 'aw');
+      const ditY = (await moi(codeY))['codeRamassage'] as string;
+      expect(ditY, 'a new course, a new pickup code').not.toBe(ditX);
+      expect(await svc.verifierRamassage(code, O, ditY), 'the stall check of a cancelled order, through his port').toEqual({ ok: false, reason: 'annulee' });
+      const brut = await appel(offre, `${OFFER_BASE}/fulfillment/ramassage/verify`, code, { orderId: O, codeRamassage: ditY });
+      expect(`${brut.status} ${JSON.stringify(brut.json)}`, 'the book\'s own answer').toBe('409 {"ok":false,"reason":"refusee"}');
+      expect(verifsVersSera.filter((o) => o === O).length, 'Séra was asked about a cancelled parcel').toBe(verifsAvant);
+      expect((await marques(O))['handedOverAt'], 'a cancelled parcel was handed over').toBeUndefined();
+      expect(await moi(codeY), 'a custody code reached the new rider for a cancelled parcel').toMatchObject({ ramassageConfirmeAt: null, codeVerification: null });
+      await new Promise((r) => setTimeout(r, 500));
+      expect(refusPourShop(O), 'Shop+ heard the refusal more than once').toHaveLength(1);
+
+      // ASK THE STORE: one refusal row, his; exactly one cancel message for Shop+, the third step.
+      await offre.dispose();
+      vivants.splice(vivants.indexOf(offre), 1);
+      const lus = rangees(persistOffre);
+      expect(lus.get(`refus:${O}`), 'the refusal row').toMatchObject({ orderId: O, par: 'fondateur' });
+      const annonces = [...lus.entries()]
+        .filter(([k]) => k.startsWith(`progressoutbox:${O}:`))
+        .map(([, v]) => (v as { event?: Json }).event)
+        .filter((e) => e?.['name'] === 'fulfillment.rejected.v1');
+      expect(annonces, 'the cancel messages filed for Shop+').toHaveLength(1);
+      expect((annonces[0]!['envelope'] as Json)['aggregateVersion']).toBe(3);
+      expect(annonces[0]!['payload']).toEqual({ orderId: O, at: m['refusedAt'] });
+    }, 240_000);
   },
 );
