@@ -1440,9 +1440,6 @@ function SCodes({ read, ui, draft, contacts, onDraft, onCreer, onRedonner, arme,
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <View style={{ flex: 1, paddingRight: 12 }}>
                 <Text style={role({ f: 'BG', w: 700, s: 15 }, P.ink)} numberOfLines={1}>{libelleFournisseur(c.supplierId, contacts)}</Text>
-                {c.verifie === true && (
-                  <Text style={[role({ f: 'IS', w: 600, s: 12 }, P.successFg), { marginTop: 3 }]}>{t('confiance.tier_verified')}</Text>
-                )}
                 {/* RETRAIT-ACCÈS — A CUT-OFF SUPPLIER STAYS ON THIS SCREEN,
                     MARKED (founder 2026-08-11: « the supplier's name and
                     everything is gone, there is no way to remint code under the

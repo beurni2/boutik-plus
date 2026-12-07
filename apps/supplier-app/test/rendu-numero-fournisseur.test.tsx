@@ -159,13 +159,8 @@ describe('« Redonner un code » checks the stored number the same way', () => {
   });
 
   it('a shape refusal the BOOK answers is said as the same refusal; any other 400 stays « La création n’est pas passée »', async () => {
-    wire([
-      porteCode({
-        'F-0013': { status: 400, json: { ok: false, reason: 'supplier_ref_shape' } },
-        'F-0014': { status: 400, json: { ok: false, reason: 'malformed' } },
-      }, ['F-0013', 'F-0014']),
-      ...autourBoard([coupe('F-0013')]),
-    ]);
+    // A stored id the book's own shape refuses (a space): the stand-in answers as the book does.
+    wire([porteCode({}, ['F 0013']), ...autourBoard([coupe('F 0013')])]);
     const screen = await monter();
     await screen.press('Redonner un code');
     await screen.settle();

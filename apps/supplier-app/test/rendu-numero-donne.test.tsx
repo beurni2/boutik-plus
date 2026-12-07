@@ -12,7 +12,7 @@ import { SCommandesReel } from '../src/commandes/screen';
  * reads « F-0013 · Awa Ouédraogo » — the name from his own contact card, never
  * sent anywhere else. A name with spaces and accents is a name, not a refused
  * number. « Changer son code » on a live row sends that row's number alone.
- * A supplier he checked carries « Vérifié » on his row. The card written at
+ * The card written at
  * admission has his name and no phone yet: his Commandes card says so in
  * words, offers no call button, and lets him add the number.
  *
@@ -20,8 +20,7 @@ import { SCommandesReel } from '../src/commandes/screen';
  * `test/numero-donne.e2e.test.ts` and `test/une-commande-a-la-fois.e2e.test.ts`
  * prove it on real workerd): `{nom}` alone → 200 with the number given;
  * `{supplierId}` of a number in use → 200; of a number nobody was given → 404
- * `inconnu`; anything else → 400 `malformed`; the codes list carries `verifie`;
- * the contact list carries the name under the number. Appearance is NOT
+ * `inconnu`; anything else → 400 `malformed`; the contact list carries the name under the number. Appearance is NOT
  * claimed here.
  */
 
@@ -35,7 +34,7 @@ const REFUS_NUMERO = 'Ce numéro ne convient pas';
 const AVIS_INCONNU = 'Aucune commande ne porte ce numéro';
 const FORME = /^[A-Za-z0-9-]{1,256}$/;
 
-interface Ligne { supplierId: string; name?: string; revokedAt?: string; verifie?: boolean }
+interface Ligne { supplierId: string; name?: string; revokedAt?: string }
 
 /** The book as the e2e proves it: the codes list, the contact cards, and the door. */
 function livre(depart: Ligne[], prochain = 13): { routes: Route[]; lignes: Ligne[] } {
@@ -55,7 +54,7 @@ function livre(depart: Ligne[], prochain = 13): { routes: Route[]; lignes: Ligne
         if (typeof nom !== 'string' || nom.trim() === '' || nom.length > 120) return { status: 400, json: { ok: false, reason: 'malformed' } };
         const supplierId = `F-${String(n).padStart(4, '0')}`;
         n += 1;
-        lignes.push({ supplierId, name: nom.trim(), verifie: false });
+        lignes.push({ supplierId, name: nom.trim() });
         return { status: 200, json: { ok: true, code: `BTK-DONNE-${code}`, supplierId, mintedAt } };
       }
       const id = body?.['supplierId'];
@@ -78,7 +77,6 @@ function livre(depart: Ligne[], prochain = 13): { routes: Route[]; lignes: Ligne
                 ...(l.revokedAt !== undefined ? { revokedAt: l.revokedAt } : {}),
                 revelable: true,
                 commandesOuvertes: 0,
-                verifie: l.verifie === true,
               })),
             },
           }
@@ -164,22 +162,6 @@ describe('his list of suppliers', () => {
     await screen.settle();
     expect(envois(w)[0]?.body).toEqual({ supplierId: 'F-0012' });
     expect(screen.shows('BTK-CHANGE-1'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
-    screen.unmount();
-  });
-
-  it('a supplier he checked carries « Vérifié » on his row, and only he does', async () => {
-    const { routes } = livre([
-      { supplierId: 'F-0001', name: 'Issa Kaboré', verifie: true },
-      { supplierId: 'F-0002', name: 'Fatou Zongo', verifie: false },
-    ]);
-    wire(routes);
-    const screen = await monter();
-    const textes = screen.texts();
-    expect(textes, `on screen: ${JSON.stringify(textes)}`).toContain('F-0001 · Issa Kaboré');
-    expect(textes).toContain('F-0002 · Fatou Zongo');
-    expect(textes.filter((t) => t === 'Vérifié'), 'one checked supplier, one tag').toHaveLength(1);
-    expect(textes.indexOf('Vérifié'), 'the tag sits on the checked supplier\'s row').toBeGreaterThan(textes.indexOf('F-0001 · Issa Kaboré'));
-    expect(textes.indexOf('Vérifié')).toBeLessThan(textes.indexOf('F-0002 · Fatou Zongo'));
     screen.unmount();
   });
 

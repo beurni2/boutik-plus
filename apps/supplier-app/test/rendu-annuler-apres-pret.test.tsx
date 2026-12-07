@@ -38,6 +38,9 @@ const REMIS = 'Le fournisseur a déjà remis le colis à un coursier. Si ce cour
 const EN_VERIFICATION = 'Un coursier vérifie ce colis en ce moment. Réessayez dans un instant.';
 const FAIT = 'Vous avez annulé cette commande. La cliente sera remboursée.';
 const DEJA_PRETE = 'Le colis est déjà prêt : il ne peut plus être annulé ici.';
+// The founder's words for the question once the parcel is ready (batch 21, E).
+const QUESTION_PRET = 'La cliente sera remboursée en entier. Le coursier ne prendra pas le colis : il reste chez le fournisseur. On ne peut pas revenir en arrière.';
+const QUESTION_AVANT = 'La cliente sera remboursée en entier. Le fournisseur verra que vous avez annulé. On ne peut pas revenir en arrière.';
 
 const BASE = {
   productPhotoRef: '',
@@ -97,6 +100,8 @@ describe('his console: a ready parcel not yet in a rider\'s hands can still be c
     expect(screen.canPress(ANNULER), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     await screen.press(ANNULER);
     expect(fil.calls.some((c) => c.path === '/fulfillment/order/annuler'), 'one press refunded').toBe(false);
+    expect(screen.texts(), 'the question says the parcel stays with the supplier').toContain(QUESTION_PRET);
+    expect(screen.texts(), 'never the question for an order not yet ready').not.toContain(QUESTION_AVANT);
     expect(screen.canPress('Garder la commande')).toBe(true);
     await screen.press(OUI);
     await screen.settle();

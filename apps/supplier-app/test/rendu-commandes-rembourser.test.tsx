@@ -128,7 +128,8 @@ describe('F-02 — « Annuler et rembourser », HIS act on an order nobody will 
     await screen.press('Annuler et rembourser');
     // ONE PRESS REFUNDS NOTHING: the question, and the way out.
     expect(fil.calls.some((c) => c.path === '/fulfillment/order/annuler')).toBe(false);
-    expect(screen.shows('La cliente sera remboursée en entier.')).toBe(true);
+    expect(screen.texts()).toContain('La cliente sera remboursée en entier. Le fournisseur verra que vous avez annulé. On ne peut pas revenir en arrière.');
+    expect(screen.shows('Le coursier ne prendra pas le colis'), 'the ready-parcel question is not this one').toBe(false);
     expect(screen.canPress('Garder la commande')).toBe(true);
     await screen.press('Garder la commande');
     expect(screen.canPress('Annuler et rembourser'), 'the tree survived the way out').toBe(true);

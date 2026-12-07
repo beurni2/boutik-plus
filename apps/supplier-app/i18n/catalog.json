@@ -3954,6 +3954,12 @@
     "screenClass": "status"
   },
   {
+    "key": "commandes.annuler_question_pret",
+    "fr": "La cliente sera remboursée en entier. Le coursier ne prendra pas le colis : il reste chez le fournisseur. On ne peut pas revenir en arrière.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
     "key": "commandes.annuler_garder",
     "fr": "Garder la commande",
     "register": "neutral",

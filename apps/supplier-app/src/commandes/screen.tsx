@@ -1024,7 +1024,8 @@ function AnnulerRembourser({ row, service, cle, onChanged, onCleRefusee }: {
         <Text style={PETIT}>{t('commandes.annuler_encours')}</Text>
       ) : etat === 'question' ? (
         <>
-          <Text style={CORPS}>{t('commandes.annuler_question')}</Text>
+          {/* Once the parcel is ready, the question says it stays with the supplier (founder's words, batch 21). */}
+          <Text style={CORPS}>{t(row.fulfillment?.readyAt !== undefined ? 'commandes.annuler_question_pret' : 'commandes.annuler_question')}</Text>
           <BtnSoft label={t('commandes.annuler_garder')} onPress={() => setEtat('repos')} />
           <BtnSoft
             label={t('commandes.annuler_oui')}

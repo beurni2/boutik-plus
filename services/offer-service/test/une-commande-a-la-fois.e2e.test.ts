@@ -127,14 +127,6 @@ describe('the founder\'s switch', () => {
     }
     expect((await limite()).json['actif'], 'a refused turn moved the switch').toBe(false);
   });
-
-  it('the codes list says which suppliers he checked', async () => {
-    const r = await appel('GET', '/fulfillment/supplier-codes', null, OPS);
-    expect(r.status, r.text).toBe(200);
-    const lignes = r.json['codes'] as { supplierId: string; verifie?: unknown }[];
-    expect(lignes.find((l) => l.supplierId === 'F-0002')?.verifie).toBe(true);
-    for (const id of ['F-0001', 'F-0003', 'F-0004', 'F-0005']) expect(lignes.find((l) => l.supplierId === id)?.verifie, id).toBe(false);
-  });
 });
 
 describe('switched off, nothing is limited', () => {

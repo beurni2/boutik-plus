@@ -642,13 +642,10 @@ describe('CONSOLE-3 — GET /fulfillment/supplier-codes: the founder sees every 
     // REMBOURSABLE-1 (2026-09-26) widened it by ONE count — `commandesOuvertes`,
     // how many of his paid orders are still open, so the cut is never blind.
     //
-    // FOUNDER CHOICE 1 (batch 21) widened it by ONE boolean — `verifie`, whether
-    // his number is on the checked list, so the console can mark him.
-    //
     // ⚠ THE PIN IS AN ALLOWLIST, not a fixed key set, because what it protects
     // is SECRECY: `hash` and `code` must never leave this object. Freezing the
     // exact keys made every honest addition look like a breach.
-    const PERMIS = new Set(['supplierId', 'mintedAt', 'revelable', 'revokedAt', 'commandesOuvertes', 'verifie']);
+    const PERMIS = new Set(['supplierId', 'mintedAt', 'revelable', 'revokedAt', 'commandesOuvertes']);
     INV_A = (await admettre(mf, OPS_SECRET, 'Awa Ouédraogo')).supplierId;
     const res = await inventory();
     const codes = res.json['codes'] as Record<string, unknown>[];
@@ -661,7 +658,6 @@ describe('CONSOLE-3 — GET /fulfillment/supplier-codes: the founder sees every 
       expect(row['code'], 'the plaintext never leaves the book').toBeUndefined();
       expect(typeof row['supplierId']).toBe('string');
       expect(typeof row['revelable']).toBe('boolean');
-      expect(typeof row['verifie']).toBe('boolean');
     }
   });
 

@@ -19,7 +19,6 @@ import {
 } from '@platform/contracts';
 import { createLogger, provenance } from '@boutik/observability';
 import { restockOnRefusal } from '../src/offer-core.js';
-import { attestedTier } from '../src/attested-suppliers.js';
 import { OPAQUE_MEDIA_REF, SERVICE_NAME } from '../src/supply-endpoint.js';
 import { resolveOfferStore, type OfferStore } from '../src/offer-store.js';
 import offerRouter from './offer-do.js';
@@ -785,8 +784,6 @@ export class FulfillmentDO {
        * to sale stays pending and the ladder retries; never a fabricated one.
        */
       readonly OFFER?: DurableObjectNamespace;
-      /** The founder's checked-suppliers list — the same setting the supply projection reads. */
-      readonly VERIFIED_SUPPLIERS?: string;
     },
   ) {}
 
@@ -1617,8 +1614,6 @@ export class FulfillmentDO {
           // false for codes minted before the plaintext was kept.
           revelable: v.code !== undefined,
           commandesOuvertes: ouvertes.get(key.slice(SUPPLIERCODE_PREFIX.length)) ?? 0,
-          // He checked this supplier himself (his settings list): « Vérifié » on his row.
-          verifie: attestedTier(key.slice(SUPPLIERCODE_PREFIX.length), this.env) === 'verified',
         }))
         .sort((a, b) => (a.supplierId < b.supplierId ? -1 : 1));
       return Response.json({ ok: true, codes });
