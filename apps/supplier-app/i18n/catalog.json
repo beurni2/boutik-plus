@@ -5107,7 +5107,7 @@
   },
   {
     "key": "fournisseur.colis_attestation",
-    "fr": "En envoyant, vous confirmez : tous les articles sont dans le colis et disponibles.",
+    "fr": "En envoyant, vous confirmez : tous les articles sont dans le colis et disponibles. Le colis est dans un emballage simple, sans votre nom ni votre numéro.",
     "register": "money",
     "screenClass": "general"
   },
