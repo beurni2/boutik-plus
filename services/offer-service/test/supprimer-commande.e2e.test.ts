@@ -128,3 +128,50 @@ describe('a product with an order still on the road cannot be deleted — refuse
     expect(`${del.status} ${del.json['status']}`, del.text).toBe('200 idempotent');
   });
 });
+
+/**
+ * A BOOK THAT DOES NOT ANSWER REFUSES THE DELETE. The product is published
+ * with the real book (it must know the supplier); then the SAME stored state
+ * is reopened with the book's binding on an object that has no open-orders
+ * door at all (the offer class), so « is an order of this product on the
+ * road? » gets no answer. The delete must not run blind: 503, and the product
+ * is still in his inventory.
+ */
+describe('a book that does not answer refuses the delete — 503, nothing removed', () => {
+  const persistMuet = mkdtempSync(join(tmpdir(), 'supprimer-muet-'));
+  const bindings = { OFFER_WRITE_SECRET: WRITE_SECRET, FULFILLMENT_WRITE_SECRET: FULFILL_SECRET, FULFILLMENT_OPS_SECRET: OPS_SECRET };
+  let muet: Miniflare | undefined;
+  const appel = async (sur: Miniflare, path: string, body?: unknown) => {
+    const res = await sur.dispatchFetch(`http://o${path}`, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${OPS_SECRET}` },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const text = await res.text();
+    let json: Record<string, unknown> = {};
+    try { json = JSON.parse(text) as Record<string, unknown>; } catch { /* non-JSON */ }
+    return { status: res.status, text, json };
+  };
+  const liste = async (sur: Miniflare) =>
+    ((await appel(sur, '/offers/inventaire')).json['items'] as { productVersionId?: string }[]).some((i) => i.productVersionId === PV);
+
+  beforeAll(async () => {
+    const vrai = new Miniflare({ modules: true, scriptPath: SCRIPT, durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' }, durableObjectsPersist: persistMuet, bindings });
+    expect((await appel(vrai, '/fulfillment/supplier-code', { supplierId: SUPPLIER })).status).toBe(200);
+    const seeded = await appel(vrai, '/offers', offre(PV, '9'));
+    expect(seeded.status, seeded.text).toBe(200);
+    await vrai.dispose();
+    muet = new Miniflare({ modules: true, scriptPath: SCRIPT, durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'OfferDO' }, durableObjectsPersist: persistMuet, bindings });
+  });
+  afterAll(async () => {
+    await muet?.dispose();
+    rmSync(persistMuet, { recursive: true, force: true });
+  });
+
+  it('the delete answers 503 and the product is still listed', async () => {
+    expect(await liste(muet!), 'the published product carried over (control)').toBe(true);
+    const del = await appel(muet!, '/offers/delete', { commandId: 'del-muet', offerId: `offer-${PV}`, productVersionId: PV });
+    expect(del.status, del.text).toBe(503);
+    expect(await liste(muet!), 'the product left while the book was silent').toBe(true);
+  });
+});
