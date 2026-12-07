@@ -249,6 +249,59 @@ const pointeurDe = (outboxKey: string): string => PROGRESS_PENDING_PREFIX + outb
 const STORAGE_BATCH_MAX = 128;
 /** CROISSANCE-1 (F-89 c) — one page of the founder's board: its payload, its CPU and its photo join stay bounded. */
 const ORDERS_PAGE_MAX = 100;
+/** His own list's page of FINISHED orders — 40, the page Shop+'s sales and dispatch lists already use. */
+const PAGE_COMMANDES = 40;
+
+/** The list's own order — newest paid first, then the order id — so a cursor
+ *  names a place in it that new orders never move. */
+const plusRecente = (a: { paidAt: string; orderId: string }, b: { paidAt: string; orderId: string }): number =>
+  a.paidAt !== b.paidAt ? (a.paidAt < b.paidAt ? 1 : -1) : a.orderId < b.orderId ? 1 : a.orderId > b.orderId ? -1 : 0;
+
+/** `undefined`: no cursor (the first page) · `null`: not a cursor this list
+ *  gave · else the place `paidAt|orderId` the previous page ended on. */
+function lireCurseur(v: unknown): { paidAt: string; orderId: string } | null | undefined {
+  if (v === undefined) return undefined;
+  if (typeof v !== 'string' || v.length > 600) return null;
+  const bar = v.indexOf('|');
+  if (bar < 1 || bar === v.length - 1) return null;
+  return { paidAt: v.slice(0, bar), orderId: v.slice(bar + 1) };
+}
+
+/**
+ * HIS LIST, A PAGE AT A TIME. The first page carries every order still on the
+ * road, whatever its age — those need his hands or his eyes — then the newest
+ * finished ones; each later page, only older finished ones. A package is ONE
+ * unit: it is on the road while any of its articles is, and the page edge never
+ * cuts it (a page may run past 40 by the rest of the last package).
+ */
+function pageDeSesCommandes<T extends { orderId: string; paidAt: string; colis?: { packageId: string } }>(
+  lignes: readonly T[],
+  finie: (orderId: string) => boolean,
+  apres: { paidAt: string; orderId: string } | undefined,
+): { orders: T[]; next?: string } {
+  const unites = new Map<string, T[]>();
+  for (const l of lignes) {
+    const cle = l.colis !== undefined ? `colis:${l.colis.packageId}` : `seule:${l.orderId}`;
+    unites.set(cle, [...(unites.get(cle) ?? []), l]);
+  }
+  const orders: T[] = [];
+  const finies: T[][] = [];
+  for (const u of unites.values()) {
+    if (u.every((l) => finie(l.orderId))) finies.push(u);
+    else if (apres === undefined) orders.push(...u);
+  }
+  let pris = 0;
+  let derniere: T | undefined;
+  for (const u of finies) {
+    const tete = u[0]!;
+    if (apres !== undefined && plusRecente(tete, apres) <= 0) continue;
+    if (pris >= PAGE_COMMANDES) return { orders, next: `${derniere!.paidAt}|${derniere!.orderId}` };
+    orders.push(...u);
+    pris += u.length;
+    derniere = tete;
+  }
+  return { orders };
+}
 
 /**
  * An order with nothing left to happen on its road, read off the marks this
@@ -1700,6 +1753,8 @@ export class FulfillmentDO {
       const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
       const resolved = await this.resolveCode(body?.['code']);
       if (resolved === null) return Response.json({ ok: false, reason: 'unauthorized' }, { status: 401 });
+      const apres = lireCurseur(body?.['cursor']);
+      if (apres === null) return Response.json({ ok: false, reason: 'malformed', param: 'cursor' }, { status: 400 });
       // ETIQUETTE-FOURNISSEUR-1 — his orders through his labels, point-read in
       // label order (the whole-book list's orderId order); every record is
       // still checked to be his before a field of it leaves.
@@ -1732,7 +1787,7 @@ export class FulfillmentDO {
       const refus = marques as Map<string, RefusRecord>;
       const pickups = marques as Map<string, PickupRefusRecord>;
       const orders = siennes
-        .sort((a, b) => (a.paidAt < b.paidAt ? 1 : -1))
+        .sort(plusRecente)
         .map((r) => {
           const accepted = accepts.get(`${ACCEPT_PREFIX}${r.orderId}`);
           const ready = readies.get(`${READY_PREFIX}${r.orderId}`);
@@ -1790,7 +1845,7 @@ export class FulfillmentDO {
               : {}),
           };
         });
-      return Response.json({ ok: true, orders });
+      return Response.json({ ok: true, ...pageDeSesCommandes(orders, (id) => commandeFinie(marques, id), apres) });
     }
 
     /** B6.1 thin — the supplier ACCEPTS, locking the terms readiness must
@@ -2950,9 +3005,10 @@ export async function forwardSupplierAct(
   // THE BEARER ALWAYS WINS: `code` is set AFTER the spread, so a body that
   // smuggles its own `code` field cannot substitute the authenticated one —
   // the identity is the header, never a body byte.
+  const curseur = path === '/mine' ? new URL(request.url).searchParams.get('cursor') : null;
   const envelope =
     path === '/mine'
-      ? { code }
+      ? { code, ...(curseur !== null ? { cursor: curseur } : {}) }
       : path === '/ready'
         ? { code, confirmation: raw }
         : { ...(raw !== null && typeof raw === 'object' ? raw : {}), code };

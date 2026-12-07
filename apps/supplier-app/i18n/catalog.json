@@ -2226,6 +2226,12 @@
     "screenClass": "status"
   },
   {
+    "key": "fournisseur.voir_plus_anciennes",
+    "fr": "Voir les commandes plus anciennes",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
     "key": "fournisseur.etape_en_route",
     "fr": "Remis au coursier. Séra s'occupe de la livraison.",
     "register": "neutral",

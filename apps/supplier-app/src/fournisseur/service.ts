@@ -70,7 +70,8 @@ export interface CommandeRow {
 }
 
 export type MineResult =
-  | { readonly ok: true; readonly orders: readonly CommandeRow[] }
+  /** `next`: older FINISHED orders remain — the cursor that asks for them. */
+  | { readonly ok: true; readonly orders: readonly CommandeRow[]; readonly next?: string }
   /** `bad_code`: the door refused — its own sentence, distinct from the road
    *  being down; the screen returns to the code door. */
   | { readonly ok: false; readonly reason: 'bad_code' | 'unreachable' };
@@ -164,7 +165,9 @@ export type RamassageResult =
 export type RetourResult = RamassageResult;
 
 export interface FournisseurServicePort {
-  listMine(code: string): Promise<MineResult>;
+  /** One page of his orders: the first (no cursor) carries every order still
+   *  on the road; a cursor asks for the older finished ones after it. */
+  listMine(code: string, cursor?: string): Promise<MineResult>;
   /** LISTER-POUR-1c — his own products, same door, same Bearer. */
   listProduits(code: string): Promise<ProduitsResult>;
   accept(code: string, orderId: string): Promise<ActResult>;
@@ -229,10 +232,10 @@ export function resolveFournisseurService(): FournisseurServicePort | null {
   };
 
   return {
-    async listMine(code: string): Promise<MineResult> {
+    async listMine(code: string, cursor?: string): Promise<MineResult> {
       let res: Response;
       try {
-        res = await fetchBorne(`${trimmed}/fulfillment/mine`, {
+        res = await fetchBorne(`${trimmed}/fulfillment/mine${cursor === undefined ? '' : `?cursor=${encodeURIComponent(cursor)}`}`, {
           headers: { Accept: 'application/json', Authorization: enTete(code) },
         }, LECTURE_MS);
       } catch {
@@ -240,14 +243,15 @@ export function resolveFournisseurService(): FournisseurServicePort | null {
       }
       if (res.status === 401) return { ok: false, reason: 'bad_code' };
       if (!res.ok) return { ok: false, reason: 'unreachable' };
-      const body = (await res.json().catch(() => null)) as { ok?: boolean; orders?: unknown } | null;
+      const body = (await res.json().catch(() => null)) as { ok?: boolean; orders?: unknown; next?: unknown } | null;
       if (body?.ok !== true || !Array.isArray(body.orders)) return { ok: false, reason: 'unreachable' };
       const orders: CommandeRow[] = [];
       for (const raw of body.orders) {
         const row = readCommandeRow(raw);
         if (row !== null) orders.push(row);
       }
-      return { ok: true, orders };
+      // An older Worker sends no `next`: its one answer is the whole list.
+      return typeof body.next === 'string' && body.next !== '' ? { ok: true, orders, next: body.next } : { ok: true, orders };
     },
 
     /**
