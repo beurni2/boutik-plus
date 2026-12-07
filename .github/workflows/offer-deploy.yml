@@ -80,6 +80,40 @@ jobs:
           echo "BOUTIK_CANON=$(node -p "require('./node_modules/@platform/contracts/package.json').version")" >> "$GITHUB_ENV"
       - name: Bundle the combined Worker (OfferDO + service routes)
         run: pnpm --filter @boutik/offer-service bundle:worker
+      # ═══ THE FOUNDER'S SUPPLIER LIST, READ THE WAY THE SERVICE READS IT ═══
+      #
+      # The service reads VERIFIED_SUPPLIERS (see the attestation step below) by
+      # splitting it on new lines and commas only, dropping the spaces at either
+      # end of each piece, and matching a piece only when it is a supplier
+      # number: letters without accents, digits and dashes, 1 to 256 of them.
+      # A piece with a space inside, or anything else that is not a number,
+      # matches nobody. So the list is read the same way HERE, before the new
+      # code goes live, and a piece the service would drop stops the release:
+      # the founder would otherwise lose a supplier he vouched for without a
+      # word. The run names the piece's POSITION and the count, never a value.
+      # Unset stays a warning, for the reason the attestation step gives.
+      - name: Check the founder's supplier list reads the way the service reads it (count only)
+        env:
+          VERIFIED_SUPPLIERS: ${{ secrets.VERIFIED_SUPPLIERS }}
+        run: |
+          set -euo pipefail
+          if [ -z "${VERIFIED_SUPPLIERS}" ]; then
+            echo "VERIFIED_SUPPLIERS is not set: the attestation step below says what that means."
+            exit 0
+          fi
+          node -e '
+            const pieces = (process.env.VERIFIED_SUPPLIERS ?? "")
+              .split(/[\r\n,]+/)
+              .map((p) => p.trim())
+              .filter((p) => p.length > 0);
+            const bad = pieces.flatMap((p, i) => (/^[A-Za-z0-9-]{1,256}$/.test(p) ? [] : [i + 1]));
+            for (const n of bad) {
+              console.log(`::error title=Supplier list::number ${n} of ${pieces.length} in VERIFIED_SUPPLIERS is not a supplier number (letters, digits and dashes only). Put one number per line, or a comma between numbers; a space inside a piece is not a separator.`);
+            }
+            if (bad.length > 0) process.exit(1);
+            if (pieces.length === 0) console.log("::warning title=Supplier list::VERIFIED_SUPPLIERS is set but holds no supplier number: no supplier is counted as checked.");
+            console.log(`the list holds ${pieces.length} supplier number(s), each one read as the service reads it`);
+          '
       # ═══ THE SÉRA WIRE, ARMED WITH THE DEPLOY (SE-LIVE-2) ═══
       #
       # `fulfillment-do.ts` delivers the readiness fact to Séra's intake door and
@@ -165,7 +199,7 @@ jobs:
             exit 0
           fi
           # The COUNT is safe to print and useful; the ids are not printed.
-          echo "attesting $(echo "${VERIFIED_SUPPLIERS}" | tr ', ' '\n' | grep -c . || true) supplier id(s)"
+          echo "attesting $(printf '%s\n' "${VERIFIED_SUPPLIERS}" | tr ',\r' '\n\n' | grep -c '[^[:space:]]' || true) supplier number(s)"
           printf '%s' "${VERIFIED_SUPPLIERS}" | pnpm exec wrangler secret put VERIFIED_SUPPLIERS
           echo "attestations written to the Worker's encrypted store."
 
