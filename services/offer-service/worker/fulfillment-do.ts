@@ -258,13 +258,21 @@ const plusRecente = (a: { paidAt: string; orderId: string }, b: { paidAt: string
   a.paidAt !== b.paidAt ? (a.paidAt < b.paidAt ? 1 : -1) : a.orderId < b.orderId ? 1 : a.orderId > b.orderId ? -1 : 0;
 
 /** `undefined`: no cursor (the first page) · `null`: not a cursor this list
- *  gave · else the place `paidAt|orderId` the previous page ended on. */
+ *  gave · else the place `paidAt|orderId` the previous page ended on. The
+ *  place must be one this list can name: an instant that reads back as
+ *  itself, then an order id of 1 to 256 characters — anything else would
+ *  page from nowhere (an empty page, or the same page again). */
 function lireCurseur(v: unknown): { paidAt: string; orderId: string } | null | undefined {
   if (v === undefined) return undefined;
   if (typeof v !== 'string' || v.length > 600) return null;
   const bar = v.indexOf('|');
-  if (bar < 1 || bar === v.length - 1) return null;
-  return { paidAt: v.slice(0, bar), orderId: v.slice(bar + 1) };
+  if (bar < 1) return null;
+  const paidAt = v.slice(0, bar);
+  const orderId = v.slice(bar + 1);
+  if (orderId.length === 0 || orderId.length > 256) return null;
+  const instant = Date.parse(paidAt);
+  if (Number.isNaN(instant) || new Date(instant).toISOString() !== paidAt) return null;
+  return { paidAt, orderId };
 }
 
 /**

@@ -200,7 +200,9 @@ describe('his order list comes a page at a time — the road whole, then the new
   });
 
   it('a cursor that is not one of ours is refused by name — never read as « no more orders »', async () => {
-    for (const bad of ['nimporte-quoi', '|', `${at(20)}|`]) {
+    // the place must be ours: an instant that reads back as itself, then an order id of at most 256
+    const pasUnInstant = ['2026|z', 'x|y', '2026-09-01T08:20:00Z|ord-fini-10'];
+    for (const bad of ['nimporte-quoi', '|', `${at(20)}|`, ...pasUnInstant, `${at(20)}|${'o'.repeat(257)}`]) {
       const r = await page(bad);
       expect(r.status, bad).toBe(400);
       expect(r.json.reason, bad).toBe('malformed');
