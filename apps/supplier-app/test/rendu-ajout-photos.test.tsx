@@ -6,6 +6,7 @@ import { armerLectureDataUri, desarmerLecture } from './doubles/expo-file-system
 import { armerSelecteur, desarmerSelecteur } from './doubles/expo-image-picker';
 import { armerPermissionCamera } from './doubles/expo-camera';
 import { SProduitsReal } from '../src/v2/produits-real';
+import { SOffreFiche } from '../src/v2/screens1';
 import { initialState } from '../src/v2/machine';
 import { bytesToBase64 } from '../src/studio/normalization';
 import { t } from '../src/i18n';
@@ -310,5 +311,26 @@ describe('AJOUT-PHOTOS — a product with no photo gets its photos from its fich
     expect(sans.shows('Sans photo')).toBe(true);
     expect(sans.shows(STUDIO), 'a button that could only fail').toBe(false);
     sans.unmount();
+  });
+
+  it('photographs he HAS that this build cannot show are not missing: no Studio there — a true absence still gets it, and it opens', async () => {
+    let ouvert = 0;
+    const ouvrir = () => {
+      ouvert += 1;
+    };
+    const indisponible = rangee('loin', 'Sac en raphia', { assetRefs: ['media/h1', 'media/hv1', 'media/p1'] }) as never;
+    const loin = await mountEcran(<SOffreFiche row={indisponible} mediaBase={null} onBack={() => {}} onAjouterPhotos={ouvrir} />);
+    expect(loin.shows(t('produits.photo_non_configure')), `on screen: ${JSON.stringify(loin.texts())}`).toBe(true);
+    expect(loin.shows('Sans photo')).toBe(false);
+    expect(loin.shows(STUDIO), 'a second set of photos would be refused by the book').toBe(false);
+    loin.unmount();
+
+    const vide = rangee('vide', 'Pagne sans photo', { hiddenReason: 'no_photo' }) as never;
+    const absent = await mountEcran(<SOffreFiche row={vide} mediaBase={null} onBack={() => {}} onAjouterPhotos={ouvrir} />);
+    expect(absent.shows('Sans photo')).toBe(true);
+    expect(absent.canPress(STUDIO), 'a product with no photo has no way to get one').toBe(true);
+    await absent.press(STUDIO);
+    expect(ouvert, 'the Studio button is wired to nothing').toBe(1);
+    absent.unmount();
   });
 });
