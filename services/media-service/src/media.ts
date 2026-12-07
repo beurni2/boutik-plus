@@ -362,7 +362,18 @@ export function mp4DurationSeconds(bytes: Uint8Array): number | null {
  *   · an XMP packet (`udta/XMP_` or the XMP `uuid`) naming GPSLatitude or
  *     GPSLongitude — searched inside that one box only, never the file;
  *   · a `mebx` timed-metadata sample entry whose key table declares a
- *     `com.apple.quicktime.location` key.
+ *     `com.apple.quicktime.location` key;
+ *   · the same places under the spellings other writers use, as a common
+ *     metadata reader reads them: in ANY key table, a key name that — once an
+ *     optional `com.apple.quicktime.` or `com.` is taken off — starts with
+ *     `location` (ffmpeg writes `location.ISO6709`) or is a user-data code
+ *     `©xyz` · `@xyz` · `loci` (© in either of its byte spellings); `udta/@xyz`;
+ *     an XMP packet in UTF-16; XMP naming the place in words (IPTC location,
+ *     Photoshop city, state, country);
+ *   · a `gpmd` (action camera) or `camm` (360 camera) sample entry: a GPS
+ *     telemetry stream whose fixes sit in the picture data this walk never
+ *     reads, so the track itself is the place (founder ruling 2026-11-26,
+ *     « reject videos with location »).
  * A phone model, a date, a handler name, XMP without coordinates: not a place,
  * accepted.
  *
@@ -374,7 +385,17 @@ export function mp4DurationSeconds(bytes: Uint8Array): number | null {
  */
 export function mp4LocationVerdict(bytes: Uint8Array): 'clean' | 'location' | null {
   interface Box { readonly type: string; readonly body: number; readonly end: number }
-  const LIEU_APPLE = 'com.apple.quicktime.location';
+  /** User-data place codes, `©` as latin-1 (A9) and as UTF-8 read byte by byte (C2 A9). */
+  const CODES_LIEU = ['\u00a9xyz', '\u00c2\u00a9xyz', '@xyz', 'loci'];
+  const NOMS_XMP = [
+    'GPSLatitude', 'GPSLongitude', 'Iptc4xmpCore:Location', 'photoshop:City', 'photoshop:State', 'photoshop:Country',
+    'Iptc4xmpExt:LocationCreated', 'Iptc4xmpExt:LocationShown',
+  ];
+  /** A key table's NAME that is a place, in any namespace. */
+  const clePlace = (nom: string): boolean => {
+    const court = nom.startsWith('com.apple.quicktime.') ? nom.slice(20) : nom.startsWith('com.') ? nom.slice(4) : nom;
+    return court.startsWith('location') || CODES_LIEU.includes(court);
+  };
   const XMP_UUID = [0xbe, 0x7a, 0xcf, 0xcb, 0x97, 0xa9, 0x42, 0xe8, 0x9c, 0x71, 0x99, 0x94, 0x91, 0xe3, 0xaf, 0xac];
   const texte = (from: number, to: number): string => {
     let out = '';
@@ -407,9 +428,16 @@ export function mp4LocationVerdict(bytes: Uint8Array): 'clean' | 'location' | nu
   };
 
   let lieu = false;
+  /** The packet as UTF-16, either byte order — a BOM or zero-interleaved text
+   *  reads as ASCII names here and as noise in the latin-1 reading. */
+  const utf16 = (from: number, to: number, le: boolean): string => {
+    let out = '';
+    for (let i = from; i + 1 < to; i += 2) out += String.fromCharCode(le ? bytes[i]! | (bytes[i + 1]! << 8) : (bytes[i]! << 8) | bytes[i + 1]!);
+    return out;
+  };
   const xmp = (from: number, to: number): void => {
-    const paquet = texte(from, to);
-    if (paquet.includes('GPSLatitude') || paquet.includes('GPSLongitude')) lieu = true;
+    const lectures = [texte(from, to), utf16(from, to, true), utf16(from, to, false)];
+    if (lectures.some((paquet) => NOMS_XMP.some((nom) => paquet.includes(nom)))) lieu = true;
   };
   const uuid = (b: Box): boolean => {
     if (b.body + 16 > b.end) return false;
@@ -425,7 +453,7 @@ export function mp4LocationVerdict(bytes: Uint8Array): 'clean' | 'location' | nu
       if (i + 8 > b.end) return false;
       const size = be32(bytes, i);
       if (size < 8 || i + size > b.end) return false;
-      if (texte(i + 8, i + size).startsWith(LIEU_APPLE)) lieu = true;
+      if (clePlace(texte(i + 8, i + size))) lieu = true;
       i += size;
     }
     return true;
@@ -450,7 +478,7 @@ export function mp4LocationVerdict(bytes: Uint8Array): 'clean' | 'location' | nu
     const kids = enfants(b.body, b.end, false);
     if (kids === null) return false;
     for (const k of kids) {
-      if (k.type === '\u00a9xyz' || k.type === 'loci') lieu = true;
+      if (k.type === '\u00a9xyz' || k.type === '@xyz' || k.type === 'loci') lieu = true;
       else if (k.type === 'XMP_') xmp(k.body, k.end);
       else if (k.type === 'meta' && !meta(k)) return false;
     }
@@ -468,7 +496,7 @@ export function mp4LocationVerdict(bytes: Uint8Array): 'clean' | 'location' | nu
       for (const e of entrees) {
         const decl = enfants(e.body, e.end, false);
         if (decl === null) return false;
-        for (const d of decl) if (d.type === 'keyd' && d.body + 4 <= d.end && texte(d.body + 4, d.end).startsWith(LIEU_APPLE)) lieu = true;
+        for (const d of decl) if (d.type === 'keyd' && d.body + 4 <= d.end && clePlace(texte(d.body + 4, d.end))) lieu = true;
       }
     }
     return true;
@@ -487,7 +515,10 @@ export function mp4LocationVerdict(bytes: Uint8Array): 'clean' | 'location' | nu
       if (k.body + 8 > k.end) return false;
       const entrees = enfants(k.body + 8, k.end, false);
       if (entrees === null) return false;
-      for (const e of entrees) if (e.type === 'mebx' && !mebx(e)) return false;
+      for (const e of entrees) {
+        if (e.type === 'gpmd' || e.type === 'camm') lieu = true;
+        if (e.type === 'mebx' && !mebx(e)) return false;
+      }
     }
     return true;
   };

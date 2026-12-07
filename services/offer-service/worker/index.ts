@@ -1,5 +1,5 @@
 import offerRouter, { OfferDO } from './offer-do.js';
-import { BOOK_NAME, FulfillmentDO, ORDER_ID_MINTED, champRefuse, nomDErreur, forwardOpsCodeAdmin, forwardSupplierAct, handleDeliveredIntake, handleOrderConfirmedIntake, handleRefusedIntake, handleOrderAnnuler, handleOrderEvidence, handleOrderRetirer, handlePaidOrdersList, handleRelance, handleSupplierCodesList, handleSupplierContactSet, handleSupplierContactsList, resolveSupplierIdByCode, supplierHasActiveCode } from './fulfillment-do.js';
+import { BOOK_NAME, FulfillmentDO, ORDER_ID_MINTED, champRefuse, nomDErreur, forwardOpsCodeAdmin, forwardSupplierAct, handleDeliveredIntake, handleOrderConfirmedIntake, handleRefusedIntake, handleOrderAnnuler, handleOrderCoursierAbsent, handleOrderEvidence, handleOrderRetirer, handlePaidOrdersList, handleRelance, handleSupplierCodesList, handleSupplierContactSet, handleSupplierContactsList, resolveSupplierIdByCode, supplierHasActiveCode } from './fulfillment-do.js';
 import { StockHoldMessageV1Schema, StockReleaseMessageV1Schema } from '@platform/contracts';
 import { CORRELATION_HEADER, createLogger, makeHealthFetch, type LogSink } from '@boutik/observability';
 import { makeSupplyFetch, OPAQUE_MEDIA_REF, SERVICE_NAME } from '../src/supply-endpoint.js';
@@ -309,6 +309,36 @@ async function colisEnAttente(env: Env, offerId: string): Promise<{ ids: string[
   return { ids: body.orderIds.filter((id): id is string => typeof id === 'string' && id !== '') };
 }
 
+/**
+ * The same join, for the delete: his orders of the offer's product that are
+ * not finished yet. A book that does not answer refuses the delete (503)
+ * rather than let it run blind; an offer already gone answers 404.
+ */
+async function commandesOuvertes(env: Env, offerId: string): Promise<{ ids: string[] } | { refus: Response }> {
+  const eRes = await offerRouter.fetch(new Request(`https://do/offers/entree?offerId=${encodeURIComponent(offerId)}`), env);
+  if (eRes.status === 404) return { refus: Response.json({ error: 'not_found' }, { status: 404 }) };
+  const entry = (await eRes.json().catch(() => null)) as { product?: { id?: unknown; supplierId?: unknown } } | null;
+  const pv = entry?.product?.id;
+  const supplierId = entry?.product?.supplierId;
+  if (eRes.status !== 200 || typeof pv !== 'string' || typeof supplierId !== 'string') {
+    return { refus: Response.json({ error: 'offre_indisponible' }, { status: 503 }) };
+  }
+  const book = env.FULFILLMENT.get(env.FULFILLMENT.idFromName(BOOK_NAME));
+  let res: Response;
+  try {
+    res = await book.fetch(
+      new Request('https://do/commandes-ouvertes', { method: 'POST', body: JSON.stringify({ supplierId, productVersionId: pv }) }),
+    );
+  } catch {
+    return { refus: Response.json({ error: 'carnet_indisponible' }, { status: 503 }) };
+  }
+  const body = (await res.json().catch(() => null)) as { ok?: unknown; orderIds?: unknown } | null;
+  if (res.status !== 200 || body?.ok !== true || !Array.isArray(body.orderIds)) {
+    return { refus: Response.json({ error: 'carnet_indisponible' }, { status: 503 }) };
+  }
+  return { ids: body.orderIds.filter((id): id is string => typeof id === 'string' && id !== '') };
+}
+
 interface Env extends SupplyReadAuthEnv, AttestedSuppliersEnv {
   OFFER: DurableObjectNamespace;
   /** ORDER-PAID-WIRE-1c — the paid-order book (one singleton instance). */
@@ -447,6 +477,10 @@ const CORS_HEADERS: Readonly<Record<string, string>> = {
 function withCors(res: Response): Response {
   const headers = new Headers(res.headers);
   headers.set('Access-Control-Allow-Origin', '*');
+  // CACHE-PRIVE — « private » explicitly, never by omission (omission lets a
+  // browser or a phone keep the answer on disk by heuristic freshness). An
+  // answer that chose its own cache keeps its choice.
+  if (!headers.has('Cache-Control')) headers.set('Cache-Control', 'private, no-store');
   return new Response(res.body, { status: res.status, headers });
 }
 
@@ -460,7 +494,7 @@ const ROUTES = new Set([
   '/fulfillment/stock-hold', '/fulfillment/stock-hold/release',
   '/fulfillment/orders', '/fulfillment/order-evidence', '/fulfillment/repere-audio',
   '/fulfillment/supplier-contact', '/fulfillment/supplier-contacts', '/fulfillment/relance',
-  '/fulfillment/order/retirer', '/fulfillment/order/annuler',
+  '/fulfillment/order/retirer', '/fulfillment/order/annuler', '/fulfillment/order/coursier-absent',
   '/offers/inventaire', '/offers/stock', '/offers/stock/attente', '/offers/prolonger', '/offers/journal',
   '/fulfillment/supplier-codes', '/fulfillment/supplier-code', '/fulfillment/supplier/effacer',
   '/fulfillment/supplier-code/revoke', '/fulfillment/supplier-acces/suite', '/fulfillment/supplier-code/reveal',
@@ -632,7 +666,7 @@ export default {
       reponse = tientRestauration(request.url)
         ? withCors(Response.json({ ok: false, raison: 'introuvable' }, { status: 404 }))
         : request.method === 'OPTIONS'
-        ? new Response(null, { status: 204, headers: CORS_HEADERS })
+        ? new Response(null, { status: 204, headers: { ...CORS_HEADERS, 'Cache-Control': 'private, no-store' } })
         : withCors(await handle(request, env));
     } catch (erreur) {
       journalRequete(request, debut, { erreur });
@@ -811,6 +845,13 @@ async function handle(request: Request, env: Env): Promise<Response> {
       const refused = await rejectUnauthorizedBearer(request, env.FULFILLMENT_OPS_SECRET, env.FULFILLMENT_OPS_SECRET_NEXT);
       if (refused) return refused;
       return handleOrderAnnuler(request, env);
+    }
+    // « Le coursier ne revient pas » — HIS credential alone, like the two
+    // doors above: it clears what the supplier's own confirmed code wrote.
+    if (request.method === 'POST' && fp === '/fulfillment/order/coursier-absent') {
+      const refused = await rejectUnauthorizedBearer(request, env.FULFILLMENT_OPS_SECRET, env.FULFILLMENT_OPS_SECRET_NEXT);
+      if (refused) return refused;
+      return handleOrderCoursierAbsent(request, env);
     }
     // ═══ READINESS-WIRE-1b-i — THE PERSONAL CODE DOOR (founder ruling
     // 2026-08-02: authoring is HIS webapp alone; suppliers are fulfillment-
@@ -1059,7 +1100,27 @@ async function handle(request: Request, env: Env): Promise<Response> {
 
     // POST /offers/delete — OFFER-DELETE-1 (founder feature 2026-07-27). A
     // WRITE like the two above: the gate has already run; same key, same 401.
-    if (request.method === 'POST' && pathname === '/offers/delete') return offerRouter.fetch(request, env);
+    // NOT WHILE ONE OF ITS ORDERS IS ON THE ROAD: asked of the book BEFORE any
+    // removal, so a refusal leaves the offer and its journal exactly as they
+    // were. An offer already gone walks on — the replay of a half-finished
+    // delete must still converge.
+    if (request.method === 'POST' && pathname === '/offers/delete') {
+      const raw = await request.text();
+      let offerId = '';
+      try {
+        const body = JSON.parse(raw) as { offerId?: unknown } | null;
+        if (typeof body?.offerId === 'string') offerId = body.offerId;
+      } catch { /* the DO's validation owns malformed */ }
+      if (offerId !== '') {
+        const ouvertes = await commandesOuvertes(env, offerId);
+        if ('refus' in ouvertes) {
+          if (ouvertes.refus.status !== 404) return ouvertes.refus;
+        } else if (ouvertes.ids.length > 0) {
+          return Response.json({ error: 'commande_ouverte' }, { status: 409 });
+        }
+      }
+      return offerRouter.fetch(new Request(request.url, { method: 'POST', headers: request.headers, body: raw }), env);
+    }
 
 
     // GET /offers (the founder's admin list, any supplier by id) is a GET, so

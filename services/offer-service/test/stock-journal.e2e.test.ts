@@ -1,8 +1,11 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it } from 'vitest';
+import { PHOTOS } from './photos.js';
 
 /**
  * STOCK-JOURNAL-1 (B5.2) — THE SEAM, on REAL workerd through the combined
@@ -62,7 +65,43 @@ const SEED = {
   },
   available: 3,
   asOf: '2020-01-01T00:00:00.000Z', // a device clock, deliberately absurd — never the stamp
+  assets: PHOTOS,
 };
+
+/**
+ * The Séra double `retour-verify.e2e.test.ts` certifies against Séra's actual
+ * `POST /intake/retour/verify`, as `retour-rayon.e2e` uses it: on the course's
+ * return code it answers « confirmé » with the course's return bag. Only
+ * ord-sj-2 comes back here. Any other Séra door answers a plain 200.
+ */
+const SERA_SECRET = 'test-sera-intake-secret-0001';
+const CODE_RETOUR = 'RTR-SJ2';
+const seraServer = createServer((req, res) => {
+  const chunks: Buffer[] = [];
+  req.on('data', (c: Buffer) => chunks.push(c));
+  req.on('end', () => {
+    res.setHeader('Content-Type', 'application/json');
+    if (req.url !== '/intake/retour/verify') {
+      res.writeHead(200);
+      res.end(JSON.stringify({ ok: true, applied: true }));
+      return;
+    }
+    if (req.headers['authorization'] !== `Bearer ${SERA_SECRET}`) {
+      res.writeHead(401);
+      res.end(JSON.stringify({ error: 'unauthorized' }));
+      return;
+    }
+    const b = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, string>;
+    res.writeHead(200);
+    res.end(JSON.stringify(
+      b['orderId'] === 'ord-sj-2' && b['code'] === CODE_RETOUR
+        ? { ok: true, verdict: 'confirme', orderIds: ['ord-sj-2'] }
+        : { ok: true, verdict: 'non_confirme' },
+    ));
+  });
+});
+await new Promise<void>((resolve) => seraServer.listen(0, '127.0.0.1', resolve));
+const seraBase = `http://127.0.0.1:${(seraServer.address() as AddressInfo).port}`;
 
 const mf = new Miniflare({
   modules: true,
@@ -75,11 +114,14 @@ const mf = new Miniflare({
     FULFILLMENT_OPS_SECRET: OPS_SECRET,
     SUPPLY_READ_SECRET: READ_SECRET,
     STOCK_RECONFIRM_DUE_MS: String(DUE_MS),
+    SERA_INTAKE_BASE: seraBase,
+    SERA_INTAKE_SECRET: SERA_SECRET,
   },
 });
 let supplierCode = '';
 afterAll(async () => {
   await mf.dispose();
+  await new Promise<void>((resolve) => seraServer.close(() => resolve()));
   rmSync(persist, { recursive: true, force: true });
 });
 
@@ -372,6 +414,42 @@ describe('THE FREEZE — unconfirmed past the window, Shop+ stops selling; one c
     for (let i = 1; i < rows.length; i += 1) {
       expect(Date.parse(rows[i]!.at)).toBeGreaterThanOrEqual(Date.parse(rows[i - 1]!.at));
     }
+  });
+
+  // Not while one of its orders is on the road: ord-sj-1 still waits for the
+  // rider, ord-sj-2 travels back from the buyer's door.
+  it('while its paid orders are on the road, the delete is refused by name and the journal does not move', async () => {
+    const avant = (await journal()).json;
+    const del = await mf.dispatchFetch('http://o/offers/delete', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${OPS_SECRET}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ commandId: 'del-sj-ouverte', offerId: OFFER, productVersionId: PV }),
+    });
+    expect(del.status).toBe(409);
+    expect(((await del.json()) as { error?: string }).error).toBe('commande_ouverte');
+    expect((await journal()).json).toEqual(avant);
+  });
+
+  it('his refusal ends ord-sj-1; his return code ends ord-sj-2, and his list says its unit is back on sale', async () => {
+    const acte = (path: string, body: unknown) =>
+      mf.dispatchFetch(`http://o${path}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${supplierCode}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    const refus = await acte('/fulfillment/refuse', { orderId: 'ord-sj-1' });
+    expect(((await refus.json()) as { ok?: boolean }).ok).toBe(true);
+    const retour = await acte('/fulfillment/retour/verify', { orderId: 'ord-sj-2', codeRetour: CODE_RETOUR });
+    expect(await retour.json()).toEqual({ ok: true, verdict: 'confirme' });
+    // The unit goes back through the book's own alarm: his list is asked until it says so.
+    let remise: unknown;
+    for (let i = 0; i < 60 && remise !== 'faite'; i += 1) {
+      if (i > 0) await wait(50);
+      const mine = await mf.dispatchFetch('http://o/fulfillment/mine', { headers: { Authorization: `Bearer ${supplierCode}` } });
+      const orders = ((await mine.json()) as { orders: { orderId: string; fulfillment?: { remiseEnVente?: string } }[] }).orders;
+      remise = orders.find((o) => o.orderId === 'ord-sj-2')?.fulfillment?.remiseEnVente;
+    }
+    expect(remise).toBe('faite');
   });
 
   it('deleting the offer takes its journal with it (no ghost rows for a record that is gone)', async () => {

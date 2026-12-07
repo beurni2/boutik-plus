@@ -26,6 +26,7 @@ import {
   type CourseRow,
   type CoursiersServicePort,
 } from './service';
+import { CoursierAbsent, livresEnAttente } from './coursier-absent';
 import {
   COURSIERS_IDLE,
   acteDemarre,
@@ -130,6 +131,8 @@ function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () =
   const [read, setRead] = useState<CoursiersRead>({ kind: 'chargement' });
   const [ui, setUi] = useState<CoursiersUi>(COURSIERS_IDLE);
   const [avis, setAvis] = useState<string | null>(null);
+  /** Séra's named refusal of the last code act (mint or revoke), said in the banner. */
+  const [motifActe, setMotifActe] = useState<string | null>(null);
   const [nouvelId, setNouvelId] = useState('');
   const [nouveauNom, setNouveauNom] = useState('');
   const [nouveauTel, setNouveauTel] = useState('');
@@ -175,6 +178,7 @@ function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () =
       if (started === null) return;
       setUi(started);
       setAvis(null);
+      setMotifActe(null);
       const r = await appel(service);
       if (r.badKey === true) {
         setUi(COURSIERS_IDLE);
@@ -182,6 +186,7 @@ function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () =
         onCleRefusee();
         return;
       }
+      setMotifActe(!r.ok && r.motif !== undefined ? r.motif : null);
       setUi((prev) =>
         acteRegle(
           prev,
@@ -276,7 +281,13 @@ function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () =
               bottom — the loud one telling him to do the exact thing that
               cannot work. One failure, one sentence, where the tap was. */}
           <Banner tone="warn">
-            {t(ui.echec.startsWith('reveal:') ? 'coursiers.voir_echec' : 'coursiers.acte_echoue')}
+            {t(
+              ui.echec.startsWith('reveal:')
+                ? 'coursiers.voir_echec'
+                : motifActe === 'rider_carrying' && (ui.echec === 'mint' || ui.echec.startsWith('revoke:'))
+                  ? 'coursiers.code_en_course'
+                  : 'coursiers.acte_echoue',
+            )}
           </Banner>
         </View>
       ) : null}
@@ -319,6 +330,7 @@ function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () =
                   ok: a.kind === 'ok',
                   code: a.kind === 'ok' ? a.value : undefined,
                   badKey: a.kind === 'bad_key',
+                  ...(a.kind === 'refused' ? { motif: a.reason } : {}),
                 };
               });
             };
@@ -402,7 +414,7 @@ function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () =
                       onPress={() => {
                         void lancer(`revoke:${c.riderId}`, c.riderId, async (s) => {
                           const a = await s.retirerCode(c.riderId);
-                          return { ok: a.kind === 'ok', badKey: a.kind === 'bad_key' };
+                          return { ok: a.kind === 'ok', badKey: a.kind === 'bad_key', ...(a.kind === 'refused' ? { motif: a.reason } : {}) };
                         });
                       }}
                     />
@@ -527,6 +539,7 @@ function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () =
                   ok: a.kind === 'ok',
                   code: a.kind === 'ok' ? a.value : undefined,
                   badKey: a.kind === 'bad_key',
+                  ...(a.kind === 'refused' ? { motif: a.reason } : {}),
                 };
               });
             }}
@@ -571,15 +584,19 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
   const [payee, setPayee] = useState<string | null>(null);
   /** The take-back of that row: the question asked (and kept while the call is
    *  out), his « he has it » (`gardee`), or how Séra answered. */
-  const [reprise, setReprise] = useState<{ orderId: string; etape: 'question' | 'gardee' | 'verifie' | 'chez_lui' | 'echec' } | null>(null);
+  const [reprise, setReprise] = useState<{ orderId: string; etape: 'question' | 'gardee' | 'verifie' | 'chez_lui' | 'echec' | 'rien' } | null>(null);
   const [repriseBusy, setRepriseBusy] = useState(false);
   /** How Séra answered the take-back, said on the card once the row has left
    *  the board: the course taken back, or a course that had already changed. */
   const [avisCarte, setAvisCarte] = useState<string | null>(null);
   /** The orders the last sweep left on the board because their buyer paid. */
   const [gardees, setGardees] = useState<readonly string[]>([]);
+  /** « Le coursier ne revient pas » after Séra's yes: the orders whose book half
+   *  this device still owes, read again with every board read. */
+  const [livres, setLivres] = useState<readonly string[]>(() => livresEnAttente());
 
   const charger = useCallback(async (): Promise<void> => {
+    setLivres(livresEnAttente());
     const service = resolveCoursiersService(cle);
     if (service === null) {
       setRead({ kind: 'echec' });
@@ -655,6 +672,32 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
     if (answer.kind !== 'unreachable') void charger();
   };
 
+  /** Each owed book half, named by its act and its order, with the act's own
+   *  retry: his book alone, never Séra again. Shown whatever the board read
+   *  gave, since his book does not need Séra to answer. */
+  const enAttente = livres.map((orderId) => {
+    const fini = (avis: string) => {
+      setPayee((p) => (p === orderId ? null : p));
+      setReprise((r) => (r?.orderId === orderId ? null : r));
+      setAvisCarte(avis);
+      void charger();
+    };
+    return (
+      <View key={`livre-${orderId}`} style={{ marginTop: 14, borderTopWidth: 1, borderTopColor: P.divider, paddingTop: 12, gap: 8 }}>
+        <Text style={CORPS}>{t('coursiers.absent_bouton')}</Text>
+        <Text style={CORPS} numberOfLines={1}>{orderId}</Text>
+        <CoursierAbsent
+          cle={cle}
+          orderId={orderId}
+          onFait={() => fini(t('coursiers.absent_fait'))}
+          onRien={() => void charger()}
+          onChangee={() => fini(t('coursiers.course_reprise_changee'))}
+          onCleRefusee={onCleRefusee}
+        />
+      </View>
+    );
+  });
+
   if (read.kind === 'chargement') {
     return (
       <Card variant="Llg" style={{ marginTop: 16 }}>
@@ -671,6 +714,7 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
         <View style={{ marginTop: 10 }}>
           <BtnGhost label={t('coursiers.reessayer')} onPress={() => { void charger(); }} />
         </View>
+        {enAttente}
       </Card>
     );
   }
@@ -685,6 +729,7 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
     <Card variant="Llg" style={{ marginTop: 16 }}>
       <Text style={TITRE}>{t('coursiers.courses_titre')}</Text>
       {avisCarte !== null ? <Text style={[CORPS, { marginTop: 8 }]}>{avisCarte}</Text> : null}
+      {enAttente}
       {read.courses.length === 0 ? (
         <Text style={[CORPS, { marginTop: 8 }]}>{t('coursiers.courses_vide')}</Text>
       ) : (
@@ -775,7 +820,30 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
                   {reprise?.orderId === c.orderId && reprise.etape === 'chez_lui' ? (
                     <Text style={PETIT}>{t('coursiers.course_reprise_chez_lui')}</Text>
                   ) : c.reprendre === undefined || (reprise?.orderId === c.orderId && reprise.etape === 'gardee') ? null : reprise?.orderId === c.orderId && reprise.etape === 'verifie' ? (
-                    <Text style={PETIT}>{t('coursiers.course_reprise_verifie')}</Text>
+                    // Its book half owed: offered once, above the list, never twice.
+                    livres.includes(c.orderId) ? null : (
+                      <>
+                        <Text style={PETIT}>{t('coursiers.course_reprise_verifie')}</Text>
+                        <CoursierAbsent
+                          cle={cle}
+                          orderId={c.orderId}
+                          onFait={() => {
+                            setPayee(null);
+                            setReprise(null);
+                            setAvisCarte(t('coursiers.absent_fait'));
+                            void charger();
+                          }}
+                          onRien={() => setReprise({ orderId: c.orderId, etape: 'rien' })}
+                          onChangee={() => {
+                            setPayee(null);
+                            setReprise(null);
+                            setAvisCarte(t('coursiers.course_reprise_changee'));
+                            void charger();
+                          }}
+                          onCleRefusee={onCleRefusee}
+                        />
+                      </>
+                    )
                   ) : ouverte === c.orderId ? (
                     <>
                       {c.colis !== undefined ? (
@@ -803,6 +871,8 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
                     <>
                       {reprise?.orderId === c.orderId && reprise.etape === 'echec' ? (
                         <Text style={PETIT}>{t('coursiers.course_reprise_echec')}</Text>
+                      ) : reprise?.orderId === c.orderId && reprise.etape === 'rien' ? (
+                        <Text style={PETIT}>{t('coursiers.absent_rien')}</Text>
                       ) : (
                         <Text style={PETIT}>{t('coursiers.course_payee_reprendre')}</Text>
                       )}

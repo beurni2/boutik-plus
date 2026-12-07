@@ -146,7 +146,7 @@ describe('WHAT A TILE GETS — real sources only', () => {
 
 describe('LAPSED OFFERS ARE SHOWN AND MARKED — the disappearance this read would otherwise create', () => {
   it('a live offer carries NO hiddenReason', () => {
-    const out = buildSupplierList('supplier-founder-001', [entry({})], NOW);
+    const out = buildSupplierList('supplier-founder-001', [entry({ withAssets: true })], NOW);
     expect('hiddenReason' in out.items[0]!).toBe(false);
   });
 
@@ -165,7 +165,7 @@ describe('LAPSED OFFERS ARE SHOWN AND MARKED — the disappearance this read wou
   });
 
   it('the same offer flips to hidden purely by the CLOCK MOVING — no write, no republish', () => {
-    const e = entry({ expiry: '2026-08-01T00:00:00.000Z' });
+    const e = entry({ expiry: '2026-08-01T00:00:00.000Z', withAssets: true });
     const before = buildSupplierList('supplier-founder-001', [e], '2026-07-25T00:00:00.000Z');
     const after = buildSupplierList('supplier-founder-001', [e], '2026-08-02T00:00:00.000Z');
     expect('hiddenReason' in before.items[0]!).toBe(false);

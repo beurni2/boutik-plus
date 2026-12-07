@@ -16,6 +16,7 @@ import {
   serveProjection,
   sweepIdentityKeys,
 } from '../src/supply-endpoint.js';
+import { PHOTOS } from './photos.js';
 
 /**
  * SW-1 + BOUTIK-OFFER-DURABLE-1 — the supply READ-MODEL endpoint over the
@@ -74,6 +75,7 @@ function cmdWith(overrides: {
     },
     available: overrides.available ?? 5,
     asOf: FIXED_ASOF,
+    assets: PHOTOS,
   };
 }
 
@@ -93,7 +95,7 @@ async function entryOf(cmd: CreateOfferCommand): Promise<OfferEntry> {
 
 describe('SW-1 · founder-#001 is a REAL SELLER_HELD offer created through the command path', () => {
   it('the fixture offer is minted by OfferBook.create, not hand-built — SELLER_HELD, version 1, available DECLARED', async () => {
-    const store = await seeded(founderOneCreateCommand(FIXED_ASOF));
+    const store = await seeded({ ...founderOneCreateCommand(FIXED_ASOF), assets: PHOTOS });
     const entry = await store.getEntryByProductVersion(FOUNDER_001_PRODUCT_VERSION_ID);
     expect(entry).toBeDefined();
     if (!entry) return;
@@ -130,7 +132,7 @@ describe('SW-1 · founder-#001 is a REAL SELLER_HELD offer created through the c
 
 describe('SW-1 · served == buildSupplyProjection, byte-for-byte', () => {
   it('GET returns {version, asOf, value} with value === the pure builder output', async () => {
-    const cmd = founderOneCreateCommand(FIXED_ASOF);
+    const cmd = { ...founderOneCreateCommand(FIXED_ASOF), assets: PHOTOS };
     const store = await seeded(cmd);
     const entry = await entryOf(cmd);
     const res = await makeSupplyFetch(store, () => READ_NOW)(reqGet(FOUNDER_001_PRODUCT_VERSION_ID));
@@ -183,8 +185,8 @@ describe('SW-1 · the refusal ladder surfaces as HONEST STATES (typed reason, ne
 
 describe('SW-1 · identity + pickup are UN-EMITTABLE on the wire', () => {
   it('the out-guard refuses a planted supplierPhone (schema-strict + key-sweep, mirrored from the mock)', async () => {
-    const entry = await entryOf(founderOneCreateCommand(FIXED_ASOF));
-    const clean = buildSupplyProjection(entry.product, entry.offer, entry.available, READ_NOW);
+    const entry = await entryOf({ ...founderOneCreateCommand(FIXED_ASOF), assets: PHOTOS });
+    const clean = buildSupplyProjection(entry.product, entry.offer, entry.available, READ_NOW, PHOTOS);
     if (!clean.ok) throw new Error('setup');
     const supplierId = entry.product.supplierId;
     expect(() => assertServableValue(clean.projection, supplierId)).not.toThrow();
@@ -194,8 +196,8 @@ describe('SW-1 · identity + pickup are UN-EMITTABLE on the wire', () => {
   });
 
   it('the VALUE-SIDE tooth refuses a supplier id embedded in an assetRef VALUE — where the key-sweep is blind (canon v2.0.0)', async () => {
-    const entry = await entryOf(founderOneCreateCommand(FIXED_ASOF));
-    const clean = buildSupplyProjection(entry.product, entry.offer, entry.available, READ_NOW);
+    const entry = await entryOf({ ...founderOneCreateCommand(FIXED_ASOF), assets: PHOTOS });
+    const clean = buildSupplyProjection(entry.product, entry.offer, entry.available, READ_NOW, PHOTOS);
     if (!clean.ok) throw new Error('setup');
     const supplierId = entry.product.supplierId; // 'supplier-founder-001'
     // a synthetic supplier-keyed ref (the storage-key leak canon warns about) — the
@@ -248,7 +250,7 @@ describe('SW-1 · asOf is the SERVE clock — a live computation says so, and pr
   const stale = (asOf: string, atIso: string) => Date.parse(atIso) - Date.parse(asOf) > SUPPLY_PROJECTION_MAX_AGE_MS;
 
   it('an entry written 90 minutes ago still serves asOf = NOW — nothing is memoised, so this is true', async () => {
-    const store = await seeded(founderOneCreateCommand(FIXED_ASOF)); // written at 08:00
+    const store = await seeded({ ...founderOneCreateCommand(FIXED_ASOF), assets: PHOTOS }); // written at 08:00
     const res = await makeSupplyFetch(store, () => READ_NOW)(reqGet(FOUNDER_001_PRODUCT_VERSION_ID)); // read at 09:30
     const body = (await res.json()) as { asOf: string };
     expect(body.asOf).toBe(READ_NOW);
@@ -256,7 +258,7 @@ describe('SW-1 · asOf is the SERVE clock — a live computation says so, and pr
   });
 
   it('THE VANISHING THIS PREVENTS: with the write time, Shop+ would refuse the product 16 minutes after creation', async () => {
-    const store = await seeded(founderOneCreateCommand(FIXED_ASOF)); // authored 08:00
+    const store = await seeded({ ...founderOneCreateCommand(FIXED_ASOF), assets: PHOTOS }); // authored 08:00
     const sixteenMinutesLater = '2026-07-15T08:16:00.000Z';
     const res = await makeSupplyFetch(store, () => sixteenMinutesLater)(reqGet(FOUNDER_001_PRODUCT_VERSION_ID));
     const body = (await res.json()) as { asOf: string };
@@ -268,7 +270,7 @@ describe('SW-1 · asOf is the SERVE clock — a live computation says so, and pr
   });
 
   it('the bound STILL BITES on what it exists for — a response that sat in a cache or a queue', async () => {
-    const store = await seeded(founderOneCreateCommand(FIXED_ASOF));
+    const store = await seeded({ ...founderOneCreateCommand(FIXED_ASOF), assets: PHOTOS });
     const servedAt = '2026-07-15T09:00:00.000Z';
     const res = await makeSupplyFetch(store, () => servedAt)(reqGet(FOUNDER_001_PRODUCT_VERSION_ID));
     const body = (await res.json()) as { asOf: string };
@@ -278,7 +280,7 @@ describe('SW-1 · asOf is the SERVE clock — a live computation says so, and pr
   });
 
   it('every read re-stamps — two reads of the same unchanged entry carry different asOf', async () => {
-    const store = await seeded(founderOneCreateCommand(FIXED_ASOF));
+    const store = await seeded({ ...founderOneCreateCommand(FIXED_ASOF), assets: PHOTOS });
     const a = (await (await makeSupplyFetch(store, () => '2026-07-15T08:05:00.000Z')(reqGet(FOUNDER_001_PRODUCT_VERSION_ID))).json()) as { asOf: string; value: unknown };
     const b = (await (await makeSupplyFetch(store, () => '2026-07-15T08:40:00.000Z')(reqGet(FOUNDER_001_PRODUCT_VERSION_ID))).json()) as { asOf: string; value: unknown };
     expect(a.asOf).not.toBe(b.asOf);
@@ -294,7 +296,7 @@ describe('SW-1 · the health door is preserved (the endpoint composes onto it)',
   });
 
   it('a non-GET method on the supply route is an honest 405, never a silent serve', async () => {
-    const store = await seeded(founderOneCreateCommand(FIXED_ASOF));
+    const store = await seeded({ ...founderOneCreateCommand(FIXED_ASOF), assets: PHOTOS });
     const res = await makeSupplyFetch(store, () => READ_NOW)(
       new Request(`https://offer-service.boutik.internal/supply-projection/${FOUNDER_001_PRODUCT_VERSION_ID}`, { method: 'POST' }),
     );
@@ -302,7 +304,7 @@ describe('SW-1 · the health door is preserved (the endpoint composes onto it)',
   });
 
   it('serveProjection is the pure core the fetch handler wraps (transport is a thin shell over the resolved entry)', async () => {
-    const entry = await entryOf(founderOneCreateCommand(FIXED_ASOF));
+    const entry = await entryOf({ ...founderOneCreateCommand(FIXED_ASOF), assets: PHOTOS });
     const outcome = serveProjection(SERVICE_NAME, entry, READ_NOW);
     expect(outcome.ok).toBe(true);
     if (outcome.ok) expect(outcome.body.asOf).toBe(READ_NOW); // the serve clock — see THE ASOF REVERSAL

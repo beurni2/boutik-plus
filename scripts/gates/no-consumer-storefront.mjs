@@ -1,5 +1,12 @@
 #!/usr/bin/env node
+import { pathToFileURL } from 'node:url';
 import { runScanGate } from './scan.mjs';
+
+/* Run the gate only when EXECUTED, not when imported. `fr-pattern-coverage`
+   imports PATTERNS to prove every one of them is exercised by a fixture and
+   matches the checked-in roster; without this guard that import would run the
+   gate and exit the coverage process. */
+const isMainModule = import.meta.url === pathToFileURL(process.argv[1] ?? '').href;
 
 /**
  * CI gate: no-consumer-storefront architectural check (spec §1: "Boutik+
@@ -9,16 +16,20 @@ import { runScanGate } from './scan.mjs';
  * fixture quotes legitimately carry canonical §5.6 field names like
  * amountPaidAtCheckout (camelCase does not trip the word boundary).
  */
-runScanGate({
+export const PATTERNS = [
+  { name: 'storefront', regex: /\bstorefront\b/i },
+  { name: 'checkout-route', regex: /\bcheckout\b/i },
+  { name: 'cart', regex: /\bcart\b/i },
+  { name: 'buyer-order-create', regex: /create[_-]?buyer[_-]?order/i },
+];
+
+if (isMainModule) runScanGate({
   gateName: 'no-consumer-storefront',
   invariant: 'spec §1 / B+I-15 — no consumer storefront or checkout in Boutik+',
+  /* The one law gate with narrower roots, and the roster guard pins them:
+     `fr-pattern-coverage` accepts exactly these two and nothing else here. */
   defaultRoots: ['services', 'apps'],
-  patterns: [
-    { name: 'storefront', regex: /\bstorefront\b/i },
-    { name: 'checkout-route', regex: /\bcheckout\b/i },
-    { name: 'cart', regex: /\bcart\b/i },
-    { name: 'buyer-order-create', regex: /create[_-]?buyer[_-]?order/i },
-  ],
+  patterns: PATTERNS,
   /**
    * BC-1c (founder-approved proposal, 2026-08-02: « I approve the proposal »
    * — the dispatch view lives in HIS console and reads Shop+'s

@@ -799,6 +799,10 @@ const CORS_HEADERS: Readonly<Record<string, string>> = {
 function withCors(res: Response): Response {
   const headers = new Headers(res.headers);
   headers.set('Access-Control-Allow-Origin', '*');
+  // CACHE-PRIVE — « private » explicitly, never by omission (omission lets a
+  // browser or a phone keep the answer on disk by heuristic freshness). An
+  // answer that chose its own cache keeps its choice.
+  if (!headers.has('Cache-Control')) headers.set('Cache-Control', 'private, no-store');
   return new Response(res.body, { status: res.status, headers });
 }
 
@@ -840,7 +844,7 @@ export default {
     let reponse: Response;
     try {
       reponse = request.method === 'OPTIONS'
-        ? new Response(null, { status: 204, headers: CORS_HEADERS })
+        ? new Response(null, { status: 204, headers: { ...CORS_HEADERS, 'Cache-Control': 'private, no-store' } })
         : withCors(await handle(request, env, ctx));
     } catch (erreur) {
       journalRequete(request, debut, { erreur });

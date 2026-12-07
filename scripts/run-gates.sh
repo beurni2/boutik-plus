@@ -152,7 +152,7 @@ capture single-level-legal-parrainage pass node scripts/gates/single-level.mjs g
 # this copy to that file's sha256. The log lines here never spell the names:
 # this script is one of the files the gate reads.
 log "gate: retired-names — this copy is the shared file, byte for byte (sha256 pinned, must pass)"
-RETIRED_NAMES_SHA256=cdfd920894e658fe040de5e3338349cd2a82ff2229917b0d524ec4df3f4102dd
+RETIRED_NAMES_SHA256=c9c69f7a12d5596e56372dda80a2916f88da612b509a765192b2561cda74e97f
 capture retired-names-sha256 pass bash -c 'printf "%s  scripts/gates/retired-names.mjs\n" "$1" | sha256sum -c -' _ "$RETIRED_NAMES_SHA256"
 
 log "gate: retired-names — every tracked file, the left-out paths printed (must pass)"
@@ -161,10 +161,11 @@ capture retired-names-positive pass node scripts/gates/retired-names.mjs
 log "gate: retired-names — NEGATIVE FIXTURE (the retired names as words, a catalog line, identifiers, must fail)"
 capture retired-names-negative fail node scripts/gates/retired-names.mjs gates/fixtures/negative/retired-names
 
-# Each file alone. The escaped spaces, the escape before the first word, the
-# HTML entity and the lowercase form each have a file of their own, so each
-# one is refused on its own merits.
-for fx in retired-words.ts catalog.retired-line.json catalog.escaped-spaces.json catalog.escaped-lead.json retired-markup.html retired-lowercase.ts retired-identifier.ts; do
+# Each file alone. The escaped spaces, the escape before the first word, an
+# escaped line break between the words (\n, and \r\n), the HTML entity, the
+# lowercase form, and a label or a template wrapped over two lines each have a
+# file of their own, so each one is refused on its own merits.
+for fx in retired-words.ts catalog.retired-line.json catalog.escaped-spaces.json catalog.escaped-lead.json catalog.escaped-linebreak.json catalog.escaped-crlf.json retired-markup.html retired-lowercase.ts retired-identifier.ts retired-wrapped-label.tsx retired-template.ts catalog.escaped-tab.json catalog.escaped-unicode-linebreak.json retired-concat.ts retired-jsx-space.tsx retired-tag.html retired-entity-decimal.html retired-entity-hex.html; do
   log "gate: retired-names — NEGATIVE FIXTURE ALONE ($fx, must fail)"
   capture "retired-names-negative-$fx" fail node scripts/gates/retired-names.mjs "gates/fixtures/negative/retired-names/$fx"
 done
@@ -251,6 +252,23 @@ capture imaging-architecture-positive pass node scripts/gates/imaging-architectu
 
 log "gate: imaging-architecture — NEGATIVE FIXTURE (tensorflow dep + onnx import, must fail)"
 capture imaging-architecture-negative fail node scripts/gates/imaging-architecture.mjs gates/fixtures/negative/imaging-architecture
+
+# A run over the whole product reads the ROOT manifest too, and no fixture run
+# does (platform's no-ML gate keeps the same rule). This builds a throwaway
+# layout with stub product roots and a root manifest carrying one banned dev
+# dependency, and requires a refusal.
+log "gate: imaging-architecture — a banned dependency in the ROOT manifest only (must fail)"
+IMG_TMP="$(mktemp -d)"
+cleanup_img() { rm -rf "$IMG_TMP"; }
+trap cleanup_img EXIT
+for dir in apps services packages; do
+  mkdir -p "$IMG_TMP/$dir"
+  printf 'export const stub = 0;\n' > "$IMG_TMP/$dir/stub.ts"
+done
+printf '{\n  "name": "root-manifest-probe",\n  "private": true,\n  "devDependencies": { "@tensorflow/tfjs": "4.22.0" }\n}\n' > "$IMG_TMP/package.json"
+capture imaging-architecture-negative-root-manifest fail bash -c 'cd "$1" && node "$2/scripts/gates/imaging-architecture.mjs"' _ "$IMG_TMP" "$ROOT"
+cleanup_img
+trap - EXIT
 
 log "gate: no-wallet-no-funds — repo source (must pass)"
 capture no-wallet-no-funds-positive pass node scripts/gates/no-wallet-no-funds.mjs
@@ -349,6 +367,12 @@ capture neutral-packaging-positive pass node scripts/gates/neutral-packaging.mjs
 log "gate: neutral-packaging — NEGATIVE FIXTURE (supplier branding/contact on the exterior, must fail)"
 capture neutral-packaging-negative fail node scripts/gates/neutral-packaging.mjs gates/fixtures/negative/neutral-packaging
 
+log "gate: proof-honesty — repo source (B+I-09: a proof photo is never sold as proof of ownership, authenticity or stock, must pass)"
+capture proof-honesty-positive pass node scripts/gates/proof-honesty.mjs
+
+log "gate: proof-honesty — NEGATIVE FIXTURE (a photo presented as proof of what it cannot show, must fail)"
+capture proof-honesty-negative fail node scripts/gates/proof-honesty.mjs gates/fixtures/negative/proof-honesty
+
 log "gate: French Voice copy-lint — supplier-app catalog (must pass)"
 capture copy-lint-positive pass pnpm exec copy-lint apps/supplier-app/i18n/catalog.json
 
@@ -436,8 +460,11 @@ done
 log "gate: publish-decision — proof of the first step of every app publish (must pass)"
 capture publish-decision-proof pass node scripts/gates/publish-decision-proof.mjs
 
-log "gate: live-watch — proof of the daily « live runs main » watch (must pass)"
+log "gate: live-watch — proof of the « live runs main » watch, three times a day (must pass)"
 capture live-watch-proof pass node scripts/gates/live-watch-proof.mjs
+
+log "gate: watch-age — proof of the « last passed » line each watch prints first (must pass)"
+capture watch-age-proof pass node scripts/gates/watch-age-proof.mjs
 
 log "gate: public logs — live-check prints counts only (must pass)"
 capture live-check-log-proof pass node scripts/gates/live-check-log-proof.mjs
@@ -509,7 +536,7 @@ capture mint-path-entropy-negative fail bash scripts/gates/show-mint-path-entrop
 # no evidence artifact and nothing in CI ever proved it could fail — the exact
 # gap this file's own header legislates against ("Every gate has a negative
 # fixture and this script SHOWS each one failing once per run").
-EXPECTED_CANON="3.33.0"
+EXPECTED_CANON="3.35.0"
 CANON_VERSION="$(node -p "require('@platform/contracts/package.json').version")"
 log "canon declared: $EXPECTED_CANON · canon installed: $CANON_VERSION"
 
@@ -528,6 +555,30 @@ cp -r docs "$DRIFT_TMP/docs"
 printf '\nrogue edit — this consumer copy drifted from canon\n' >> "$DRIFT_TMP/docs/Boutik-Plus-Build-Spec.md"
 capture drift-check-negative fail pnpm exec drift-check "$DRIFT_TMP/docs" --pinned-version "$CANON_VERSION"
 rm -rf "$DRIFT_TMP"
+
+# LIBRARY WARNINGS (founder's card 2026-12-03, « What runs on the servers ») —
+# the libraries the services and the shared packages run carry no published
+# security warning. The same file as canon's. It asks the registry live, and
+# fails closed when no report comes back. The supplier app's build tools and the test tools are out of this scope;\n# their count is printed on every run.
+LW=gates/fixtures/library-warnings
+log "gate: library warnings — the services' and shared packages' libraries, asked live (must pass)"
+capture library-warnings-positive pass node scripts/gates/library-warnings.mjs --scope . --scope services/ --scope packages/
+log "gate: library warnings — NEGATIVE, live: a workspace holding a release with published warnings (must fail)"
+capture library-warnings-negative-live fail node scripts/gates/library-warnings.mjs --dir "$LW/atelier" --scope .
+log "gate: library warnings — NEGATIVE, live: only a lowest-level warning, with the machine set to ask for serious ones only (must fail)"
+capture library-warnings-negative-live-low fail env npm_config_audit_level=critical node scripts/gates/library-warnings.mjs --dir "$LW/atelier-faible" --scope .
+log "gate: library warnings — NEGATIVE, saved reports: a warning under a package, under the root (must fail)"
+capture library-warnings-negative-package fail node scripts/gates/library-warnings.mjs --report "$LW/dans-le-perimetre.json" --scope . --scope services/ --scope packages/
+capture library-warnings-negative-root fail node scripts/gates/library-warnings.mjs --report "$LW/racine.json" --scope . --scope services/ --scope packages/
+log "gate: library warnings — NEGATIVE: a warning that names no path is counted, never set aside (must fail)"
+capture library-warnings-negative-no-path fail node scripts/gates/library-warnings.mjs --report "$LW/sans-chemin.json" --scope . --scope services/ --scope packages/
+log "gate: library warnings — NEGATIVE: no report, or an answer that is not a report, is a red, never « nothing found » (must exit 2: the check could not run)"
+capture library-warnings-negative-no-report 2 node scripts/gates/library-warnings.mjs --report "$LW/pas-un-rapport.json" --scope . --scope services/ --scope packages/
+capture library-warnings-negative-list-report 2 node scripts/gates/library-warnings.mjs --report "$LW/rapport-liste.json" --scope . --scope services/ --scope packages/
+capture library-warnings-negative-missing-report 2 node scripts/gates/library-warnings.mjs --report "$LW/absent.json" --scope . --scope services/ --scope packages/
+log "gate: library warnings — CONTROL: a warning only under an app's build tools is out of scope (must pass)"
+capture library-warnings-out-of-scope pass node scripts/gates/library-warnings.mjs --report "$LW/hors-perimetre.json" --scope . --scope services/ --scope packages/
+
 
 if [ $FAILED -ne 0 ]; then
   echo ""

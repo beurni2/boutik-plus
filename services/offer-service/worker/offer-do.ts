@@ -224,6 +224,14 @@ export class OfferDO {
       const entry = await this.state.storage.get<OfferEntry>(ENTRY_KEY);
       if (!entry) return Response.json({ error: 'not_found' }, { status: 404 });
       const holds = (await this.state.storage.get<StockHolds>(HOLDS_KEY)) ?? {};
+      // ALREADY SOLD: the confirmed sale of this order took its unit off this
+      // counter (`vendu-`). A late or replayed ask must not set a SECOND unit
+      // aside for an order that is paid — answered as done, nothing written,
+      // and the hold it names ends now, so nothing waits on it.
+      if ((await this.state.storage.get(`vendu-${orderId}`)) !== undefined) {
+        const now = new Date().toISOString();
+        return Response.json({ status: 'idempotent', reservationId, expiresAt: now, available: Math.max(0, entry.available - heldUnits(holds, now)) });
+      }
       const d = decideHold(entry.available, holds, { reservationId, orderId }, new Date().toISOString(), stockHoldTtlMs(this.env));
       if (d.status === 'insufficient_stock') {
         // The sweep's result is kept even on a refusal: expired holds are gone.

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ProductVersionSchema, SupplierOfferSchema, SupplyProjectionSchema } from '@platform/contracts';
 import { DOMAIN_PAYLOAD_SCHEMAS } from '@platform/certification';
 import { buildSupplyProjection } from '../src/projection.js';
+import { PHOTOS } from './photos.js';
 
 const NOW = '2026-07-15T12:00:00.000Z';
 const product = ProductVersionSchema.parse({
@@ -17,7 +18,7 @@ const offer = SupplierOfferSchema.parse({
 
 describe('supply projection — B4.2, identity-free, contract-shaped', () => {
   it('approved + active + effective → a projection that parses against the PINNED payload contract, exactly eight fields (canon v3.0.0)', () => {
-    const outcome = buildSupplyProjection(product, offer, 4, NOW);
+    const outcome = buildSupplyProjection(product, offer, 4, NOW, PHOTOS);
     expect(outcome.ok).toBe(true);
     if (!outcome.ok) return;
     expect(DOMAIN_PAYLOAD_SCHEMAS['supply-projection'].safeParse(outcome.projection).success).toBe(true);
@@ -25,16 +26,20 @@ describe('supply projection — B4.2, identity-free, contract-shaped', () => {
       'assetRefs', 'available', 'basePrice', 'category', 'offerVersion', 'productName', 'productVersionId', 'resellerCommission',
     ]);
     // No supplier identity, contact, or pickup material — structurally. productName
-    // is the product's own name (display data is not identity); assetRefs is [].
+    // is the product's own name (display data is not identity); assetRefs are its photos' public refs.
     expect(JSON.stringify(outcome.projection)).not.toMatch(/supplier|phone|contact|pickup|adresse/i);
   });
 
-  it('carries the three display fields verbatim — productName from product.name, category from product.category, assetRefs the honest empty', () => {
-    const outcome = buildSupplyProjection(product, offer, 4, NOW);
+  it('carries the three display fields verbatim — productName from product.name, category from product.category, assetRefs its three photos, hero first', () => {
+    const outcome = buildSupplyProjection(product, offer, 4, NOW, PHOTOS);
     expect(outcome.ok).toBe(true);
     if (!outcome.ok) return;
     expect(outcome.projection.productName).toBe('Pagne'); // straight from product.name, zero transformation
-    expect(outcome.projection.assetRefs).toEqual([]); // a TRUE empty, not an invented ref
+    expect(outcome.projection.assetRefs).toEqual([
+      'media/aaaaaaaa-1111-4111-8111-111111111111',
+      'media/aaaaaaaa-2222-4222-8222-222222222222',
+      'media/aaaaaaaa-3333-4333-8333-333333333333',
+    ]); // its own photos, hero first — never an invented ref
     // CATEGORY-WIRE-1: the SUPPLIER'S OWN value, unmapped. This fixture says
     // 'textile', which is NOT one of the three §6.2 rows Shop+ recognises — and
     // that is deliberately left alone here. Translating it would put a guess
@@ -44,7 +49,7 @@ describe('supply projection — B4.2, identity-free, contract-shaped', () => {
   });
 
   it('the REAL builder output parses against the contracts out-guard schema @3.0.0 (re-pin proof — not a hand-built 8-field fixture)', () => {
-    const outcome = buildSupplyProjection(product, offer, 4, NOW);
+    const outcome = buildSupplyProjection(product, offer, 4, NOW, PHOTOS);
     expect(outcome.ok).toBe(true);
     if (!outcome.ok) return;
     // failure mode #5: a repo can re-pin to a required-field bump yet still emit the
@@ -58,6 +63,11 @@ describe('supply projection — B4.2, identity-free, contract-shaped', () => {
     expect(buildSupplyProjection({ ...product, moderationState: 'pending' }, offer, 4, NOW)).toEqual({ ok: false, reason: 'product_not_approved' });
     expect(buildSupplyProjection(product, { ...offer, status: 'paused' }, 4, NOW)).toEqual({ ok: false, reason: 'offer_not_active' });
     expect(buildSupplyProjection(product, offer, 4, '2026-09-01T00:00:00.000Z')).toEqual({ ok: false, reason: 'offer_not_effective' });
+  });
+
+  it('a product with no photo is refused closed — no_photo (founder ruling), never served with an empty gallery', () => {
+    expect(buildSupplyProjection(product, offer, 4, NOW)).toEqual({ ok: false, reason: 'no_photo' });
+    expect(buildSupplyProjection(product, offer, 4, NOW, undefined)).toEqual({ ok: false, reason: 'no_photo' });
   });
 
   it('the PINNED contract itself refuses a supplier-identity field — a COMPLETE 8-field payload still fails once a supplierPhone is added (strict, undeclared key)', () => {

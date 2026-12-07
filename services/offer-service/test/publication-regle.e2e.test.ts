@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PHOTOS } from './photos.js';
 
 /**
  * ═══ PUBLICATION-REGLE — WHO MAY PUBLISH, ON THE OFFER WORKER THAT RUNS ═══
@@ -65,6 +66,7 @@ const offre = (pv: string, supplierId: string, n: string) => ({
   },
   available: 4,
   asOf: T0,
+  assets: PHOTOS,
 });
 
 beforeAll(async () => {
@@ -178,5 +180,28 @@ describe('PUBLICATION-REGLE — the founder lists only for a supplier whose code
     expect(p.status, p.text).toBe(200);
     expect((p.json['value'] as { productVersionId?: string }).productVersionId).toBe(pv);
     expect(await collection()).toContain(pv);
+  });
+});
+
+/**
+ * The platform-owned supply mode (PackLab, B+9) is build-gated: spec §1
+ * « behind the PackLab build gate (§12) », §10 item 9 « begins only after the
+ * §12 PackLab gate is satisfied ». Until it opens, the live service itself
+ * publishes the seller-held mode only — whoever sends the product, the
+ * founder's own key included — and Shop+ is never offered anything else.
+ */
+describe('PUBLICATION-REGLE — only the seller-held supply mode is published while the platform-owned mode stays behind its build gate', () => {
+  it('(f) the founder’s key, a minted supplier, a platform-owned product: refused by name, nothing stored, nothing served', async () => {
+    const pv = 'pv-publie-f-plateforme';
+    const corps = offre(pv, ACTIF, 'f');
+    const res = await call('POST', '/offers', fondateur, { ...corps, product: { ...corps.product, supplyMode: 'PLATFORM_OWNED' } });
+    expect(res.status, res.text).toBe(200);
+    expect(res.json).toEqual({ status: 'refused', reason: 'supply_mode_gated' });
+    await rienPublie(pv, ACTIF);
+
+    // Nothing was kept under that offer: the same offer, seller-held, under a
+    // new command is a first create — a stored refusal would answer `collision`.
+    const ensuite = await call('POST', '/offers', fondateur, { ...corps, commandId: 'seed-publie-f-2' });
+    expect(ensuite.json['status'], ensuite.text).toBe('created');
   });
 });

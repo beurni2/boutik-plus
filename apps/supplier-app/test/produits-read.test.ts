@@ -39,12 +39,16 @@ describe('THE BOUNDARY READER — validated, never cast (money and stock cross h
     expect('hiddenReason' in (out!.items[0] as object)).toBe(false);
   });
 
-  it('an UNKNOWN hiddenReason is DROPPED, not rendered as a confident wrong cause', () => {
+  it('an UNKNOWN hiddenReason is kept HIDDEN, cause unnamed — never read as live, never a confident wrong cause', () => {
+    // Founder ruling « pas de photo, pas en vente »: before, an unknown reason was dropped and the row
+    // read as LIVE — so a newer Worker's rung would have shown here as on sale.
     for (const bad of ['', 'offer_exploded', 'OFFER_NOT_EFFECTIVE']) {
       const out = readSupplierOfferList({
         asOf: '2026-07-25T08:00:00.000Z', items: [row({ hiddenReason: bad })],
       });
-      expect('hiddenReason' in (out!.items[0] as object), bad).toBe(false);
+      const lu = out!.items[0]!.hiddenReason;
+      expect(lu, bad).toBeDefined();
+      expect(hiddenSentence(lu!), bad).toBe('produits.hors_fenetre');
     }
     // the four real ones survive
     for (const good of HIDDEN_REASONS) {
@@ -419,11 +423,12 @@ describe('OFFER-DELETE-1 — the fiche’s confirm walk [source-text checks; hou
    * the rest of this file uses — each asserts a guard EXISTS in the code, not
    * that a renderer walked it.
    */
-  it('every supprimer key the fiche cites exists in the catalog — eight, both ways', () => {
+  it('every supprimer key the fiche cites exists in the catalog — nine, both ways', () => {
     const cited = [...screens1.matchAll(/'(produits\.supprimer[a-z_]*)'/g)].map((m) => m[1]!);
     // the seventh (CLE-FONDATEUR-1): why the delete is not offered without the photo key;
     // the eighth (REMBOURSABLE-1, F-33): a buyer is paying for a unit right now
-    expect(new Set(cited).size).toBe(8);
+    // the ninth: an order of this product is still on the road
+    expect(new Set(cited).size).toBe(9);
     for (const k of cited) expect(keys.has(k), k).toBe(true);
     // and no orphan supprimer key sits in the catalog waiting to drift
     const inCatalog = [...keys].filter((k) => k.startsWith('produits.supprimer'));
@@ -456,5 +461,22 @@ describe('OFFER-DELETE-1 — the fiche’s confirm walk [source-text checks; hou
     expect(produits).toContain('commandId: mintCommandId(),');
     expect(produits).toContain('offerId: openOffer.offerId,');
     expect(produits).toContain('productVersionId: openOffer.productVersionId,');
+  });
+});
+
+describe('PAS DE PHOTO — no photo, not on sale: the console says so, and an unknown reason never reads as live', () => {
+  it('no_photo reads through as its own reason and maps to its own sentence, word for word', () => {
+    const out = readSupplierOfferList({ asOf: '2026-07-25T08:00:00.000Z', items: [row({ hiddenReason: 'no_photo' })] });
+    expect(out!.items[0]!.hiddenReason).toBe('no_photo');
+    expect(hiddenSentence('no_photo')).toBe('produits.pas_de_photo');
+    expect(catalog.find((e) => e.key === 'produits.pas_de_photo')?.fr).toBe(
+      'Pas de photo : les revendeuses ne voient pas cette offre. Elle revient en ligne dès que vous ajoutez une photo.',
+    );
+  });
+
+  it('the inventory road passes reasons through as text: an unknown one still gets a sentence that RESOLVES — t() throws on a miss', () => {
+    const key = hiddenSentence('offer_exploded' as HiddenReason);
+    expect(key).toBe('produits.hors_fenetre');
+    expect(keys.has(key)).toBe(true);
   });
 });

@@ -11,6 +11,7 @@ import {
   PlatformEventSchema,
   ReadinessMessageV1Schema,
   ReturnCheckAnswerV1Schema,
+  SupplierRefSchema,
   type CodeCheckAskV1,
   type OrderConfirmedEvent,
   type PackageReadinessConfirmation,
@@ -248,6 +249,79 @@ const pointeurDe = (outboxKey: string): string => PROGRESS_PENDING_PREFIX + outb
 const STORAGE_BATCH_MAX = 128;
 /** CROISSANCE-1 (F-89 c) — one page of the founder's board: its payload, its CPU and its photo join stay bounded. */
 const ORDERS_PAGE_MAX = 100;
+/** His own list's page of FINISHED orders — 40, the page Shop+'s sales and dispatch lists already use. */
+const PAGE_COMMANDES = 40;
+
+/** The list's own order — newest paid first, then the order id — so a cursor
+ *  names a place in it that new orders never move. */
+const plusRecente = (a: { paidAt: string; orderId: string }, b: { paidAt: string; orderId: string }): number =>
+  a.paidAt !== b.paidAt ? (a.paidAt < b.paidAt ? 1 : -1) : a.orderId < b.orderId ? 1 : a.orderId > b.orderId ? -1 : 0;
+
+/** `undefined`: no cursor (the first page) · `null`: not a cursor this list
+ *  gave · else the place `paidAt|orderId` the previous page ended on. The
+ *  place must be one this list can name: an instant that reads back as
+ *  itself, then an order id of 1 to 256 characters — anything else would
+ *  page from nowhere (an empty page, or the same page again). */
+function lireCurseur(v: unknown): { paidAt: string; orderId: string } | null | undefined {
+  if (v === undefined) return undefined;
+  if (typeof v !== 'string' || v.length > 600) return null;
+  const bar = v.indexOf('|');
+  if (bar < 1) return null;
+  const paidAt = v.slice(0, bar);
+  const orderId = v.slice(bar + 1);
+  if (orderId.length === 0 || orderId.length > 256) return null;
+  const instant = Date.parse(paidAt);
+  if (Number.isNaN(instant) || new Date(instant).toISOString() !== paidAt) return null;
+  return { paidAt, orderId };
+}
+
+/**
+ * HIS LIST, A PAGE AT A TIME. The first page carries every order still on the
+ * road, whatever its age — those need his hands or his eyes — then the newest
+ * finished ones; each later page, only older finished ones. A package is ONE
+ * unit: it is on the road while any of its articles is, and the page edge never
+ * cuts it (a page may run past 40 by the rest of the last package).
+ */
+function pageDeSesCommandes<T extends { orderId: string; paidAt: string; colis?: { packageId: string } }>(
+  lignes: readonly T[],
+  finie: (orderId: string) => boolean,
+  apres: { paidAt: string; orderId: string } | undefined,
+): { orders: T[]; next?: string } {
+  const unites = new Map<string, T[]>();
+  for (const l of lignes) {
+    const cle = l.colis !== undefined ? `colis:${l.colis.packageId}` : `seule:${l.orderId}`;
+    unites.set(cle, [...(unites.get(cle) ?? []), l]);
+  }
+  const orders: T[] = [];
+  const finies: T[][] = [];
+  for (const u of unites.values()) {
+    if (u.every((l) => finie(l.orderId))) finies.push(u);
+    else if (apres === undefined) orders.push(...u);
+  }
+  let pris = 0;
+  let derniere: T | undefined;
+  for (const u of finies) {
+    const tete = u[0]!;
+    if (apres !== undefined && plusRecente(tete, apres) <= 0) continue;
+    if (pris >= PAGE_COMMANDES) return { orders, next: `${derniere!.paidAt}|${derniere!.orderId}` };
+    orders.push(...u);
+    pris += u.length;
+    derniere = tete;
+  }
+  return { orders };
+}
+
+/**
+ * An order with nothing left to happen on its road, read off the marks this
+ * book keeps: his refusal or the founder's cancel, the rider's refusal at
+ * pickup, the delivery — or his confirmed return once its unit is no longer
+ * on its way back to the counter. Anything else is still on the road (a
+ * parcel refused at the buyer's door travels back until he confirms it).
+ */
+function commandeFinie(marques: ReadonlyMap<string, unknown>, orderId: string): boolean {
+  if (marques.has(`${REFUS_PREFIX}${orderId}`) || marques.has(`${PICKUP_REFUS_PREFIX}${orderId}`) || marques.has(`${LIVRAISON_PREFIX}${orderId}`)) return true;
+  return marques.has(`${RETOUR_PREFIX}${orderId}`) && (marques.get(rayonDe(orderId)) as { status?: string } | undefined)?.status !== 'pending';
+}
 
 /**
  * ETIQUETTE-FOURNISSEUR-1 — EACH ORDER FILED UNDER ITS SUPPLIER,
@@ -1313,6 +1387,30 @@ export class FulfillmentDO {
       });
     }
 
+    /**
+     * INTERNAL — his orders of ONE product that are not finished (see
+     * `commandeFinie`). The delete of a product asks this first: a paid order
+     * still needs its product after payment — the stock count, a refused
+     * unit's return to sale. Read through his labels, like `/mine`.
+     */
+    if (request.method === 'POST' && pathname === '/commandes-ouvertes') {
+      const body = (await request.json().catch(() => null)) as { supplierId?: unknown; productVersionId?: unknown } | null;
+      const supplierId = body?.supplierId;
+      const pv = body?.productVersionId;
+      if (typeof supplierId !== 'string' || supplierId === '' || typeof pv !== 'string' || pv === '') {
+        return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
+      }
+      const ids = await this.commandesDe(supplierId);
+      const lus = await this.lireParCles(ids.map((id) => `${ORDER_PREFIX}${id}`));
+      const siennes = ids.filter((id) => {
+        const r = lus.get(`${ORDER_PREFIX}${id}`) as PaidOrderRecord | undefined;
+        return r !== undefined && r.supplierResolved && r.supplierId === supplierId && r.productVersionId === pv;
+      });
+      const fins = [REFUS_PREFIX, PICKUP_REFUS_PREFIX, LIVRAISON_PREFIX, RETOUR_PREFIX];
+      const marques = await this.lireParCles(siennes.flatMap((id) => fins.map((p) => `${p}${id}`).concat(rayonDe(id))));
+      return Response.json({ ok: true, orderIds: siennes.filter((id) => !commandeFinie(marques, id)) });
+    }
+
     /** THE OPS READ — every paid order, supplier ids included. The ROUTER
      *  gates this behind FULFILLMENT_OPS_SECRET — the founder's OWN credential
      *  (his console's login), never the intake secret Shop+ holds to deliver.
@@ -1356,6 +1454,11 @@ export class FulfillmentDO {
       const supplierId = body?.['supplierId'];
       if (typeof supplierId !== 'string' || supplierId === '' || Object.keys(body ?? {}).length !== 1) {
         return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
+      }
+      // The number travels to Séra: the canon's shape, judged on the value AS
+      // SENT. Nothing is trimmed here — « F-0012 » with a space is not « F-0012 ».
+      if (!SupplierRefSchema.safeParse(supplierId).success) {
+        return Response.json({ ok: false, reason: 'supplier_ref_shape' }, { status: 400 });
       }
       const code = mintSupplierCode();
       const hash = await sha256Hex(code);
@@ -1658,6 +1761,8 @@ export class FulfillmentDO {
       const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
       const resolved = await this.resolveCode(body?.['code']);
       if (resolved === null) return Response.json({ ok: false, reason: 'unauthorized' }, { status: 401 });
+      const apres = lireCurseur(body?.['cursor']);
+      if (apres === null) return Response.json({ ok: false, reason: 'malformed', param: 'cursor' }, { status: 400 });
       // ETIQUETTE-FOURNISSEUR-1 — his orders through his labels, point-read in
       // label order (the whole-book list's orderId order); every record is
       // still checked to be his before a field of it leaves.
@@ -1690,7 +1795,7 @@ export class FulfillmentDO {
       const refus = marques as Map<string, RefusRecord>;
       const pickups = marques as Map<string, PickupRefusRecord>;
       const orders = siennes
-        .sort((a, b) => (a.paidAt < b.paidAt ? 1 : -1))
+        .sort(plusRecente)
         .map((r) => {
           const accepted = accepts.get(`${ACCEPT_PREFIX}${r.orderId}`);
           const ready = readies.get(`${READY_PREFIX}${r.orderId}`);
@@ -1748,7 +1853,7 @@ export class FulfillmentDO {
               : {}),
           };
         });
-      return Response.json({ ok: true, orders });
+      return Response.json({ ok: true, ...pageDeSesCommandes(orders, (id) => commandeFinie(marques, id), apres) });
     }
 
     /** B6.1 thin — the supplier ACCEPTS, locking the terms readiness must
@@ -1838,6 +1943,44 @@ export class FulfillmentDO {
       // The refusal is the buyer's refund road: kept only with its message.
       if (!(await this.ecrireAvecMessages(orderId, 'storefront', { [key]: refus }, [['rejected', refus.refusedAt]]))) return pasSauve();
       return Response.json({ ok: true, status: 'refused', refusedAt: refus.refusedAt });
+    }
+
+    /**
+     * « LE COURSIER NE REVIENT PAS » — HIS act, sent only after Séra annulled
+     * the first rider's stall check (its own door answered `annule`, and the
+     * course has a fresh pickup code). The handover this book wrote on the
+     * supplier's confirmed code is cleared for every article of the parcel, so
+     * his card is « prête » again with the box for the next rider's code. Only
+     * the handover mark goes: no stock, no money, no other mark.
+     *
+     * Refused by name: an order this book does not know; a parcel whose every
+     * article ended at the stall (his refusal or the founder's cancel, the
+     * rider's refusal at pickup) — one that ended alone keeps its marks and
+     * its mates go on; a parcel already past the stall (delivered, refused at
+     * the buyer's door, returned) — it did leave his hands. Nothing left to
+     * clear answers the same `ok`, naming no article.
+     */
+    if (request.method === 'POST' && pathname === '/order/coursier-absent') {
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      const orderId = body?.['orderId'];
+      if (typeof orderId !== 'string' || orderId === '' || orderId.length > 256 || Object.keys(body ?? {}).length !== 1) {
+        return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
+      }
+      const order = await this.state.storage.get<PaidOrderRecord>(`${ORDER_PREFIX}${orderId}`);
+      if (order === undefined) return Response.json({ ok: false, reason: 'unknown_order' }, { status: 404 });
+      // The same parcel the stall check handed over (see `/ramassage/verify`).
+      const membres = order.supplierResolved ? await this.membresDuColis(order, order.supplierId) : [orderId];
+      // An article that ended at the stall keeps its marks; the parcel's others go on.
+      const fins = await this.lireParCles(membres.flatMap((id) => [`${REFUS_PREFIX}${id}`, `${PICKUP_REFUS_PREFIX}${id}`]));
+      const vivants = membres.filter((id) => !fins.has(`${REFUS_PREFIX}${id}`) && !fins.has(`${PICKUP_REFUS_PREFIX}${id}`));
+      if (vivants.length === 0) return Response.json({ ok: false, reason: 'commande_finie' }, { status: 409 });
+      const route = [LIVRAISON_PREFIX, PORTE_REFUS_PREFIX, RETOUR_PREFIX];
+      const parti = await this.lireParCles(vivants.flatMap((id) => route.map((p) => `${p}${id}`)));
+      if (parti.size > 0) return Response.json({ ok: false, reason: 'past_stall' }, { status: 409 });
+      const remises = await this.lireParCles(vivants.map((id) => `${HANDOVER_PREFIX}${id}`));
+      const effaces = vivants.filter((id) => remises.has(`${HANDOVER_PREFIX}${id}`));
+      if (effaces.length > 0) await this.state.storage.delete(effaces.map((id) => `${HANDOVER_PREFIX}${id}`));
+      return Response.json({ ok: true, orderIds: effaces });
     }
 
     /**
@@ -2812,7 +2955,43 @@ export async function handleSupplierContactsList(env: FulfillmentEnv): Promise<R
  *
  * A missing/malformed Authorization answers the SAME 401 shape an unknown
  * code answers — the door never says which part was wrong.
+ *
+ * CORPS-BORNE-FOURNISSEUR — the body is BOUNDED BEFORE ANYTHING READS IT, the
+ * rule Shop+'s storefront Worker already keeps (its `bornerCorps` and
+ * `CORPS_MAX`, copied rather than imported): a declared length over the cap
+ * is refused at once, an undeclared one is counted as it streams and refused
+ * the byte it crosses. Every act here carries a few hundred bytes (the
+ * readiness proof names its photo by reference), so a body past the cap is
+ * never an act — and the one book every supplier shares never parses it.
  */
+const CORPS_MAX = 64 * 1024;
+
+async function lireBorne(request: Request, max: number): Promise<Uint8Array | null> {
+  const declared = Number(request.headers.get('Content-Length') ?? Number.NaN);
+  if (Number.isFinite(declared) && declared > max) return null;
+  if (request.body === null) return new Uint8Array(0);
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
+
 export async function forwardSupplierAct(
   request: Request,
   env: FulfillmentEnv,
@@ -2821,13 +3000,23 @@ export async function forwardSupplierAct(
   const auth = request.headers.get('Authorization') ?? '';
   const code = auth.startsWith('Bearer ') ? auth.slice('Bearer '.length).trim() : '';
   if (code === '') return Response.json({ ok: false, reason: 'unauthorized' }, { status: 401 });
-  const raw: unknown = request.method === 'GET' ? null : await request.json().catch(() => null);
+  let raw: unknown = null;
+  if (request.method !== 'GET') {
+    const bytes = await lireBorne(request, CORPS_MAX);
+    if (bytes === null) return Response.json({ ok: false, reason: 'body_too_large' }, { status: 413 });
+    try {
+      raw = JSON.parse(new TextDecoder().decode(bytes));
+    } catch {
+      raw = null;
+    }
+  }
   // THE BEARER ALWAYS WINS: `code` is set AFTER the spread, so a body that
   // smuggles its own `code` field cannot substitute the authenticated one —
   // the identity is the header, never a body byte.
+  const curseur = path === '/mine' ? new URL(request.url).searchParams.get('cursor') : null;
   const envelope =
     path === '/mine'
-      ? { code }
+      ? { code, ...(curseur !== null ? { cursor: curseur } : {}) }
       : path === '/ready'
         ? { code, confirmation: raw }
         : { ...(raw !== null && typeof raw === 'object' ? raw : {}), code };
@@ -2984,4 +3173,14 @@ export async function handleOrderRetirer(request: Request, env: FulfillmentEnv):
 export async function handleOrderAnnuler(request: Request, env: FulfillmentEnv): Promise<Response> {
   const stub = env.FULFILLMENT.get(env.FULFILLMENT.idFromName(BOOK_NAME));
   return stub.fetch(new Request('https://do/order/annuler', { method: 'POST', body: await request.text() }));
+}
+
+/**
+ * « Le coursier ne revient pas » — forward HIS clearing of a parcel's handover
+ * (ops-gated at the composition root). The body crosses verbatim so the
+ * object's exact-key check refuses a smuggled field by name.
+ */
+export async function handleOrderCoursierAbsent(request: Request, env: FulfillmentEnv): Promise<Response> {
+  const stub = env.FULFILLMENT.get(env.FULFILLMENT.idFromName(BOOK_NAME));
+  return stub.fetch(new Request('https://do/order/coursier-absent', { method: 'POST', body: await request.text() }));
 }

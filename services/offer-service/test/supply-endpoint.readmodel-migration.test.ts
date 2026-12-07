@@ -8,6 +8,7 @@ import {
   serveProjection,
   type ServeOutcome,
 } from '../src/supply-endpoint.js';
+import { PHOTOS } from './photos.js';
 
 /**
  * WO-READ-MODEL-KIT migration proof (canon v1.2.0), carried through
@@ -26,8 +27,9 @@ const FIXED_ASOF = '2026-07-15T08:00:00.000Z';
 // offer version 1 through OfferBook.create (basePrice 10 000, resellerCommission
 // 1 000, available 5, DECLARED on the command); the projection is the strict
 // 8-field SupplyProjection (canon v3.0.0): the five economics + productName
-// ('Pagne tissé Faso (démo)', from product.name) + assetRefs ([] — the honest
-// empty; boutik has no image source yet) + category.
+// ('Pagne tissé Faso (démo)', from product.name) + assetRefs (the seeded
+// photos, hero first — a product with none is not served at all since the
+// founder's « pas de photo, pas en vente ») + category.
 //
 // `category` IS THE SEED'S OWN VALUE, CARRIED VERBATIM — no mapping, no
 // substitution, here or in the producer.
@@ -54,7 +56,11 @@ const SW1_FROZEN_BODY = {
     resellerCommission: 1_000,
     available: 5,
     productName: 'Pagne tissé Faso (démo)',
-    assetRefs: [],
+    assetRefs: [
+      'media/aaaaaaaa-1111-4111-8111-111111111111',
+      'media/aaaaaaaa-2222-4222-8222-222222222222',
+      'media/aaaaaaaa-3333-4333-8333-333333333333',
+    ],
     category: 'fashion_bags_fabrics',
     // SELLER-TIER-WIRE-1 — `provisional` because NO attestation is configured
     // in this test, and provisional is the only tier this repo can otherwise
@@ -70,7 +76,7 @@ describe('read-model kit migration — served body is byte-identical pre/post (o
 
   beforeAll(async () => {
     const store = new InMemoryOfferStore();
-    await store.create(founderOneCreateCommand(FIXED_ASOF));
+    await store.create({ ...founderOneCreateCommand(FIXED_ASOF), assets: PHOTOS });
     entry = await store.getEntryByProductVersion(FOUNDER_001_PRODUCT_VERSION_ID);
     outcome = serveProjection('offer-service', entry, FIXED_ASOF);
   });

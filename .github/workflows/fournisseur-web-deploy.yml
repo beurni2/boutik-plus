@@ -147,6 +147,15 @@ jobs:
       # offline shell written into it as sw.js.
       - name: What never ships, the size, and the offline shell — on the exact dist this job deploys
         run: node scripts/gates/web-artifact-checks.mjs apps/supplier-app/dist-fournisseur fournisseur
+      # A page has no /health: the live check reads which commit it was
+      # built from in this file, written beside the page after the checks
+      # above (they judge the page as built). The offline shell never stores
+      # it: it is not in the shell's list. Only the commit and the canon's
+      # version, both public.
+      - name: Stamp the release beside the page (read by live-watch)
+        run: |
+          CANON="$(node -p "require('./node_modules/@platform/contracts/package.json').version")"
+          printf '{"release":"%s","canon":"%s"}\n' "${{ github.sha }}" "$CANON" > apps/supplier-app/dist-fournisseur/release.json
       - name: Ensure the Pages project exists (idempotent — create errors if present)
         working-directory: apps/supplier-app
         env:

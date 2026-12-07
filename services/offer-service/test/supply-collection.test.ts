@@ -10,6 +10,7 @@ import {
   FOUNDER_001_PRODUCT_VERSION_ID,
 } from '../src/supply-endpoint.js';
 import type { CreateOfferCommand, OfferEntry } from '../src/offer-core.js';
+import { PHOTOS } from './photos.js';
 
 /**
  * SLICE B · OFFER DISCOVERY — the collection a reseller browses.
@@ -53,6 +54,7 @@ function cmd(over: {
       ...(over.effective !== undefined ? { effective: over.effective } : {}),
       ...(over.expiry !== undefined ? { expiry: over.expiry } : {}),
     },
+    assets: PHOTOS,
   };
 }
 
@@ -194,7 +196,7 @@ describe('THE ROUTE — GET /supply-projections over the real fetch handler', ()
   });
 
   it('the SINGLE read still works unchanged beside it (no route regression)', async () => {
-    const store = await storeWith(founderOneCreateCommand(T0));
+    const store = await storeWith({ ...founderOneCreateCommand(T0), assets: PHOTOS });
     const res = await makeSupplyFetch(store, () => NOW)(req(`/supply-projection/${FOUNDER_001_PRODUCT_VERSION_ID}`));
     expect(res.status).toBe(200);
   });

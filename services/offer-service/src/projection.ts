@@ -21,10 +21,9 @@ import { stockOverdue } from './stock-freeze.js';
  * transformation). `assetRefs` now carries the product's REAL images
  * (BOUTIK-MEDIA-1): every ref the offer's `ProductAssets` declares EXCEPT the
  * private `masterRef`, hero first — see `wireAssetRefs` for the ordering
- * convention and `ASSET_REFS_MAX` for the cap. A product with no assets still
- * emits `[]`, and that stays a TRUE statement rather than a placeholder: an offer
- * created without images has no ref to emit, and no demo or seed image is ever
- * substituted.
+ * convention and `ASSET_REFS_MAX` for the cap. A product with no assets is
+ * not projected at all — the ladder refuses it `no_photo` (founder ruling) —
+ * and no demo or seed image is ever substituted for the missing one.
  *
  * `category` comes straight from `product.category` (display string, zero
  * transformation). It is REQUIRED in canon on purpose: an optional category
@@ -47,6 +46,7 @@ export type ProjectionRefusal =
   | 'product_not_approved'
   | 'offer_not_active'
   | 'offer_not_effective'
+  | 'no_photo'
   | 'stock_unconfirmed';
 
 /**
@@ -114,6 +114,12 @@ export function buildSupplyProjection(
   if (!product.moderationState.startsWith('approved')) return { ok: false, reason: 'product_not_approved' };
   if (offer.status !== 'active') return { ok: false, reason: 'offer_not_active' };
   if (nowIso < offer.effective || nowIso > offer.expiry) return { ok: false, reason: 'offer_not_effective' };
+  // PAS DE PHOTO, PAS EN VENTE (founder ruling): « a product with no photo is
+  // not on sale until one is added ». Canon's ProductAssets makes the hero
+  // required, so assets present ⇔ a photo exists. Decided at READ time, so a
+  // live product that has none leaves the shop on the next read and returns,
+  // with no data step, the moment POST /offers/assets attaches one.
+  if (assets === undefined) return { ok: false, reason: 'no_photo' };
   if (stock !== undefined && stockOverdue(stock.confirmedAt, nowIso, stock.dueMs)) return { ok: false, reason: 'stock_unconfirmed' };
 
   // EXACTLY the contract fields — building via explicit literals means a
@@ -121,7 +127,8 @@ export function buildSupplyProjection(
   // is the product's own name (display data is not identity — the ban is on
   // supplier identity/contact/pickup). `assetRefs` carries the product's real
   // images via `wireAssetRefs` (masterRef excluded, hero first); a product with
-  // no assets yields the honest empty [], never an invented ref or demo URL.
+  // no assets never reaches here (the `no_photo` rung), and no invented ref or
+  // demo URL ever stands in for one.
   //
   // ⚠ KEYS, NOT VALUES — the limit of that guarantee, stated because the
   // sentence above used to claim more than it delivers (verifier finding).

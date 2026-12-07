@@ -18,7 +18,7 @@ import { t as tr } from '../i18n';
 import { FicheVideo } from './fiche-video';
 import { dateCourte, fenetreVente, galleryPhotos, lireQuantite, phraseCachee, photoSlot, stockEtat, type GalleryPhoto, type HiddenReason } from '../supply/produits-view';
 import {
-  Banner, BtnGhost, BtnSoft, Card, HeaderStacked, Input, PageTitle,
+  Banner, BtnGhost, BtnSoft, C07BtnPrimary, Card, HeaderStacked, Input, PageTitle,
   OfferTile, PhotoViewer, SkeletonBoot,
 } from './components';
 
@@ -151,14 +151,14 @@ export interface StockConfirme {
   readonly enAttente: number | null;
 }
 
-export function SOffreFiche({ row, mediaBase, onBack, onDelete, suppressionSansClePhotos, onConfirmStock, onAttente, onProlonger }: {
+export function SOffreFiche({ row, mediaBase, onBack, onDelete, suppressionSansClePhotos, onConfirmStock, onAttente, onProlonger, onAjouterPhotos }: {
   row: SupplierOfferRow;
   mediaBase: string | null;
   onBack: () => void;
   /** OFFER-DELETE-1 (founder 2026-07-27). Resolves true when the offer is gone
    * (the parent closes this fiche); false surfaces the designed failure here.
    * Absent (service unconfigured) ⇒ no delete UI at all. */
-  onDelete?: (() => Promise<boolean | 'reservee'>) | undefined;
+  onDelete?: (() => Promise<boolean | 'reservee' | 'ouverte'>) | undefined;
   /** CLE-FONDATEUR-1 — the delete is not offered because this product has photos
    * and the photo key is not on this device: the fiche SAYS so where the
    * delete would be, instead of a silently missing action. */
@@ -177,16 +177,20 @@ export function SOffreFiche({ row, mediaBase, onBack, onDelete, suppressionSansC
    *  end date when it extended (the parent also re-reads); false shows the
    *  designed failure with the act still reachable. HIS act alone. */
   onProlonger?: (() => Promise<string | false>) | undefined;
+  /** A product with NO photo is not on sale: this opens the Studio for it.
+   *  Absent (offer or media service not wired) ⇒ no button, like the delete. */
+  onAjouterPhotos?: (() => void) | undefined;
 }) {
   const [viewing, setViewing] = useState<GalleryPhoto | null>(null);
   // The delete walk: idle → confirm (the warning states what happens, in
   // words) → pending → failed (retryable). NEVER a one-tap destruction.
-  const [del, setDel] = useState<'idle' | 'confirm' | 'pending' | 'failed' | 'reservee'>('idle');
+  const [del, setDel] = useState<'idle' | 'confirm' | 'pending' | 'failed' | 'reservee' | 'ouverte'>('idle');
   const runDelete = async () => {
     if (onDelete === undefined || del === 'pending') return;
     setDel('pending');
     const gone = await onDelete();
     if (gone === 'reservee') setDel('reservee');
+    else if (gone === 'ouverte') setDel('ouverte');
     else if (!gone) setDel('failed');
     // on success the parent unmounts this fiche — no state to set here.
   };
@@ -266,9 +270,19 @@ export function SOffreFiche({ row, mediaBase, onBack, onDelete, suppressionSansC
       )}
       <FicheVideo src={clipUri} poster={photos[0]?.uri} />
       {photos.length === 0 ? (
-        <Text style={[role({ f: 'IS', w: 400, s: 13, lh: 1.55 }, P.sub), { marginTop: 14 }]}>
-          {tr(sansGalerie.kind === 'unavailable' ? sansGalerie.message : 'produits.sans_photo')}
-        </Text>
+        <>
+          <Text style={[role({ f: 'IS', w: 400, s: 13, lh: 1.55 }, P.sub), { marginTop: 14 }]}>
+            {tr(sansGalerie.kind === 'unavailable' ? sansGalerie.message : 'produits.sans_photo')}
+          </Text>
+          {/* Only a TRUE absence offers the Studio: photographs he has but this
+              build cannot fetch are not missing, and adding a second set would
+              be refused by the attach anyway. */}
+          {sansGalerie.kind === 'none' && onAjouterPhotos !== undefined && (
+            <View style={{ marginTop: 12 }}>
+              <C07BtnPrimary label={tr('publier.ouvrir_studio')} icon="camera" onPress={onAjouterPhotos} />
+            </View>
+          )}
+        </>
       ) : (
         photos.map((ph) => (
           <Pressable key={ph.uri} onPress={() => setViewing(ph)} accessibilityRole="button" style={{ marginTop: 14 }}>
@@ -422,7 +436,10 @@ export function SOffreFiche({ row, mediaBase, onBack, onDelete, suppressionSansC
           {del === 'reservee' && (
             <Banner tone="info" style={{ marginBottom: 10 }}>{tr('produits.supprimer_reservee')}</Banner>
           )}
-          {del === 'idle' || del === 'failed' || del === 'reservee' ? (
+          {del === 'ouverte' && (
+            <Banner tone="info" style={{ marginBottom: 10 }}>{tr('produits.supprimer_commande_ouverte')}</Banner>
+          )}
+          {del === 'idle' || del === 'failed' || del === 'reservee' || del === 'ouverte' ? (
             <BtnGhost label={tr('produits.supprimer')} onPress={() => setDel('confirm')} />
           ) : (
             <>

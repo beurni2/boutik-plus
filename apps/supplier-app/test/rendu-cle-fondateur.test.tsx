@@ -514,7 +514,7 @@ describe('OPÉRATIONS — the photo key door, and every key can be forgotten her
       ...autourBoard([]),
     ]);
     const screen = await mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
-    await screen.type('supplier-neuf-003', 'Nom du fournisseur');
+    await screen.type('supplier-neuf-003', 'Numéro du fournisseur');
     await screen.press('Créer le code');
     await screen.settle();
     expect(screen.shows('BTK-1234-5678')).toBe(true);

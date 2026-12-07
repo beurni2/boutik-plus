@@ -11,6 +11,7 @@ import {
   resolveCoursiersService,
 } from '../coursiers/service';
 import { mintCommandId } from '../offline/commandId';
+import { CoursierAbsent } from '../coursiers/coursier-absent';
 import { CartePin } from './carte-pin';
 import {
   resolveSeraDispatch,
@@ -183,6 +184,11 @@ function ConfierAvecService({
    *  bag, offered only after Séra refused the lone article by name. */
   const article = row.colis !== undefined && row.colis.orderIds.length > 1;
   const [entier, setEntier] = useState(false);
+  /** « Le coursier ne revient pas » — Séra refused the assign because a rider
+   *  checked the parcel at the stall and never sealed it: the line that says
+   *  so and the way out (`verifiee`), then its « C'est fait » (`absentFait`). */
+  const [verifiee, setVerifiee] = useState(false);
+  const [absentFait, setAbsentFait] = useState(false);
   /** VILLE (founder ruling 2026-08-09, « for the quartier section add the
    *  ouagadougou »): single-city operation — the quartier she gave carries
    *  the city into the section AND onto the rider's task line, unless she
@@ -344,6 +350,8 @@ function ConfierAvecService({
     if (busy || cle === null) return;
     setBusy(true);
     setAvis(null);
+    setVerifiee(false);
+    setAbsentFait(false);
     const answer = await service.confier(cle, taskId, riderId);
     setBusy(false);
     if (answer.kind === 'bad_key') {
@@ -354,6 +362,12 @@ function ConfierAvecService({
     }
     if (answer.kind === 'unreachable') {
       setAvis(t('confier.injoignable'));
+      return;
+    }
+    if (answer.kind === 'refused' && answer.reason === 'pickup_verified_not_sealed') {
+      // The RIDER is free; the course is what is held, by a check at the stall.
+      setVerifiee(true);
+      await charger();
       return;
     }
     if (answer.kind === 'refused') {
@@ -450,6 +464,42 @@ function ConfierAvecService({
       {avis !== null ? (
         <View style={{ marginTop: 10 }}>
           <Banner tone="warn">{avis}</Banner>
+        </View>
+      ) : null}
+
+      {verifiee && cle !== null ? (
+        <View style={{ marginTop: 10, gap: 8 }}>
+          <Text style={CORPS}>{t('confier.absent_verifie')}</Text>
+          <CoursierAbsent
+            cle={cle}
+            orderId={row.colis?.orderIds[0] ?? row.orderId}
+            onFait={() => {
+              setVerifiee(false);
+              setAbsentFait(true);
+              void charger();
+            }}
+            onRien={() => {
+              setVerifiee(false);
+              void charger();
+            }}
+            // His book had nothing left to clear: the fold closes and the order is read again.
+            onChangee={() => {
+              setVerifiee(false);
+              void charger();
+            }}
+            onCleRefusee={() => {
+              clearStoredCleCoursiers();
+              setCle(null);
+              setVerifiee(false);
+              setEtape({ kind: 'porte' });
+            }}
+          />
+        </View>
+      ) : absentFait ? (
+        <View style={{ marginTop: 10 }}>
+          <Banner tone="success" check>
+            {t('coursiers.absent_fait')}
+          </Banner>
         </View>
       ) : null}
 

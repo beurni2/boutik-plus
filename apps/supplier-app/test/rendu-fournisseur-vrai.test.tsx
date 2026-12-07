@@ -294,6 +294,30 @@ describe('F-07 · F-80 — « Mes produits » shows every product, frozen ones m
   });
 });
 
+describe('PAS DE PHOTO — « Mes produits »: a product with no photo stays on his list, not on sale, and says who adds the photo', () => {
+  it('the no-photo product shows its sentence and is not counted live; a reason his app does not know keeps the row, not live', async () => {
+    storage({ 'boutik.fournisseur.code': CODE });
+    wire(lectures(monde({
+      produits: [
+        produit('o1', { name: 'Pagne wax', assetRefs: ['media/h1', 'media/hv', 'media/p1'] }),
+        // the row as the real Worker sends it (sans-photo.e2e): hidden no_photo, no refs
+        produit('o2', { name: 'Sac en cuir', hiddenReason: 'no_photo' }),
+        produit('o3', { name: 'Panier tressé', hiddenReason: 'offer_exploded' }),
+      ],
+    })));
+    const screen = await mountEcran(<FournisseurApp />);
+    expect(screen.shows('Sac en cuir'), `the no-photo product vanished. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows("Pas en vente pour le moment : l'équipe Boutik+ doit ajouter une photo de l'article.")).toBe(true);
+    expect(screen.shows('Panier tressé'), 'a product with an unknown reason vanished from his list').toBe(true);
+    expect(screen.shows('Retiré de la vente pour le moment.')).toBe(true);
+    expect(screen.shows('1 en ligne chez les revendeuses')).toBe(true);
+    // the live one's photos still open — the screen stays usable around the hidden rows
+    await toucherPhoto(screen, 'http://media.test/media/h1');
+    expect(screen.shows('Héro'), 'the tapped photo did not open').toBe(true);
+    screen.unmount();
+  });
+});
+
 /* ─────────────────────────── the end of its year (STOCK-VRAI-1, F-12) ─────────────────────────── */
 
 describe('STOCK-VRAI-1 (F-12) — « Mes produits » says until when each product sells, and which side of its year a hidden one is on', () => {
@@ -372,6 +396,11 @@ describe('F-09 — his price on its own line; the payment way alone, and only wh
     expect(screen.shows('Reste à payer à la porte')).toBe(false);
     expect(screen.shows('Tout est payé')).toBe(false);
     expect(screen.texts().filter((t) => t === `Votre prix : ${formatF(PRIX)}`), 'his price, once per order and once per parcel article').toHaveLength(4);
+    // what is true today about being paid: under each DELIVERED card once (the order, the parcel), never under the refusal
+    expect(
+      screen.texts().filter((t) => t === "L'application ne verse pas encore l'argent aux fournisseurs. L'équipe Boutik+ vous dira comment vous serez payé."),
+      `on screen: ${JSON.stringify(screen.texts())}`,
+    ).toHaveLength(2);
     screen.unmount();
   });
 

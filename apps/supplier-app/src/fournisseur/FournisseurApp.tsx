@@ -16,6 +16,7 @@ import {
   readStoredCode,
   resolveFournisseurService,
   storeCode,
+  type CommandeRow,
   type FournisseurServicePort,
 } from './service';
 import {
@@ -450,6 +451,23 @@ function SMesCommandes({ code, zone, onCodeCleared }: { code: string; zone: Zone
    * same product, telling him to hand over a colis nobody had checked.
    */
   const [tenus, setTenus] = useState<readonly { readonly cle: string; readonly nom: string; readonly phrase: string; readonly lectures: number }[]>([]);
+  /**
+   * HIS LIST, A PAGE AT A TIME — the older finished orders he asked for, and
+   * the cursor for the ones still unread (null: none left). The minute's
+   * refresh re-reads the FIRST page only and keeps what he brought in, under
+   * it (the first page wins any order both carry: it is the fresher read);
+   * the first page's cursor counts only until he has asked for more.
+   */
+  const anciennes = useRef<readonly CommandeRow[]>([]);
+  const [suite, setSuite] = useState<string | null>(null);
+  const anciennesLues = useRef(false);
+  const [plusEnCours, setPlusEnCours] = useState(false);
+  /** The first page's orders as last read, and the run of older pages: when a
+   *  refresh no longer carries one of those orders, the first page's edge has
+   *  moved and the older pages start again from it — else that order falls in
+   *  the gap between the two, with a count that leaves it out. */
+  const premiere = useRef<readonly string[]>([]);
+  const lot = useRef(0);
   const tenir = (cle: string, nom: string, phrase: string): void =>
     setTenus((prev) => [...prev.filter((x) => x.cle !== cle), { cle, nom, phrase, lectures: 0 }]);
 
@@ -471,7 +489,14 @@ function SMesCommandes({ code, zone, onCodeCleared }: { code: string; zone: Zone
       const res = await service.listMine(code);
       if (seq !== readSeq.current) return; // a newer read owns the screen
       if (res.ok) {
-        setRead({ kind: 'ok', rows: res.orders });
+        if (premiere.current.some((id) => !res.orders.some((o) => o.orderId === id))) {
+          lot.current += 1;
+          anciennesLues.current = false;
+          anciennes.current = [];
+        }
+        premiere.current = res.orders.map((o) => o.orderId);
+        setRead({ kind: 'ok', rows: [...res.orders, ...anciennes.current.filter((a) => !res.orders.some((r) => r.orderId === a.orderId))] });
+        if (!anciennesLues.current) setSuite(res.next ?? null);
         setPerimee(false);
         setTenus((prev) => prev.map((v) => ({ ...v, lectures: v.lectures + 1 })).filter((v) => v.lectures <= TENU_LECTURES));
       } else if (res.reason === 'bad_code') {
@@ -494,6 +519,27 @@ function SMesCommandes({ code, zone, onCodeCleared }: { code: string; zone: Zone
     return rafraichirQuandVisible(() => { void load(); }, REFRESH_EVERY_MS);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const plusAnciennes = async (): Promise<void> => {
+    if (service === null || suite === null || plusEnCours) return;
+    setPlusEnCours(true);
+    const deLot = lot.current;
+    try {
+      const res = await service.listMine(code, suite);
+      if (deLot !== lot.current) return; // asked before the edge moved: its place is gone
+      if (res.ok) {
+        anciennesLues.current = true;
+        anciennes.current = [...anciennes.current, ...res.orders.filter((o) => !anciennes.current.some((p) => p.orderId === o.orderId))];
+        setRead((prev) => (prev.kind === 'ok' ? { kind: 'ok', rows: [...prev.rows, ...res.orders.filter((o) => !prev.rows.some((r) => r.orderId === o.orderId))] } : prev));
+        setSuite(res.next ?? null);
+      } else if (res.reason === 'bad_code') {
+        setRead({ kind: 'bad_code' });
+      }
+      // Any other failure keeps the button: another tap asks again.
+    } finally {
+      setPlusEnCours(false);
+    }
+  };
 
   const accepter = async (orderId: string): Promise<void> => {
     if (service === null || accepting !== null) return;
@@ -711,6 +757,9 @@ function SMesCommandes({ code, zone, onCodeCleared }: { code: string; zone: Zone
   };
 
   const vue = fournisseurVue(read, zone);
+  // Older finished orders are still unread: « Livré » must reach them, and its
+  // count would be a false number until they are in.
+  const resteAnciennes = zone === 'livrees' && suite !== null;
   const titreKey =
     zone === 'en_route' ? 'fournisseur.titre_en_route'
     : zone === 'livrees' ? 'fournisseur.titre_livrees'
@@ -781,12 +830,14 @@ function SMesCommandes({ code, zone, onCodeCleared }: { code: string; zone: Zone
 
       {vue.kind === 'liste' && (
         <>
-          <View style={{ marginTop: 8 }}>
-            <Text style={role({ f: 'BG', w: 700, s: 14 }, P.ink)}>
-              {/* F-23 — a parcel counts once, on every screen: cards, not articles. */}
-              {t(compteKey).replace('{n}', String(zone === 'commandes' ? vue.aFaire : vue.cartes.length))}
-            </Text>
-          </View>
+          {!resteAnciennes && (
+            <View style={{ marginTop: 8 }}>
+              <Text style={role({ f: 'BG', w: 700, s: 14 }, P.ink)}>
+                {/* F-23 — a parcel counts once, on every screen: cards, not articles. */}
+                {t(compteKey).replace('{n}', String(zone === 'commandes' ? vue.aFaire : vue.cartes.length))}
+              </Text>
+            </View>
+          )}
           {vue.cartes.map((carte) => {
             if (carte.kind === 'colis') {
               // The pickup and return checks name the bag through its first
@@ -833,6 +884,11 @@ function SMesCommandes({ code, zone, onCodeCleared }: { code: string; zone: Zone
               />
             );
           })}
+          {resteAnciennes && (
+            <View style={{ marginTop: 16 }}>
+              <BtnSoft label={t('fournisseur.voir_plus_anciennes')} onPress={() => { void plusAnciennes(); }} />
+            </View>
+          )}
           <View style={{ marginTop: 22 }}>
             {/* A refresh by hand is also « I have seen it »: the held verdicts go. */}
             <BtnSoft label={t('operations.actualiser')} icon="retry" onPress={() => { setTenus([]); void load(); }} />
@@ -1023,6 +1079,9 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
       {commande.etape === 'livree' && (
         <View style={{ marginTop: 10 }}>
           <Banner tone="success" check>{t('fournisseur.etape_livree')}</Banner>
+          <View style={{ marginTop: 8 }}>
+            <Text style={role({ f: 'IS', w: 400, s: 12 }, P.sub)}>{t('fournisseur.livree_paiement')}</Text>
+          </View>
         </View>
       )}
 
@@ -1272,6 +1331,9 @@ function CarteColis({ carte, pret, accepting, acceptEchec, photos, mediaBase, on
       {carte.etape === 'livree' && (
         <View style={{ marginTop: 12 }}>
           <Banner tone="success" check>{t('fournisseur.etape_livree')}</Banner>
+          <View style={{ marginTop: 8 }}>
+            <Text style={role({ f: 'IS', w: 400, s: 12 }, P.sub)}>{t('fournisseur.livree_paiement')}</Text>
+          </View>
         </View>
       )}
 

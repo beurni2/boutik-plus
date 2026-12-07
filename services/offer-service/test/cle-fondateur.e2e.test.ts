@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it } from 'vitest';
+import { PHOTOS } from './photos.js';
 
 /**
  * CLE-FONDATEUR-1 (AUDIT-B+2 F-01, F-34, F-35, F-38) — THE PRODUCT DOORS OPEN
@@ -79,6 +80,7 @@ function seed(offerId: string, pv: string, over: { basePrice?: number; resellerC
     },
     available: 3,
     asOf: '2026-09-26T08:00:00.000Z',
+    assets: PHOTOS,
   };
 }
 

@@ -18,6 +18,7 @@ import {
   type StockHoldMessageV1,
   type StockReleaseMessageV1,
 } from '@platform/contracts';
+import { PHOTOS } from './photos.js';
 
 /**
  * ═══ MESSAGES-PARTAGES — the shared shapes, checked at both ends, on the offer Worker that runs ═══
@@ -190,6 +191,7 @@ function offre(pv: string, available: number) {
     },
     available,
     asOf: T0,
+    assets: PHOTOS,
   };
 }
 

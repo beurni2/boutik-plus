@@ -17,7 +17,10 @@ import { catalog } from '../src/i18n';
  */
 
 const appDir = join(import.meta.dirname, '..');
-const lister = readFileSync(join(appDir, 'src/v2/lister-real.tsx'), 'utf8');
+// The lister's photo uploads and attach live in supply/joindre-photos.ts since
+// the console fiche sends photographs too: one law, read where it now lives.
+const lister =
+  readFileSync(join(appDir, 'src/v2/lister-real.tsx'), 'utf8') + '\n' + readFileSync(join(appDir, 'src/supply/joindre-photos.ts'), 'utf8');
 const studio = readFileSync(join(appDir, 'src/v2/studio-real.tsx'), 'utf8');
 const shootNative = readFileSync(join(appDir, 'src/v2/studio-shoot.tsx'), 'utf8');
 const shootWeb = readFileSync(join(appDir, 'src/v2/studio-shoot.web.tsx'), 'utf8');

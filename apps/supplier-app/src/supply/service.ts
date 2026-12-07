@@ -157,13 +157,17 @@ export interface AttachAssetsOutcome {
   readonly reason?: string;
 }
 
-/** The five reasons the wire's refusal ladder can give — mirrors `supplier-list.ts`.
+/** The six reasons the wire's refusal ladder can give — mirrors `supplier-list.ts`.
  *  `stock_unconfirmed` is STOCK-JOURNAL-1's freeze: nobody vouched for the
- *  count within the window, so Shop+ stopped selling on it. */
+ *  count within the window, so Shop+ stopped selling on it. `no_photo` is the
+ *  founder's rule « pas de photo, pas en vente ». */
 export const HIDDEN_REASONS = [
-  'product_not_active', 'product_not_approved', 'offer_not_active', 'offer_not_effective', 'stock_unconfirmed',
+  'product_not_active', 'product_not_approved', 'offer_not_active', 'offer_not_effective', 'no_photo', 'stock_unconfirmed',
 ] as const;
-export type HiddenReason = (typeof HIDDEN_REASONS)[number];
+/** This console's own word for a reason it does not know yet (a newer
+ *  Worker's rung): hidden, cause unnamed. Never a wire value. */
+export const RAISON_INCONNUE = 'raison_inconnue';
+export type HiddenReason = (typeof HIDDEN_REASONS)[number] | typeof RAISON_INCONNUE;
 
 /**
  * PRODUITS-READ-1 — one of HIS offers, as the supplier list serves it. Mirrors
@@ -193,7 +197,8 @@ export interface SupplierOfferRow {
    * reason. TYPED AS THE UNION, not `string` (verifier finding): the loose type
    * let an unknown reason — or `''` from a broken server — type-check and render
    * a confident wrong cause, with the compiler unable to flag the unhandled
-   * case. The reader below refuses anything outside the union.
+   * case. The reader below reads anything outside the union as
+   * `raison_inconnue`: still hidden, with no cause named.
    */
   readonly hiddenReason?: HiddenReason;
   /**
@@ -252,9 +257,15 @@ export function readSupplierOfferList(raw: unknown): SupplierOfferList | null {
       // blank is NO clip, never a key that exists with nothing behind it.
       ...(typeof r['videoRef'] === 'string' && r['videoRef'] !== '' ? { videoRef: r['videoRef'] } : {}),
       ...(typeof r['variantsNote'] === 'string' ? { variantsNote: r['variantsNote'] } : {}),
-      ...(HIDDEN_REASONS.includes(r['hiddenReason'] as HiddenReason)
-        ? { hiddenReason: r['hiddenReason'] as HiddenReason }
-        : {}),
+      // An unknown reason is NOT dropped: dropping it read the offer as live,
+      // so a newer Worker's refusal would have shown here as on sale.
+      ...(r['hiddenReason'] === undefined
+        ? {}
+        : {
+            hiddenReason: (HIDDEN_REASONS as readonly unknown[]).includes(r['hiddenReason'])
+              ? (r['hiddenReason'] as HiddenReason)
+              : RAISON_INCONNUE,
+          }),
       // An unparseable stamp reads ABSENT — « jamais confirmé » — never a
       // confident wrong date on his fiche.
       ...(typeof r['stockConfirmedAt'] === 'string' && Number.isFinite(Date.parse(r['stockConfirmedAt']))

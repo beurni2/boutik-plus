@@ -523,7 +523,7 @@
   },
   {
     "key": "moderation.reason.authenticity_concern",
-    "fr": "On a besoin d'une preuve de plus que l'article est bien authentique.",
+    "fr": "On a besoin d'une photo de plus, de près, pour bien voir l'article.",
     "register": "neutral",
     "screenClass": "general"
   },
@@ -978,8 +978,20 @@
     "screenClass": "status"
   },
   {
+    "key": "produits.supprimer_commande_ouverte",
+    "fr": "Une commande de ce produit est encore en route. Vous pourrez le supprimer quand elle sera terminée.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
     "key": "produits.stock_gele",
     "fr": "Le stock n’a pas été confirmé depuis trop longtemps. Les revendeuses ne voient plus cette offre.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "produits.pas_de_photo",
+    "fr": "Pas de photo : les revendeuses ne voient pas cette offre. Elle revient en ligne dès que vous ajoutez une photo.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -1711,13 +1723,19 @@
   },
   {
     "key": "operations.code_saisie",
-    "fr": "Nom du fournisseur",
+    "fr": "Numéro du fournisseur",
     "register": "neutral",
     "screenClass": "label"
   },
   {
+    "key": "operations.code_saisie_aide",
+    "fr": "Lettres, chiffres et tirets, sans espace. Exemple : F-0012",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
     "key": "operations.code_avis_inconnu",
-    "fr": "Aucune commande ne porte ce nom. Vérifiez l'écriture avant de créer le code.",
+    "fr": "Aucune commande ne porte ce numéro. Vérifiez l'écriture avant de créer le code.",
     "register": "neutral",
     "screenClass": "general"
   },
@@ -1742,6 +1760,12 @@
   {
     "key": "operations.code_creation_echec",
     "fr": "La création n'est pas passée. Réessayez.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "operations.code_numero_refuse",
+    "fr": "Ce numéro ne convient pas : seulement des lettres sans accent, des chiffres et des tirets, sans espace.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -2047,7 +2071,7 @@
   },
   {
     "key": "fournisseur.pret_attestation",
-    "fr": "En envoyant, vous confirmez : le colis est complet et disponible.",
+    "fr": "En envoyant, vous confirmez : le colis est complet et disponible, dans un emballage simple, sans votre nom ni votre numéro.",
     "register": "money",
     "screenClass": "general"
   },
@@ -2148,6 +2172,12 @@
     "screenClass": "status"
   },
   {
+    "key": "fournisseur.produit_sans_photo",
+    "fr": "Pas en vente pour le moment : l'équipe Boutik+ doit ajouter une photo de l'article.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
     "key": "fournisseur.onglet_en_route",
     "fr": "En route",
     "register": "neutral",
@@ -2196,6 +2226,12 @@
     "screenClass": "status"
   },
   {
+    "key": "fournisseur.voir_plus_anciennes",
+    "fr": "Voir les commandes plus anciennes",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
     "key": "fournisseur.etape_en_route",
     "fr": "Remis au coursier. Séra s'occupe de la livraison.",
     "register": "neutral",
@@ -2206,6 +2242,12 @@
     "fr": "Livré au client. Cette commande est terminée.",
     "register": "neutral",
     "screenClass": "status"
+  },
+  {
+    "key": "fournisseur.livree_paiement",
+    "fr": "L'application ne verse pas encore l'argent aux fournisseurs. L'équipe Boutik+ vous dira comment vous serez payé.",
+    "register": "money",
+    "screenClass": "general"
   },
   {
     "key": "fournisseur.vide_a_faire",
@@ -4224,6 +4266,12 @@
     "screenClass": "status"
   },
   {
+    "key": "confier.absent_verifie",
+    "fr": "Un coursier a déjà vérifié ce colis chez le fournisseur.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
     "key": "confier.blocage_certif",
     "fr": "pas encore certifié — passez par l'onglet Coursiers",
     "register": "neutral",
@@ -4776,6 +4824,42 @@
     "screenClass": "status"
   },
   {
+    "key": "coursiers.absent_pointeur",
+    "fr": "S'il ne revient pas, vous pouvez annuler sa vérification.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.absent_bouton",
+    "fr": "Le coursier ne revient pas",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "coursiers.absent_confirmer",
+    "fr": "Faites-le seulement si le colis est encore chez le fournisseur. Sa vérification est annulée, et le prochain coursier reçoit un nouveau code d'enlèvement.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.absent_fait",
+    "fr": "C'est fait : sa vérification est annulée. La course revient dans « Prêt à livrer », vous pouvez la confier à un autre coursier.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.absent_rien",
+    "fr": "Rien n'a été vérifié chez le fournisseur. Utilisez « Reprendre ».",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.code_en_course",
+    "fr": "Ce coursier a encore une course ou un colis. Son code ne peut pas changer avant la fin.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
     "key": "coursiers.course_reprise_changee",
     "fr": "Cette course avait déjà changé. Voici le tableau à jour.",
     "register": "neutral",
@@ -5023,7 +5107,7 @@
   },
   {
     "key": "fournisseur.colis_attestation",
-    "fr": "En envoyant, vous confirmez : tous les articles sont dans le colis et disponibles.",
+    "fr": "En envoyant, vous confirmez : tous les articles sont dans le colis et disponibles. Le colis est dans un emballage simple, sans votre nom ni votre numéro.",
     "register": "money",
     "screenClass": "general"
   },

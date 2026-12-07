@@ -158,6 +158,16 @@ export type AnnulerResult =
   | { readonly ok: true; readonly status: 'annulee' | 'already_refused' }
   | { readonly ok: false; readonly reason: 'bad_key' | 'deja_prete' | 'inconnue' | 'unreachable' };
 
+/** « Le coursier ne revient pas », the book's half: the articles whose handover went. */
+export type RemiseAnnuleeResult =
+  | { readonly ok: true; readonly orderIds: readonly string[] }
+  | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' }
+  /** The book's own refusals by name: nothing is left for it to clear. */
+  | { readonly ok: false; readonly reason: RemiseRefusNomme };
+
+export type RemiseRefusNomme = 'unknown_order' | 'commande_finie' | 'past_stall';
+const REMISE_REFUS_NOMMES: ReadonlySet<string> = new Set<RemiseRefusNomme>(['unknown_order', 'commande_finie', 'past_stall']);
+
 /**
  * CONSOLE-3 — one active door per supplier, as the book holds it. Mirrors the
  * DO's /codes allowlist: supplierId + mintedAt, NOTHING else ever arrives
@@ -240,7 +250,8 @@ export type MintResult =
        *  retired is back on sale yet: « Finir » walks the rest. */
       readonly produitsIncomplets?: true;
     }
-  | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' };
+  /** The book refused the number itself: it does not have the canon's shape. */
+  | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' | 'numero_refuse' };
 
 /**
  * PURGE-FOURNISSEUR (founder 2026-08-11: « add a button to remove and erase
@@ -346,6 +357,10 @@ export interface OperationsServicePort {
    *  paid order not yet ready. One id; the Worker stamps the clock and names the
    *  act as his. */
   annulerCommande(opsKey: string, orderId: string): Promise<AnnulerResult>;
+  /** « Le coursier ne revient pas » — after Séra annulled the first rider's
+   *  stall check, the book clears the handover the supplier's confirmed code
+   *  wrote, so his card takes the next rider's code. One id; idempotent. */
+  annulerRemise(opsKey: string, orderId: string): Promise<RemiseAnnuleeResult>;
   /** CONSOLE-3 — the code inventory (who holds a door, since when). */
   listCodes(opsKey: string): Promise<CodesResult>;
   /** Mint (or re-mint — the book replaces atomically) one supplier's code. */
@@ -829,6 +844,32 @@ export function resolveOperationsService(): OperationsServicePort | null {
       return { ok: true, status: body.status };
     },
 
+    async annulerRemise(opsKey: string, orderId: string): Promise<RemiseAnnuleeResult> {
+      let res: Response;
+      try {
+        res = await fetchBorne(`${trimmed}/fulfillment/order/coursier-absent`, {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${opsKey}`,
+          },
+          // ONLY the id: the book refuses any other field by name.
+          body: JSON.stringify({ orderId }),
+        }, LECTURE_MS);
+      } catch {
+        return { ok: false, reason: 'unreachable' };
+      }
+      if (res.status === 401) return { ok: false, reason: 'bad_key' };
+      const body = (await res.json().catch(() => null)) as { ok?: unknown; orderIds?: unknown; reason?: unknown } | null;
+      // Only the book's own names on its own statuses settle it; any other refusal or silence is « not cleared ».
+      if ((res.status === 404 || res.status === 409) && typeof body?.reason === 'string' && REMISE_REFUS_NOMMES.has(body.reason)) {
+        return { ok: false, reason: body.reason as RemiseRefusNomme };
+      }
+      if (!res.ok || body?.ok !== true || !Array.isArray(body.orderIds)) return { ok: false, reason: 'unreachable' };
+      return { ok: true, orderIds: body.orderIds.filter((x): x is string => typeof x === 'string') };
+    },
+
     async listCodes(opsKey: string): Promise<CodesResult> {
       let res: Response;
       try {
@@ -866,6 +907,12 @@ export function resolveOperationsService(): OperationsServicePort | null {
         return { ok: false, reason: 'unreachable' };
       }
       if (res.status === 401) return { ok: false, reason: 'bad_key' };
+      // ONLY the shape refusal is « this number cannot be used »; any other 400
+      // is a broken request, and says so the way it always has.
+      if (res.status === 400) {
+        const refus = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+        if (refus?.['reason'] === 'supplier_ref_shape') return { ok: false, reason: 'numero_refuse' };
+      }
       if (!res.ok) return { ok: false, reason: 'unreachable' };
       const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
       if (
