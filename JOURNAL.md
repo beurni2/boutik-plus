@@ -3,6 +3,16 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-07 · Batch 20 on Boutik+ — MERGED, DEPLOYED, supplier app published
+
+**Founder.** « Go » (2026-12-07 12:00 UTC): release in the report's order, Séra merged first (Boutik+ main ci reads Séra main), then Boutik+ merged, then its services and pages, each deploy waiting for his approval in the `production` environment.
+
+**Merge.** PR #25 merged as `a089dd6` (merge commit) at 12:31 UTC, after Séra's merge. On main: ci 446 green. expo-preview 293 green at 12:40 UTC: the supplier app update was published.
+
+**Deployed from main.** offer-deploy 66 and media-deploy 25 green at 13:23 UTC, each « PROVENANCE OK … a089dd6 … canon 3.35.0 ». web-deploy 105 green at 14:41 UTC: « deploy allowed — a089dd6… is main's newest commit and ci passed on it », console first load 549 648 B gzip of the signed 552 960 B (3 312 B left). fournisseur-web-deploy 33 green at 14:41 UTC: supplier page 470 593 B gzip of the signed 471 040 B (447 B left; the next change to that page needs a size decision first). Batch 20 is fully released on Boutik+.
+
+---
+
 ## 2026-12-07 · Batch 20 on Boutik+ — canon 3.35.0, the shared checks, the live check three times a day, « no photo, not on sale », the supplier's pages, the riders desk and the console · coordinator + lane B30 · on the branch, NOT merged, NOT deployed
 
 **Founder.** « You can start working on the next batch » (2026-12-06 17:07 UTC): build only; nothing merges or deploys before his word on the batch report. His batch 19 choices card (« Yes, all of them », 2026-12-03 18:39 UTC) gave the « plain packaging » promise, the desk button « Le coursier ne revient pas », the library check and the live check three times a day. His batch 20 choices card (« Yes, all of them », 2026-12-06 17:58 UTC) gave canon 3.35.0, « no photo means not on sale », the supplier number's shape and every screen line; his « yes » (18:35 UTC) gave the two « no photo » lines, « numbers are all like F-0012 » (18:41 UTC) released the number shape, « Yes, same promise » (19:28 UTC) and « Split in two sentences » (2026-12-07 00:56 UTC) gave the package « prêt » line, and « Yes, add the sentence » (21:20 UTC) gave the Confier lead line.
