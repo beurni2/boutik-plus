@@ -66,7 +66,8 @@ describe('every answer the media Worker did not choose a cache for says « do no
   it('every named door, asked with no key, says it on its refusal', async () => {
     const portes = [UPLOAD_PATH, VIDEO_UPLOAD_PATH, AUDIO_UPLOAD_PATH, THUMB_UPLOAD_PATH, REVOKE_PATH, RESTAURATION_PATH, '/health', '/nulle-part'];
     for (const path of portes) {
-      for (const method of ['GET', 'POST'] as const) {
+      // OPTIONS too: a browser's preflight is an answer like any other.
+      for (const method of ['GET', 'POST', 'OPTIONS'] as const) {
         const res = await worker.fetch(new Request(`http://m${path}`, { method }), { MEDIA_WRITE_SECRET: SECRET, BUCKET: memoryBucket() });
         expect({ route: `${method} ${path}`, cache: res.headers.get('Cache-Control') }).toEqual({ route: `${method} ${path}`, cache: PRIVE });
       }

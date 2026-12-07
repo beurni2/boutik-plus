@@ -42,7 +42,7 @@ function routesDuWorker(): string[] {
   return [...routes, `/supply-projection/${PV}`];
 }
 
-async function appel(method: 'GET' | 'POST', path: string, cle?: string, body?: unknown): Promise<Response> {
+async function appel(method: 'GET' | 'POST' | 'OPTIONS', path: string, cle?: string, body?: unknown): Promise<Response> {
   return mf.dispatchFetch(`http://o${path}`, {
     method,
     headers: { 'Content-Type': 'application/json', ...(cle !== undefined ? { Authorization: `Bearer ${cle}` } : {}) },
@@ -111,7 +111,8 @@ describe('every answer of the offer Worker says « do not keep »', () => {
     const routes = routesDuWorker();
     expect(routes.length, 'the route table was read').toBeGreaterThan(30);
     for (const path of routes) {
-      for (const method of ['GET', 'POST'] as const) {
+      // OPTIONS too: a browser's preflight is an answer like any other.
+      for (const method of ['GET', 'POST', 'OPTIONS'] as const) {
         const r = await appel(method, path);
         expect({ route: `${method} ${path}`, cache: r.headers.get('Cache-Control') }).toEqual({ route: `${method} ${path}`, cache: PRIVE });
       }

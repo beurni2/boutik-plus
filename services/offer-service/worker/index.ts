@@ -666,7 +666,7 @@ export default {
       reponse = tientRestauration(request.url)
         ? withCors(Response.json({ ok: false, raison: 'introuvable' }, { status: 404 }))
         : request.method === 'OPTIONS'
-        ? new Response(null, { status: 204, headers: CORS_HEADERS })
+        ? new Response(null, { status: 204, headers: { ...CORS_HEADERS, 'Cache-Control': 'private, no-store' } })
         : withCors(await handle(request, env));
     } catch (erreur) {
       journalRequete(request, debut, { erreur });

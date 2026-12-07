@@ -844,7 +844,7 @@ export default {
     let reponse: Response;
     try {
       reponse = request.method === 'OPTIONS'
-        ? new Response(null, { status: 204, headers: CORS_HEADERS })
+        ? new Response(null, { status: 204, headers: { ...CORS_HEADERS, 'Cache-Control': 'private, no-store' } })
         : withCors(await handle(request, env, ctx));
     } catch (erreur) {
       journalRequete(request, debut, { erreur });
