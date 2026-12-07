@@ -161,7 +161,12 @@ export type AnnulerResult =
 /** « Le coursier ne revient pas », the book's half: the articles whose handover went. */
 export type RemiseAnnuleeResult =
   | { readonly ok: true; readonly orderIds: readonly string[] }
-  | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' };
+  | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' }
+  /** The book's own refusals by name: nothing is left for it to clear. */
+  | { readonly ok: false; readonly reason: RemiseRefusNomme };
+
+export type RemiseRefusNomme = 'unknown_order' | 'commande_finie' | 'past_stall';
+const REMISE_REFUS_NOMMES: ReadonlySet<string> = new Set<RemiseRefusNomme>(['unknown_order', 'commande_finie', 'past_stall']);
 
 /**
  * CONSOLE-3 — one active door per supplier, as the book holds it. Mirrors the
@@ -856,8 +861,11 @@ export function resolveOperationsService(): OperationsServicePort | null {
         return { ok: false, reason: 'unreachable' };
       }
       if (res.status === 401) return { ok: false, reason: 'bad_key' };
-      const body = (await res.json().catch(() => null)) as { ok?: unknown; orderIds?: unknown } | null;
-      // A refusal by name is still « not cleared »: the card offers the retry.
+      const body = (await res.json().catch(() => null)) as { ok?: unknown; orderIds?: unknown; reason?: unknown } | null;
+      // Only the book's own names on its own statuses settle it; any other refusal or silence is « not cleared ».
+      if ((res.status === 404 || res.status === 409) && typeof body?.reason === 'string' && REMISE_REFUS_NOMMES.has(body.reason)) {
+        return { ok: false, reason: body.reason as RemiseRefusNomme };
+      }
       if (!res.ok || body?.ok !== true || !Array.isArray(body.orderIds)) return { ok: false, reason: 'unreachable' };
       return { ok: true, orderIds: body.orderIds.filter((x): x is string => typeof x === 'string') };
     },

@@ -29,6 +29,60 @@ const PETIT = role({ f: 'IS', w: 400, s: 12 }, P.sub);
  */
 type Etat = 'pret' | 'confirmer' | 'encours' | 'echec' | 'livre_echec' | 'scelle';
 
+/**
+ * THE BOOK'S HALF STILL TO DO, remembered by the DEVICE, not by a screen.
+ *
+ * Once Séra said yes, the stall check is annulled and only his book's half is
+ * left. That half must outlive the row or the fold that started it, so the
+ * order is kept in his browser storage (a page-lifetime copy where the browser
+ * refuses storage), the way the photos still to destroy are, and the riders
+ * desk offers it until his book answers for good: cleared, or a refusal by
+ * name. Each read-modify-write runs with no await inside it.
+ */
+const LIVRES_STORAGE = 'boutik.coursiers.livres_en_attente';
+let livresSecours: readonly string[] = [];
+
+function lireLivres(): readonly string[] {
+  try {
+    if (typeof localStorage === 'undefined') return livresSecours;
+    const brut = localStorage.getItem(LIVRES_STORAGE);
+    if (brut === null) return [];
+    const lu: unknown = JSON.parse(brut);
+    return Array.isArray(lu) ? lu.filter((o): o is string => typeof o === 'string' && o !== '') : [];
+  } catch {
+    return livresSecours;
+  }
+}
+
+function ecrireLivres(liste: readonly string[]): readonly string[] {
+  livresSecours = liste;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      if (liste.length === 0) localStorage.removeItem(LIVRES_STORAGE);
+      else localStorage.setItem(LIVRES_STORAGE, JSON.stringify(liste));
+    }
+  } catch {
+    // storage refused — the page-lifetime copy above still holds them
+  }
+  return liste;
+}
+
+/** The orders whose book half this device still has to finish. */
+export function livresEnAttente(): readonly string[] {
+  return lireLivres();
+}
+
+/** Séra said yes for this order: its book half is now owed. */
+export function noterLivre(orderId: string): readonly string[] {
+  const tenus = lireLivres();
+  return tenus.includes(orderId) ? tenus : ecrireLivres([...tenus, orderId]);
+}
+
+/** His book answered for good: nothing is owed for this order. */
+export function oublierLivre(orderId: string): readonly string[] {
+  return ecrireLivres(lireLivres().filter((o) => o !== orderId));
+}
+
 /** Séra's answers that settle the act: anything else may not have reached it. */
 const DEFINITIVES = new Set(['pickup_not_verified', 'custody_begun', 'custody_refused', 'malformed']);
 
@@ -37,15 +91,19 @@ export function CoursierAbsent({
   orderId,
   onFait,
   onRien,
+  onChangee,
   onCleRefusee,
 }: {
   cle: string;
   orderId: string;
   onFait: () => void;
   onRien: () => void;
+  /** His book refused by name: the order had moved on, nothing is left to clear. */
+  onChangee: () => void;
   onCleRefusee: () => void;
 }) {
-  const [etat, setEtat] = useState<Etat>('pret');
+  // An order whose book half is still owed opens on that half alone.
+  const [etat, setEtat] = useState<Etat>(() => (livresEnAttente().includes(orderId) ? 'livre_echec' : 'pret'));
   const commande = useRef<string | null>(null);
 
   const livre = async (): Promise<void> => {
@@ -53,8 +111,13 @@ export function CoursierAbsent({
     const ops = resolveOperationsService();
     const cleOps = readStoredOpsKey();
     const r = ops !== null && cleOps !== null ? await ops.annulerRemise(cleOps, orderId) : null;
-    if (r?.ok === true) onFait();
-    else setEtat('livre_echec');
+    if (r === null || (!r.ok && (r.reason === 'unreachable' || r.reason === 'bad_key'))) {
+      setEtat('livre_echec');
+      return;
+    }
+    oublierLivre(orderId);
+    if (r.ok) onFait();
+    else onChangee();
   };
 
   const confirmer = async (): Promise<void> => {
@@ -72,7 +135,10 @@ export function CoursierAbsent({
       return;
     }
     if (a.kind === 'ok' || (a.kind === 'refused' && DEFINITIVES.has(a.reason))) commande.current = null;
-    if (a.kind === 'ok') await livre();
+    if (a.kind === 'ok') {
+      noterLivre(orderId);
+      await livre();
+    }
     else if (a.kind === 'refused' && a.reason === 'pickup_not_verified') onRien();
     // Sealed meanwhile: the parcel is his rider's now; the « déjà vérifié » line above stays alone.
     else if (a.kind === 'refused' && a.reason === 'custody_begun') setEtat('scelle');

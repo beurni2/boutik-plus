@@ -482,6 +482,11 @@ function ConfierAvecService({
               setVerifiee(false);
               void charger();
             }}
+            // His book had nothing left to clear: the fold closes and the order is read again.
+            onChangee={() => {
+              setVerifiee(false);
+              void charger();
+            }}
             onCleRefusee={() => {
               clearStoredCleCoursiers();
               setCle(null);

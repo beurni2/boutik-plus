@@ -97,7 +97,7 @@ describe('the book\'s half — his own door, his console key, the order alone', 
     expect(await resolveOperationsService()!.annulerRemise('k', 'ord-1')).toEqual({ ok: true, orderIds: [] });
   });
 
-  it('a refused key is the key door; any other refusal or silence is « not cleared », for the card to offer again', async () => {
+  it('a refused key is the key door; the book\'s three named refusals reach the card by their names', async () => {
     process.env['EXPO_PUBLIC_OFFER_BASE'] = 'https://offer.example';
     vi.stubGlobal('fetch', espion({ status: 401, json: { error: 'unauthorized' } }));
     expect(await resolveOperationsService()!.annulerRemise('k', 'ord-1')).toEqual({ ok: false, reason: 'bad_key' });
@@ -105,10 +105,24 @@ describe('the book\'s half — his own door, his console key, the order alone', 
       [409, { ok: false, reason: 'past_stall' }],
       [409, { ok: false, reason: 'commande_finie' }],
       [404, { ok: false, reason: 'unknown_order' }],
-      [503, {}],
     ] as const) {
       vi.stubGlobal('fetch', espion({ status, json }));
-      expect(await resolveOperationsService()!.annulerRemise('k', 'ord-1'), `${status}`).toEqual({ ok: false, reason: 'unreachable' });
+      expect(await resolveOperationsService()!.annulerRemise('k', 'ord-1'), `${status} ${json.reason}`).toEqual({ ok: false, reason: json.reason });
+    }
+  });
+
+  it('any other refusal or silence is « not cleared », for the card to offer again', async () => {
+    process.env['EXPO_PUBLIC_OFFER_BASE'] = 'https://offer.example';
+    for (const [status, json] of [
+      [503, {}],
+      [503, { ok: false, reason: 'past_stall' }],
+      [409, { ok: false, reason: 'autre_chose' }],
+      [409, {}],
+      [404, {}],
+      [400, { ok: false, reason: 'malformed' }],
+    ] as const) {
+      vi.stubGlobal('fetch', espion({ status, json }));
+      expect(await resolveOperationsService()!.annulerRemise('k', 'ord-1'), `${status} ${JSON.stringify(json)}`).toEqual({ ok: false, reason: 'unreachable' });
     }
     vi.stubGlobal('fetch', vi.fn(async () => {
       throw new TypeError('network');

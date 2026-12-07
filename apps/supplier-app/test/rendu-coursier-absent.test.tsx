@@ -48,6 +48,7 @@ const ECHEC = "Ça n'a pas marché. Réessayez.";
 const EN_COURSE = 'Ce coursier a encore une course ou un colis. Son code ne peut pas changer avant la fin.';
 const LEAD = 'Un coursier a déjà vérifié ce colis chez le fournisseur.';
 const PLUS_LIBRE = 'Ce coursier n’est plus libre. Choisissez-en un autre.';
+const CHANGEE = 'Cette course avait déjà changé. Voici le tableau à jour.';
 
 type Absent = 'annule' | 'rien' | 'scelle' | 'muet' | 'cle';
 
@@ -182,13 +183,18 @@ function sera(init: { absent: Absent[]; confiee: boolean }): { routes: Route[] }
   };
 }
 
-/** His order book's door: `ok` clears, `panne` is an outage (no answer the door would give). */
-function carnet(reponses: ('ok' | 'panne')[]): Route {
+type Nomme = 'unknown_order' | 'commande_finie' | 'past_stall';
+
+/** His order book's door: `ok` clears, `panne` is an outage (no answer the door would give), a name is the door's own refusal. */
+function carnet(reponses: ('ok' | 'panne' | Nomme)[]): Route {
   const suite = [...reponses];
   return (path, body) => {
     if (path !== '/fulfillment/order/coursier-absent') return null;
     if (typeof body?.['orderId'] !== 'string' || Object.keys(body).length !== 1) return { status: 400, json: { ok: false, reason: 'malformed' } };
-    return (suite.shift() ?? 'ok') === 'ok' ? { status: 200, json: { ok: true, orderIds: [body['orderId'] as string] } } : { status: 503, json: {} };
+    const r = suite.shift() ?? 'ok';
+    if (r === 'ok') return { status: 200, json: { ok: true, orderIds: [body['orderId'] as string] } };
+    if (r === 'panne') return { status: 503, json: {} };
+    return { status: r === 'unknown_order' ? 404 : 409, json: { ok: false, reason: r } };
   };
 }
 
@@ -208,6 +214,31 @@ async function jusquaVerifie(screen: Screen): Promise<void> {
   await screen.press('Reprendre');
   await screen.press('Non, reprendre la course');
   expect(screen.shows(VERIFIE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+}
+
+/** Séra says yes, his book does not answer; he leaves the desk and comes back. */
+async function retourApresPanne(): Promise<Screen> {
+  const screen = await mountEcran(<SZoneCoursiers />);
+  await screen.settle();
+  await jusquaVerifie(screen);
+  await screen.press(BOUTON);
+  await screen.press(BOUTON);
+  await screen.settle();
+  expect(screen.shows(ECHEC), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+  screen.unmount();
+  const retour = await mountEcran(<SZoneCoursiers />);
+  await retour.settle();
+  return retour;
+}
+
+/** The desk opened afresh: nothing of « le coursier ne revient pas » waits on it. */
+async function plusRienEnAttente(): Promise<void> {
+  const encore = await mountEcran(<SZoneCoursiers />);
+  await encore.settle();
+  expect(encore.shows(ECHEC), `On screen: ${JSON.stringify(encore.texts())}`).toBe(false);
+  expect(encore.shows(BOUTON)).toBe(false);
+  expect(encore.canPress('Réessayer')).toBe(false);
+  encore.unmount();
 }
 
 describe('« Le coursier ne revient pas » on the riders desk', () => {
@@ -334,6 +365,55 @@ describe('« Le coursier ne revient pas » on the riders desk', () => {
     screen.unmount();
   });
 
+  it('Séra said yes, his book did not answer, and he left the desk: back on it, the order waits under the name of the act, and « Réessayer » asks his book alone until it is done', async () => {
+    const { routes } = sera({ absent: ['annule'], confiee: true });
+    const w = wire([...routes, carnet(['panne', 'panne', 'ok'])]);
+    const retour = await retourApresPanne();
+    const seraAbs = () => w.calls.filter((c) => c.path === '/ops/course/coursier-absent');
+    const livre = () => w.calls.filter((c) => c.path === '/fulfillment/order/coursier-absent');
+
+    expect(retour.shows('Aucune course sur le tableau.'), 'Séra took the course back: its row is gone').toBe(true);
+    expect(retour.shows(BOUTON), `On screen: ${JSON.stringify(retour.texts())}`).toBe(true);
+    expect(retour.canPress(BOUTON), 'the act is named, never offered again').toBe(false);
+    expect(retour.shows('ord-paye')).toBe(true);
+    expect(retour.shows(ECHEC)).toBe(true);
+    expect(retour.canPress('Réessayer')).toBe(true);
+
+    await retour.press('Réessayer');
+    await retour.settle();
+    expect(retour.shows(ECHEC), 'his book still did not answer: it waits').toBe(true);
+    expect(retour.canPress('Réessayer')).toBe(true);
+    await retour.press('Réessayer');
+    await retour.settle();
+    expect(seraAbs().length, 'Séra is never asked again').toBe(1);
+    expect(livre().map((c) => c.body)).toEqual([{ orderId: 'ord-paye' }, { orderId: 'ord-paye' }, { orderId: 'ord-paye' }]);
+    expect(livre()[2]!.headers['authorization'], 'his console key').toBe(`Bearer ${CLE_OPS}`);
+    expect(retour.shows(FAIT), `On screen: ${JSON.stringify(retour.texts())}`).toBe(true);
+    expect(retour.shows(ECHEC)).toBe(false);
+    retour.unmount();
+    await plusRienEnAttente();
+  });
+
+  it('back on the desk, his book answers that the order has moved on: it leaves the desk, which says the course had changed and reads the board again', async () => {
+    for (const nom of ['past_stall', 'commande_finie', 'unknown_order'] as const) {
+      storage({ 'boutik.coursiers.cle': CLE_SERA, 'boutik.operateur.cle': CLE_OPS });
+      const { routes } = sera({ absent: ['annule'], confiee: true });
+      const w = wire([...routes, carnet(['panne', nom])]);
+      const retour = await retourApresPanne();
+      expect(retour.canPress('Réessayer'), nom).toBe(true);
+      const lectures = w.calls.filter((c) => c.path === '/ops/board').length;
+      await retour.press('Réessayer');
+      await retour.settle();
+      expect(retour.shows(CHANGEE), `${nom}. On screen: ${JSON.stringify(retour.texts())}`).toBe(true);
+      expect(retour.shows(ECHEC), nom).toBe(false);
+      expect(retour.shows(FAIT), nom).toBe(false);
+      expect(w.calls.filter((c) => c.path === '/ops/board').length, `${nom}: the BOARD is asked again`).toBeGreaterThan(lectures);
+      expect(w.calls.filter((c) => c.path === '/ops/course/coursier-absent').length, nom).toBe(1);
+      retour.unmount();
+      await plusRienEnAttente();
+    }
+  });
+
   it('Séra refuses the key: the desk goes back to the key door, and his book is not asked', async () => {
     const { routes } = sera({ absent: ['cle'], confiee: true });
     const w = wire([...routes, carnet(['ok'])]);
@@ -446,6 +526,36 @@ describe('Confier: the course was checked at the supplier and not sealed', () =>
     await screen.settle();
     expect(screen.shows('Course confiée à Awa'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     screen.unmount();
+  });
+
+  it('Séra said yes, his book did not answer, and he gave the course to another rider: the riders desk keeps the order waiting, and « Réessayer » there finishes it in his book alone', async () => {
+    const { routes } = sera({ absent: ['annule'], confiee: false });
+    const w = wire([...routes, carnet(['panne', 'ok'])]);
+    const screen = await mountEcran(<ConfierCoursier row={ROW} buyer={BUYER} />);
+    await screen.settle();
+    await screen.press('Confier à Awa');
+    await screen.settle();
+    await screen.press(BOUTON);
+    await screen.press(BOUTON);
+    await screen.settle();
+    expect(screen.shows(ECHEC), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    await screen.press('Confier à Awa');
+    await screen.settle();
+    expect(screen.shows('Course confiée à Awa'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    screen.unmount();
+
+    const bureau = await mountEcran(<SZoneCoursiers />);
+    await bureau.settle();
+    expect(bureau.shows(BOUTON), `On screen: ${JSON.stringify(bureau.texts())}`).toBe(true);
+    expect(bureau.canPress(BOUTON)).toBe(false);
+    expect(bureau.shows(ECHEC)).toBe(true);
+    await bureau.press('Réessayer');
+    await bureau.settle();
+    expect(w.calls.filter((c) => c.path === '/ops/course/coursier-absent').length, 'Séra is never asked again').toBe(1);
+    expect(w.calls.filter((c) => c.path === '/fulfillment/order/coursier-absent').map((c) => c.body)).toEqual([{ orderId: 'ord-paye' }, { orderId: 'ord-paye' }]);
+    expect(bureau.shows(FAIT), `On screen: ${JSON.stringify(bureau.texts())}`).toBe(true);
+    bureau.unmount();
+    await plusRienEnAttente();
   });
 
   it('every other refused assign keeps « Ce coursier n\'est plus libre »', async () => {
