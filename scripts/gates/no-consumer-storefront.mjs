@@ -147,6 +147,8 @@ if (isMainModule) runScanGate({
     { file: 'services/offer-service/test/journal-fautes.test.ts', pattern: 'storefront', ruling: 'the Shop+ delivery outbox’s fixed name the fault line carries (JOURNAL-SERVICES-1)' },
     { file: 'services/offer-service/test/journal-requetes.e2e.test.ts', pattern: 'storefront', ruling: 'the Shop+ delivery binding the log walk constructs, and the outbox name its line carries (JOURNAL-SERVICES-1)' },
     { file: 'services/offer-service/test/retrait-paye.e2e.test.ts', pattern: 'storefront', ruling: 'the STOREFRONT service binding the refusal fact rides, asked what it received (RETRAIT-PAYE-1)' },
+    { file: 'services/offer-service/test/annuler-colis-pret.e2e.test.ts', pattern: 'storefront', ruling: 'the STOREFRONT service binding the cancel after « prêt » rides to Shop+, asked what it received' },
+    { file: 'apps/supplier-app/test/annuler-apres-pret.e2e.test.ts', pattern: 'storefront', ruling: 'Shop+’s progress door as a service binding, its answer as Shop+ gives it, in the cancel seam beside the real Séra' },
     { file: 'apps/supplier-app/test/rendu-retrait-paye.e2e.test.tsx', pattern: 'storefront', ruling: 'the STOREFRONT service binding the refusal fact rides, in the Commandes screen walk on the real offer Worker (RETRAIT-PAYE-1)' },
     { file: 'apps/supplier-app/test/rendu-retrait-paye.e2e.test.tsx', pattern: 'checkout-route', ruling: 'the Commandes screen’s walk over the dispatch/gains/dlq wires, certified stand-ins (RETRAIT-PAYE-1)' },
     { file: 'apps/supplier-app/test/rendu-a-verifier-paiements.test.tsx', pattern: 'checkout-route', ruling: 'the Commandes screen’s walk over the dispatch/gains/dlq wires: the « À vérifier » lines for Shop+’s payment checks (BUREAU-SUIT-1)' },

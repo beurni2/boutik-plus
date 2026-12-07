@@ -2106,8 +2106,8 @@ export class FulfillmentDO {
       const refus = (): Response => Response.json({ ok: false, reason: 'one_open_order' }, { status: 409 });
       if (siennes.some((id) => id !== orderId && !commandeFinie(marques, id))) return refus();
       const key = `${RETENUE_PREFIX}${supplierId}`;
-      const retenue = await this.state.storage.get<RetenueRecord>(key);
-      const vive = retenue !== undefined && Date.parse(retenue.expiresAt) > Date.now() ? retenue : undefined;
+      const place = await this.state.storage.get<RetenueRecord>(key);
+      const vive = place !== undefined && Date.parse(place.expiresAt) > Date.now() ? place : undefined;
       // A set-aside unit whose order is paid is counted by its order above, never twice.
       if (vive !== undefined && vive.orderId !== orderId && !siennes.includes(vive.orderId)) return refus();
       await this.state.storage.put(key, { orderId, reservationId, expiresAt } satisfies RetenueRecord);
