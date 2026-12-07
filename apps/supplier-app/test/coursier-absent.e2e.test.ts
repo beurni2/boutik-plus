@@ -146,7 +146,7 @@ async function saCarte(svc: FournisseurServicePort, orderId: string): Promise<st
 }
 /** SÉRA'S BOOK: the rider's own session, what Séra released to his phone. */
 async function moi(codeRider: string): Promise<Json> {
-  const r = await rider('/rider/moi', codeRider);
+  const r = await appel(logistics, `${SERA_BASE}/rider/moi`, codeRider);
   expect(r.status).toBe(200);
   const a = (r.json['rider'] as Json)['assignment'] as Json | null;
   expect(a, 'the rider has no course on his session').not.toBeNull();
