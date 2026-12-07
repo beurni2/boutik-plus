@@ -13,9 +13,9 @@
     "pretest": "pnpm --filter @boutik/media-service bundle:worker && pnpm --filter @boutik/offer-service bundle:worker"
   },
   "dependencies": {
-    "@platform/i18n": "git+https://github.com/beurni2/platform-contracts.git#806efdf75d915f7409dd717fd8b4e621685e7a98&path:packages/i18n",
-    "@platform/ui-tokens": "git+https://github.com/beurni2/platform-contracts.git#806efdf75d915f7409dd717fd8b4e621685e7a98&path:packages/ui-tokens",
-    "@platform/taxonomy": "git+https://github.com/beurni2/platform-contracts.git#806efdf75d915f7409dd717fd8b4e621685e7a98&path:packages/taxonomy",
+    "@platform/i18n": "git+https://github.com/beurni2/platform-contracts.git#7650b3121935cdddd1e944c95fb8744a6dbf32a0&path:packages/i18n",
+    "@platform/ui-tokens": "git+https://github.com/beurni2/platform-contracts.git#7650b3121935cdddd1e944c95fb8744a6dbf32a0&path:packages/ui-tokens",
+    "@platform/taxonomy": "git+https://github.com/beurni2/platform-contracts.git#7650b3121935cdddd1e944c95fb8744a6dbf32a0&path:packages/taxonomy",
     "expo": "~57.0.20",
     "expo-camera": "~57.0.4",
     "expo-crypto": "~57.0.2",
@@ -35,7 +35,7 @@
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",
-    "@platform/recorded-answers": "git+https://github.com/beurni2/platform-contracts.git#806efdf75d915f7409dd717fd8b4e621685e7a98&path:packages/recorded-answers",
+    "@platform/recorded-answers": "git+https://github.com/beurni2/platform-contracts.git#7650b3121935cdddd1e944c95fb8744a6dbf32a0&path:packages/recorded-answers",
     "@types/react": "~19.2.2",
     "@types/react-test-renderer": "^19.1.0",
     "babel-preset-expo": "~57.0.10",
