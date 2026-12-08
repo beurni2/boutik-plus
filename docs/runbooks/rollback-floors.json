@@ -22,7 +22,7 @@
       "floor": {
         "sha": "4db55aa11f74bb360130cbbbc0f50c5dd7637672",
         "label": "media-deploy, batch 22",
-        "why": "The release that adds the private door for voice notes: an older one would leave every voice note stored since unreachable by the buyer page."
+        "why": "The release that adds the private door for voice notes: once Shop+ sends them through it, an older release would refuse every new voice note."
       },
       "known": []
     },
