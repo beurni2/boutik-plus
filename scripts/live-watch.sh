@@ -16,6 +16,13 @@
 # A page deployed before the stamp existed answers 404 there, which is red: it
 # cannot say what it was built from.
 #
+# The media service also answers how its last photo-bin sweep ended
+# (`corbeille: {issue, balayage}` on /health). WATCH_CORBEILLE=1 asks it: red
+# when the last sweep stopped short or threw, and red when the last outcome is
+# older than WATCH_CORBEILLE_MAX_H hours (default 30: one daily run plus slack)
+# — a sweep that stops running leaves its last « complet » behind forever. No
+# outcome yet (no run since the deploy, or the bucket unread) is said, not red.
+#
 # Prints only the service name, the canon, the two short commits and the
 # verdict — never the /health body (the repository is public).
 # Needs a checkout with main's history (fetch-depth: 0). WATCH_MAIN overrides
@@ -45,6 +52,20 @@ CANON="$(read_field canon)"
 # A version, or nothing: the watch never echoes free text from a live answer.
 [[ "$CANON" =~ ^[0-9A-Za-z.+-]{1,32}$ ]] || CANON="?"
 RELEASE="$(read_field release)"
+# The sweep's outcome as one word from a fixed set, and its age in whole hours:
+# nothing the live answer wrote is ever printed as it came.
+SWEEP=""
+if [ "${WATCH_CORBEILLE:-}" = "1" ]; then
+  SWEEP="$(node -e '
+    let c;
+    try { c = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).corbeille; } catch { process.stdout.write("illisible"); process.exit(0); }
+    if (c === undefined) { process.stdout.write("absent"); process.exit(0); }
+    const issue = c !== null && typeof c === "object" ? c.issue : undefined;
+    const t = c !== null && typeof c === "object" && typeof c.balayage === "string" ? Date.parse(c.balayage) : NaN;
+    if (!["complet", "coupe", "echec"].includes(issue) || !Number.isFinite(t)) { process.stdout.write("illisible"); process.exit(0); }
+    process.stdout.write(issue + " " + Math.floor((Date.now() - t) / 3600000));
+  ' "$BODY")"
+fi
 rm -f "$BODY"
 case "$RELEASE" in
   ''|dev) red "the live service names no release (built outside the pipeline)" ;;
@@ -53,8 +74,17 @@ esac
 LIVE_SHORT="${RELEASE:0:7}"
 git cat-file -e "${RELEASE}^{commit}" 2>/dev/null || red "the live release is not a commit of this repository"
 
-if git diff --quiet "$RELEASE" "$MAIN" -- "$@"; then
-  echo "$SERVICE: canon=${CANON:-?} live=$LIVE_SHORT main=${MAIN:0:7} — OK: live runs main (no difference in what it is built from)"
-  exit 0
+git diff --quiet "$RELEASE" "$MAIN" -- "$@" || red "main has changed what this service is built from since the live release — a deploy is owed"
+
+if [ "${WATCH_CORBEILLE:-}" = "1" ]; then
+  MAX_H="${WATCH_CORBEILLE_MAX_H:-30}"
+  read -r ISSUE AGE <<<"$SWEEP"
+  case "$ISSUE" in
+    absent) echo "$SERVICE: photo bin — no sweep outcome yet (no run since the deploy, or the bucket was not read)" ;;
+    complet) [ "$AGE" -le "$MAX_H" ] || red "the photo bin was last swept ${AGE} h ago — the daily sweep has stopped running" ;;
+    coupe) red "the last photo-bin sweep stopped at its page bound (${AGE} h ago) — old photos are piling up" ;;
+    echec) red "the last photo-bin sweep failed (${AGE} h ago)" ;;
+    *) red "the photo-bin sweep outcome cannot be read" ;;
+  esac
 fi
-red "main has changed what this service is built from since the live release — a deploy is owed"
+echo "$SERVICE: canon=${CANON:-?} live=$LIVE_SHORT main=${MAIN:0:7} — OK: live runs main (no difference in what it is built from)"
