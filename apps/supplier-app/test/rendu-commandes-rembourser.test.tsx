@@ -92,6 +92,9 @@ const ligneShop = (orderId: string, remboursement: unknown, phone: string | null
   zoneTo: 'Gounghin',
   remboursement,
   aVerifier: null,
+  refusParAcheteuse: false,
+  colis: null,
+  signalement: null,
 });
 
 beforeEach(() => {

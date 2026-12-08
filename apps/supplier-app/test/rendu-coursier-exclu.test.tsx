@@ -49,8 +49,9 @@ const ligne = (coursier: string, fournisseur: string) => `${coursier} ne porte j
 const AJOUTE = "C'est noté. Séra ne lui donnera plus de course de ce fournisseur.";
 const RETIRE = 'Retiré. Ce coursier peut de nouveau porter pour ce fournisseur.';
 const ECHEC = "Ça n'a pas marché. Réessayez.";
-const SANS_LISTE = "Pas de liste ici : votre clé n'est pas enregistrée sur cet appareil. Vous pouvez l'entrer dans l'onglet Opérations.";
-const LISTE_ECHEC = "On n'a pas pu lire la liste. Réessayez.";
+// Cut word for word from « publier.pour_sans_cle_hint » and « publier.pour_echec_hint », their apostrophes included.
+const SANS_LISTE = 'Pas de liste ici : votre clé n’est pas enregistrée sur cet appareil. Vous pouvez l’entrer dans l’onglet Opérations.';
+const LISTE_ECHEC = 'On n’a pas pu lire la liste. Réessayez.';
 const ROSTER_CHARGE = 'Un instant — on cherche vos fournisseurs…';
 const ROSTER_VIDE = 'Vous êtes seul fournisseur pour l’instant. Créez le code personnel d’un fournisseur et il apparaîtra ici.';
 

@@ -592,7 +592,7 @@ function NePorteJamaisPli({ cle, coursiers, onCleRefusee }: {
         <Text style={[CORPS, { marginTop: 12 }]}>{t('coursiers.chargement')}</Text>
       ) : section === 'echec' ? (
         <View style={{ marginTop: 12, gap: 8 }}>
-          <Text style={CORPS}>{t('coursiers.echec')}</Text>
+          <Text style={CORPS}>{t('coursiers.acte_echoue')}</Text>
           <BtnGhost label={t('coursiers.reessayer')} onPress={basculer} />
         </View>
       ) : section !== null ? (

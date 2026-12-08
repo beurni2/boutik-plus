@@ -324,7 +324,7 @@ describe('R4 — « Retirer les commandes finies » on a tab where one order is 
     ok: true, exists: true, orderId, state: 'confirmed', createdAt: T0,
     contact: { phone: '70123456', quartier: 'Gounghin', repere: 'Face à la pharmacie' },
     productVersionId: orderId === 'ord-r4-annulee' ? 'pv-r4-pagne' : 'pv-r4-robe', zoneTo: 'Gounghin',
-    remboursement: { etat: 'en_cours' }, aVerifier: null,
+    remboursement: { etat: 'en_cours' }, aVerifier: null, refusParAcheteuse: false, colis: null, signalement: null,
   });
   const shop: Route[] = [
     (path) => (path === '/checkout/gains' ? { status: 200, json: { ok: true, gains: [] } } : null),

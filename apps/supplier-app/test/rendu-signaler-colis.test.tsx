@@ -10,7 +10,9 @@ import { SCommandesReel } from '../src/commandes/screen';
  * bag of several articles) is ONE fault. So on his « Commandes » Incidents:
  *   · « Signaler » shows once for the whole bag, and only where Shop+ says
  *     she refused it and nothing is recorded for that bag yet;
- *   · a Shop+ that does not say (an older one) shows no « Signaler » at all;
+ *   · a row that does not say she refused it shows no « Signaler » at all
+ *     (an older Shop+'s row, a form its door no longer gives, is proven on
+ *     the port in `signaler-sac-port.test.ts`);
  *   · once a fault is recorded for the bag, the card says so and offers
  *     « Annuler ce signalement », one tap, for a fault recorded by mistake;
  *   · each answer of Shop+'s doors is said in his words, never folded into
@@ -26,8 +28,7 @@ import { SCommandesReel } from '../src/commandes/screen';
  * `POST /checkout/dispatch/{orderId}/refusal/cancel`, which answers 200
  * `{ok, cancelled, orderId, record}` (plus `replay: true` on a replay) or 404
  * `nothing_recorded`. The harness holds every
- * Shop+ answer to the forms Shop+'s own suite recorded: until those forms are
- * recorded in the canon, this walk is refused by that check too.
+ * Shop+ answer to the forms Shop+'s own suite recorded.
  *
  * Only `fetch` and storage are doubled. Bound: nothing here claims how
  * anything LOOKS.
@@ -57,13 +58,13 @@ const livre = (orderId: string, productName: string, colis?: typeof SAC) => ({
   ...(colis !== undefined ? { colis } : {}),
 });
 
-type Champs = { refusParAcheteuse?: boolean; colis?: typeof SAC | null; signalement?: { orderId: string; reason: string } | null };
-/** A key-C row: her refund under way puts the order in Incidents. `champs` absent = an older Shop+. */
-const dispatch = (orderId: string, champs: Champs | null) => ({
+type Champs = { refusParAcheteuse: boolean; colis: typeof SAC | null; signalement: { orderId: string; reason: string } | null };
+/** A key-C row: her refund under way puts the order in Incidents. */
+const dispatch = (orderId: string, champs: Champs) => ({
   ok: true, exists: true, orderId, state: 'confirmed', createdAt: '2026-12-02T07:00:00.000Z',
   contact: { phone: '70 00 00 00', quartier: 'Zogona', repere: "À l'échangeur, portail vert" },
   productVersionId: `pv-${orderId}`, zoneTo: 'Ouagadougou', remboursement: { etat: 'en_cours' }, aVerifier: null,
-  ...(champs ?? {}),
+  ...champs,
 });
 
 type Annulation = { status: number; json: Record<string, unknown> } | 'coupe';
@@ -137,13 +138,6 @@ describe('« Signaler » shows once per bag, and only where she refused it', () 
     expect(screen.canPress(SIGNALER), 'a fault offered against her for a refusal that was not hers').toBe(false);
     screen.unmount();
   });
-
-  it('a Shop+ that does not say whether she refused it (an older one) gets no « Signaler »', async () => {
-    const { screen } = await ouvrir({ livre: [livre('s2', 'Tissu')], lignes: [dispatch('s2', null)] }, 'Tissu');
-    expect(screen.shows('Tissu'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
-    expect(screen.canPress(SIGNALER), 'offered on a row that does not say she refused it').toBe(false);
-    screen.unmount();
-  });
 });
 
 describe('the refusal door\'s answers, each in his words', () => {
@@ -211,7 +205,10 @@ describe('a fault recorded for the bag: said, and « Annuler ce signalement », 
   });
 
   it('the same cancel arriving twice (a replay): said as cancelled', async () => {
-    const { screen } = await ouvrir(ENREGISTRE({ status: 200, json: { ...ANNULEE, replay: true } }), 'Pagne wax');
+    // Shop+'s replay gives her record as it stands after the cancel: worked
+    // out again from the faults still standing, so no fault's reason is on it.
+    const REJOUEE = { ...ANNULEE, record: { state: 'allowed', buyerRefusalCount: 0, buyerRiskState: 'none', requiredDeposit: 0 }, replay: true };
+    const { screen } = await ouvrir(ENREGISTRE({ status: 200, json: REJOUEE }), 'Pagne wax');
     await screen.press(ANNULER);
     await screen.settle();
     expect(screen.shows(ANNULE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
@@ -228,7 +225,7 @@ describe('a fault recorded for the bag: said, and « Annuler ce signalement », 
 
   for (const [nom, annulation] of [
     ['an unknown order (or a Shop+ with no cancel door)', { status: 404, json: { ok: false, reason: 'not_found' } }],
-    ['Shop+ down', { status: 503, json: { ok: false, reason: 'ladder_unavailable' } }],
+    ['Shop+ down', { status: 503, json: { ok: false } }],
     ['no answer', 'coupe'],
   ] as const) {
     it(`${nom}: « pas de réponse », and the cancel is still there to try again`, async () => {
@@ -255,6 +252,57 @@ describe('a fault recorded for the bag: said, and « Annuler ce signalement », 
     await screen.settle();
     expect(screen.shows("Cette clé n'est pas la bonne."), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.canPress('Ouvrir'), 'no way back to type the key').toBe(true);
+    screen.unmount();
+  });
+});
+
+describe('he retires one article of a bag she refused: the article still on his screen carries « Signaler »', () => {
+  it('the bag\'s first article retired, its second offers « Signaler », wired to Shop+ for that order', async () => {
+    const revenu = (orderId: string, productName: string) => {
+      const l = livre(orderId, productName, SAC);
+      return { ...l, fulfillment: { ...l.fulfillment, returnedAt: '2026-12-02T12:00:00.000Z' } };
+    };
+    const m: Monde = {
+      livre: [revenu('c1', 'Pagne wax'), revenu('c2', 'Sac en cuir')],
+      lignes: SAC_REFUSE().lignes,
+      refus: {
+        status: 200,
+        json: {
+          ok: true, escalated: false, rung: 'first_fault_recorded',
+          record: { state: 'allowed', buyerRefusalCount: 1, buyerRiskState: 'watch', requiredDeposit: 0, reason: 'change_of_mind' },
+        },
+      },
+    };
+    // The book's retire door, as the real one answers an order back in his
+    // hands: it leaves the book, and the next read no longer holds it.
+    const retirer: Route = (path, body) => {
+      if (path !== '/fulfillment/order/retirer') return null;
+      m.livre = m.livre.filter((o) => o['orderId'] !== body?.['orderId']);
+      return { status: 200, json: { ok: true, status: 'retire', orderId: String(body?.['orderId']) } };
+    };
+    const fil = wire([retirer, ...routes(m)]);
+    const screen = await mountEcran(<SCommandesReel />);
+    await screen.settle();
+    await screen.press('Incidents');
+    await screen.settle();
+    await screen.press('Pagne wax');
+    await screen.settle();
+    expect(screen.canPress(SIGNALER), `the bag offers no « Signaler ». On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+
+    await screen.press('Retirer cette commande');
+    await screen.press('Oui, retirer');
+    await screen.settle();
+    expect(fil.calls.filter((c) => c.path === '/fulfillment/order/retirer').map((c) => c.body)).toEqual([{ orderId: 'c1' }]);
+
+    await screen.press('Sac en cuir');
+    await screen.settle();
+    expect(screen.canPress(SIGNALER), `the bag lost « Signaler » with the article he retired. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    await screen.press(SIGNALER);
+    await screen.press(CHANGE_AVIS);
+    await screen.settle();
+    expect(fil.calls.filter((c) => c.path.endsWith('/refusal')).map((c) => ({ path: c.path, body: c.body })))
+      .toEqual([{ path: '/checkout/dispatch/c2/refusal', body: { reason: 'change_of_mind' } }]);
+    expect(screen.shows("C'est noté."), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     screen.unmount();
   });
 });

@@ -101,6 +101,25 @@ type Read =
   /** CROISSANCE-1 — `incomplet`: the page cap stopped the book's read (said on screen). */
   | { kind: 'ok'; orders: readonly PaidOrderRow[]; contacts: readonly SupplierContact[]; incomplet?: boolean };
 
+/**
+ * Founder choices 14 and 16 — ONE DOORSTEP, ONE FAULT. The bag's card for
+ * « Signaler » (and for taking a fault back) is its first article Séra
+ * recorded as refused by her, as Shop+ says it, among the orders on his
+ * screen: an article he retired is not a card he can open. An order Shop+
+ * does not say that of gets none.
+ */
+export function carteDuSac(
+  livraisons: ReadonlyMap<string, LivraisonRow>,
+  surSonEcran: readonly { readonly orderId: string }[],
+  orderId: string,
+): boolean {
+  const l = livraisons.get(orderId);
+  if (l?.refusParAcheteuse !== true) return false;
+  return (l.colis?.orderIds ?? [orderId]).find(
+    (id) => livraisons.get(id)?.refusParAcheteuse === true && surSonEcran.some((o) => o.orderId === id),
+  ) === orderId;
+}
+
 export function SCommandesReel() {
   const [cle, setCle] = useState<string | null>(() => readStoredOpsKey());
   const service = useMemo(() => resolveOperationsService(), []);
@@ -369,18 +388,8 @@ function LivreCommandes({
   const aVerifier = typeof livraisons === 'object'
     ? aVerifierCommandes(livraisons, new Set(read.orders.map((o) => o.orderId)))
     : null;
-  /**
-   * Founder choices 14 and 16 — ONE DOORSTEP, ONE FAULT. The bag's card for
-   * « Signaler » (and for taking a fault back) is its first article Séra
-   * recorded as refused by her, as Shop+ says it; an order Shop+ does not say
-   * that of gets none.
-   */
-  const porteDuSac = (orderId: string): boolean => {
-    if (typeof livraisons !== 'object') return false;
-    const l = livraisons.get(orderId);
-    if (l?.refusParAcheteuse !== true) return false;
-    return (l.colis?.orderIds ?? [orderId]).find((id) => livraisons.get(id)?.refusParAcheteuse === true) === orderId;
-  };
+  const porteDuSac = (orderId: string): boolean =>
+    typeof livraisons === 'object' && carteDuSac(livraisons, read.orders, orderId);
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }} showsVerticalScrollIndicator={false}>

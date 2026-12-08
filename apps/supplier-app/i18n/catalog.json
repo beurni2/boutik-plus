@@ -3517,13 +3517,13 @@
   },
   {
     "key": "coursiers.exclu_sans_liste",
-    "fr": "Pas de liste ici : votre clé n'est pas enregistrée sur cet appareil. Vous pouvez l'entrer dans l'onglet Opérations.",
+    "fr": "Pas de liste ici : votre clé n’est pas enregistrée sur cet appareil. Vous pouvez l’entrer dans l’onglet Opérations.",
     "register": "neutral",
     "screenClass": "status"
   },
   {
     "key": "coursiers.exclu_liste_echec",
-    "fr": "On n'a pas pu lire la liste. Réessayez.",
+    "fr": "On n’a pas pu lire la liste. Réessayez.",
     "register": "neutral",
     "screenClass": "status"
   },

@@ -62,6 +62,9 @@ const ligne = (contact: unknown) => ({
   zoneTo: 'Gounghin',
   remboursement: null,
   aVerifier: null,
+  refusParAcheteuse: false,
+  colis: null,
+  signalement: null,
 });
 
 const routes = (contact: unknown): Route[] => [

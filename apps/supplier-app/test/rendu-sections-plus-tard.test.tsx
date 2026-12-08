@@ -1,0 +1,198 @@
+import React from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act } from 'react-test-renderer';
+import { mountEcran, storage, wire, wiredEnv, type Route, type Screen } from './rendu';
+import { avecLimite } from '../src/ui/limite-erreur';
+import { SOperations } from '../src/operations/screen';
+import { SZoneCoursiers } from '../src/coursiers/zone';
+
+/**
+ * ═══ RENDU-RÉEL — A SECTION THAT LOADS LATER COSTS ONLY ITSELF WHEN ITS FILE DOES NOT COME ═══
+ *
+ * Three parts of the founder's console are their own files, fetched after the
+ * console opens: « Colis perdu en route » (on every zone), the « Fonds » zone,
+ * and « Ne porte jamais pour ce fournisseur » on the riders desk. On a page
+ * opened with no network after a release, such a file may not come. Each walk:
+ *   · the file does not arrive: the console stays (the page's own boundary
+ *     never takes it over), the section says « Ça n'a pas marché. Réessayez. »
+ *     with « Réessayer », and the rest of the console is still his to use;
+ *   · « Réessayer », with the file back, loads the real section and he
+ *     reaches its next step.
+ *
+ * The console is mounted inside the page's own boundary, exactly as the page
+ * root mounts it (`avecLimite`, index.ts), so a throw that would replace the
+ * whole console shows here as « Recharger » — which the harness fails.
+ *
+ * ═══ BOUNDS OF THE ONE IMPORT DOUBLE (coordinator's ruling, as in
+ * rendu-fournisseur-flux-pret.test.tsx) ═══
+ * · It ONLY makes the load fail. Its factory throws the error a browser gives
+ *   when a lazily loaded file cannot be fetched; it never returns a module, so
+ *   no app code is replaced by a stand-in.
+ * · It is set in one walk only, and removed before the « Réessayer » tap,
+ *   which loads the real file.
+ * · Everything else is the harness's usual boundary: `fetch` and the browser
+ *   storage.
+ * · APPEARANCE: nothing.
+ */
+
+const PERDU = '../src/colis-perdu/section';
+const FONDS = '../src/fonds/zone';
+const EXCLUSIONS = '../src/coursiers/exclusions';
+const PANNE = (): never => {
+  throw new TypeError('Failed to fetch dynamically imported module');
+};
+
+const OPS = 'cle-ops';
+const ECHEC = "Ça n'a pas marché. Réessayez.";
+const REESSAYER = 'Réessayer';
+const OPERATIONS = 'Opérations';
+
+const PERDU_TITRE = 'Colis perdu en route';
+const PERDU_SENS = 'Vous seul le déclarez, et seulement quand un coursier a le colis en main.';
+const PERDU_PAS_RELIE = "Cette console n'est pas reliée à Séra. Aucun colis ne peut être déclaré perdu ici.";
+const FONDS_CLE = 'Clé du fonds';
+const FONDS_OUVRIR = 'Ouvrir le registre';
+
+const EXCLU_TITRE = 'Ne porte jamais pour ce fournisseur';
+const EXCLU_VIDE = "Aucun pour l'instant.";
+const LISTE_ARRIVEE = "La liste n'est pas arrivée.";
+
+async function attendre(screen: Screen, fait: () => boolean, quoi: string): Promise<void> {
+  for (let i = 0; i < 80 && !fait(); i += 1) {
+    await act(async () => { await new Promise((r) => setTimeout(r, 25)); });
+    await screen.settle();
+  }
+  expect(fait(), `${quoi} never happened. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+}
+
+afterEach(() => {
+  vi.doUnmock(PERDU);
+  vi.doUnmock(FONDS);
+  vi.doUnmock(EXCLUSIONS);
+  delete (globalThis as { fetch?: unknown }).fetch;
+  delete process.env['EXPO_PUBLIC_PROTECTION_BASE'];
+  delete process.env['EXPO_PUBLIC_SERA_LOGISTICS_BASE'];
+});
+
+describe('the console: « Colis perdu en route » and « Fonds » load after it opens', () => {
+  /** What the board reads, answered emptily: the board is not this walk's subject. */
+  const planche: Route[] = [
+    (path) => (path === '/fulfillment/orders' ? { status: 200, json: { ok: true, orders: [] } } : null),
+    (path) => (path === '/fulfillment/supplier-contacts' ? { status: 200, json: { ok: true, contacts: [] } } : null),
+    (path) => (path === '/fulfillment/supplier-codes' ? { status: 200, json: { ok: true, codes: [] } } : null),
+    (path, body) => (path === '/fulfillment/limite-provisoire' && body === null ? { status: 200, json: { ok: true, actif: true } } : null),
+  ];
+  const Console = avecLimite(SOperations);
+
+  beforeEach(() => {
+    wiredEnv();
+    // The fund's address is set, so the zone that loads opens on its own door.
+    process.env['EXPO_PUBLIC_PROTECTION_BASE'] = 'http://protection.test';
+    storage({ 'boutik.operateur.cle': OPS });
+  });
+
+  async function ouvrirConsole(): Promise<Screen> {
+    wire(planche);
+    const screen = await mountEcran(<Console opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    await screen.settle();
+    return screen;
+  }
+
+  it('« Colis perdu en route » does not arrive: the console stays, the section says so under its title, and « Réessayer » loads it', async () => {
+    vi.doMock(PERDU, PANNE);
+    const screen = await ouvrirConsole();
+    await attendre(screen, () => screen.shows(ECHEC), 'the section saying its load failed');
+
+    // The tree survived: his console is still there, and its doors still open.
+    expect(screen.shows(OPERATIONS), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.canPress('Fonds'), 'the zone chips went with the section').toBe(true);
+    // It is said where the section stands, under the section's own title.
+    expect(screen.shows(PERDU_TITRE), 'the failure line does not say which section failed').toBe(true);
+    expect(screen.shows(PERDU_SENS), 'the section claimed to have loaded').toBe(false);
+    expect(screen.canPress(REESSAYER), 'no way to try the load again').toBe(true);
+
+    vi.doUnmock(PERDU);
+    await screen.press(REESSAYER);
+    await attendre(screen, () => screen.shows(PERDU_SENS), 'the real section after « Réessayer »');
+    expect(screen.shows(PERDU_PAS_RELIE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(ECHEC), 'the failure line stayed after the section loaded').toBe(false);
+    screen.unmount();
+  }, 20_000);
+
+  it('« Fonds » does not arrive: the console stays, the zone says so, and « Réessayer » opens the fund\'s door', async () => {
+    const screen = await ouvrirConsole();
+    await attendre(screen, () => screen.shows(PERDU_SENS), 'the lost-parcel section, loaded for real');
+
+    vi.doMock(FONDS, PANNE);
+    await screen.press('Fonds');
+    await attendre(screen, () => screen.shows(ECHEC), 'the zone saying its load failed');
+    expect(screen.shows(OPERATIONS), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(PERDU_SENS), 'the lost-parcel section went with the zone').toBe(true);
+    expect(screen.canPress('Fournisseurs'), 'the other zones went with this one').toBe(true);
+    expect(screen.shows(FONDS_CLE), 'the zone claimed to have loaded').toBe(false);
+    expect(screen.canPress(REESSAYER), 'no way to try the load again').toBe(true);
+
+    vi.doUnmock(FONDS);
+    await screen.press(REESSAYER);
+    await attendre(screen, () => screen.canPress(FONDS_OUVRIR), 'the fund\'s door after « Réessayer »');
+    expect(screen.shows(FONDS_CLE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(ECHEC), 'the failure line stayed after the zone loaded').toBe(false);
+    screen.unmount();
+  }, 20_000);
+});
+
+describe('the riders desk: « Ne porte jamais pour ce fournisseur » loads when he opens it', () => {
+  const T = '2026-12-06T09:00:00.000Z';
+  const BOSS = {
+    riderId: 'rider-boss',
+    displayName: 'Boss',
+    phoneAlias: 'alias-rider-boss',
+    certified: true,
+    privacyAck: { ackAt: T, noticeVersion: 'privacy-notice.v1' },
+    shift: { status: 'on_shift', startedAt: T, confirmedBy: 'server' },
+    assignable: true,
+  };
+  const PLANCHE_VIDE = { queued: [], riders: [], assignments: [], aReprogrammer: [], enDeuxiemePassage: [], manifestes: {}, finDeService: {}, colisEnCourse: {} };
+
+  beforeEach(() => {
+    wiredEnv();
+    process.env['EXPO_PUBLIC_SERA_LOGISTICS_BASE'] = 'http://logistics.test';
+    storage({ 'boutik.coursiers.cle': 'cle-ops-test', 'boutik.operateur.cle': 'cle-ops-boutik' });
+  });
+
+  it('the section\'s file does not arrive: it says the act failed (not that a list did), and « Réessayer » opens the list Séra holds', async () => {
+    const lectures = { exclusions: 0 };
+    wire([
+      (path, body) => {
+        if (path !== '/ops/riders/exclusions' || body !== null) return null;
+        lectures.exclusions += 1;
+        return { status: 200, json: { ok: true, exclusions: [] } as never };
+      },
+      (path, body) => (path === '/ops/riders' && body === null ? { status: 200, json: { ok: true, riders: [BOSS] } as never } : null),
+      (path) => (path === '/ops/rider-codes' ? { status: 200, json: { ok: true, codes: [] } as never } : null),
+      (path) => (path === '/ops/board' ? { status: 200, json: { ok: true, board: PLANCHE_VIDE } as never } : null),
+      (path) =>
+        path === '/fulfillment/supplier-codes'
+          ? { status: 200, json: { ok: true, codes: [{ supplierId: 'F-0002', mintedAt: T, revelable: true }] } as never }
+          : null,
+      (path) => (path === '/fulfillment/supplier-contacts' ? { status: 200, json: { ok: true, contacts: [] } as never } : null),
+    ]);
+    const screen = await mountEcran(<SZoneCoursiers />);
+    await screen.settle();
+
+    vi.doMock(EXCLUSIONS, PANNE);
+    await screen.press(EXCLU_TITRE);
+    await attendre(screen, () => !screen.shows('Un instant…'), 'the section\'s load to end');
+    expect(screen.shows(ECHEC), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(LISTE_ARRIVEE), 'a load that failed said as a list that did not come').toBe(false);
+    expect(lectures.exclusions, 'Séra was asked with no section to show it').toBe(0);
+    expect(screen.canPress(REESSAYER), 'no way to try the load again').toBe(true);
+
+    vi.doUnmock(EXCLUSIONS);
+    await screen.press(REESSAYER);
+    await attendre(screen, () => screen.shows(EXCLU_VIDE), 'the list Séra holds, after « Réessayer »');
+    expect(lectures.exclusions, 'the list was never asked of Séra').toBe(1);
+    expect(screen.shows(ECHEC), 'the failure line stayed after the section loaded').toBe(false);
+    screen.unmount();
+  }, 20_000);
+});

@@ -10,8 +10,11 @@ import { Script } from 'node:vm';
  * apps/supplier-app/sw.template.js after a web export (both deploy workflows
  * run it between the export and the upload).
  *
- *   · PRECACHE = index.html + the scripts/styles index.html references + the
- *     font files: what the page needs to open with no network.
+ *   · PRECACHE = index.html + the scripts/styles index.html references +
+ *     every other script of the page + the font files: what the page needs
+ *     to open with no network. A section loaded later (`import()`) is its own
+ *     script, named by no tag in index.html; activation deletes the previous
+ *     release's cache, so a section not fetched here would not open offline.
  *   · VERSION  = sha-256 over every file the worker may serve (path + bytes),
  *     so any changed byte is a new worker and a fresh cache.
  *
@@ -47,7 +50,8 @@ if (referenced.length === 0 || missing.length > 0) {
   process.exit(1);
 }
 const fonts = served.filter((f) => /\.(ttf|otf|woff2?)$/i.test(f));
-const precache = ['index.html', ...referenced, ...fonts];
+const sections = served.filter((f) => /^_expo\/static\/js\/web\/[^/]+\.js$/.test(f) && !referenced.includes(f));
+const precache = ['index.html', ...referenced, ...sections, ...fonts];
 
 const hash = createHash('sha256');
 for (const f of served) {

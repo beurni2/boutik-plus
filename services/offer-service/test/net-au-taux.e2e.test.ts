@@ -169,6 +169,6 @@ describe('at a rate above 0, an offer that leaves him nothing leaves every selli
 
   it('no unit of it can be set aside for a buyer', async () => {
     const r = await appel('POST', '/fulfillment/stock-hold', { productVersionId: PV_SANS_NET, reservationId: 'res-net-1', orderId: 'ord-net-1' }, 'test-fulfillment-write-secret-net-taux');
-    expect(r.status, r.text).not.toBe(200);
+    expect({ status: r.status, reason: r.json['reason'] }, r.text).toEqual({ status: 409, reason: 'commission_leaves_no_net' });
   });
 });

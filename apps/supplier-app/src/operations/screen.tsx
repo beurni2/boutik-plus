@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { rafraichirQuandVisible } from '../ui/rafraichir';
 import { noterInacheve, oublierInacheve, produitsInacheves, type Inacheve } from './produits-inacheves';
 import { Pressable, ScrollView, Text, View } from 'react-native';
@@ -67,8 +67,51 @@ import { SAlertesSera } from '../alertes/section';
 import { mintCommandId } from '../offline/commandId';
 
 /** Founder choice 17 — two heavy sections load after the console opens, never in its first load. */
-const SZoneFonds = lazy(() => import('../fonds/zone').then((m) => ({ default: m.SZoneFonds })));
-const SColisPerdu = lazy(() => import('../colis-perdu/section').then((m) => ({ default: m.SColisPerdu })));
+const sectionFonds = (): Promise<typeof import('../fonds/zone')> => import('../fonds/zone');
+const sectionColisPerdu = (): Promise<typeof import('../colis-perdu/section')> => import('../colis-perdu/section');
+
+/**
+ * A section whose file comes after the console opens. A file that does not
+ * come (a page opened with no network after a release) costs that section
+ * only: it says so, and « Réessayer » asks for the file again — the riders
+ * desk's own pattern (`coursiers/zone.tsx`). `titre` names the section above
+ * the failure line when its title lives in the file that did not come.
+ */
+function SectionPlusTard<M>({ charger, attente, titre, children }: {
+  charger: () => Promise<M>;
+  attente: ReactNode;
+  titre?: string;
+  children: (m: M) => ReactNode;
+}) {
+  const [section, setSection] = useState<{ readonly m: M } | 'chargement' | 'echec'>('chargement');
+  const monte = useRef(true);
+  const demander = (): void => {
+    setSection('chargement');
+    charger().then(
+      (m) => { if (monte.current) setSection({ m }); },
+      () => { if (monte.current) setSection('echec'); },
+    );
+  };
+  useEffect(() => {
+    monte.current = true;
+    demander();
+    return () => { monte.current = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (section === 'chargement') return <>{attente}</>;
+  if (section === 'echec') {
+    return (
+      <Card variant="Llg" style={{ marginTop: 16, gap: 8 }}>
+        {titre !== undefined ? <Text style={role({ f: 'BG', w: 800, s: 17 }, P.ink)}>{titre}</Text> : null}
+        <Text style={role({ f: 'IS', w: 400, s: 13 }, P.sub)}>{t('coursiers.acte_echoue')}</Text>
+        <View style={{ alignItems: 'flex-start' }}>
+          <BtnGhost label={t('coursiers.reessayer')} onPress={demander} />
+        </View>
+      </Card>
+    );
+  }
+  return <>{children(section.m)}</>;
+}
 
 /**
  * CONSOLE-1 — « Opérations », the founder's board (founder directive
@@ -533,9 +576,9 @@ function SBoard({ service, opsKey, onBadKeyReset }: {
 
         {/* COLIS-PERDU — founder ruling 2026-11-27: next to the SOS alerts, in every zone,
             whatever the board's own read says (it answers on Séra's key, not this one). */}
-        <Suspense fallback={null}>
-          <SColisPerdu />
-        </Suspense>
+        <SectionPlusTard charger={sectionColisPerdu} attente={null} titre={t('perdu.titre')}>
+          {(m) => <m.SColisPerdu />}
+        </SectionPlusTard>
 
         {view.kind === 'loading' && (
           <View style={{ marginTop: 16 }}>
@@ -680,9 +723,12 @@ function SBoard({ service, opsKey, onBadKeyReset }: {
                console, three Workers). The zone owns its door, its read and
                its recording acts; it needs nothing from the board's read. ── */}
         {zone === 'fonds' && (
-          <Suspense fallback={<Text style={[role({ f: 'IS', w: 400, s: 13 }, P.sub), { marginTop: 16 }]}>{t('coursiers.chargement')}</Text>}>
-            <SZoneFonds />
-          </Suspense>
+          <SectionPlusTard
+            charger={sectionFonds}
+            attente={<Text style={[role({ f: 'IS', w: 400, s: 13 }, P.sub), { marginTop: 16 }]}>{t('coursiers.chargement')}</Text>}
+          >
+            {(m) => <m.SZoneFonds />}
+          </SectionPlusTard>
         )}
         {zone === 'coursiers' && <SZoneCoursiers />}
 

@@ -56,6 +56,9 @@ const ligne = {
   remboursement: null,
   aVerifier: null,
   contactMasque: true,
+  refusParAcheteuse: false,
+  colis: null,
+  signalement: null,
 };
 
 /** Refused at her door and brought back: it lands in Incidents. */

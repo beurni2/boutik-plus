@@ -46,6 +46,7 @@ const C2 = { ...BASE, orderId: 'c2', productVersionId: 'pv-c2', productName: 'Sa
 const dispatch = (orderId: string, remboursement: unknown, contact: unknown) => ({
   ok: true, exists: true, orderId, state: 'confirmed', createdAt: '2026-09-23T07:00:00.000Z',
   contact, productVersionId: `pv-${orderId}`, zoneTo: 'Ouagadougou', remboursement, aVerifier: null,
+  refusParAcheteuse: false, colis: null, signalement: null,
 });
 
 const LIBRE = {

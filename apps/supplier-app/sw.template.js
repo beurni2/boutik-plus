@@ -6,8 +6,9 @@
  *
  * Before this worker, the supplier page and the founder's console opened
  * without network on the browser's own error page. Now the shell — index.html,
- * the script it loads and the Faso Premium faces — is cached at the first
- * visit and answers ONLY when the network has already failed:
+ * the script it loads, every section that loads later (each its own script)
+ * and the Faso Premium faces — is cached at the first visit and answers ONLY
+ * when the network has already failed:
  *
  *   · NAVIGATIONS are NETWORK-FIRST. Online behaviour is byte-identical to
  *     before this worker existed; the cache speaks only on a network failure,
@@ -26,7 +27,8 @@
  *
  * This file is a TEMPLATE: scripts/web-offline-shell.mjs fills the two
  * placeholders below — the version (a hash over the served bytes) and the
- * precache list (index.html, what it references, the faces) — into
+ * precache list (index.html, what it references, every other script of the
+ * page, the faces) — into
  * <dist>/sw.js after every web export. The placeholder names appear nowhere
  * else in this file: the filler refuses a template where they do not appear
  * exactly once (Shop+'s lesson — a mention in a comment once swallowed the
