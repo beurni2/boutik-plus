@@ -276,7 +276,7 @@ describe('F-16 — « Envoyer la preuve » pressed for real: the proof goes, in 
     const defis = w.calls.filter((c) => c.path === '/fulfillment/ready/challenge');
     expect(defis, 'one code for the parcel, not one per article').toHaveLength(1);
     const defi = rang(w, '/fulfillment/ready/challenge');
-    expect(defi, 'no code was asked after the photo').toBeGreaterThan(photo);
+    expect(photo, 'the photo left before the code was asked').toBeGreaterThan(defi);
     const code = b.defis.get('ord-c1');
     expect(code).toBeDefined();
     for (const [o, pv] of [['ord-c1', 'pv-pagne'], ['ord-c2', 'pv-sandales']] as const) {
@@ -316,8 +316,8 @@ describe('F-16 — « Envoyer la preuve » pressed for real: the proof goes, in 
     await screen.settle();
     const retry = w.calls.slice(avant).filter((c) => c.path !== '/fulfillment/mine' && c.path !== '/offers/mine')
       .map((c) => `${c.path}${c.body?.['orderId'] !== undefined ? `:${String(c.body['orderId'])}` : ''}`);
-    // the ready pagne is named, refused by name, and sent no second « prêt »
-    expect(retry).toEqual(['/media', '/fulfillment/ready/challenge:ord-q1', '/fulfillment/ready/challenge:ord-q2', '/fulfillment/ready:ord-q2']);
+    // the ready pagne is named, refused by name, and sent no second « prêt »; the code comes before the photo
+    expect(retry).toEqual(['/fulfillment/ready/challenge:ord-q1', '/fulfillment/ready/challenge:ord-q2', '/media', '/fulfillment/ready:ord-q2']);
     expect(articles.every((a) => a.fulfillment.readyAt !== undefined), 'the bag was left half ready').toBe(true);
     expect(screen.shows('Prêt, preuve reçue'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     screen.unmount();
