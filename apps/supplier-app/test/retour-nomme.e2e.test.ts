@@ -284,6 +284,13 @@ async function colisALaPorte(svc: FournisseurServicePort, ids: readonly string[]
 
 /** The buyer cannot pay for this article at her door; the window runs out; the rider opens its return. */
 async function refuseeALaPorte(orderId: string, codeRider: string, codeScelleRetour: string, prefix: string): Promise<void> {
+  // Séra takes a money reason at a pay-at-door order only after her accord at the door, as the rider's phone sends it.
+  const accord = await riderCustody('/rider/door/inspection', codeRider, {
+    orderId, command_id: `${prefix}-insp-${orderId}`, inspectionCategory: 'uncategorised_conservative',
+    packageOpened: false, manufacturerSealOpened: false, custodySealIntact: true, buyerAccepts: true,
+    startedAt: T0, completedAt: T0, evidenceBundleId: `${prefix}-door-${orderId}`,
+  });
+  expect(accord.status, JSON.stringify(accord.json)).toBe(200);
   const refus = await riderCustody('/rider/door/refusal', codeRider, { orderId, command_id: `${prefix}-ref-${orderId}`, reasonCode: 'insufficient_balance' });
   expect(refus.json, JSON.stringify(refus.json)).toMatchObject({ ok: true, kind: 'window_opened' });
   const expire = await expirerALaPorte(custody, { orderId, command_id: `${prefix}-exp-${orderId}`, at: new Date(Date.now() + 16 * 60_000).toISOString() });
