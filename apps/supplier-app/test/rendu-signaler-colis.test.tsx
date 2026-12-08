@@ -23,7 +23,9 @@ import { SCommandesReel } from '../src/commandes/screen';
  * ⚠ THE SHOP+ STAND-IN SAYS WHAT SHOP+'S BATCH 23 SHAPES SAY:
  * `refusParAcheteuse`, `colis`, `signalement` on each row; the refusal
  * door's `422 not_refused_by_buyer` and `409 already_recorded_for_package`;
- * `POST /checkout/dispatch/{orderId}/refusal/cancel`. The harness holds every
+ * `POST /checkout/dispatch/{orderId}/refusal/cancel`, which answers 200
+ * `{ok, cancelled, orderId, record}` (plus `replay: true` on a replay) or 404
+ * `nothing_recorded`. The harness holds every
  * Shop+ answer to the forms Shop+'s own suite recorded: until those forms are
  * recorded in the canon, this walk is refused by that check too.
  *
@@ -182,6 +184,9 @@ describe('the refusal door\'s answers, each in his words', () => {
 });
 
 describe('a fault recorded for the bag: said, and « Annuler ce signalement », one tap', () => {
+  /** Her record as the refusal door's recorded answer gives it; the console reads nothing from it. */
+  const RECORD = { state: 'allowed', buyerRefusalCount: 1, buyerRiskState: 'watch', requiredDeposit: 0, reason: 'change_of_mind' };
+  const ANNULEE = { ok: true, cancelled: 'change_of_mind', orderId: 'c2', record: RECORD };
   const ENREGISTRE = (annulation: Annulation): Monde => ({
     livre: [livre('c1', 'Pagne wax', SAC), livre('c2', 'Sac en cuir', SAC)],
     lignes: [
@@ -192,7 +197,7 @@ describe('a fault recorded for the bag: said, and « Annuler ce signalement », 
   });
 
   it('the card says what was recorded, offers no second « Signaler », and one tap cancels it on the article that carries it', async () => {
-    const { screen, fil } = await ouvrir(ENREGISTRE({ status: 200, json: { status: 'cancelled' } }), 'Pagne wax');
+    const { screen, fil } = await ouvrir(ENREGISTRE({ status: 200, json: ANNULEE }), 'Pagne wax');
     expect(screen.shows(NOTE_COLIS), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.canPress(SIGNALER), 'a second « Signaler » beside a recorded fault').toBe(false);
     expect(screen.canPress(ANNULER)).toBe(true);
@@ -206,7 +211,7 @@ describe('a fault recorded for the bag: said, and « Annuler ce signalement », 
   });
 
   it('the same cancel arriving twice (a replay): said as cancelled', async () => {
-    const { screen } = await ouvrir(ENREGISTRE({ status: 200, json: { status: 'cancelled', replay: true } }), 'Pagne wax');
+    const { screen } = await ouvrir(ENREGISTRE({ status: 200, json: { ...ANNULEE, replay: true } }), 'Pagne wax');
     await screen.press(ANNULER);
     await screen.settle();
     expect(screen.shows(ANNULE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
@@ -223,7 +228,7 @@ describe('a fault recorded for the bag: said, and « Annuler ce signalement », 
 
   for (const [nom, annulation] of [
     ['an unknown order (or a Shop+ with no cancel door)', { status: 404, json: { ok: false, reason: 'not_found' } }],
-    ['Shop+ down', { status: 503, json: { ok: false } }],
+    ['Shop+ down', { status: 503, json: { ok: false, reason: 'ladder_unavailable' } }],
     ['no answer', 'coupe'],
   ] as const) {
     it(`${nom}: « pas de réponse », and the cancel is still there to try again`, async () => {

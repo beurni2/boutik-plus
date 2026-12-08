@@ -556,9 +556,10 @@ export function resolveRefusService(): RefusServicePort | null {
         return { ok: false, reason: 'unreachable' };
       }
       if (res.status === 401) return { ok: false, reason: 'bad_key' };
-      const corps = (await res.json().catch(() => null)) as { status?: unknown; reason?: unknown } | null;
-      // Cancelled now, or a replay of a cancel already done: the same truth.
-      if (res.status === 200 && corps?.status === 'cancelled') return { ok: true };
+      const corps = (await res.json().catch(() => null)) as { ok?: unknown; cancelled?: unknown; reason?: unknown } | null;
+      // Cancelled now, or a replay of a cancel already done (`replay: true`):
+      // the same truth. `cancelled` names the reason that was taken back.
+      if (res.status === 200 && corps?.ok === true && typeof corps.cancelled === 'string') return { ok: true };
       // Nothing recorded any more: already taken back.
       if (res.status === 404 && corps?.reason === 'nothing_recorded') return { ok: true };
       return { ok: false, reason: 'unreachable' };
