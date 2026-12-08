@@ -15,7 +15,7 @@ Every live part has a **floor**: the oldest release that reads everything the se
 | Live part | Floor | Why |
 | --- | --- | --- |
 | `offer-service` | offer-deploy 62 (`e3d95cd`) | The oldest offer release that reads every product, order and supplier record the service may have stored. |
-| `media-service` | the batch 22 release that adds the private voice-note door (written at integration) | Below it, the door Shop+ uses to send voice notes is gone. |
+| `media-service` | media-deploy, batch 22: the first release built from `4db55aa`, which adds the private voice-note door | Below it, the door Shop+ uses to send voice notes is gone. |
 | `boutik-plus-web` (the founder console) | web-deploy 106 (`5f987ed`) | The console released with the services now live. |
 | `boutik-plus-fournisseur` (the supplier page) | fournisseur-web-deploy 34 (`5f987ed`) | The supplier page released with the services now live. |
 

@@ -20,8 +20,8 @@
     "media-service": {
       "kind": "worker",
       "floor": {
-        "sha": "TO-BE-SET-AT-INTEGRATION",
-        "label": "media-deploy",
+        "sha": "4db55aa11f74bb360130cbbbc0f50c5dd7637672",
+        "label": "media-deploy, batch 22",
         "why": "The release that adds the private door for voice notes: an older one would leave every voice note stored since unreachable by the buyer page."
       },
       "known": []

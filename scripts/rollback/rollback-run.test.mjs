@@ -64,10 +64,10 @@ test('the decision and its table are the shared files, byte for byte', () => {
 const FLOORS = 'docs/runbooks/rollback-floors.json';
 const lesFloors = () => JSON.parse(lire(FLOORS));
 
-/** What the founder approved (batch 22). The media floor is written at integration. */
+/** What the founder approved (batch 22). The media floor is the commit that adds the private door for voice notes. */
 const APPROUVES = {
   'offer-service': { kind: 'worker', sha: 'e3d95cdf61dc43dab3bac3b903104b8b80ebf9d8', label: 'offer-deploy 62' },
-  'media-service': { kind: 'worker' },
+  'media-service': { kind: 'worker', sha: '4db55aa11f74bb360130cbbbc0f50c5dd7637672', label: 'media-deploy, batch 22' },
   'boutik-plus-web': { kind: 'pages', sha: '5f987ed66891a17d4804ed5e64726d93a7bea0a2', label: 'web-deploy 106' },
   'boutik-plus-fournisseur': { kind: 'pages', sha: '5f987ed66891a17d4804ed5e64726d93a7bea0a2', label: 'fournisseur-web-deploy 34' },
 };
@@ -108,8 +108,7 @@ describe('the floors file', () => {
     for (const service of ['media-service', 'boutik-plus-web', 'boutik-plus-fournisseur']) assert.deepEqual(f.services[service].known, [], service);
   });
 
-  // Red until the coordinator writes the media floor at integration: a floor
-  // that is not a commit lets no release of that service be chosen.
+  // A floor that is not a commit lets no release of that service be chosen.
   test('every floor is a real commit, never a placeholder', () => {
     const f = lesFloors();
     for (const [service, s] of Object.entries(f.services)) {
@@ -661,7 +660,7 @@ describe('rollback.yml, run: the offer Worker', () => {
       [`POST ${BASCULE_MEDIA}?force=true`]: [BASCULE_OK],
       [`GET https://media.exemple/health`]: [[200, { release: leBanc().c3, canon: '3.37.0' }]],
     });
-    // A bench floor for the media Worker: its real one is written at integration.
+    // A bench floor for the media Worker, standing in for the real one.
     const banc = leBanc();
     const floors = JSON.parse(readFileSync(join(banc.depot, FLOORS), 'utf8'));
     const avant = JSON.stringify(floors);
