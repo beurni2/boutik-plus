@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { act } from 'react-test-renderer';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wiredEnv, type Screen } from './rendu';
+import { avecLigneDAvant } from './admettre';
 import { armerManipulateur } from './doubles/expo-image-manipulator';
 import { armerLectureDataUri, desarmerLecture } from './doubles/expo-file-system';
 import { armerSelecteur, desarmerSelecteur } from './doubles/expo-image-picker';
@@ -88,18 +89,20 @@ const previous = globalThis.fetch;
 /** Every call the app made, in order — what went on the wire. */
 const appels: { method: string; path: string; body: Record<string, unknown> | null }[] = [];
 
-beforeAll(() => {
+beforeAll(async () => {
   if (Miniflare === null || !existsSync(OFFER_BUNDLE) || !existsSync(MEDIA_BUNDLE)) return;
   const d1 = mkdtempSync(join(tmpdir(), 'ajout-seam-offre-'));
   const d2 = mkdtempSync(join(tmpdir(), 'ajout-seam-media-'));
   dirs.push(d1, d2);
-  offre = new Miniflare({
+  // The app's own founder id was in the book before numbers were given: his
+  // row as the previous release left it, so « mintCode » below re-codes him.
+  offre = await avecLigneDAvant(() => new Miniflare!({
     modules: [{ type: 'ESModule', path: 'offer.mjs', contents: readFileSync(OFFER_BUNDLE, 'utf8') }],
     compatibilityDate: compat('offer-service'),
     durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
     durableObjectsPersist: d1,
     bindings: { FULFILLMENT_OPS_SECRET: OPS, SUPPLY_READ_SECRET: READ },
-  });
+  }), d1, 'http://offer', OPS, SUPPLIER_ID);
   media = new Miniflare({
     modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(MEDIA_BUNDLE, 'utf8') }],
     compatibilityDate: compat('media-service'),

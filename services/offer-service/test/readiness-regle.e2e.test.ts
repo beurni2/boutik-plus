@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { admettre } from './admettre.js';
 
 /**
  * ═══ READINESS-REGLE — « Produit prêt » ON THE OFFER WORKER THAT RUNS ═══
@@ -45,7 +46,7 @@ const OPS_SECRET = 'test-fulfillment-ops-secret-rr01';
 const SERA_SECRET = 'test-sera-intake-secret-rr01';
 const SHORT_TTL_MS = 300;
 const T0 = '2026-11-28T08:00:00.000Z';
-const SUPPLIER = 'supplier-regle-001';
+const SUPPLIER = 'F-0001'; // the number the book gives at the first admission, on each fresh book
 const PV = 'pv-regle-pagne';
 const PV_COLIS = 'pv-regle-sandales';
 const PHOTO = { ref: 'media/0f8fad5b-d9cb-469f-a165-70867728950e', sha256: 'c'.repeat(64), mimeType: 'image/jpeg' };
@@ -115,15 +116,15 @@ async function ouvrir(tag: string, shortTtl: boolean): Promise<Livre> {
     },
   });
   const draft: Livre = { mf, tag, code: '', shortTtl, temoins: 0 };
-  // The founder mints the supplier's code before listing for him (a create
-  // may only name a supplier who holds one).
-  const minted = await call(draft, 'POST', '/fulfillment/supplier-code', OPS_SECRET, { supplierId: SUPPLIER });
-  expect(minted.json['ok'], minted.text).toBe(true);
+  // The founder admits the supplier (his code given) before listing for him
+  // (a create may only name a supplier who holds one).
+  const admis = await admettre(mf, OPS_SECRET, 'Awa Ouédraogo');
+  expect(admis.supplierId).toBe(SUPPLIER);
   for (const [pv, n, name] of [[PV, `${tag}-1`, 'Pagne wax'], [PV_COLIS, `${tag}-2`, 'Sandales cuir']] as const) {
     const seeded = await call(draft, 'POST', '/offers', OPS_SECRET, offre(pv, n, name));
     expect(seeded.json['status'], seeded.text).toBe('created');
   }
-  return { ...draft, code: minted.json['code'] as string };
+  return { ...draft, code: admis.code };
 }
 
 beforeAll(async () => {

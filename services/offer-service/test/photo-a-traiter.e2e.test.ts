@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it, vi } from 'vitest';
+import { admettre } from './admettre.js';
 
 /**
  * ═══ PHOTO-À-TRAITER — THE SEAM, ON REAL WORKERD ═══
@@ -39,7 +40,7 @@ const T0 = '2026-08-10T08:00:00.000Z';
 const PV_AVEC = 'pv-photo-avec-001';
 const PV_SANS = 'pv-photo-sans-001';
 const PV_INCONNU = 'pv-photo-inconnu-001';
-const SUPPLIER = 'supplier-founder-001';
+const SUPPLIER = 'F-0001'; // the number the book gives at the first admission, on each fresh book
 
 /** THE ref the row must carry — a real MediaRef shape, hero-square slot. */
 const HERO_SQUARE = 'media/11111111-1111-4111-8111-111111111111';
@@ -138,8 +139,7 @@ describe('PHOTO-À-TRAITER — the product photograph reaches his board', () => 
   it('the app’s OWN port reads the hero ref for a product that has one, and \'\' for the two that do not', async () => {
     // ── MINT BEFORE SEED (LISTER-POUR-1a'): a create may only name a
     // supplier who currently holds an active code. ─────────────────────────
-    const ops = { Authorization: `Bearer ${OPS_SECRET}` };
-    expect((await post('/fulfillment/supplier-code', { supplierId: SUPPLIER }, ops)).status).toBe(200);
+    expect((await admettre(mf, OPS_SECRET, 'Awa Ouédraogo')).supplierId).toBe(SUPPLIER);
 
     // ── seed two real offers through the real command path ────────────────
     const write = { Authorization: `Bearer ${OPS_SECRET}` };
@@ -252,7 +252,7 @@ describe('PHOTO-À-TRAITER — the product photograph reaches his board', () => 
     try {
     const write = { Authorization: `Bearer ${OPS_SECRET}` };
     const fulfil = { Authorization: `Bearer ${FULFILL_SECRET}` };
-    expect((await post('/fulfillment/supplier-code', { supplierId: SUPPLIER }, { Authorization: `Bearer ${OPS_SECRET}` }, mfCap)).status).toBe(200);
+    expect((await admettre(mfCap, OPS_SECRET, 'Awa Ouédraogo')).supplierId).toBe(SUPPLIER);
     const N = 21;
     for (let i = 0; i < N; i += 1) {
       const pv = `pv-cap-${String(i).padStart(2, '0')}`;

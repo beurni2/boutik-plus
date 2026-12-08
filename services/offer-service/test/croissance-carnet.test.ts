@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FulfillmentDO } from '../worker/fulfillment-do.js';
 import { StockageCompteur } from './doubles/stockage-compteur.js';
+import { admettreAuCarnet } from './admettre.js';
 
 /**
  * CROISSANCE-1 (AUDIT-B+2 F-04, F-89) — WHAT THE ORDER BOOK COSTS AS IT GROWS.
@@ -54,10 +55,11 @@ async function post(path: string, body: unknown): Promise<Response> {
 beforeEach(async () => {
   storage = new StockageCompteur();
   book = new FulfillmentDO({ storage } as unknown as DurableObjectState);
-  const minted = (await (await post('/code/mint', { supplierId: 'supplier-sien' })).json()) as { code: string };
-  code = minted.code;
+  const admis = await admettreAuCarnet(book, 'Awa Ouédraogo');
+  expect(admis.supplierId).toBe('F-0001');
+  code = admis.code;
   for (let i = 0; i < N; i += 1) {
-    const r = record(i, i < OWN ? 'supplier-sien' : 'supplier-autre');
+    const r = record(i, i < OWN ? 'F-0001' : 'supplier-autre');
     await storage.put(`order:${r.orderId}`, r);
     // every order carries the marks a busy book carries
     await storage.put(`accept:${r.orderId}`, { acceptedAt: iso(i + 1) });
@@ -89,10 +91,10 @@ describe('F-04 · ETIQUETTE-FOURNISSEUR-1 — his refresh reads HIS orders, thro
 
   it('an order registered now is filed in the same write, and his next refresh shows it', async () => {
     await post('/mine', { code });
-    const r = record(N, 'supplier-sien');
+    const r = record(N, 'F-0001');
     expect((await post('/register', r)).status).toBe(200);
     expect(storage.data.has(`order:${r.orderId}`)).toBe(true);
-    expect(storage.data.has(`commandefournisseur:supplier-sien:${r.orderId}`)).toBe(true);
+    expect(storage.data.has(`commandefournisseur:F-0001:${r.orderId}`)).toBe(true);
     const body = (await (await post('/mine', { code })).json()) as Mine;
     expect(body.orders.map((o) => o.orderId)).toContain(r.orderId);
   });
@@ -108,7 +110,7 @@ describe('F-04 · ETIQUETTE-FOURNISSEUR-1 — his refresh reads HIS orders, thro
     book = new FulfillmentDO({ storage } as unknown as DurableObjectState);
     const body = (await (await post('/mine', { code })).json()) as Mine;
     expect(body.orders.map((o) => o.orderId)).not.toContain('ord-00004');
-    expect(storage.data.has('commandefournisseur:supplier-sien:ord-00004'), 'the label of an order gone goes too').toBe(false);
+    expect(storage.data.has('commandefournisseur:F-0001:ord-00004'), 'the label of an order gone goes too').toBe(false);
     const neuve = (await (await post('/supplier/effacable', { supplierId: 'supplier-neuve' })).json()) as { aDesCommandes: boolean };
     expect(neuve.aDesCommandes, 'her only order came in during the rollback — she still cannot be erased').toBe(true);
     expect(storage.data.has('commandefournisseur:supplier-neuve:ord-99999')).toBe(true);
@@ -116,12 +118,12 @@ describe('F-04 · ETIQUETTE-FOURNISSEUR-1 — his refresh reads HIS orders, thro
 
   it('a new object files again: an order written without a label is found, and a label with no order goes', async () => {
     await post('/mine', { code });
-    await storage.put('order:ord-99999', record(99_999, 'supplier-sien')); // no label, as an older build wrote it
-    await storage.put('commandefournisseur:supplier-sien:ord-fantome', 1);
+    await storage.put('order:ord-99999', record(99_999, 'F-0001')); // no label, as an older build wrote it
+    await storage.put('commandefournisseur:F-0001:ord-fantome', 1);
     book = new FulfillmentDO({ storage } as unknown as DurableObjectState);
     const body = (await (await post('/mine', { code })).json()) as Mine;
     expect(body.orders.map((o) => o.orderId)).toContain('ord-99999');
-    expect(storage.data.has('commandefournisseur:supplier-sien:ord-fantome')).toBe(false);
+    expect(storage.data.has('commandefournisseur:F-0001:ord-fantome')).toBe(false);
   });
 
   it('verifier MINOR 2 — a supplier id no web address could carry does not break the book', async () => {
@@ -137,14 +139,14 @@ describe('F-04 · ETIQUETTE-FOURNISSEUR-1 — his refresh reads HIS orders, thro
 
   it('a label under his name for someone else\'s order shows him nothing of that order', async () => {
     await post('/mine', { code });
-    await storage.put('commandefournisseur:supplier-sien:ord-00100', 1); // ord-00100 is supplier-autre's
+    await storage.put('commandefournisseur:F-0001:ord-00100', 1); // ord-00100 is supplier-autre's
     const body = (await (await post('/mine', { code })).json()) as Mine;
     expect(body.orders.map((o) => o.orderId)).not.toContain('ord-00100');
     expect(body.orders).toHaveLength(OWN);
   });
 
   it('a supplier whose id begins with his rides nothing of his refresh: 50 of her orders cost him no read', async () => {
-    for (let i = 0; i < 50; i += 1) await storage.put(`order:ord-voisine-${i}`, { ...record(1000 + i, 'supplier-sien:x'), orderId: `ord-voisine-${i}` });
+    for (let i = 0; i < 50; i += 1) await storage.put(`order:ord-voisine-${i}`, { ...record(1000 + i, 'F-0001:x'), orderId: `ord-voisine-${i}` });
     await post('/mine', { code });
     storage.reset();
     const body = (await (await post('/mine', { code })).json()) as Mine;
@@ -155,7 +157,7 @@ describe('F-04 · ETIQUETTE-FOURNISSEUR-1 — his refresh reads HIS orders, thro
   it('the erase guard asks his labels, not the book', async () => {
     await post('/mine', { code });
     storage.reset();
-    const sien = (await (await post('/supplier/effacable', { supplierId: 'supplier-sien' })).json()) as { aDesCommandes: boolean };
+    const sien = (await (await post('/supplier/effacable', { supplierId: 'F-0001' })).json()) as { aDesCommandes: boolean };
     expect(sien.aDesCommandes).toBe(true);
     expect(storage.rowsRead).toBeLessThanOrEqual(1 + OWN);
     const inconnu = (await (await post('/supplier/effacable', { supplierId: 'supplier-personne' })).json()) as { aDesCommandes: boolean };
@@ -270,7 +272,7 @@ describe('F-89 (a) · an outbox wake reads the facts still waiting, never the de
 
   it('retiring an order takes its waiting pointers — and its supplier label — with it', async () => {
     await post('/mine', { code }); // files the book, so ord-00001 carries its label
-    expect(storage.data.has('commandefournisseur:supplier-sien:ord-00001')).toBe(true);
+    expect(storage.data.has('commandefournisseur:F-0001:ord-00001')).toBe(true);
     await post('/accept', { code, orderId: 'ord-00001' });
     expect(storage.data.has('progresspending:ord-00001:accepted')).toBe(true);
     // RETRAIT-PAYE-1 — only an order whose road has ended leaves the book.

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it } from 'vitest';
+import { admettre } from './admettre.js';
 import { FulfillmentProgressPayloadSchema, PlatformEventSchema } from '@platform/contracts';
 
 /**
@@ -29,7 +30,7 @@ const OPS_SECRET = 'test-fulfillment-ops-secret-0003';
 const PROGRESS_SECRET = 'test-progress-write-secret-0003';
 const T0 = '2026-08-02T08:00:00.000Z';
 const PV = 'pv-return-001';
-const SUPPLIER = 'supplier-return-001';
+const SUPPLIER = 'F-0001'; // the number the book gives at the first admission, on each fresh book
 
 /** Every delivery Shop+ would have received, captured verbatim. */
 const delivered: { auth: string | null; body: string; path: string }[] = [];
@@ -106,11 +107,9 @@ describe('READINESS-RETURN-1b — the two facts leave Boutik+, and nothing else 
   it('sets the stage: a paid order, a supplier with a personal code', async () => {
     // MINT BEFORE SEED — since LISTER-POUR-1a' a create may only name a
     // supplier who currently holds an active code, so the code comes first.
-    const minted = await post('/fulfillment/supplier-code', { supplierId: SUPPLIER }, {
-      Authorization: `Bearer ${OPS_SECRET}`,
-    });
-    expect(minted.status, minted.text).toBe(200);
-    code = minted.json['code'] as string;
+    const admis = await admettre(mf, OPS_SECRET, 'Awa Ouédraogo');
+    expect(admis.supplierId).toBe(SUPPLIER);
+    code = admis.code;
     expect(code.startsWith('BF-')).toBe(true);
     expect((await post('/offers', seed, { Authorization: `Bearer ${OPS_SECRET}` })).status).toBe(200);
     const confirmed = await post(
@@ -351,8 +350,8 @@ describe('REMBOURSEMENT-2 — the supplier refuses a paid order: the canon fact 
     expect(refus.status).toBe(409);
     expect(refus.json['reason']).toBe('already_ready');
     // A code that is not his: the uniform refusal, never « already ready ».
-    const autre = await post('/fulfillment/supplier-code', { supplierId: 'supplier-other-009' }, { Authorization: `Bearer ${OPS_SECRET}` });
-    const etranger = await post('/fulfillment/refuse', { orderId: PRETE }, { Authorization: `Bearer ${autre.json['code'] as string}` });
+    const autre = await admettre(mf, OPS_SECRET, 'Fatou Sawadogo');
+    const etranger = await post('/fulfillment/refuse', { orderId: PRETE }, { Authorization: `Bearer ${autre.code}` });
     expect(etranger.status).toBe(404);
     expect(etranger.json['reason']).toBe('not_yours_or_unknown');
   });
@@ -418,12 +417,7 @@ describe('READINESS-RETURN-1b — with no progress secret, the act succeeds and 
     // MINT BEFORE SEED (LISTER-POUR-1a'): the create names SUPPLIER, so his
     // code must exist in THIS world first. The later re-mint in this test
     // replaces it, which is the rotation story, not a conflict.
-    const preMint = await blind.dispatchFetch('http://o/fulfillment/supplier-code', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${OPS_SECRET}` },
-      body: JSON.stringify({ supplierId: SUPPLIER }),
-    });
-    expect(preMint.status).toBe(200);
+    expect((await admettre(blind, OPS_SECRET, 'Awa Ouédraogo')).supplierId).toBe(SUPPLIER);
     const pub = await blind.dispatchFetch('http://o/offers', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${OPS_SECRET}` },
@@ -557,11 +551,7 @@ describe('READINESS-RETURN-1b — a refusal keeps the fact alive until it truly 
     const ORDER3 = 'ord-return-0003';
     try {
       // MINT BEFORE SEED (LISTER-POUR-1a') — same reason as the blind world.
-      await world.dispatchFetch('http://o/fulfillment/supplier-code', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${OPS_SECRET}` },
-        body: JSON.stringify({ supplierId: SUPPLIER }),
-      });
+      expect((await admettre(world, OPS_SECRET, 'Awa Ouédraogo')).supplierId).toBe(SUPPLIER);
       await world.dispatchFetch('http://o/offers', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${OPS_SECRET}` },
@@ -659,7 +649,7 @@ describe('REMBOURSEMENT-2 — a supplier refusal Shop+ refuses today is still de
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${OPS_SECRET}` },
           body: JSON.stringify({ supplierId: SUPPLIER }),
         })).json()) as { code: string }).code;
-      await code();
+      expect((await admettre(world, OPS_SECRET, 'Awa Ouédraogo')).supplierId).toBe(SUPPLIER);
       await world.dispatchFetch('http://o/offers', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${OPS_SECRET}` },

@@ -1,4 +1,4 @@
-import type { SellerTrustTier } from '@platform/contracts';
+import { SupplierRefSchema, type SellerTrustTier } from '@platform/contracts';
 
 /**
  * SELLER-TIER-WIRE-1 — WHO THE FOUNDER HAS ATTESTED AS VERIFIED.
@@ -41,23 +41,26 @@ import type { SellerTrustTier } from '@platform/contracts';
  * the store already holds for the offer, and the deployment's own configuration.
  */
 
-/** The Worker binding carrying the founder's attestations (comma or whitespace separated). */
+/** The Worker binding carrying the founder's attestations (one per line, or commas between them). */
 export interface AttestedSuppliersEnv {
   readonly VERIFIED_SUPPLIERS?: string;
 }
 
 /**
- * Parse the attestation list. Separators are commas and/or whitespace so the
- * value stays readable in a Cloudflare settings box; blanks are dropped.
+ * Parse the attestation list. Separators are line breaks (a lone carriage
+ * return too) and commas, so the value stays readable in a Cloudflare settings
+ * box; each piece is trimmed and blanks are dropped. A space INSIDE a piece is
+ * not a separator: such a piece, like any piece that is not a supplier number,
+ * matches nobody — never split into numbers he did not type.
  * Exported for its own test — a silently mis-parsed list would fail OPEN for
  * whoever it wrongly matched, which is the one direction that must not happen.
  */
 export function parseAttestedSuppliers(raw: string | undefined): readonly string[] {
   if (raw === undefined) return [];
   return raw
-    .split(/[\s,]+/)
+    .split(/[\r\n,]+/)
     .map((id) => id.trim())
-    .filter((id) => id.length > 0);
+    .filter((id) => SupplierRefSchema.safeParse(id).success);
 }
 
 /**

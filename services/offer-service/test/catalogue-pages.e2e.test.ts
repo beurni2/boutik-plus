@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
 
 /**
@@ -24,8 +25,9 @@ const OPS = 'test-fulfillment-ops-secret-0005';
 const READ = 'test-supply-read-secret-0005';
 const FULFIL = 'test-fulfillment-write-secret-0005';
 const T0 = '2026-09-27T08:00:00.000Z';
-const COUPE = 'supplier-pages-coupe';
-const VOISIN = 'supplier-pages-voisin';
+// The numbers the book gives, in admission order (asserted at admission).
+const COUPE = 'F-0001';
+const VOISIN = 'F-0002';
 const N_COUPE = 26;
 const N_VOISIN = 24;
 
@@ -71,9 +73,9 @@ let siensSupprimes = 0;
 
 beforeAll(async () => {
   for (const s of [COUPE, VOISIN]) {
-    const r = await post('/fulfillment/supplier-code', { supplierId: s }, OPS);
-    expect(r.status).toBe(200);
-    if (s === COUPE) codeCoupe = ((await r.json()) as { code: string }).code;
+    const admis = await admettre(mf, OPS, s === COUPE ? 'Awa Ouédraogo' : 'Fatou Sawadogo');
+    expect(admis.supplierId).toBe(s);
+    if (s === COUPE) codeCoupe = admis.code;
   }
   // interleaved, so every page mixes the two suppliers: evens and the last are his
   const compte = { c: 0, v: 0 };
@@ -329,6 +331,9 @@ describe('ETIQUETTE-FOURNISSEUR-1 · products written before the labels are lear
     expect(apres.every((r) => r.supplierId !== undefined), 'THE INDEX: every row now names its supplier').toBe(true);
     expect(apres.filter((r) => r.offerId.startsWith('offer-ancien-')).every((r) => r.supplierId === VOISIN)).toBe(true);
 
+    // A supplier with nothing of his: admitted, then given a new code — the act that walks his products.
+    const neuf = await admettre(mf, OPS, 'Mariam Kaboré');
+    expect(neuf.supplierId).toBe('F-0003');
     const vus: string[] = [];
     let reponse: { produits?: unknown; suite?: unknown } | null = null;
     vi.stubGlobal('fetch', (async (url: string, init?: RequestInit) => {
@@ -338,7 +343,7 @@ describe('ETIQUETTE-FOURNISSEUR-1 · products written before the labels are lear
       return res;
     }) as never);
     try {
-      const mint = await ops.mintCode(OPS, 'supplier-pages-neuf');
+      const mint = await ops.mintCode(OPS, neuf.supplierId);
       expect(mint.ok && mint.produitsIncomplets !== true, JSON.stringify(mint)).toBe(true);
     } finally {
       vi.stubGlobal('fetch', ((url: string, init?: RequestInit) => mf.dispatchFetch(url, init as never)) as never);

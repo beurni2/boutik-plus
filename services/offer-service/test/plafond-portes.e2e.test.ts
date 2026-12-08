@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { Miniflare } from 'miniflare';
 import { unstable_readConfig } from 'wrangler';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { admettre } from './admettre.js';
 
 /**
  * ═══ PLAFONDS-PORTES-1 — THE SUPPLIER'S DOORS HAVE ONE CEILING PER ADDRESS,
@@ -48,7 +49,7 @@ const INTAKE = 'test-intake-plafond-0025';
 const SUPPLY = 'test-supply-plafond-0025';
 const SERA = 'test-sera-plafond-0025';
 const T0 = '2026-12-02T08:00:00.000Z';
-const SUPPLIER = 'supplier-plafond-001';
+const SUPPLIER = 'F-0001'; // the number the book gives at the first admission, on each fresh book
 const PV = 'pv-plafond-001';
 const ORDER_ACC = 'ord-plafond-acc';
 const ORDER_REF = 'ord-plafond-ref';
@@ -193,8 +194,8 @@ const confirmer = (m: Miniflare, ip: string, orderId: string) =>
 
 /** His code, his product, his paid orders — through the founder's and Shop+'s doors only. */
 async function semer(m: Miniflare): Promise<string> {
-  const mint = await appel(m, SEMIS, 'POST', '/fulfillment/supplier-code', { bearer: OPS, body: { supplierId: SUPPLIER } });
-  if (typeof mint.json['code'] !== 'string') throw new Error(`mint: ${JSON.stringify(mint)}`);
+  const admis = await admettre(m, OPS, 'Awa Ouédraogo');
+  if (admis.supplierId !== SUPPLIER) throw new Error(`admission gave ${admis.supplierId}`);
   const offre = await appel(m, SEMIS, 'POST', '/offers', {
     bearer: OPS,
     body: {
@@ -219,7 +220,7 @@ async function semer(m: Miniflare): Promise<string> {
     const c = await confirmer(m, SEMIS, id);
     if (c.status !== 200) throw new Error(`seed ${id}: ${JSON.stringify(c)}`);
   }
-  return mint.json['code'] as string;
+  return admis.code;
 }
 
 /** The founder's board read: the ledger's own word on each order's marks. */
@@ -351,7 +352,7 @@ describe('PLAFONDS-PORTES-1 — the supplier doors meet one ceiling per address,
       tableau: (await appel(mf, CONTROLE, 'GET', '/fulfillment/orders', { bearer: OPS })).status,
       codes: (await appel(mf, CONTROLE, 'GET', '/fulfillment/supplier-codes', { bearer: OPS })).status,
       inventaire: (await appel(mf, CONTROLE, 'GET', '/offers/inventaire', { bearer: OPS })).status,
-      nouveauCode: (await appel(mf, CONTROLE, 'POST', '/fulfillment/supplier-code', { bearer: OPS, body: { supplierId: 'supplier-plafond-002' } })).status,
+      nouveauCode: (await appel(mf, CONTROLE, 'POST', '/fulfillment/supplier-code', { bearer: OPS, body: { nom: 'Fatou Sawadogo' } })).status,
     };
     const machine = {
       commandePayee: (await confirmer(mf, CONTROLE, ORDER_CTRL)).status,

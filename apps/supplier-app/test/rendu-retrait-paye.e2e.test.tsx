@@ -7,6 +7,7 @@ import { act } from 'react-test-renderer';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route, type Screen } from './rendu';
 import { miniflareDuDepot } from './bundle-voisin';
+import { admettre } from './admettre';
 import { SCommandesReel } from '../src/commandes/screen';
 import { t } from '../src/i18n';
 
@@ -49,7 +50,7 @@ const PROGRESS = 'seam-progress-write-retrait';
 const OPS_SLOT = 'boutik.operateur.cle';
 const CLE_C_SLOT = 'boutik.livraisons.cle';
 const T0 = '2026-12-01T08:00:00.000Z';
-const SUPPLIER = 'supplier-rendu-retrait';
+const SUPPLIER = 'F-0001'; // the number the book gives at the first admission, on each fresh book
 
 const dirs: string[] = [];
 const previous = globalThis.fetch;
@@ -94,8 +95,8 @@ async function livreAppel(livre: Livre, method: 'GET' | 'POST', path: string, bo
 }
 
 async function scene(livre: Livre, produits: readonly { pv: string; nom: string }[]): Promise<string> {
-  const m = await livreAppel(livre, 'POST', '/fulfillment/supplier-code', { supplierId: SUPPLIER }, `Bearer ${OPS}`);
-  expect(m.status, m.text).toBe(200);
+  const admis = await admettre(livre, 'http://offer', OPS, 'Awa Ouédraogo');
+  expect(admis.supplierId).toBe(SUPPLIER);
   for (const { pv, nom } of produits) {
     const s = await livreAppel(livre, 'POST', '/offers', {
       commandId: `seed-${pv}`, offerId: `offer-${pv}`,
@@ -112,7 +113,7 @@ async function scene(livre: Livre, produits: readonly { pv: string; nom: string 
     }, `Bearer ${OPS}`);
     expect(s.status, s.text).toBe(200);
   }
-  return m.json['code'] as string;
+  return admis.code;
 }
 
 async function payer(livre: Livre, orderId: string, pv: string): Promise<void> {
@@ -261,7 +262,7 @@ describe('R3 — « Retirer cette commande » on a paid order whose road has not
     screen.unmount();
   }, 30_000);
 
-  it('after « prêt »: the order stays, and the sentence says it can leave once the parcel is delivered or back — no cancel offered', async () => {
+  it('after « prêt »: the order stays, the sentence says it can leave once the parcel is delivered or back, and « Annuler et rembourser » stays offered until a rider takes the parcel (founder choice 3)', async () => {
     storage({ [OPS_SLOT]: OPS });
     brancher(livre);
     const screen = await mountEcran(<SCommandesReel />);
@@ -278,7 +279,8 @@ describe('R3 — « Retirer cette commande » on a paid order whose road has not
     expect.soft(await carnet(livre), 'the LEDGER lost a paid order on its road').toContain('ord-r3-prete');
     expect.soft(screen.shows('Sac en cuir'), `the row left his screen. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.texts(), 'the refusal is not said in his words').toContain(ROUTE_EN_COURS);
-    expect(screen.canPress('Annuler et rembourser'), 'a cancel offered after « prêt »').toBe(false);
+    // Before batch 21 no cancel was offered after « prêt »; now it is, until the supplier hands the parcel to a rider.
+    expect(screen.canPress('Annuler et rembourser'), 'no cancel offered on a ready parcel no rider has taken').toBe(true);
     expect(screen.canPress('Retirer cette commande'), 'no way to ask again later').toBe(true);
     screen.unmount();
   }, 30_000);

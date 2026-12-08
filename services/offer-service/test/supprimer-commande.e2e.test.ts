@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
 
 /**
@@ -22,7 +23,7 @@ const persist = mkdtempSync(join(tmpdir(), 'supprimer-commande-'));
 const WRITE_SECRET = 'test-offer-write-secret-supprimer';
 const FULFILL_SECRET = 'test-fulfillment-write-secret-supprimer';
 const OPS_SECRET = 'test-fulfillment-ops-secret-supprimer';
-const SUPPLIER = 'supplier-supprimer-001';
+const SUPPLIER = 'F-0001'; // the number the book gives at the first admission, on each fresh book
 const PV = 'pv-supprimer-pagne';
 const PV_AUTRE = 'pv-supprimer-sandales';
 const T0 = '2026-09-20T08:00:00.000Z';
@@ -81,7 +82,9 @@ const offre = (pv: string, n: string) => ({
 });
 
 beforeAll(async () => {
-  code = (await post('/fulfillment/supplier-code', { supplierId: SUPPLIER })).json['code'] as string;
+  const admis = await admettre(mf, OPS_SECRET, 'Awa Ouédraogo');
+  expect(admis.supplierId).toBe(SUPPLIER);
+  code = admis.code;
   for (const [pv, n] of [[PV, '1'], [PV_AUTRE, '2']] as const) {
     const seeded = await post('/offers', offre(pv, n));
     expect(seeded.status, seeded.text).toBe(200);
@@ -157,7 +160,7 @@ describe('a book that does not answer refuses the delete — 503, nothing remove
 
   beforeAll(async () => {
     const vrai = new Miniflare({ modules: true, scriptPath: SCRIPT, durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' }, durableObjectsPersist: persistMuet, bindings });
-    expect((await appel(vrai, '/fulfillment/supplier-code', { supplierId: SUPPLIER })).status).toBe(200);
+    expect((await admettre(vrai, OPS_SECRET, 'Awa Ouédraogo')).supplierId).toBe(SUPPLIER);
     const seeded = await appel(vrai, '/offers', offre(PV, '9'));
     expect(seeded.status, seeded.text).toBe(200);
     await vrai.dispose();

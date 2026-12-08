@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FulfillmentDO } from '../worker/fulfillment-do.js';
 import { StockageCompteur } from './doubles/stockage-compteur.js';
+import { admettreAuCarnet } from './admettre.js';
 
 /**
  * « SUPPRIMER DÉFINITIVEMENT » ERASES THE REGISTRY ROW AND THE CONTACT CARD IN
@@ -18,7 +19,7 @@ import { StockageCompteur } from './doubles/stockage-compteur.js';
  * in effacer-vraiment.e2e.test.ts. Every name and number here is a test value.
  */
 
-const SUPPLIER = 'supplier-une-ecriture-01';
+const SUPPLIER = 'F-0001'; // the number the book gives at the first admission
 const LIGNE = `suppliercode:${SUPPLIER}`;
 const CARTE = `suppliercontact:${SUPPLIER}`;
 const MESSAGE = 'sentinelle-ecriture-refusee';
@@ -42,7 +43,7 @@ async function ouvrir() {
     const r = await book.fetch(new Request(`https://do${path}`, { method: 'POST', body: JSON.stringify(body) }));
     return { status: r.status, json: (await r.json()) as Record<string, unknown> };
   };
-  expect((await post('/code/mint', { supplierId: SUPPLIER })).status).toBe(200);
+  expect((await admettreAuCarnet(book, 'Fournisseur Test')).supplierId).toBe(SUPPLIER);
   expect((await post('/supplier-contact', { supplierId: SUPPLIER, name: 'Fournisseur Test', phone: '00 00 00 09' })).json).toEqual({ ok: true, status: 'saved' });
   expect(storage.data.has(LIGNE) && storage.data.has(CARTE), 'both rows exist before the erase').toBe(true);
   return { storage, post };

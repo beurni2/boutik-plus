@@ -128,7 +128,8 @@ describe('F-02 — « Annuler et rembourser », HIS act on an order nobody will 
     await screen.press('Annuler et rembourser');
     // ONE PRESS REFUNDS NOTHING: the question, and the way out.
     expect(fil.calls.some((c) => c.path === '/fulfillment/order/annuler')).toBe(false);
-    expect(screen.shows('La cliente sera remboursée en entier.')).toBe(true);
+    expect(screen.texts()).toContain('La cliente sera remboursée en entier. Le fournisseur verra que vous avez annulé. On ne peut pas revenir en arrière.');
+    expect(screen.shows('Le coursier ne prendra pas le colis'), 'the ready-parcel question is not this one').toBe(false);
     expect(screen.canPress('Garder la commande')).toBe(true);
     await screen.press('Garder la commande');
     expect(screen.canPress('Annuler et rembourser'), 'the tree survived the way out').toBe(true);
@@ -229,10 +230,10 @@ describe('F-02 — « Annuler et rembourser », HIS act on an order nobody will 
     screen.unmount();
   });
 
-  it('never offered once the parcel is ready, nor on an order already refunding', async () => {
+  it('offered on a ready parcel until a rider takes it (founder choice 3), never once handed over, nor on an order already refunding', async () => {
     storage({ [OPS_KEY_SLOT]: 'cle-ops' });
     wire([
-      livre(() => [PRETE, commande('ord-refusee', 'Tissu', { refusedAt: '2026-09-26T08:00:00.000Z' })]),
+      livre(() => [PRETE, REMISE, commande('ord-refusee', 'Tissu', { refusedAt: '2026-09-26T08:00:00.000Z' })]),
       contacts,
       preuve,
     ]);
@@ -240,7 +241,10 @@ describe('F-02 — « Annuler et rembourser », HIS act on an order nobody will 
     await screen.settle();
     await screen.press('Prêt à livrer');
     await screen.press('Sac en cuir');
-    expect(screen.canPress('Annuler et rembourser')).toBe(false);
+    expect(screen.canPress('Annuler et rembourser'), 'ready, still at the stall: his cancel is there').toBe(true);
+    await screen.press('En route');
+    await screen.press('Pagne wax');
+    expect(screen.canPress('Annuler et rembourser'), 'handed to a rider: no cancel here').toBe(false);
     await screen.press('Incidents');
     await screen.press('Tissu');
     expect(screen.canPress('Retirer cette commande'), 'the card did not open').toBe(true);

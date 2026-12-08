@@ -158,11 +158,13 @@ export type ReadyResult =
  */
 export type RamassageResult =
   | { readonly ok: true; readonly verdict: 'confirme' | 'non_confirme' }
-  | { readonly ok: false; readonly reason: 'bad_code' | 'not_yours_or_unknown' | 'unreachable' };
+  | { readonly ok: false; readonly reason: 'bad_code' | 'not_yours_or_unknown' | 'unreachable' }
+  /** Founder choice 3 (batch 21) — Boutik+ cancelled this order: its parcel goes to no rider. */
+  | { readonly ok: false; readonly reason: 'annulee' };
 
 /** RETOUR-VIVANT-1 — the return check answers in the ramassage's exact
  *  vocabulary: a verdict names the act, everything else is a refusal. */
-export type RetourResult = RamassageResult;
+export type RetourResult = Exclude<RamassageResult, { readonly reason: 'annulee' }>;
 
 export interface FournisseurServicePort {
   /** One page of his orders: the first (no cursor) carries every order still
@@ -338,6 +340,7 @@ export function resolveFournisseurService(): FournisseurServicePort | null {
       if (res === null) return { ok: false, reason: 'unreachable' };
       if (res.status === 401) return { ok: false, reason: 'bad_code' };
       if (res.status === 404) return { ok: false, reason: 'not_yours_or_unknown' };
+      if (res.status === 409 && res.json['reason'] === 'refusee') return { ok: false, reason: 'annulee' };
       const verdict = res.json['verdict'];
       if (res.json['ok'] === true && (verdict === 'confirme' || verdict === 'non_confirme')) {
         return { ok: true, verdict };

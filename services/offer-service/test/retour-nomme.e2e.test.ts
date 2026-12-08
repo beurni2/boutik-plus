@@ -5,6 +5,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { admettre } from './admettre.js';
 
 /**
  * ═══ RETOUR-NOMMÉ-1 — what his return confirmation writes, read off the
@@ -40,8 +41,9 @@ const OPS_SECRET = 'test-fulfillment-ops-secret-nomme';
 const READ_SECRET = 'test-supply-read-secret-nomme';
 const SERA_SECRET = 'test-sera-intake-secret-nomme';
 const T0 = '2026-12-01T08:00:00.000Z';
-const SUPPLIER = 'supplier-nomme-001';
-const AUTRE = 'supplier-nomme-002';
+// The numbers the book gives, in admission order (asserted at admission).
+const SUPPLIER = 'F-0001';
+const AUTRE = 'F-0002';
 const PV = 'pv-nomme-pagne';
 const OFFER = 'offer-nomme-pagne';
 const PV_AUTRE = 'pv-nomme-panier';
@@ -103,10 +105,10 @@ beforeAll(async () => {
       SERA_INTAKE_SECRET: SERA_SECRET,
     },
   });
-  const minted = await post('/fulfillment/supplier-code', { supplierId: SUPPLIER }, `Bearer ${OPS_SECRET}`);
-  expect(minted.status).toBe(200);
-  code = minted.json['code'] as string;
-  expect((await post('/fulfillment/supplier-code', { supplierId: AUTRE }, `Bearer ${OPS_SECRET}`)).status).toBe(200);
+  const admis = await admettre(mf, OPS_SECRET, 'Awa Ouédraogo');
+  expect(admis.supplierId).toBe(SUPPLIER);
+  code = admis.code;
+  expect((await admettre(mf, OPS_SECRET, 'Fatou Sawadogo')).supplierId).toBe(AUTRE);
   for (const [pv, offerId, supplierId, n] of [[PV, OFFER, SUPPLIER, '1'], [PV_AUTRE, OFFER_AUTRE, AUTRE, '2']] as const) {
     const seeded = await post('/offers', {
       commandId: `seed-nomme-${n}`,

@@ -151,12 +151,22 @@ export type RetraitResult =
  * REMBOURSABLE-1 (AUDIT-B+2 F-02) — « Annuler et rembourser ».
  * `already_refused` is a SUCCESS for him: the order was already refunding (his
  * earlier tap, or the supplier's own refusal), and the book said so.
- * `deja_prete`: the colis is on Séra's road — the rider's check is the refusal
- * there. `inconnue`: the book no longer holds this order (retired meanwhile).
+ * `deja_prete`: a ready parcel of several articles (its cancel completes in a
+ * later release). `remis_au_coursier`: the supplier handed the parcel to a
+ * rider. `verification_en_cours`: a rider's code is being checked at the stall
+ * right now. `inconnue`: the book no longer holds this order (retired meanwhile).
  */
 export type AnnulerResult =
   | { readonly ok: true; readonly status: 'annulee' | 'already_refused' }
-  | { readonly ok: false; readonly reason: 'bad_key' | 'deja_prete' | 'inconnue' | 'unreachable' };
+  | {
+      readonly ok: false;
+      readonly reason: 'bad_key' | 'deja_prete' | 'remis_au_coursier' | 'verification_en_cours' | 'inconnue' | 'unreachable';
+    };
+
+/** Founder choice 1 (batch 21) — his switch « one order at a time » for suppliers not yet checked, as the book answers it. */
+export type LimiteProvisoireResult =
+  | { readonly ok: true; readonly actif: boolean }
+  | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' };
 
 /** « Le coursier ne revient pas », the book's half: the articles whose handover went. */
 export type RemiseAnnuleeResult =
@@ -250,8 +260,9 @@ export type MintResult =
        *  retired is back on sale yet: « Finir » walks the rest. */
       readonly produitsIncomplets?: true;
     }
-  /** The book refused the number itself: it does not have the canon's shape. */
-  | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' | 'numero_refuse' };
+  /** The book refused the number itself: it does not have the canon's shape
+   *  (`numero_refuse`), or it never gave that number (`inconnu`). */
+  | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' | 'numero_refuse' | 'inconnu' };
 
 /**
  * PURGE-FOURNISSEUR (founder 2026-08-11: « add a button to remove and erase
@@ -363,8 +374,15 @@ export interface OperationsServicePort {
   annulerRemise(opsKey: string, orderId: string): Promise<RemiseAnnuleeResult>;
   /** CONSOLE-3 — the code inventory (who holds a door, since when). */
   listCodes(opsKey: string): Promise<CodesResult>;
-  /** Mint (or re-mint — the book replaces atomically) one supplier's code. */
+  /** Founder choice 2 (batch 21) — admit a supplier by the name he types: the
+   *  book gives the number and the code, and keeps the name on his card. */
+  admettreFournisseur(opsKey: string, nom: string): Promise<MintResult>;
+  /** « Changer son code » / « Redonner un code » — a new code for a number the
+   *  book gave (it replaces the old one atomically). */
   mintCode(opsKey: string, supplierId: string): Promise<MintResult>;
+  /** Founder choice 1 (batch 21) — read his « one order at a time » switch, and turn it. His key only. */
+  lireLimiteProvisoire(opsKey: string): Promise<LimiteProvisoireResult>;
+  tournerLimiteProvisoire(opsKey: string, actif: boolean): Promise<LimiteProvisoireResult>;
   /** Cut a supplier off. Idempotent — `no_code` is an honest answer. */
   revokeCode(opsKey: string, supplierId: string): Promise<RevokeResult>;
   /** CATALOGUE-PAGES-1 — finish the product half of a cut (`revoke`) or a
@@ -513,6 +531,64 @@ export function resolveOperationsService(): OperationsServicePort | null {
       cursor = r.suite;
     }
     return true;
+  }
+
+  /** His switch: read it (`null`), or turn it — EXACTLY `{actif}`, nothing more. Only the book's own answer counts. */
+  async function limiteProvisoire(opsKey: string, actif: boolean | null): Promise<LimiteProvisoireResult> {
+    let res: Response;
+    try {
+      res = await fetchBorne(`${trimmed}/fulfillment/limite-provisoire`, {
+        ...(actif === null ? {} : { method: 'POST', body: JSON.stringify({ actif }) }),
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${opsKey}` },
+      }, LECTURE_MS);
+    } catch {
+      return { ok: false, reason: 'unreachable' };
+    }
+    if (res.status === 401) return { ok: false, reason: 'bad_key' };
+    const body = (await res.json().catch(() => null)) as { ok?: unknown; actif?: unknown } | null;
+    if (!res.ok || body?.ok !== true || typeof body.actif !== 'boolean') return { ok: false, reason: 'unreachable' };
+    return { ok: true, actif: body.actif };
+  }
+
+  /** The code door, for an admission (`{nom}`) or a number already given (`{supplierId}`). */
+  async function envoyerCode(opsKey: string, corps: { readonly nom: string } | { readonly supplierId: string }): Promise<MintResult> {
+    let res: Response;
+    try {
+      res = await fetchBorne(`${trimmed}/fulfillment/supplier-code?limit=20`, {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${opsKey}` },
+        body: JSON.stringify(corps),
+      }, LECTURE_MS);
+    } catch {
+      return { ok: false, reason: 'unreachable' };
+    }
+    if (res.status === 401) return { ok: false, reason: 'bad_key' };
+    // ONLY the shape refusal is « this number cannot be used », and only the
+    // book's 404 `inconnu` is « no such number »; any other refusal is a
+    // broken request, and says so the way it always has.
+    if (res.status === 400 || res.status === 404) {
+      const refus = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+      if (res.status === 400 && refus?.['reason'] === 'supplier_ref_shape') return { ok: false, reason: 'numero_refuse' };
+      if (res.status === 404 && refus?.['reason'] === 'inconnu') return { ok: false, reason: 'inconnu' };
+      return { ok: false, reason: 'unreachable' };
+    }
+    if (!res.ok) return { ok: false, reason: 'unreachable' };
+    const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+    if (
+      body?.['ok'] !== true ||
+      typeof body['code'] !== 'string' || body['code'] === '' ||
+      typeof body['supplierId'] !== 'string' || body['supplierId'] === '' ||
+      typeof body['mintedAt'] !== 'string' || body['mintedAt'] === ''
+    ) {
+      return { ok: false, reason: 'unreachable' };
+    }
+    // CATALOGUE-PAGES-1 — the products this cut had retired come back a
+    // page at a time; the code already stands whatever happens below.
+    const complet = await suivreProduits(opsKey, body['supplierId'], 'mint', body['produits'], body['suite']);
+    return {
+      ok: true, code: body['code'], supplierId: body['supplierId'], mintedAt: body['mintedAt'],
+      ...(complet ? {} : { produitsIncomplets: true as const }),
+    };
   }
 
   return {
@@ -837,6 +913,9 @@ export function resolveOperationsService(): OperationsServicePort | null {
       if (res.status === 401) return { ok: false, reason: 'bad_key' };
       const body = (await res.json().catch(() => null)) as { ok?: unknown; status?: unknown; reason?: unknown } | null;
       if (res.status === 409 && body?.reason === 'already_ready') return { ok: false, reason: 'deja_prete' };
+      if (res.status === 409 && (body?.reason === 'remis_au_coursier' || body?.reason === 'verification_en_cours')) {
+        return { ok: false, reason: body.reason };
+      }
       if (res.status === 404 && body?.reason === 'unknown_order') return { ok: false, reason: 'inconnue' };
       if (!res.ok || body?.ok !== true || (body.status !== 'annulee' && body.status !== 'already_refused')) {
         return { ok: false, reason: 'unreachable' };
@@ -893,43 +972,23 @@ export function resolveOperationsService(): OperationsServicePort | null {
       return { ok: true, codes };
     },
 
+    async lireLimiteProvisoire(opsKey: string): Promise<LimiteProvisoireResult> {
+      return limiteProvisoire(opsKey, null);
+    },
+
+    async tournerLimiteProvisoire(opsKey: string, actif: boolean): Promise<LimiteProvisoireResult> {
+      return limiteProvisoire(opsKey, actif);
+    },
+
+    async admettreFournisseur(opsKey: string, nom: string): Promise<MintResult> {
+      // EXACTLY {nom} — the book gives the number; this port never names one.
+      return envoyerCode(opsKey, { nom });
+    },
+
     async mintCode(opsKey: string, supplierId: string): Promise<MintResult> {
-      let res: Response;
-      try {
-        res = await fetchBorne(`${trimmed}/fulfillment/supplier-code?limit=20`, {
-          method: 'POST',
-          headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${opsKey}` },
-          // EXACTLY {supplierId} — the book's exact-key check refuses anything
-          // more, and this port will not learn to smuggle.
-          body: JSON.stringify({ supplierId }),
-        }, LECTURE_MS);
-      } catch {
-        return { ok: false, reason: 'unreachable' };
-      }
-      if (res.status === 401) return { ok: false, reason: 'bad_key' };
-      // ONLY the shape refusal is « this number cannot be used »; any other 400
-      // is a broken request, and says so the way it always has.
-      if (res.status === 400) {
-        const refus = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-        if (refus?.['reason'] === 'supplier_ref_shape') return { ok: false, reason: 'numero_refuse' };
-      }
-      if (!res.ok) return { ok: false, reason: 'unreachable' };
-      const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-      if (
-        body?.['ok'] !== true ||
-        typeof body['code'] !== 'string' || body['code'] === '' ||
-        typeof body['supplierId'] !== 'string' || body['supplierId'] === '' ||
-        typeof body['mintedAt'] !== 'string' || body['mintedAt'] === ''
-      ) {
-        return { ok: false, reason: 'unreachable' };
-      }
-      // CATALOGUE-PAGES-1 — the products this cut had retired come back a
-      // page at a time; the code already stands whatever happens below.
-      const complet = await suivreProduits(opsKey, body['supplierId'], 'mint', body['produits'], body['suite']);
-      return {
-        ok: true, code: body['code'], supplierId: body['supplierId'], mintedAt: body['mintedAt'],
-        ...(complet ? {} : { produitsIncomplets: true as const }),
-      };
+      // EXACTLY {supplierId} — the book's exact-key check refuses anything
+      // more, and this port will not learn to smuggle.
+      return envoyerCode(opsKey, { supplierId });
     },
 
     async revealCode(opsKey: string, supplierId: string): Promise<RevealResult> {

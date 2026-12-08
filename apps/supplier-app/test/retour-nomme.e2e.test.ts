@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { resolveFournisseurService, type FournisseurServicePort } from '../src/fournisseur/service';
 import { SERA, miniflareDuDepot, voisin } from './bundle-voisin';
+import { admettre } from './admettre';
 import { expirerALaPorte } from './porte-objet-custody';
 
 /**
@@ -81,7 +82,7 @@ const LIVREE = 'test-nomme-sera-livree';
 const SHOP_PROGRESS = 'test-nomme-shop-progress';
 const SERA_BASE = 'http://sera.test';
 const OFFER_BASE = 'http://offer';
-const SUPPLIER = 'supplier-nomme-1';
+const SUPPLIER = 'F-0001'; // the number the book gives at the first admission
 const PV_A = 'pv-nomme-pagne';
 const OFFRE_A = 'offer-nomme-pagne';
 const PV_B = 'pv-nomme-sandales';
@@ -375,9 +376,9 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
       }) as unknown as typeof globalThis.fetch;
       process.env['EXPO_PUBLIC_OFFER_BASE'] = OFFER_BASE;
 
-      const minted = await fondateur('/fulfillment/supplier-code', { supplierId: SUPPLIER });
-      expect(minted.status, JSON.stringify(minted.json)).toBe(200);
-      code = minted.json['code'] as string;
+      const admis = await admettre(offre, OFFER_BASE, OPS, 'Awa Ouédraogo');
+      expect(admis.supplierId).toBe(SUPPLIER);
+      code = admis.code;
       expect(code.length).toBeGreaterThan(0);
       for (const [pv, offerId, name, n] of [[PV_A, OFFRE_A, 'Pagne wax', '1'], [PV_B, OFFRE_B, 'Sandales cuir', '2']] as const) {
         const seeded = await fondateur('/offers', {

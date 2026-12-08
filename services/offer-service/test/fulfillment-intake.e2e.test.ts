@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it } from 'vitest';
+import { admettre } from './admettre.js';
 
 /**
  * ORDER-PAID-WIRE-1c — THE PREPARATION INTAKE, ON REAL WORKERD, through the
@@ -28,7 +29,7 @@ const SEED = {
   offerId: 'offer-intake-001',
   product: {
     id: PV,
-    supplierId: 'supplier-founder-001',
+    supplierId: 'F-0001',
     version: 1,
     name: 'Pagne tissé Faso (démo)',
     productCode: 'FASO-001',
@@ -140,16 +141,24 @@ async function postRelance(orderId: unknown, auth: string | null = `Bearer ${OPS
   return { status: res.status, text, json };
 }
 
+let admis = false;
 async function seedOffer(): Promise<void> {
   // MINT BEFORE SEED (LISTER-POUR-1a'): a create may only name a supplier
-  // who currently holds an active code. Re-minting is the rotation story,
-  // so calling this more than once stays safe.
-  const minted = await mf.dispatchFetch('http://o/fulfillment/supplier-code', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${OPS_SECRET}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ supplierId: SEED.product.supplierId }),
-  });
-  if (minted.status !== 200) throw new Error(`mint: ${minted.status} ${await minted.text()}`);
+  // who currently holds an active code. The first call admits him (the book
+  // gives F-0001, the number SEED names); every later call re-mints — the
+  // rotation story — so calling this more than once stays safe.
+  if (!admis) {
+    const a = await admettre(mf, OPS_SECRET, 'Awa Ouédraogo');
+    if (a.supplierId !== SEED.product.supplierId) throw new Error(`admission gave ${a.supplierId}`);
+    admis = true;
+  } else {
+    const minted = await mf.dispatchFetch('http://o/fulfillment/supplier-code', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${OPS_SECRET}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ supplierId: SEED.product.supplierId }),
+    });
+    if (minted.status !== 200) throw new Error(`mint: ${minted.status} ${await minted.text()}`);
+  }
   const res = await mf.dispatchFetch('http://o/offers', {
     method: 'POST',
     headers: { Authorization: `Bearer ${OPS_SECRET}`, 'Content-Type': 'application/json' },
@@ -195,14 +204,14 @@ describe('the intake — canon-parsed, supplier joined INTERNALLY, first-wins, d
     const res = await postIntake(confirmedEvent('ord-quote-real-1'));
     expect(res.status, res.text).toBe(200);
     expect(res.json).toEqual({ ok: true, status: 'registered' });
-    expect(res.text.includes('supplier-founder-001')).toBe(false); // the join's result stays home
+    expect(res.text.includes('F-0001')).toBe(false); // the join's result stays home
 
     const { orders } = await listOrders();
     const rec = orders.find((o) => o['orderId'] === 'ord-quote-real-1');
     expect(rec).toMatchObject({
       productVersionId: PV,
       productName: 'Pagne tissé Faso (démo)', // joined from the same entry as the supplier
-      supplierId: 'supplier-founder-001',
+      supplierId: 'F-0001',
       supplierResolved: true,
       sellerBasePrice: 10_000,
       paymentMode: 'FULL_PREPAY',
@@ -250,7 +259,7 @@ describe('the intake — canon-parsed, supplier joined INTERNALLY, first-wins, d
     await restart();
     const { orders } = await listOrders();
     const real = orders.find((o) => o['orderId'] === 'ord-quote-real-1');
-    expect(real?.['supplierId']).toBe('supplier-founder-001');
+    expect(real?.['supplierId']).toBe('F-0001');
     const again = await postIntake(confirmedEvent('ord-quote-dup-1'));
     expect(again.json['status']).toBe('duplicate');
   });

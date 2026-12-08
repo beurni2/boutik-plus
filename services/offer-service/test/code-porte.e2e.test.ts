@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it } from 'vitest';
+import { admettre } from './admettre.js';
 
 /**
  * PORTE-CODE (FOURNISSEUR-VRAI-1, audit AUDIT-B+2 F-06) — THE SUPPLIER'S CODE
@@ -27,7 +28,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 const SCRIPT = 'dist/worker/worker.mjs';
 const persist = mkdtempSync(join(tmpdir(), 'code-porte-'));
 const OPS_SECRET = 'test-fulfillment-ops-secret-0006';
-const SUPPLIER = 'supplier-porte-alpha';
+const SUPPLIER = 'F-0001'; // the number the book gives at the first admission
 
 const mf = new Miniflare({
   modules: true,
@@ -75,6 +76,7 @@ describe('PORTE-CODE — the right code, however his phone typed it, opens his d
   let codeAvecO = '';
 
   it('sets the stage: a real minted code, in its canonical form', async () => {
+    expect((await admettre(mf, OPS_SECRET, 'Awa Ouédraogo')).supplierId).toBe(SUPPLIER);
     // Re-mint until the body holds an O (each draw has ~40% odds; the loop is
     // bounded and says so if it ever runs dry, rather than skipping the case).
     for (let i = 0; i < 40 && codeAvecO === ''; i += 1) {
@@ -145,11 +147,13 @@ describe('PORTE-CODE — the right code, however his phone typed it, opens his d
   });
 
   it('a code cut off by the founder stays cut off in every spelling', async () => {
-    const coupe = await mint('supplier-porte-beta');
+    const admis = await admettre(mf, OPS_SECRET, 'Fatou Sawadogo');
+    expect(admis.supplierId).toBe('F-0002');
+    const coupe = admis.code;
     const revoke = await call('/fulfillment/supplier-code/revoke', {
       method: 'POST',
       headers: { Authorization: `Bearer ${OPS_SECRET}` },
-      body: { supplierId: 'supplier-porte-beta' },
+      body: { supplierId: admis.supplierId },
     });
     expect(revoke.status, revoke.text).toBe(200);
     for (const tape of [coupe, coupe.toLowerCase(), phrase(coupe), coupe.replace(/-/g, ' ')]) {

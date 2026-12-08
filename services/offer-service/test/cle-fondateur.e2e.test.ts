@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it } from 'vitest';
+import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
 
 /**
@@ -29,7 +30,7 @@ const OPS = 'test-fulfillment-ops-secret-0201';
 const ANCIENNE_CLE = 'test-offer-write-secret-0201';
 const READ = 'test-supply-read-secret-0201';
 const INTAKE = 'test-fulfillment-write-secret-0201';
-const SUPPLIER = 'supplier-cle-alpha';
+const SUPPLIER = 'F-0001'; // the number the book gives at the first admission
 
 const mf = new Miniflare({
   modules: true,
@@ -88,9 +89,9 @@ describe('CLE-FONDATEUR — the product doors open to the founder\'s typed key, 
   let codeFournisseur = '';
 
   it('sets the stage: the supplier holds a code (minted with the founder\'s key)', async () => {
-    const res = await call('/fulfillment/supplier-code', { method: 'POST', headers: cle, body: { supplierId: SUPPLIER } });
-    expect(res.status, res.text).toBe(200);
-    codeFournisseur = res.json['code'] as string;
+    const admis = await admettre(mf, OPS, 'Awa Ouédraogo');
+    expect(admis.supplierId).toBe(SUPPLIER);
+    codeFournisseur = admis.code;
   });
 
   it('the founder\'s key PUBLISHES, LISTS, ATTACHES and DELETES', async () => {

@@ -3,39 +3,60 @@ import { mountEcran, storage, wire, wiredEnv, type Route } from './rendu';
 import { SOperations } from '../src/operations/screen';
 
 /**
- * ═══ RENDU-RÉEL — the supplier number he types has the canon's shape ═══
+ * ═══ RENDU-RÉEL — he types a NAME; Boutik+ gives the number ═══
  *
- * The number travels to Séra, and the canon allows only letters without
- * accents, digits and dashes. The console trims the spaces at either end of
- * what he typed, then checks it: a number that does not fit is refused on his
- * screen in words, and NOTHING is sent. « Redonner un code » checks the stored
- * number the same way. A refusal the book itself answers is read as the same
- * refusal; every other failure stays « La création n'est pas passée ».
+ * Founder choice (batch 21): the field takes the supplier's name, the console
+ * trims the spaces at either end and sends exactly `{nom}` — never a number he
+ * typed, however much it looks like one — and the number on the new code is
+ * the one the book answered. A blank name sends nothing. Any refusal of an
+ * admission stays « La création n'est pas passée ».
+ *
+ * The number still travels to Séra, and the canon allows only letters without
+ * accents, digits and dashes: « Redonner un code » checks the STORED number
+ * before anything is sent, and a shape refusal the book itself answers is read
+ * as the same refusal.
  *
  * CONTRACT-CERTIFIED to the changed door (`services/offer-service`,
- * `test/numero-fournisseur.e2e.test.ts` proves it on real workerd): ops key
- * first (401), the exact-key body (`malformed`), then the canon shape as sent
- * (`supplier_ref_shape`), then the code. Appearance is NOT claimed here.
+ * `test/numero-donne.e2e.test.ts` and `test/numero-fournisseur.e2e.test.ts`
+ * prove it on real workerd): ops key first (401), exactly one key in the body
+ * (`malformed`); `{nom}` trimmed, 1–120 characters, answers the next number;
+ * `{supplierId}` is judged on the canon shape as sent (`supplier_ref_shape`),
+ * then must be a number the book gave (404 `inconnu`). Appearance is NOT
+ * claimed here.
  */
 
 const OPS = 'cle-ops-numero';
 const OPS_SLOT = 'boutik.operateur.cle';
-const CHAMP = 'Numéro du fournisseur';
-const AIDE = 'Lettres, chiffres et tirets, sans espace. Exemple : F-0012';
+const CHAMP = 'Nom du fournisseur';
+const AIDE = 'Ce nom reste ici, pour vous. Boutik+ lui donne un numéro, comme F-0013.';
 const REFUS = 'Ce numéro ne convient pas : seulement des lettres sans accent, des chiffres et des tirets, sans espace.';
 const ECHEC = "La création n'est pas passée. Réessayez.";
 const CREER = 'Créer le code';
 const FORME = /^[A-Za-z0-9-]{1,256}$/;
 
-/** The mint door as the book now answers it. `force` scripts an answer for one number. */
-function porteCode(force: Record<string, { status: number; json: Record<string, unknown> }> = {}): Route {
+/** The number the fake book gives at the next admission. */
+const DONNE = 'F-0007';
+
+/**
+ * The mint door as the book now answers it. `force` scripts an answer for one
+ * name or one number; `connus` are the numbers the book gave (a cut one included).
+ */
+function porteCode(force: Record<string, { status: number; json: Record<string, unknown> }> = {}, connus: readonly string[] = []): Route {
   return (path, body, _s, headers) => {
     if (path !== '/fulfillment/supplier-code') return null;
     if (headers['authorization'] !== `Bearer ${OPS}`) return { status: 401, json: { error: 'unauthorized' } };
+    if (Object.keys(body ?? {}).length !== 1) return { status: 400, json: { ok: false, reason: 'malformed' } };
+    const nom = body?.['nom'];
+    if (nom !== undefined) {
+      if (typeof nom !== 'string' || nom.trim() === '' || nom.trim().length > 120) return { status: 400, json: { ok: false, reason: 'malformed' } };
+      if (force[nom] !== undefined) return force[nom]!;
+      return { status: 200, json: { ok: true, supplierId: DONNE, code: 'BTK-1234-5678', mintedAt: '2026-12-06T08:00:00.000Z' } };
+    }
     const id = body?.['supplierId'];
-    if (typeof id !== 'string' || id === '' || Object.keys(body ?? {}).length !== 1) return { status: 400, json: { ok: false, reason: 'malformed' } };
-    if (force[id] !== undefined) return force[id]!;
+    if (typeof id !== 'string' || id === '') return { status: 400, json: { ok: false, reason: 'malformed' } };
     if (!FORME.test(id)) return { status: 400, json: { ok: false, reason: 'supplier_ref_shape' } };
+    if (force[id] !== undefined) return force[id]!;
+    if (!connus.includes(id)) return { status: 404, json: { ok: false, reason: 'inconnu' } };
     return { status: 200, json: { ok: true, supplierId: id, code: 'BTK-1234-5678', mintedAt: '2026-12-06T08:00:00.000Z' } };
   };
 }
@@ -58,51 +79,53 @@ afterEach(() => {
   delete (globalThis as { fetch?: unknown }).fetch;
 });
 
-describe('« Créer le code » — the supplier number is checked before anything is sent', () => {
-  it('« F 0012 »: the refusal is said, NOTHING goes to the door, and « Créer le code » stays his', async () => {
+describe('« Créer le code » — he types a name, and the number is the one Boutik+ gives', () => {
+  it('« F 0012 » typed in the name field is a name: it goes out as {nom}, never as a number, and the card names the number the book gave', async () => {
     const w = wire([porteCode(), ...autourBoard([])]);
     const screen = await monter();
-    expect(screen.shows(AIDE), 'the field says what a number may hold').toBe(true);
+    expect(screen.shows(AIDE), 'the field says Boutik+ gives the number').toBe(true);
     await screen.type('F 0012', CHAMP);
-    await screen.press(CREER);
-    await screen.settle();
-    expect(screen.shows(REFUS), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
-    expect(w.calls.filter((c) => c.path === '/fulfillment/supplier-code'), 'a number that does not fit was sent').toHaveLength(0);
-    expect(screen.shows(ECHEC)).toBe(false);
-    expect(screen.canPress(CREER), 'the way on is still there').toBe(true);
-    screen.unmount();
-  });
-
-  it('«  F-0012  »: the spaces at either end are dropped, « F-0012 » goes out, and the code card shows', async () => {
-    const w = wire([porteCode(), ...autourBoard([])]);
-    const screen = await monter();
-    await screen.type('  F-0012  ', CHAMP);
     await screen.press(CREER);
     await screen.settle();
     const envois = w.calls.filter((c) => c.path === '/fulfillment/supplier-code' && c.method === 'POST');
     expect(envois).toHaveLength(1);
-    expect(envois[0]!.body).toEqual({ supplierId: 'F-0012' });
+    expect(envois[0]!.body, 'a number he typed never reaches the door as a number').toEqual({ nom: 'F 0012' });
+    expect(screen.shows(`Nouveau code pour ${DONNE}`), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(REFUS)).toBe(false);
+    expect(screen.shows(ECHEC)).toBe(false);
+    screen.unmount();
+  });
+
+  it('«  Awa Ouédraogo  »: the spaces at either end are dropped, exactly {nom} goes out, and the code card shows', async () => {
+    const w = wire([porteCode(), ...autourBoard([])]);
+    const screen = await monter();
+    await screen.type('  Awa Ouédraogo  ', CHAMP);
+    await screen.press(CREER);
+    await screen.settle();
+    const envois = w.calls.filter((c) => c.path === '/fulfillment/supplier-code' && c.method === 'POST');
+    expect(envois).toHaveLength(1);
+    expect(envois[0]!.body).toEqual({ nom: 'Awa Ouédraogo' });
     expect(screen.shows('BTK-1234-5678'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows(REFUS)).toBe(false);
     screen.unmount();
   });
 
-  it('a refusal the BOOK answers is said as the same refusal; any other 400 stays « La création n’est pas passée »', async () => {
-    wire([
-      porteCode({
-        'F-0013': { status: 400, json: { ok: false, reason: 'supplier_ref_shape' } },
-        'F-0014': { status: 400, json: { ok: false, reason: 'malformed' } },
-      }),
-      ...autourBoard([]),
-    ]);
+  it('a blank name sends NOTHING, and « Créer le code » stays his', async () => {
+    const w = wire([porteCode(), ...autourBoard([])]);
     const screen = await monter();
-    await screen.type('F-0013', CHAMP);
+    await screen.type('   ', CHAMP);
     await screen.press(CREER);
     await screen.settle();
-    expect(screen.shows(REFUS), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(w.calls.filter((c) => c.path === '/fulfillment/supplier-code'), 'a blank name was sent').toHaveLength(0);
     expect(screen.shows(ECHEC)).toBe(false);
+    expect(screen.canPress(CREER), 'the way on is still there').toBe(true);
+    screen.unmount();
+  });
 
-    await screen.type('F-0014', CHAMP);
+  it('a refusal of the admission stays « La création n’est pas passée », and « Créer le code » stays his', async () => {
+    wire([porteCode({ 'Fatou Sawadogo': { status: 400, json: { ok: false, reason: 'malformed' } } }), ...autourBoard([])]);
+    const screen = await monter();
+    await screen.type('Fatou Sawadogo', CHAMP);
     await screen.press(CREER);
     await screen.settle();
     expect(screen.shows(ECHEC), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
@@ -124,7 +147,7 @@ describe('« Redonner un code » checks the stored number the same way', () => {
   });
 
   it('a cut supplier whose number fits gets his code back', async () => {
-    const w = wire([porteCode(), ...autourBoard([coupe('supplier-coupe-002')])]);
+    const w = wire([porteCode({}, ['supplier-coupe-002']), ...autourBoard([coupe('supplier-coupe-002')])]);
     const screen = await monter();
     await screen.press('Redonner un code');
     await screen.settle();
@@ -133,5 +156,28 @@ describe('« Redonner un code » checks the stored number the same way', () => {
     expect(envois[0]!.body).toEqual({ supplierId: 'supplier-coupe-002' });
     expect(screen.shows('BTK-1234-5678'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     screen.unmount();
+  });
+
+  it('a shape refusal the BOOK answers is said as the same refusal; any other 400 stays « La création n’est pas passée »', async () => {
+    // A stored id the book's own shape refuses (a space): the stand-in answers as the book does.
+    wire([porteCode({}, ['F 0013']), ...autourBoard([coupe('F 0013')])]);
+    const screen = await monter();
+    await screen.press('Redonner un code');
+    await screen.settle();
+    expect(screen.shows(REFUS), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(ECHEC)).toBe(false);
+    screen.unmount();
+
+    wire([
+      porteCode({ 'F-0014': { status: 400, json: { ok: false, reason: 'malformed' } } }, ['F-0014']),
+      ...autourBoard([coupe('F-0014')]),
+    ]);
+    const autre = await monter();
+    await autre.press('Redonner un code');
+    await autre.settle();
+    expect(autre.shows(ECHEC), `on screen: ${JSON.stringify(autre.texts())}`).toBe(true);
+    expect(autre.shows(REFUS)).toBe(false);
+    expect(autre.canPress('Redonner un code')).toBe(true);
+    autre.unmount();
   });
 });

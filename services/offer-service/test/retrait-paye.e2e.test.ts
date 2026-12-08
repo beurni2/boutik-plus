@@ -5,6 +5,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { admettre } from './admettre.js';
 import { FulfillmentProgressPayloadSchema, PlatformEventSchema } from '@platform/contracts';
 
 /**
@@ -37,7 +38,7 @@ const OPS_SECRET = 'test-fulfillment-ops-secret-retrait';
 const PROGRESS_SECRET = 'test-progress-write-secret-retrait';
 const SERA_SECRET = 'test-sera-intake-secret-retrait';
 const T0 = '2026-12-01T08:00:00.000Z';
-const SUPPLIER = 'supplier-retrait-001';
+const SUPPLIER = 'F-0001'; // the number the book gives at the first admission
 const PV = 'pv-retrait-pagne';
 
 /** What the Shop+ stand-in received, verbatim, on its own secret. */
@@ -98,9 +99,9 @@ beforeAll(async () => {
       },
     },
   });
-  const minted = await post('/fulfillment/supplier-code', { supplierId: SUPPLIER });
-  expect(minted.status, minted.text).toBe(200);
-  code = minted.json['code'] as string;
+  const admis = await admettre(mf, OPS_SECRET, 'Awa Ouédraogo');
+  expect(admis.supplierId).toBe(SUPPLIER);
+  code = admis.code;
   const seeded = await post('/offers', {
     commandId: 'seed-retrait',
     offerId: 'offer-retrait-pagne',

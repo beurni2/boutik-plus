@@ -5,6 +5,7 @@ import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { READINESS_CHALLENGE_TTL_MS } from '../worker/fulfillment-do.js';
 import { READINESS_CHALLENGE_TTL_MS as REFERENCE_TTL_MS } from '@boutik/fulfillment-service';
+import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
 
 /**
@@ -39,8 +40,9 @@ const TTL_MS = 3_000;
 const T0 = '2026-08-02T08:00:00.000Z';
 const PV_A = 'pv-ready-001';
 const PV_B = 'pv-ready-002';
-const SUPPLIER_A = 'supplier-founder-001';
-const SUPPLIER_B = 'supplier-deux-002';
+// The numbers the book gives at its first two admissions — world() asserts them.
+const SUPPLIER_A = 'F-0001';
+const SUPPLIER_B = 'F-0002';
 
 function seedFor(pv: string, supplierId: string, n: string) {
   return {
@@ -153,9 +155,9 @@ async function world(): Promise<{ codeA: string; codeB: string }> {
   if (prepared !== null) return prepared;
   // MINT BEFORE SEED (LISTER-POUR-1a'): a create may only name a supplier
   // who currently holds an active code, so the codes come first.
-  const a = await opsPost('/fulfillment/supplier-code', { supplierId: SUPPLIER_A });
-  const b = await opsPost('/fulfillment/supplier-code', { supplierId: SUPPLIER_B });
-  if (a.json['ok'] !== true || b.json['ok'] !== true) throw new Error(`mint: ${a.text} ${b.text}`);
+  const a = await admettre(mf, OPS_SECRET, 'Awa Ouédraogo');
+  const b = await admettre(mf, OPS_SECRET, 'Fatou Sawadogo');
+  if (a.supplierId !== SUPPLIER_A || b.supplierId !== SUPPLIER_B) throw new Error(`admission gave ${a.supplierId} ${b.supplierId}`);
   for (const seed of [seedFor(PV_A, SUPPLIER_A, '1'), seedFor(PV_B, SUPPLIER_B, '2')]) {
     const res = await mf.dispatchFetch('http://o/offers', {
       method: 'POST',
@@ -164,7 +166,7 @@ async function world(): Promise<{ codeA: string; codeB: string }> {
     });
     if (res.status !== 200) throw new Error(`seed: ${res.status} ${await res.text()}`);
   }
-  prepared = { codeA: a.json['code'] as string, codeB: b.json['code'] as string };
+  prepared = { codeA: a.code, codeB: b.code };
   return prepared;
 }
 
@@ -221,9 +223,9 @@ describe('1b-i — the personal code: minted by the FOUNDER alone, hash-stored, 
   });
 
   it('RE-MINT replaces: the old code dies at that instant, the new one works — rotation IS revocation', async () => {
-    const first = await opsPost('/fulfillment/supplier-code', { supplierId: 'supplier-rotate-1' });
-    const second = await opsPost('/fulfillment/supplier-code', { supplierId: 'supplier-rotate-1' });
-    const oldCode = first.json['code'] as string;
+    const first = await admettre(mf, OPS_SECRET, 'Mariam Kaboré');
+    const second = await opsPost('/fulfillment/supplier-code', { supplierId: first.supplierId });
+    const oldCode = first.code;
     const newCode = second.json['code'] as string;
     expect(oldCode).not.toBe(newCode);
     expect((await mine(oldCode)).status).toBe(401);
@@ -231,24 +233,24 @@ describe('1b-i — the personal code: minted by the FOUNDER alone, hash-stored, 
   });
 
   it('REVOKE cuts a supplier off mid-flow, and is honestly idempotent', async () => {
-    const minted = await opsPost('/fulfillment/supplier-code', { supplierId: 'supplier-revoke-1' });
-    const code = minted.json['code'] as string;
+    const { supplierId, code } = await admettre(mf, OPS_SECRET, 'Salif Ouattara');
     expect((await mine(code)).status).toBe(200);
-    const revoked = await opsPost('/fulfillment/supplier-code/revoke', { supplierId: 'supplier-revoke-1' });
+    const revoked = await opsPost('/fulfillment/supplier-code/revoke', { supplierId });
     expect(revoked.json['status']).toBe('revoked');
     expect((await mine(code)).status).toBe(401);
-    const again = await opsPost('/fulfillment/supplier-code/revoke', { supplierId: 'supplier-revoke-1' });
+    const again = await opsPost('/fulfillment/supplier-code/revoke', { supplierId });
     expect(again.json['status']).toBe('no_code');
   });
 });
 
 describe('CODE-REVU (founder ruling 2026-08-09) — the founder rereads a code he already gave', () => {
+  let revu1 = '';
   it('mint → reveal answers the SAME bytes, the door still opens with them, and the list says revelable without ever carrying the code', async () => {
-    const minted = await opsPost('/fulfillment/supplier-code', { supplierId: 'supplier-revu-1' });
-    expect(minted.json['ok']).toBe(true);
-    const code = minted.json['code'] as string;
+    const minted = await admettre(mf, OPS_SECRET, 'Rasmata Zongo');
+    revu1 = minted.supplierId;
+    const code = minted.code;
 
-    const revu = await opsPost('/fulfillment/supplier-code/reveal', { supplierId: 'supplier-revu-1' });
+    const revu = await opsPost('/fulfillment/supplier-code/reveal', { supplierId: revu1 });
     expect(revu.status).toBe(200);
     expect(revu.json['code']).toBe(code);
     // The reread is a POINTER READ, not a rotation: the original bytes still
@@ -260,22 +262,22 @@ describe('CODE-REVU (founder ruling 2026-08-09) — the founder rereads a code h
     });
     const listeText = await liste.text();
     const rows = (JSON.parse(listeText) as { codes: Record<string, unknown>[] }).codes;
-    expect(rows.find((r) => r['supplierId'] === 'supplier-revu-1')).toMatchObject({ revelable: true });
+    expect(rows.find((r) => r['supplierId'] === revu1)).toMatchObject({ revelable: true });
     expect(listeText.includes(code)).toBe(false); // the allowlist law holds: revelable is a FLAG, never the bytes
   });
 
   it('reveal is founder-only and honest about absence: 401 without his key, no_code for a stranger and after revoke', async () => {
     for (const bearer of [null, FULFILL_SECRET]) {
-      const res = await opsPost('/fulfillment/supplier-code/reveal', { supplierId: 'supplier-revu-1' }, bearer);
+      const res = await opsPost('/fulfillment/supplier-code/reveal', { supplierId: revu1 }, bearer);
       expect(res.status, String(bearer)).toBe(401);
     }
     const inconnu = await opsPost('/fulfillment/supplier-code/reveal', { supplierId: 'supplier-nowhere' });
     expect(inconnu.status).toBe(404);
     expect(inconnu.json['reason']).toBe('no_code');
 
-    await opsPost('/fulfillment/supplier-code', { supplierId: 'supplier-revu-2' });
-    await opsPost('/fulfillment/supplier-code/revoke', { supplierId: 'supplier-revu-2' });
-    const apres = await opsPost('/fulfillment/supplier-code/reveal', { supplierId: 'supplier-revu-2' });
+    const revu2 = (await admettre(mf, OPS_SECRET, 'Issa Compaoré')).supplierId;
+    await opsPost('/fulfillment/supplier-code/revoke', { supplierId: revu2 });
+    const apres = await opsPost('/fulfillment/supplier-code/reveal', { supplierId: revu2 });
     expect(apres.status).toBe(404);
     expect(apres.json['reason']).toBe('no_code'); // revoke kills the pointer — the reread dies with the door
   });
@@ -525,13 +527,11 @@ describe('the record’s bytes and the TTL ceiling', () => {
       },
     });
     try {
-      // MINT BEFORE SEED (LISTER-POUR-1a'): the create names SUPPLIER_A, so
-      // his code exists in this world first.
-      const minted = await hostile.dispatchFetch('http://o/fulfillment/supplier-code', {
-        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${OPS_SECRET}` },
-        body: JSON.stringify({ supplierId: SUPPLIER_A }),
-      });
-      const code = ((await minted.json()) as { code: string }).code;
+      // MINT BEFORE SEED (LISTER-POUR-1a'): the create names SUPPLIER_A — the
+      // first admission on this fresh book — so his code exists in this world first.
+      const admis = await admettre(hostile, OPS_SECRET, 'Awa Ouédraogo');
+      expect(admis.supplierId).toBe(SUPPLIER_A);
+      const code = admis.code;
       const seedRes = await hostile.dispatchFetch('http://o/offers', {
         method: 'POST', headers: { Authorization: `Bearer ${OPS_SECRET}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(seedFor(PV_A, SUPPLIER_A, '1')),
@@ -608,8 +608,9 @@ describe('the coverage the rewrite dropped — re-pinned (verifier M1/M2/M3)', (
 /* ═══════════ CONSOLE-3 — the code INVENTORY (who holds a door) ═══════════ */
 
 describe('CONSOLE-3 — GET /fulfillment/supplier-codes: the founder sees every active door, and NOTHING secret', () => {
-  const INV_A = 'supplier-inv-00a';
-  const INV_B = 'supplier-inv-00b';
+  // The numbers the book gives these two admissions (A first, so A sorts first).
+  let INV_A = '';
+  let INV_B = '';
 
   async function inventory(bearer: string | null = OPS_SECRET) {
     const res = await mf.dispatchFetch('http://o/fulfillment/supplier-codes', {
@@ -645,7 +646,7 @@ describe('CONSOLE-3 — GET /fulfillment/supplier-codes: the founder sees every 
     // is SECRECY: `hash` and `code` must never leave this object. Freezing the
     // exact keys made every honest addition look like a breach.
     const PERMIS = new Set(['supplierId', 'mintedAt', 'revelable', 'revokedAt', 'commandesOuvertes']);
-    await opsPost('/fulfillment/supplier-code', { supplierId: INV_A });
+    INV_A = (await admettre(mf, OPS_SECRET, 'Awa Ouédraogo')).supplierId;
     const res = await inventory();
     const codes = res.json['codes'] as Record<string, unknown>[];
     expect(codes.length).toBeGreaterThan(0);
@@ -661,11 +662,10 @@ describe('CONSOLE-3 — GET /fulfillment/supplier-codes: the founder sees every 
   });
 
   it('lifecycle: mint appears → re-mint keeps ONE row with a NEW mintedAt → revoke MARKS it → re-mint lifts the mark', async () => {
-    const mintB = await opsPost('/fulfillment/supplier-code', { supplierId: INV_B });
-    expect(mintB.json['ok']).toBe(true);
+    INV_B = (await admettre(mf, OPS_SECRET, 'Fatou Sawadogo')).supplierId;
     const first = await inventory();
     const rows = (first.json['codes'] as { supplierId: string; mintedAt: string }[]).filter((r) =>
-      r.supplierId.startsWith('supplier-inv-'),
+      r.supplierId === INV_A || r.supplierId === INV_B,
     );
     expect(rows.map((r) => r.supplierId)).toEqual([INV_A, INV_B]); // sorted, both present, once each
     const before = rows.find((r) => r.supplierId === INV_B)!.mintedAt;
@@ -787,25 +787,31 @@ describe('RB-1 — the readiness evidence reaches the FOUNDER alone, one order a
 describe('RB-1 — the founder’s supplier contact card (name + phone, his decision 2026-08-08)', () => {
   it('saved, listed, replaced — and a name with no number is a valid card', async () => {
     await world();
+    type Carte = { supplierId: string; name: string; phone: string };
+    // Every admission wrote its card (the name he typed, no phone yet): those are the book's cards now.
+    const admission = (await opsGet('/fulfillment/supplier-contacts')).json['contacts'] as Carte[];
+    expect(admission.find((c) => c.supplierId === SUPPLIER_A)).toEqual({ supplierId: SUPPLIER_A, name: 'Awa Ouédraogo', phone: '' });
+    const avec = (...cartes: Carte[]) => admission.map((c) => cartes.find((n) => n.supplierId === c.supplierId) ?? c);
+
     const card = { supplierId: SUPPLIER_A, name: 'Aïcha Ouédraogo', phone: '70 00 00 01' };
     const saved = await opsPost('/fulfillment/supplier-contact', card);
     expect(saved.status, saved.text).toBe(200);
 
     const listed = await opsGet('/fulfillment/supplier-contacts');
     expect(listed.status).toBe(200);
-    expect(listed.json['contacts']).toEqual([card]);
+    expect(listed.json['contacts']).toEqual(avec(card));
 
     // Last write wins — his own address book, not an audit log.
     const moved = { ...card, phone: '76 99 99 99' };
     await opsPost('/fulfillment/supplier-contact', moved);
     const after = await opsGet('/fulfillment/supplier-contacts');
-    expect(after.json['contacts']).toEqual([moved]);
+    expect(after.json['contacts']).toEqual(avec(moved));
 
     // A name without a number: the call button’s honest empty state, not a 400.
     const nameOnly = { supplierId: SUPPLIER_B, name: 'Moussa Kaboré', phone: '' };
     expect((await opsPost('/fulfillment/supplier-contact', nameOnly)).status).toBe(200);
     const both = await opsGet('/fulfillment/supplier-contacts');
-    expect((both.json['contacts'] as unknown[]).length).toBe(2);
+    expect(both.json['contacts']).toEqual(avec(moved, nameOnly));
   });
 
   it('malformed refuses BY SHAPE, and the door is the founder’s alone on both verbs', async () => {
@@ -903,12 +909,12 @@ describe('RETRAIT-ACCÈS — cutting a supplier off takes his products with him'
    * delete each orphan — and the morning's safety net is asserted right after,
    * because a half-completed act must still be recoverable.
    */
-  const ORPHELIN = 'supplier-orphelin-9001';
-  const FOUNDER_001_SUPPLIER = 'supplier-founder-001';
+  let ORPHELIN = '';
+  const FOUNDER_001_SUPPLIER = 'F-0001';
 
   it('revoking the code takes the product OFF SHOP+ and off his screens, in one act', async () => {
-    // 1. Mint the code, so the create is allowed at all.
-    expect((await opsPost('/fulfillment/supplier-code', { supplierId: ORPHELIN })).status).toBe(200);
+    // 1. Admit him (the book gives his number and code), so the create is allowed at all.
+    ORPHELIN = (await admettre(mf, OPS_SECRET, 'Moussa Traoré')).supplierId;
 
     // 2. His product exists, through the real command path.
     const created = await mf.dispatchFetch('http://o/offers', {
@@ -1020,8 +1026,7 @@ describe('RETRAIT-ACCÈS — cutting a supplier off takes his products with him'
    * guards are the feature; the deletion is the easy part.
    */
   it('REFUSES to erase a supplier whose access is still ACTIVE — cut him off first', async () => {
-    const VIVANT = 'supplier-vivant-9100';
-    expect((await opsPost('/fulfillment/supplier-code', { supplierId: VIVANT })).status).toBe(200);
+    const VIVANT = (await admettre(mf, OPS_SECRET, 'Adama Sanou')).supplierId;
     const res = await opsPost('/fulfillment/supplier/effacer', { supplierId: VIVANT });
     expect(res.status).toBe(409);
     expect((res.json as { reason?: string }).reason).toBe('acces_actif');
@@ -1044,9 +1049,8 @@ describe('RETRAIT-ACCÈS — cutting a supplier off takes his products with him'
      * world: a supplier, a product, a REAL paid order through the intake, then
      * the refusal.
      */
-    const AVEC = 'supplier-avec-commandes-9300';
+    const AVEC = (await admettre(mf, OPS_SECRET, 'Aminata Diallo')).supplierId;
     const PV = 'pv-avec-commandes-9300';
-    expect((await opsPost('/fulfillment/supplier-code', { supplierId: AVEC })).status).toBe(200);
     const created = await mf.dispatchFetch('http://o/offers', {
       method: 'POST',
       headers: { Authorization: `Bearer ${OPS_SECRET}`, 'Content-Type': 'application/json' },
@@ -1070,9 +1074,10 @@ describe('RETRAIT-ACCÈS — cutting a supplier off takes his products with him'
     expect(JSON.stringify(codes.json), 'the supplier survives a refused erase').toContain(AVEC);
   });
 
+  let partiEfface = '';
   it('ERASES a cut-off supplier with no orders: his products go, his row goes, and the refs come back', async () => {
-    const PARTI = 'supplier-parti-9200';
-    expect((await opsPost('/fulfillment/supplier-code', { supplierId: PARTI })).status).toBe(200);
+    const PARTI = (await admettre(mf, OPS_SECRET, 'Fournisseur Test')).supplierId;
+    partiEfface = PARTI;
     const created = await mf.dispatchFetch('http://o/offers', {
       method: 'POST',
       headers: { Authorization: `Bearer ${OPS_SECRET}`, 'Content-Type': 'application/json' },
@@ -1120,7 +1125,8 @@ describe('RETRAIT-ACCÈS — cutting a supplier off takes his products with him'
   });
 
   it('erasing again is the honest « inconnu », never a phantom success', async () => {
-    const res = await opsPost('/fulfillment/supplier/effacer', { supplierId: 'supplier-parti-9200' });
+    expect(partiEfface, 'the supplier erased just above').not.toBe('');
+    const res = await opsPost('/fulfillment/supplier/effacer', { supplierId: partiEfface });
     expect(res.status).toBe(404);
     expect((res.json as { reason?: string }).reason).toBe('inconnu');
   });

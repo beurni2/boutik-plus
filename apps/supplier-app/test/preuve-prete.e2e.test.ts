@@ -9,6 +9,7 @@ import { resolveReadinessUpload } from '../src/fournisseur/media-upload';
 import { pretColis } from '../src/fournisseur/pret-colis';
 import { fournisseurVue } from '../src/fournisseur/view';
 import { stripJpegMetadata } from '../src/studio/normalization';
+import { admettre } from './admettre';
 
 /**
  * ═══ THE SEAM — PREUVE-PRETE-1 (AUDIT-B+2 F-16): « Envoyer la preuve », on the REAL Workers ═══
@@ -57,7 +58,7 @@ const Miniflare = ((): MiniflareCtor | null => {
 const OPS = 'test-seam-ops-secret-preuve';
 const INTAKE = 'test-seam-fulfillment-write-preuve';
 const MEDIA_WRITE = 'test-seam-media-write-preuve';
-const SUPPLIER = 'supplier-preuve-1';
+const SUPPLIER = 'F-0001'; // the number the book gives at the first admission
 const T0 = '2026-09-29T08:00:00.000Z';
 
 let offre!: InstanceType<MiniflareCtor>;
@@ -170,8 +171,9 @@ beforeAll(async () => {
   process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'] = MEDIA_WRITE;
 
   // a product may only name a supplier who holds a code: the code comes first
-  const minted = await opsPost('/fulfillment/supplier-code', { supplierId: SUPPLIER }, OPS);
-  code = ((await minted.json()) as { code: string }).code;
+  const admis = await admettre(offre, 'http://offer', OPS, 'Awa Ouédraogo');
+  expect(admis.supplierId).toBe(SUPPLIER);
+  code = admis.code;
   expect(code.length).toBeGreaterThan(0);
   for (const [pv, n, name] of [['pv-preuve-seul', '1', 'Bazin'], ['pv-preuve-c1', '2', 'Pagne'], ['pv-preuve-c2', '3', 'Sandales']] as const) {
     const seeded = await opsPost('/offers', offreDe(pv, n, name), OPS);

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it } from 'vitest';
+import { admettre } from './admettre.js';
 
 /**
  * ═══ PURGE-ESSAI — THE FOUNDER RETIRES A TEST ORDER, ON REAL WORKERD ═══
@@ -36,7 +37,7 @@ const FULFILL_SECRET = 'test-fulfillment-write-secret-purge';
 const OPS_SECRET = 'test-fulfillment-ops-secret-purge';
 const T0 = '2026-08-10T08:00:00.000Z';
 const PV = 'pv-purge-001';
-const SUPPLIER = 'supplier-purge-001';
+const SUPPLIER = 'F-0001'; // the number the book gives at the first admission
 
 const SEED = {
   commandId: 'seed-purge-001',
@@ -165,7 +166,7 @@ describe('PURGE-ESSAI — one named order leaves both consoles, and nothing else
   let code = '';
 
   it('retires the test order from the founder AND the supplier board, leaves its neighbour, and keeps the supplier his door', async () => {
-    expect((await ops('/fulfillment/supplier-code', { supplierId: SUPPLIER })).status).toBe(200);
+    expect((await admettre(mf, OPS_SECRET, 'Awa Ouédraogo')).supplierId).toBe(SUPPLIER);
     const minted = await ops('/fulfillment/supplier-code', { supplierId: SUPPLIER });
     code = minted.json['code'] as string;
     expect((await call('/offers', SEED, { Authorization: `Bearer ${OPS_SECRET}` })).status).toBe(200);

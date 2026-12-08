@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FulfillmentDO } from '../worker/fulfillment-do.js';
 import { StockageCompteur } from './doubles/stockage-compteur.js';
+import { admettreAuCarnet } from './admettre.js';
 
 /**
  * A FAULT THE PLATFORM HANDS BACK GIVES ONE LINE, AND CHANGES NOTHING ELSE.
@@ -28,7 +29,7 @@ import { StockageCompteur } from './doubles/stockage-compteur.js';
  */
 
 const ORDER = 'ord-quote-5e471e11-0000-4000-8000-00000000b9f1';
-const SUPPLIER = 'supplier-journal-fautes';
+const SUPPLIER = 'F-0001'; // the number the book gives at the first admission
 const T = Date.parse('2026-11-28T08:00:00.000Z');
 // What the platform's error says must never reach a line.
 const MESSAGE = 'sentinelle-message-de-la-plateforme';
@@ -82,7 +83,9 @@ async function ouvrir(storage: StockageCompteur) {
   const book = new FulfillmentDO({ storage } as unknown as DurableObjectState);
   const post = (path: string, body: unknown) =>
     book.fetch(new Request(`https://do${path}`, { method: 'POST', body: JSON.stringify(body) }));
-  const { code } = (await (await post('/code/mint', { supplierId: SUPPLIER })).json()) as { code: string };
+  const admis = await admettreAuCarnet(book, 'Awa Ouédraogo');
+  expect(admis.supplierId).toBe(SUPPLIER);
+  const { code } = admis;
   await storage.put(`order:${ORDER}`, {
     orderId: ORDER,
     productVersionId: 'pv-journal',

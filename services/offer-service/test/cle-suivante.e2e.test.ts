@@ -79,6 +79,8 @@ const PORTES: Record<NomCle, readonly Porte[]> = {
     { methode: 'POST', chemin: '/fulfillment/supplier-code/revoke' },
     { methode: 'POST', chemin: '/fulfillment/supplier-acces/suite' },
     { methode: 'POST', chemin: '/fulfillment/supplier-code/reveal' },
+    { methode: 'GET', chemin: '/fulfillment/limite-provisoire' },
+    { methode: 'POST', chemin: '/fulfillment/limite-provisoire' },
     // The write gate in front of every remaining write:
     { methode: 'POST', chemin: '/offers' },
     { methode: 'POST', chemin: '/offers/assets' },
@@ -187,14 +189,15 @@ for (const nom of NOMS) {
 
 describe('the ledger, not the response: an act done with the next value is in the book', () => {
   it('a supplier code minted with the founder’s NEXT value is listed by his CURRENT value', async () => {
-    const supplierId = 'supplier-b11-cle-suivante';
     const mint = await frapper(
       pendant,
       { methode: 'POST', chemin: '/fulfillment/supplier-code' },
       bearer(CLES.fondateur.nouvelle),
-      JSON.stringify({ supplierId }),
+      JSON.stringify({ nom: 'Awa Ouédraogo' }),
     );
     expect(mint.status, mint.texte).toBe(200);
+    const supplierId = (JSON.parse(mint.texte) as { supplierId: string }).supplierId;
+    expect(supplierId).toBe('F-0001');
     const liste = await frapper(pendant, { methode: 'GET', chemin: '/fulfillment/supplier-codes' }, bearer(CLES.fondateur.ancienne));
     expect(liste.status, liste.texte).toBe(200);
     const codes = (JSON.parse(liste.texte) as { codes: { supplierId: string }[] }).codes;

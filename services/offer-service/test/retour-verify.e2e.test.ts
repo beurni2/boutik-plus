@@ -5,6 +5,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { admettre } from './admettre.js';
 
 /**
  * ═══ RETOUR-VERIFY — the supplier's RETURN door, through the REAL Worker ═══
@@ -36,8 +37,9 @@ const PROGRESS_SECRET = 'test-progress-write-secret-0021';
 const SERA_SECRET = 'test-sera-intake-secret-0021';
 const T0 = '2026-09-17T08:00:00.000Z';
 const PV = 'pv-retv-001';
-const SUPPLIER_A = 'supplier-retv-001';
-const SUPPLIER_B = 'supplier-retv-002';
+// The numbers the book gives, in admission order on each fresh book (asserted at admission).
+const SUPPLIER_A = 'F-0001';
+const SUPPLIER_B = 'F-0002';
 const ORDER = 'ord-retv-0001';
 
 /** What each course's RETURN code IS, as Séra's book would hold it — and
@@ -164,12 +166,11 @@ const mine = async (m: Miniflare, code: string) => {
 };
 
 async function seedWorld(m: Miniflare): Promise<{ a: string; b: string }> {
-  const a = (await post(m, '/fulfillment/supplier-code', { supplierId: SUPPLIER_A }, {
-    Authorization: `Bearer ${OPS_SECRET}`,
-  })).json['code'] as string;
-  const b = (await post(m, '/fulfillment/supplier-code', { supplierId: SUPPLIER_B }, {
-    Authorization: `Bearer ${OPS_SECRET}`,
-  })).json['code'] as string;
+  const admisA = await admettre(m, OPS_SECRET, 'Awa Ouédraogo');
+  const admisB = await admettre(m, OPS_SECRET, 'Fatou Sawadogo');
+  expect([admisA.supplierId, admisB.supplierId]).toEqual([SUPPLIER_A, SUPPLIER_B]);
+  const a = admisA.code;
+  const b = admisB.code;
   expect((await post(m, '/offers', {
     commandId: 'seed-retv-1',
     offerId: 'offer-retv-1',

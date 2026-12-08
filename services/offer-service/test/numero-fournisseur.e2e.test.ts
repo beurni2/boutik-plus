@@ -14,7 +14,9 @@ import { afterAll, describe, expect, it } from 'vitest';
  * door now refuses any other number by name (400 `supplier_ref_shape`),
  * checked on the value EXACTLY as sent — the server trims nothing, so a
  * number with a space at either end is refused too. The broken-request
- * refusals before it are unchanged (`malformed`).
+ * refusals before it are unchanged (`malformed`). Since founder choice 2
+ * (batch 21) Boutik+ gives the numbers itself: a well-shaped number gets a
+ * code only once the book has given it.
  *
  * The real offer Worker under Miniflare. The outcome is asked of the Worker's
  * own stored rows, read with it stopped — never taken from the answer alone.
@@ -24,6 +26,8 @@ const SCRIPT = 'dist/worker/worker.mjs';
 const persist = mkdtempSync(join(tmpdir(), 'numero-fournisseur-'));
 const OPS = 'test-fulfillment-ops-secret-numero';
 const BON = 'F-0012';
+/** The first number the book gives on an empty book. */
+const DONNE = 'F-0001';
 const REFUSES = ['F 0012', 'F-0012 ', ' F-0012', 'F_0012', 'É-1'] as const;
 
 let mf: Miniflare | undefined = new Miniflare({
@@ -97,25 +101,31 @@ describe('the founder mints a supplier code: only a number of the canon shape ge
     }
   });
 
-  it('« F-0012 » still gets its code', async () => {
-    const r = await creer(BON);
+  it('« F-0012 », typed and never given, gets nothing (404 inconnu); the number the book gave at admission gets its code', async () => {
+    const tape = await creer(BON);
+    expect(tape.status, tape.text).toBe(404);
+    expect(tape.json).toEqual({ ok: false, reason: 'inconnu' });
+    const admis = await frapper(JSON.stringify({ nom: 'Awa Ouédraogo' }));
+    expect(admis.status, admis.text).toBe(200);
+    expect(admis.json['supplierId']).toBe(DONNE);
+    const r = await creer(DONNE);
     expect(r.status, r.text).toBe(200);
     expect(r.json['ok']).toBe(true);
-    expect(r.json['supplierId']).toBe(BON);
+    expect(r.json['supplierId']).toBe(DONNE);
     expect(typeof r.json['code']).toBe('string');
   });
 
-  it('ASK THE STORE: one code row, for « F-0012 » alone — none for any refused number', async () => {
+  it('ASK THE STORE: one code row, for the number given alone — none for a typed number or any refused one', async () => {
     const liste = await mf!.dispatchFetch('http://o/fulfillment/supplier-codes', { headers: { Authorization: `Bearer ${OPS}` } });
     expect(liste.status).toBe(200);
     const ids = ((await liste.json()) as { codes: { supplierId: string }[] }).codes.map((c) => c.supplierId);
-    expect(ids).toEqual([BON]);
+    expect(ids).toEqual([DONNE]);
 
     await mf!.dispose();
     mf = undefined;
     const pointeurs = rangeesSous(persist, 'suppliercode:');
-    expect([...pointeurs.keys()]).toEqual([`suppliercode:${BON}`]);
+    expect([...pointeurs.keys()]).toEqual([`suppliercode:${DONNE}`]);
     const empreintes = [...rangeesSous(persist, 'codehash:').values()] as { supplierId: string }[];
-    expect(empreintes.map((e) => e.supplierId)).toEqual([BON]);
+    expect(empreintes.map((e) => e.supplierId)).toEqual([DONNE]);
   });
 });

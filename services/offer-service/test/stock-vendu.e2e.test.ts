@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it } from 'vitest';
+import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
 
 /**
@@ -38,7 +39,7 @@ const SEED = {
   offerId: 'offer-sv-e2e-001',
   product: {
     id: PV,
-    supplierId: 'supplier-founder-001',
+    supplierId: 'F-0001',
     version: 1,
     name: 'Siège auto (stock e2e)',
     productCode: 'SV-E2E-001',
@@ -143,13 +144,10 @@ async function stockSurProjection(): Promise<number> {
 }
 
 async function seed(): Promise<void> {
-  const minted = await mf.dispatchFetch('http://o/fulfillment/supplier-code', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${OPS_SECRET}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ supplierId: SEED.product.supplierId }),
-  });
-  if (minted.status !== 200) throw new Error(`mint: ${minted.status} ${await minted.text()}`);
-  supplierCode = ((await minted.json()) as { code: string }).code;
+  // His admission: the first one on this book gives F-0001, the number SEED names.
+  const admis = await admettre(mf, OPS_SECRET, 'Awa Ouédraogo');
+  if (admis.supplierId !== SEED.product.supplierId) throw new Error(`admission gave ${admis.supplierId}`);
+  supplierCode = admis.code;
   const res = await mf.dispatchFetch('http://o/offers', {
     method: 'POST',
     headers: { Authorization: `Bearer ${OPS_SECRET}`, 'Content-Type': 'application/json' },

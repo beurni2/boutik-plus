@@ -3,6 +3,50 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-07 · Batch 21 on Boutik+ — canon 3.36.0, supplier numbers the book gives, one open order at a time for unchecked suppliers (switched off), a unit set aside only from a product on sale, « Annuler et rembourser » after « prêt » until the handover · coordinator + lane B31 · on the branch, NOT merged, NOT deployed
+
+**Founder.** His request (2026-12-07 15:23 UTC) to check the new audit and fix it in five batches; his choices card (« Yes, all of them », 15:29 UTC) and his words card (« Yes, all of them », 16:40 UTC). Build only: nothing merges or deploys before his word on the batch report.
+
+**What changed (lane B31, integrated by the coordinator: `005b333`, `9ede879`).**
+- *Supplier numbers.* Admitting a supplier takes only his name. The book gives the next F-number (four digits at least), counting every number ever given, so an erased number is never given again; it writes the name on his contact card, which only the founder's key reads. « Changer son code » re-codes a number in use; a number nobody was given gets 404 « inconnu ». Older ids can still be re-coded. Séra's readiness fact carries the number and no part of the name.
+- *One open order at a time* for suppliers not on the checked list, checked when a buyer's unit is set aside, each article counting as one order. It ships switched off; off writes nothing. The founder's key alone turns it; a money limit is refused (his open decision, no number built). When the book cannot answer, the hold goes on with no place taken and one warn line naming the supplier number.
+- *Setting a unit aside* follows the product page's own refusal rules, through the same function and the same reconfirmation window.
+- *Cancel after « prêt ».* « Annuler et rembourser » stays offered after « prêt » until the supplier hands the parcel to a rider. It is refused once a handover, a pickup refusal, a delivery, a door refusal or a return exists, and while a rider's code is being checked at the stall. One write holds the refusal and Shop+'s message; Shop+ hears it once as the third step. After « Le coursier ne revient pas » (Séra, then the book) the cancel goes through as the founder's act, and a stall code typed afterwards is refused by the book without asking Séra. A parcel of more than one article keeps today's « déjà prêt » answer (the bag case completes in a later release). The words are the founder's approved words.
+- *Tests.* Test setup admits suppliers through one helper per package.
+
+**What changed (coordinator).**
+- *Release step (`82050a6`).* Before the offer Worker deploy, a step reads the checked-suppliers list exactly as the service does (new lines and commas only, ends trimmed, blanks dropped, each piece a supplier number) and stops the release on a piece the service would not match, naming its position and the count, never a value. Four mutations each turn its test red; deploy-chain gate green.
+- *Runbook (`8d84725`).* RESTAURATION.md: a rewind of the paid-order book would also undo the count behind supplier numbers; the book stays never rewound on this road.
+- *Canon.* Every canon package to 3.36.0 (`163cd1a`, then `4bda466` at the rule book's batch 21 wording); docs copied and drift-checked; the gate script expects 3.36.0; the lock records 3.36.0 (`37264b2`).
+- *Scans (`e497024`).* The book names a supplier's one open-order place « place » (the money-word scan keeps « retenue » for money); the two new cancel seam tests that bind Shop+'s door as a service are on the storefront scan's allowed list with what each does.
+- *After the verifier (`2de1033`).* Once a parcel is ready, the cancel question uses the founder's words for that moment (she is refunded in full; the rider will not take the parcel; it stays with the supplier); before « prêt » it is unchanged; both walks assert their own question (the after-« prêt » walk red first). The supplier list no longer carries a « Vérifié » mark nobody asked for; the field, its import and its setting in the order book went with it. A walk's stand-in refuses a number's shape only for a stored number the book itself would refuse.
+
+**Release order.** Séra, then Shop+, then Boutik+.
+
+**Evidence.** Lane: every rule red first, then green, on the real offer Worker (with the real Séra beside it for the cancel seam) and in the supplier-app walks; mutations on each load-bearing line (anchor matched once, bundle rebuilt, red, restored, `cmp`). **Board (coordinator, at `37264b2`, CI=true, nothing cached, every sibling beside the clone):** install and build green; typecheck 14/14; tests 21/21 tasks, 290 files / 3 159 tests (supplier app 1 664, offer 880, media 338, service auth 186, fulfillment 45, catalog 16, inventory 8, observability 7, commerce core 6, supplier 6, flags 3). Two scan gates were red on the new code and fixed in `e497024`; both scans then pass and both negatives still fail; offer typecheck 0; the one-order, hold and key files 117/117 on a fresh bundle.
+
+**Verifier.** One fresh-context pass on its own copy of `e497024` (both typechecks, 15 test files re-run with the siblings in place, 8 mutations of its own all caught, probes on the real bundle: 20 simultaneous admissions gave 20 distinct numbers; the book's internal doors unreachable from outside): no blocker, one major, two minor, six notes. Handled once by the coordinator in `2de1033`, nothing re-inspected (the 2026-08-08 law): the major (the after-« prêt » question was not built) and one minor (the unasked mark) fixed as above; one note fixed (the stand-in). Notes kept here: the place-hold rows keep an older internal key name — rename it before the switch is turned on, while no row is written; each hold makes two internal calls even when switched off. The other minor and notes are kept in the private batch record.
+
+**After the verifier (coordinator, at `2de1033`).** Offer and supplier-app typecheck 0; bundle rebuilt; one-order 8, readiness 43, numbers 10 + 8 = 69/69; walks: numbers 13/13, cancel 24/24, console 89 + 5, limit 3/3; cancel seam beside the real Séra 3/3; copy-lint 1 081 entries, 0 violations; every scan run passes.
+
+**Sizes (first load, gzip, measured the deploy way from a cold export with placeholder service addresses).** At `2de1033`: console 550 511 B of the signed 552 960 (2 449 left); supplier page 470 812 B of the signed 471 040 (228 left). The verifier fixes cost 9 B and 31 B (same export of `e497024` and `2de1033`). No limit changed; the next change to the supplier page needs room made first (the founder's batch 21 choice).
+
+**What did not change.** No money rule, waterfall, contract shape or secret. No dependency added. The one-order switch ships off; no money limit is built.
+
+**Still open.** The one-order switch is turned on only after the founder has put every supplier he already checked on the list, and after the items held in the private batch record. Other open items are held there until their fixes deploy.
+
+---
+
+## 2026-12-07 · Batch 20 on Boutik+ — MERGED, DEPLOYED, supplier app published
+
+**Founder.** « Go » (2026-12-07 12:00 UTC): release in the report's order, Séra merged first (Boutik+ main ci reads Séra main), then Boutik+ merged, then its services and pages, each deploy waiting for his approval in the `production` environment.
+
+**Merge.** PR #25 merged as `a089dd6` (merge commit) at 12:31 UTC, after Séra's merge. On main: ci 446 green. expo-preview 293 green at 12:40 UTC: the supplier app update was published.
+
+**Deployed from main.** offer-deploy 66 and media-deploy 25 green at 13:23 UTC, each « PROVENANCE OK … a089dd6 … canon 3.35.0 ». web-deploy 105 green at 14:41 UTC: « deploy allowed — a089dd6… is main's newest commit and ci passed on it », console first load 549 648 B gzip of the signed 552 960 B (3 312 B left). fournisseur-web-deploy 33 green at 14:41 UTC: supplier page 470 593 B gzip of the signed 471 040 B (447 B left; the next change to that page needs a size decision first). Batch 20 is fully released on Boutik+.
+
+---
+
 ## 2026-12-07 · Batch 20 on Boutik+ — canon 3.35.0, the shared checks, the live check three times a day, « no photo, not on sale », the supplier's pages, the riders desk and the console · coordinator + lane B30 · on the branch, NOT merged, NOT deployed
 
 **Founder.** « You can start working on the next batch » (2026-12-06 17:07 UTC): build only; nothing merges or deploys before his word on the batch report. His batch 19 choices card (« Yes, all of them », 2026-12-03 18:39 UTC) gave the « plain packaging » promise, the desk button « Le coursier ne revient pas », the library check and the live check three times a day. His batch 20 choices card (« Yes, all of them », 2026-12-06 17:58 UTC) gave canon 3.35.0, « no photo means not on sale », the supplier number's shape and every screen line; his « yes » (18:35 UTC) gave the two « no photo » lines, « numbers are all like F-0012 » (18:41 UTC) released the number shape, « Yes, same promise » (19:28 UTC) and « Split in two sentences » (2026-12-07 00:56 UTC) gave the package « prêt » line, and « Yes, add the sentence » (21:20 UTC) gave the Confier lead line.

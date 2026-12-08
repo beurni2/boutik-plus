@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { Miniflare } from 'miniflare';
 import { unstable_readConfig } from 'wrangler';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { admettre } from './admettre.js';
 
 /**
  * ═══ THE OFFER SERVICE KEEPS A LOG — and never a person's data in it ═══
@@ -53,7 +54,10 @@ const ORDER_PARQUE = 'ord-quote-5e471e11-0000-4000-8000-00000000b903';
 /** On the second Worker too, whose Shop+ is down for a while for this order. */
 const ORDER_REPRISE = 'ord-quote-5e471e11-0000-4000-8000-00000000b904';
 const PV_REPRISE = 'pv-journal-002';
-const SUPPLIER = 'fournisseur-journal-001';
+/** The second admission on the first Worker (the leak's supplier is its first). */
+const SUPPLIER = 'F-0002';
+/** The first admission on the second Worker, which has a book of its own. */
+const SUPPLIER_PARQUE = 'F-0001';
 const PV = 'pv-journal-001';
 /** The readiness photo: a media key, so a sentinel too. */
 const PHOTO_PRET = 'media/3c9e1f20-5a6b-4c7d-8e9f-a0b1c2d3e4f5';
@@ -73,7 +77,8 @@ const S = {
   ip: '203.0.113.77',
   montant: '7654321',
   chemin: 'sentinelle-chemin-inconnu',
-  fuiteFournisseur: 'sentinelle-fuite-fournisseur',
+  /** The number the book gives at the first admission on the first Worker. */
+  fuiteFournisseur: 'F-0001',
   fuiteOffre: 'sentinelle-fuite-offre',
   fuitePv: 'sentinelle-fuite-pv',
 } as const;
@@ -297,7 +302,7 @@ describe('one line per request — route template, method, status, duration, not
 
 describe('a throw and an omitted entry, on the real Worker with real inputs', () => {
   it('sets the stage: an offer whose photo address carries its supplier’s id (the leak guard refuses to serve it)', async () => {
-    expect((await appel('POST', '/fulfillment/supplier-code', { bearer: OPS, body: { supplierId: S.fuiteFournisseur } })).status).toBe(200);
+    expect((await admettre(mf, OPS, 'Awa Ouédraogo')).supplierId).toBe(S.fuiteFournisseur);
     expect((await appel('POST', '/offers', { bearer: OPS, body: seed(S.fuiteOffre, S.fuitePv, S.fuiteFournisseur) })).status).toBe(200);
     const ref = (r: string) => ({ ref: r, sha256: 'a'.repeat(64), mimeType: 'image/jpeg' });
     const attache = await appel('POST', '/offers/assets', {
@@ -360,9 +365,9 @@ describe('a throw and an omitted entry, on the real Worker with real inputs', ()
 
 describe('a delivery the outbox could not make gives one line, at error for a refused key', () => {
   it('sets the stage: a paid order, accepted by its supplier', async () => {
-    const minted = await appel('POST', '/fulfillment/supplier-code', { bearer: OPS, body: { supplierId: SUPPLIER } });
-    expect(minted.status, minted.texte).toBe(200);
-    code = (JSON.parse(minted.texte) as { code: string }).code;
+    const admis = await admettre(mf, OPS, 'Fatou Sawadogo');
+    expect(admis.supplierId).toBe(SUPPLIER);
+    code = admis.code;
     expect((await appel('POST', '/offers', { bearer: OPS, body: seed('offre-journal-1', PV, SUPPLIER) })).status).toBe(200);
     const confirme = await appel('POST', '/fulfillment/order-confirmed', {
       bearer: FULFILL,
@@ -448,10 +453,10 @@ describe('a delivery the outbox could not make gives one line, at error for a re
   }, LIMITE);
 
   it('Shop+ refuses the event for good (400): the row is parked, and its one line says parked, at error', async () => {
-    const minted = await appel('POST', '/fulfillment/supplier-code', { bearer: OPS, body: { supplierId: SUPPLIER }, sur: mfParque });
-    expect(minted.status, minted.texte).toBe(200);
-    const codeParque = (JSON.parse(minted.texte) as { code: string }).code;
-    expect((await appel('POST', '/offers', { bearer: OPS, body: seed('offre-journal-parque', PV, SUPPLIER), sur: mfParque })).status).toBe(200);
+    const admis = await admettre(mfParque, OPS, 'Fatou Sawadogo');
+    expect(admis.supplierId).toBe(SUPPLIER_PARQUE);
+    const codeParque = admis.code;
+    expect((await appel('POST', '/offers', { bearer: OPS, body: seed('offre-journal-parque', PV, SUPPLIER_PARQUE), sur: mfParque })).status).toBe(200);
     const confirme = await appel('POST', '/fulfillment/order-confirmed', {
       bearer: FULFILL,
       sur: mfParque,
@@ -485,15 +490,15 @@ describe('a delivery the outbox could not make gives one line, at error for a re
       parked: true,
     }]);
     for (const m of sortiesParque) {
-      for (const interdit of [OPS, FULFILL, PROGRESS, codeParque, SUPPLIER, PV]) expect(m).not.toContain(interdit);
+      for (const interdit of [OPS, FULFILL, PROGRESS, codeParque, SUPPLIER_PARQUE, PV]) expect(m).not.toContain(interdit);
     }
   }, LIMITE);
 
   it('Shop+ is down for a while (503): one warn line, and the row is tried again, never parked', async () => {
-    const minted = await appel('POST', '/fulfillment/supplier-code', { bearer: OPS, body: { supplierId: SUPPLIER }, sur: mfParque });
+    const minted = await appel('POST', '/fulfillment/supplier-code', { bearer: OPS, body: { supplierId: SUPPLIER_PARQUE }, sur: mfParque });
     expect(minted.status, minted.texte).toBe(200);
     const code = (JSON.parse(minted.texte) as { code: string }).code;
-    expect((await appel('POST', '/offers', { bearer: OPS, body: seed('offre-journal-reprise', PV_REPRISE, SUPPLIER), sur: mfParque })).status).toBe(200);
+    expect((await appel('POST', '/offers', { bearer: OPS, body: seed('offre-journal-reprise', PV_REPRISE, SUPPLIER_PARQUE), sur: mfParque })).status).toBe(200);
     const confirme = await appel('POST', '/fulfillment/order-confirmed', {
       bearer: FULFILL,
       sur: mfParque,
@@ -574,6 +579,8 @@ describe('no line ever carries a person’s data', () => {
       ['POST', '/fulfillment/supplier-acces/suite', OPS],
       ['POST', '/fulfillment/supplier-code/revoke', OPS],
       ['POST', '/fulfillment/supplier/effacer', OPS],
+      ['GET', '/fulfillment/limite-provisoire', OPS],
+      ['POST', '/fulfillment/limite-provisoire', OPS],
       ['GET', '/fulfillment/mine', S.code],
       ['GET', '/offers/mine', code],
       ['POST', '/fulfillment/accept', code],

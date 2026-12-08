@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { admettre } from './admettre.js';
 
 /**
  * ═══ CACHE-PRIVE — EVERY ANSWER OF THIS WORKER SAYS « DO NOT KEEP » ═══
@@ -25,7 +26,7 @@ const SCRIPT = 'dist/worker/worker.mjs';
 const OPS = 'test-ops-cache-0030';
 const INTAKE = 'test-intake-cache-0030';
 const T0 = '2026-12-06T08:00:00.000Z';
-const SUPPLIER = 'supplier-cache-001';
+const SUPPLIER = 'F-0001'; // the number the book gives at the first admission
 const PV = 'pv-cache-001';
 const PRIVE = 'private, no-store';
 
@@ -58,9 +59,9 @@ beforeAll(async () => {
     durableObjectsPersist: persist,
     bindings: { FULFILLMENT_OPS_SECRET: OPS, FULFILLMENT_WRITE_SECRET: INTAKE },
   });
-  const mint = await appel('POST', '/fulfillment/supplier-code', OPS, { supplierId: SUPPLIER });
-  expect(mint.status).toBe(200);
-  code = ((await mint.json()) as { code: string }).code;
+  const admis = await admettre(mf, OPS, 'Awa Ouédraogo');
+  expect(admis.supplierId).toBe(SUPPLIER);
+  code = admis.code;
   const offre = await appel('POST', '/offers', OPS, {
     commandId: 'seed-cache-1',
     offerId: 'offer-cache-1',
@@ -103,7 +104,7 @@ describe('every answer of the offer Worker says « do not keep »', () => {
   });
 
   it('the mint, which carries a new code in clear, says it too', async () => {
-    const r = await appel('POST', '/fulfillment/supplier-code', OPS, { supplierId: 'supplier-cache-002' });
+    const r = await appel('POST', '/fulfillment/supplier-code', OPS, { nom: 'Fatou Sawadogo' });
     expect({ status: r.status, cache: r.headers.get('Cache-Control') }).toEqual({ status: 200, cache: PRIVE });
   });
 
