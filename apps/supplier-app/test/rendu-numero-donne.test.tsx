@@ -18,7 +18,8 @@ import { SCommandesReel } from '../src/commandes/screen';
  *
  * CONTRACT-CERTIFIED to the book (`services/offer-service`,
  * `test/numero-donne.e2e.test.ts` and `test/une-commande-a-la-fois.e2e.test.ts`
- * prove it on real workerd): `{nom}` alone → 200 with the number given;
+ * prove it on real workerd, with `test/admission-une-fois.e2e.test.ts` for the
+ * command id): `{nom, commandId}` → 200 with the number given;
  * `{supplierId}` of a number in use → 200; of a number nobody was given → 404
  * `inconnu`; anything else → 400 `malformed`; the contact list carries the name under the number. Appearance is NOT
  * claimed here.
@@ -45,13 +46,16 @@ function livre(depart: Ligne[], prochain = 13): { routes: Route[]; lignes: Ligne
     (path, body, _s, headers) => {
       if (path !== '/fulfillment/supplier-code') return null;
       if (headers['authorization'] !== `Bearer ${OPS}`) return { status: 401, json: { error: 'unauthorized' } };
-      const cles = Object.keys(body ?? {});
-      if (cles.length !== 1) return { status: 400, json: { ok: false, reason: 'malformed' } };
+      // The door's two bodies: exactly {nom, commandId} (an admission) or exactly {supplierId}.
+      const cles = Object.keys(body ?? {}).sort().join(',');
+      if (cles !== 'commandId,nom' && cles !== 'supplierId') return { status: 400, json: { ok: false, reason: 'malformed' } };
       code += 1;
       const mintedAt = '2026-12-07T08:00:00.000Z';
-      if (cles[0] === 'nom') {
+      if (cles === 'commandId,nom') {
         const nom = body?.['nom'];
+        const commandId = body?.['commandId'];
         if (typeof nom !== 'string' || nom.trim() === '' || nom.length > 120) return { status: 400, json: { ok: false, reason: 'malformed' } };
+        if (typeof commandId !== 'string' || commandId === '') return { status: 400, json: { ok: false, reason: 'malformed' } };
         const supplierId = `F-${String(n).padStart(4, '0')}`;
         n += 1;
         lignes.push({ supplierId, name: nom.trim() });
@@ -115,7 +119,7 @@ describe('« Créer le code » — he types the name, Boutik+ gives the number',
     await screen.press(CREER);
     await screen.settle();
     expect(envois(w)).toHaveLength(1);
-    expect(envois(w)[0]!.body).toEqual({ nom: 'Awa Ouédraogo' });
+    expect(envois(w)[0]!.body).toEqual({ nom: 'Awa Ouédraogo', commandId: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/) });
     expect(screen.shows(REFUS_NUMERO), 'a name was refused as a number').toBe(false);
     expect(screen.shows(AVIS_INCONNU)).toBe(false);
     expect(screen.shows('BTK-DONNE-1'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);

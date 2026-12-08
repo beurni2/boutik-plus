@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { rafraichirQuandVisible } from '../ui/rafraichir';
 import { noterInacheve, oublierInacheve, produitsInacheves, type Inacheve } from './produits-inacheves';
 import { Pressable, ScrollView, Text, View } from 'react-native';
@@ -62,10 +62,13 @@ import {
   type SuiviRead,
 } from './view';
 import { effacerPhotosAppareilDabord, garderPhotosRestantes, photosRestantes as photosRestantesTenues, reessayerPhotosRestantes } from '../supply/media';
-import { SZoneFonds } from '../fonds/zone';
 import { SZoneCoursiers } from '../coursiers/zone';
-import { SColisPerdu } from '../colis-perdu/section';
 import { SAlertesSera } from '../alertes/section';
+import { mintCommandId } from '../offline/commandId';
+
+/** Founder choice 17 — two heavy sections load after the console opens, never in its first load. */
+const SZoneFonds = lazy(() => import('../fonds/zone').then((m) => ({ default: m.SZoneFonds })));
+const SColisPerdu = lazy(() => import('../colis-perdu/section').then((m) => ({ default: m.SColisPerdu })));
 
 /**
  * CONSOLE-1 — « Opérations », the founder's board (founder directive
@@ -316,6 +319,8 @@ function SBoard({ service, opsKey, onBadKeyReset }: {
   };
 
   /** Founder choice 2 (batch 21) — he admits a supplier by NAME; the book gives the number. */
+  /** One admission, one command: kept — whatever name is in the field — until the book answers definitely. */
+  const admission = useRef<string | null>(null);
   const admettre = async (nom: string): Promise<void> => {
     if (service === null) return;
     const started = mintStart(codesUi);
@@ -323,10 +328,13 @@ function SBoard({ service, opsKey, onBadKeyReset }: {
     setCodesUi(started);
     let result;
     try {
-      result = await service.admettreFournisseur(opsKey, nom);
+      const commandId = (admission.current ??= mintCommandId());
+      result = await service.admettreFournisseur(opsKey, nom, commandId);
     } catch {
       result = { ok: false, reason: 'unreachable' } as const;
     }
+    // Only a lost answer keeps the command, so « Réessayez » is the same admission.
+    if (result.ok || result.reason !== 'unreachable') admission.current = null;
     if (result.ok) setCodeDraft('');
     await settleCodes(mintSettled(result));
   };
@@ -373,10 +381,13 @@ function SBoard({ service, opsKey, onBadKeyReset }: {
    *  must read, not a silent no-op. */
   const [effacerEchec, setEffacerEchec] = useState<{ id: string; raison: 'commandes' | 'partiel' | 'inacheve' | 'paiement' | 'autre' } | null>(null);
 
-  const effacerFournisseur = async (supplierId: string): Promise<void> => {
-    if (service === null) return;
+  const [carteEffacee, setCarteEffacee] = useState<string | null>(null);
+  /** True when the book erased the supplier whole. */
+  const effacerFournisseur = async (supplierId: string): Promise<boolean> => {
+    if (service === null) return false;
     setAEffacer(null);
     setEffacerEchec(null);
+    setCarteEffacee(null);
     const res = await service.effacerFournisseur(opsKey, supplierId, (page) => { garderPhotosRestantes(page); });
     /**
      * ⚠ THE BYTES ARE DESTROYED ON THE PARTIAL TOO (verifier BLOCKER). When the
@@ -403,7 +414,7 @@ function SBoard({ service, opsKey, onBadKeyReset }: {
                   ? 'paiement'
                   : 'autre',
       });
-      if (res.reason !== 'registre_echoue' && res.reason !== 'purge_inachevee') return;
+      if (res.reason !== 'registre_echoue' && res.reason !== 'purge_inachevee') return false;
     }
     /**
      * THE BYTES, DESTROYED HERE — the offer service cannot: the media revoke
@@ -426,6 +437,7 @@ function SBoard({ service, opsKey, onBadKeyReset }: {
     // The list is re-read so the row he just erased actually leaves the screen —
     // a destructive act that appears to do nothing is how a founder taps twice.
     await loadCodes();
+    return res.ok;
   };
 
   /** Retry on the photo key as it is NOW — he may have just re-typed it. */
@@ -521,7 +533,9 @@ function SBoard({ service, opsKey, onBadKeyReset }: {
 
         {/* COLIS-PERDU — founder ruling 2026-11-27: next to the SOS alerts, in every zone,
             whatever the board's own read says (it answers on Séra's key, not this one). */}
-        <SColisPerdu />
+        <Suspense fallback={null}>
+          <SColisPerdu />
+        </Suspense>
 
         {view.kind === 'loading' && (
           <View style={{ marginTop: 16 }}>
@@ -627,6 +641,10 @@ function SBoard({ service, opsKey, onBadKeyReset }: {
             onVoir={(supplierId) => { void revoirCode(supplierId); }}
             onVu={() => setCodesUi(CODES_IDLE)}
             onRetry={() => { setCodesRead({ kind: 'loading' }); void loadCodes(); }}
+            carteEffacee={carteEffacee}
+            onEffacerCarte={(supplierId) => {
+              void effacerFournisseur(supplierId).then((fait) => { if (fait) setCarteEffacee(supplierId); });
+            }}
           />
         )}
         {zone === 'fournisseurs' && service !== null && (
@@ -661,7 +679,11 @@ function SBoard({ service, opsKey, onBadKeyReset }: {
                (the founder's third door: ops key, key C, fund key — one
                console, three Workers). The zone owns its door, its read and
                its recording acts; it needs nothing from the board's read. ── */}
-        {zone === 'fonds' && <SZoneFonds />}
+        {zone === 'fonds' && (
+          <Suspense fallback={<Text style={[role({ f: 'IS', w: 400, s: 13 }, P.sub), { marginTop: 16 }]}>{t('coursiers.chargement')}</Text>}>
+            <SZoneFonds />
+          </Suspense>
+        )}
         {zone === 'coursiers' && <SZoneCoursiers />}
 
         <SLivraisons zone={zone} />
@@ -1370,7 +1392,7 @@ function libelleFournisseur(supplierId: string, contacts: readonly SupplierConta
   return nom === '' ? supplierId : `${supplierId} · ${nom}`;
 }
 
-function SCodes({ read, ui, draft, contacts, onDraft, onCreer, onRedonner, arme, clePhotosPresente, onArmer, onEffacer, echecEffacer, onCouper, onFinir, inacheves, onVoir, onVu, onRetry }: {
+function SCodes({ read, ui, draft, contacts, onDraft, onCreer, onRedonner, arme, clePhotosPresente, onArmer, onEffacer, echecEffacer, onCouper, onFinir, inacheves, onVoir, onVu, onRetry, carteEffacee, onEffacerCarte }: {
   read: CodesRead;
   ui: CodesUi;
   draft: string;
@@ -1401,9 +1423,15 @@ function SCodes({ read, ui, draft, contacts, onDraft, onCreer, onRedonner, arme,
   onVoir: (supplierId: string) => void;
   onVu: () => void;
   onRetry: () => void;
+  /** The leftover card the book last erased, said until the next act. */
+  carteEffacee: string | null;
+  /** Erases a card left with no supplier row, on the same erase road. */
+  onEffacerCarte: (supplierId: string) => void;
 }) {
   const vue = codesView(read);
   if (vue === null) return null; // bad_key escalated the whole board already
+  // A card whose supplier has no code row any more: only reachable here.
+  const restees = read.kind === 'ok' ? contacts.filter((c) => !read.codes.some((r) => r.supplierId === c.supplierId)) : [];
   return (
     <View>
       <TeteSection titre={t('operations.codes_titre')} sens={t('operations.codes_sens')} marge={24} />
@@ -1581,6 +1609,38 @@ function SCodes({ read, ui, draft, contacts, onDraft, onCreer, onRedonner, arme,
             )}
           </Card>
         ))}
+
+      {(restees.length > 0 || carteEffacee !== null) && (
+        <View style={{ marginTop: 18 }}>
+          <Text style={role({ f: 'BG', w: 700, s: 15 }, P.ink)}>{t('operations.cartes_restees_titre')}</Text>
+          <Text style={[role({ f: 'IS', w: 400, s: 12 }, P.sub), { marginTop: 4 }]}>{t('operations.cartes_restees_sens')}</Text>
+          {carteEffacee !== null && (
+            <View style={{ marginTop: 8 }}>
+              <Banner tone="success">{t('operations.carte_effacee')}</Banner>
+            </View>
+          )}
+          {restees.map((c) => (
+            <Card key={c.supplierId} variant="Llist" style={{ marginTop: 10 }}>
+              <Text style={role({ f: 'BG', w: 700, s: 15 }, P.ink)} numberOfLines={1}>{c.name}</Text>
+              <Text style={[role({ f: 'IS', w: 400, s: 12 }, P.sub), { marginTop: 2 }]}>{c.supplierId}</Text>
+              <View style={{ marginTop: 8, gap: 6, alignItems: 'flex-start' }}>
+                {/* The same two taps as the supplier erase, with nothing about products: a card has none. */}
+                {arme === c.supplierId ? (
+                  <>
+                    <BtnSoft label={t('operations.supprimer_def_annuler')} onPress={() => onArmer(null)} />
+                    <BtnSoft label={t('operations.supprimer_def_confirmer')} onPress={() => onEffacerCarte(c.supplierId)} />
+                  </>
+                ) : (
+                  <BtnSoft label={t('operations.carte_effacer')} onPress={() => onArmer(c.supplierId)} />
+                )}
+              </View>
+              {echecEffacer?.id === c.supplierId && (
+                <Text style={[role({ f: 'IS', w: 600, s: 12 }, P.warnFg), { marginTop: 6 }]}>{t('operations.supprimer_def_echec')}</Text>
+              )}
+            </Card>
+          ))}
+        </View>
+      )}
 
       {ui.nouveau !== null && (
         <CarteCodeUnique

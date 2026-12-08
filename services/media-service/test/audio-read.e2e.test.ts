@@ -13,7 +13,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
  * bucket, not from a slice, not under `?v=thumb`, and not from an edge entry
  * written before this rule existed. It is played only through `AudioRead`, a
  * named entrypoint with no URL: only a Worker that declares the binding can
- * reach it, and its answer is `private, no-store`.
+ * reach it, and its answer is `private, no-store`. A note enters the same way,
+ * through `AudioDepot`.
  *
  * Driven against the REAL bundle (`dist/worker/worker.mjs`, built by
  * `pretest`) on workerd, with an R2 binding and the real `caches.default`;
@@ -48,6 +49,22 @@ export default {
   },
 };`;
 
+/** The bound caller that drops a voice note, in Shop+'s place: a note enters by `AudioDepot` only. */
+const DEPOSANT = `
+export default {
+  async fetch(request, env) {
+    const u = new URL(request.url);
+    return env.MEDIA_DEPOT.fetch(new Request('https://media' + u.pathname + u.search, { method: 'POST', body: await request.arrayBuffer() }));
+  },
+};`;
+const AUDIO = '/media/audio';
+const DEPOT = {
+  name: 'deposant',
+  modules: [{ type: 'ESModule' as const, path: 'deposant.mjs', contents: DEPOSANT }],
+  compatibilityDate: '2025-07-05',
+  serviceBindings: { MEDIA_DEPOT: { name: 'media-service', entrypoint: 'AudioDepot' } },
+};
+
 const bundle = readFileSync(BUNDLE, 'utf8');
 const MEDIA = {
   name: 'media-service',
@@ -70,7 +87,7 @@ const persist = (): string => {
 
 beforeAll(async () => {
   const d = persist();
-  ouvert = new Miniflare({ ...MEDIA, r2Persist: d, cachePersist: join(d, 'cache') });
+  ouvert = new Miniflare({ r2Persist: d, cachePersist: join(d, 'cache'), workers: [MEDIA, DEPOT] });
   await ouvert.ready;
 }, LIMITE);
 afterAll(async () => {
@@ -87,6 +104,7 @@ const ouvrirLie = async (): Promise<Miniflare> => {
       cachePersist: join(d, 'cache'),
       workers: [
         MEDIA,
+        DEPOT,
         {
           name: 'appelant',
           modules: [{ type: 'ESModule', path: 'appelant.mjs', contents: APPELANT }],
@@ -104,7 +122,9 @@ const sur = (mf: Miniflare) => ({
   media: (path: string, init?: RequestInit): Promise<Response> =>
     mf.dispatchFetch(`http://media${path}`, init as never) as unknown as Promise<Response>,
   deposer: async (path: string, bytes: Uint8Array): Promise<string> => {
-    const res = (await mf.dispatchFetch(`http://media${path}`, { method: 'POST', headers: { 'X-Write-Key': WRITE }, body: bytes })) as unknown as Response;
+    const res = (path === AUDIO
+      ? await (await mf.getWorker('deposant')).fetch(`http://deposant${path}`, { method: 'POST', body: bytes } as never)
+      : await mf.dispatchFetch(`http://media${path}`, { method: 'POST', headers: { 'X-Write-Key': WRITE }, body: bytes })) as unknown as Response;
     expect(res.status).toBe(201);
     return ((await res.json()) as { ref: string }).ref;
   },

@@ -5,6 +5,7 @@ import type { ProductAssets, ProductVersion, SellerTrustTier, SupplierOffer } fr
 // devDependency; the ban-test enforces this).
 import type { SupplyProjectionEventPayloadSchema } from '@platform/certification';
 import type { z } from 'zod';
+import { previewSellerNet } from './offer.js';
 import { stockOverdue } from './stock-freeze.js';
 
 /**
@@ -40,12 +41,15 @@ export type ProjectionOutcome =
 
 /** The refusal ladder's rungs, in order. `stock_unconfirmed` is STOCK-JOURNAL-1's
  *  (B5.2 « reconfirmation freeze »): nobody has vouched for the stock within
- *  the window, so Shop+ must not sell on it. */
+ *  the window, so Shop+ must not sell on it. `commission_leaves_no_net`: at the
+ *  fee rates in force, B − C − fee leaves him nothing (B+I-12, the publish
+ *  door's own rule, decided again at every read). */
 export type ProjectionRefusal =
   | 'product_not_active'
   | 'product_not_approved'
   | 'offer_not_active'
   | 'offer_not_effective'
+  | 'commission_leaves_no_net'
   | 'no_photo'
   | 'stock_unconfirmed';
 
@@ -114,6 +118,9 @@ export function buildSupplyProjection(
   if (!product.moderationState.startsWith('approved')) return { ok: false, reason: 'product_not_approved' };
   if (offer.status !== 'active') return { ok: false, reason: 'offer_not_active' };
   if (nowIso < offer.effective || nowIso > offer.expiry) return { ok: false, reason: 'offer_not_effective' };
+  // He never pays to sell: an offer published at one rate leaves sale the
+  // moment the rate in force leaves him no net, with no data step.
+  if (previewSellerNet(offer.basePrice, offer.resellerCommission).sellerNetFcfa <= 0) return { ok: false, reason: 'commission_leaves_no_net' };
   // PAS DE PHOTO, PAS EN VENTE (founder ruling): « a product with no photo is
   // not on sale until one is added ». Canon's ProductAssets makes the hero
   // required, so assets present ⇔ a photo exists. Decided at READ time, so a

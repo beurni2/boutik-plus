@@ -369,7 +369,9 @@ describe('F-10 — « Signaler » is back, under Incidents, and it is wired', ()
               ok: true,
               orders: [
                 // Over and refunded nothing: Shop+ holds her contact back.
-                { ...ligneShop('ord-revenue', { etat: 'rien' }, null), contactMasque: true },
+                // Choices 14 and 16: Shop+ passes on that Séra recorded it as
+                // refused by her at her door, the only order « Signaler » is for.
+                { ...ligneShop('ord-revenue', { etat: 'rien' }, null), contactMasque: true, refusParAcheteuse: true },
                 ligneShop('ord-ramassage', { etat: 'en_cours' }),
                 ligneShop('ord-refusee', { etat: 'en_cours' }),
               ],

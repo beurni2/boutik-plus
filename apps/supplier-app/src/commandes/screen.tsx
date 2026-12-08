@@ -369,6 +369,18 @@ function LivreCommandes({
   const aVerifier = typeof livraisons === 'object'
     ? aVerifierCommandes(livraisons, new Set(read.orders.map((o) => o.orderId)))
     : null;
+  /**
+   * Founder choices 14 and 16 — ONE DOORSTEP, ONE FAULT. The bag's card for
+   * « Signaler » (and for taking a fault back) is its first article Séra
+   * recorded as refused by her, as Shop+ says it; an order Shop+ does not say
+   * that of gets none.
+   */
+  const porteDuSac = (orderId: string): boolean => {
+    if (typeof livraisons !== 'object') return false;
+    const l = livraisons.get(orderId);
+    if (l?.refusParAcheteuse !== true) return false;
+    return (l.colis?.orderIds ?? [orderId]).find((id) => livraisons.get(id)?.refusParAcheteuse === true) === orderId;
+  };
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
@@ -487,6 +499,7 @@ function LivreCommandes({
               remboursement={remboursements.get(o.orderId)}
               aVerifier={typeof livraisons === 'object' ? livraisons.get(o.orderId)?.aVerifier : undefined}
               livraison={livraisonDe(o.orderId)}
+              porteDuSac={porteDuSac(o.orderId)}
               cleCRefusee={cleCRefusee}
               onCleC={(k) => {
                 storeCleC(k);
@@ -670,6 +683,7 @@ function RangCommande({
   remboursement,
   aVerifier,
   livraison,
+  porteDuSac,
   cleCRefusee,
   onCleC,
   onCleCRefusee,
@@ -697,6 +711,8 @@ function RangCommande({
   aVerifier: AVerifier | undefined;
   /** REMBOURSABLE-1 (F-69) — this order's key-C row, from the tab's ONE read. */
   livraison: LivraisonRow | 'chargement' | 'cle_c_absente' | 'echec';
+  /** Choices 14 and 16 — this card is its bag's one place for « Signaler ». */
+  porteDuSac: boolean;
   /** Shop+ refused the key C this device held (it was cleared). */
   cleCRefusee: boolean;
   /** Key C typed at a card's door: kept, and the tab reads again. */
@@ -751,6 +767,8 @@ function RangCommande({
               </Text>
             ) : row.fulfillment?.pickupRefusedAt !== undefined ? (
               <Text style={[CORPS, { marginTop: 4 }]}>{t('commandes.ramassage_refuse_ligne')}</Text>
+            ) : row.fulfillment?.lostAt !== undefined ? (
+              <Text style={[CORPS, { marginTop: 4 }]}>{t('commandes.perdue_ligne')}</Text>
             ) : null}
             {retards.map((ligne, i) => (
               <Text key={i} style={[CORPS, { marginTop: 4 }]}>{ligne}</Text>
@@ -780,14 +798,14 @@ function RangCommande({
               // refused or being refunded would send him after a dead order.
               relancePossible={
                 remboursement === undefined && row.fulfillment?.refusedAt === undefined &&
-                row.fulfillment?.pickupRefusedAt === undefined
+                row.fulfillment?.pickupRefusedAt === undefined && row.fulfillment?.lostAt === undefined
               }
               // REMBOURSABLE-1 (verifier MINOR) — an ENDED order waits for no
               // one: « En attente depuis… Appelez le fournisseur » on an order
               // he cancelled, or the rider refused, would be false.
               ferme={
                 row.fulfillment?.refusedAt !== undefined || row.fulfillment?.pickupRefusedAt !== undefined ||
-                row.fulfillment?.returnedAt !== undefined
+                row.fulfillment?.returnedAt !== undefined || row.fulfillment?.lostAt !== undefined
               }
               onChanged={onChanged}
               onCleRefusee={onCleRefusee}
@@ -801,22 +819,26 @@ function RangCommande({
             {/* REMBOURSABLE-1 (F-10) — « Signaler », back where a course that
                 failed at her door lands. Never on an order the SUPPLIER refused
                 or the RIDER refused at pickup: nothing she did caused those, and
-                the ladder would count it against her. */}
-            {segment === 'incidents' && row.fulfillment?.refusedAt === undefined && row.fulfillment?.pickupRefusedAt === undefined ? (
+                the ladder would count it against her. Choices 14 and 16: only on
+                the one card of a bag Séra recorded as refused by her. Choice 4:
+                never on a parcel Séra lost. */}
+            {segment === 'incidents' && row.fulfillment?.refusedAt === undefined && row.fulfillment?.pickupRefusedAt === undefined &&
+              row.fulfillment?.lostAt === undefined ? (
               livraison === 'cle_c_absente' ? (
                 // Verifier MINOR — never a fold that silently vanishes: without
                 // a key C (never typed, or just refused) the way back is HERE.
                 <View style={{ marginTop: 12 }}>
                   <PorteCleC refusee={cleCRefusee} onCleC={onCleC} />
                 </View>
-              ) : (
+              ) : porteDuSac && typeof livraison === 'object' ? (
                 <SignalerRefus
                   orderId={row.orderId}
                   cleC={readStoredCleC()}
-                  aUnNumero={typeof livraison === 'object' && (livraison.contact !== null || livraison.contactMasque === true)}
+                  aUnNumero={livraison.contact !== null || livraison.contactMasque === true}
+                  signalement={livraison.signalement ?? null}
                   onCleCRefusee={onCleCRefusee}
                 />
-              )
+              ) : null
             ) : null}
           </>
         )

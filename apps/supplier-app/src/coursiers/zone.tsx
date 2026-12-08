@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { P } from '../ui/v2/palette';
 import { role } from '../ui/v2/styles';
 import { t } from '../i18n';
@@ -24,6 +24,7 @@ import {
   resolveCoursiersService,
   storeCleCoursiers,
   type CourseRow,
+  type CoursierRow,
   type CoursiersServicePort,
 } from './service';
 import { CoursierAbsent, livresEnAttente } from './coursier-absent';
@@ -286,7 +287,9 @@ function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () =
                 ? 'coursiers.voir_echec'
                 : motifActe === 'rider_carrying' && (ui.echec === 'mint' || ui.echec.startsWith('revoke:'))
                   ? 'coursiers.code_en_course'
-                  : 'coursiers.acte_echoue',
+                  : motifActe === 'rider_id_retired' && ui.echec === 'mint'
+                    ? 'coursiers.id_retire'
+                    : 'coursiers.acte_echoue',
             )}
           </Banner>
         </View>
@@ -489,6 +492,9 @@ function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () =
           })
         : null}
 
+      {/* ── Founder choice 10 — « ne porte jamais pour ce fournisseur » ── */}
+      <NePorteJamaisPli cle={cle} coursiers={roster} onCleRefusee={onCleRefusee} />
+
       {/* ── PURGE-ESSAI-COURSES — le tableau Séra, et de quoi le vider ──── */}
       <CoursesDuTableau cle={cle} onCleRefusee={onCleRefusee} />
 
@@ -523,6 +529,8 @@ function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () =
                 const reg = await s.inscrire({ riderId, displayName, phoneAlias });
                 if (reg.kind === 'bad_key') return { ok: false, badKey: true };
                 if (reg.kind === 'unreachable') return { ok: false };
+                // An id a removed rider used is never given again: no code, and he chooses another.
+                if (reg.kind === 'refused' && reg.reason === 'rider_id_retired') return { ok: false, motif: reg.reason };
                 // `already_registered` is not a failure to mint — fall through
                 // and give the existing rider a code, which is what he came for.
                 const a = await s.donnerCode(riderId);
@@ -554,6 +562,43 @@ function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () =
         <BtnGhost label={t('console.oublier_cle')} onPress={onCleRefusee} />
       </View>
     </View>
+  );
+}
+
+/** Founder choice 10 — the section and its reads load when he opens it, never with the desk. */
+const sectionExclusions = (): Promise<typeof import('./exclusions')> => import('./exclusions');
+
+function NePorteJamaisPli({ cle, coursiers, onCleRefusee }: {
+  cle: string;
+  coursiers: readonly CoursierRow[];
+  onCleRefusee: () => void;
+}) {
+  const [section, setSection] = useState<Awaited<ReturnType<typeof sectionExclusions>> | 'chargement' | 'echec' | null>(null);
+  const basculer = (): void => {
+    if (section !== null && section !== 'echec') {
+      setSection(null);
+      return;
+    }
+    setSection('chargement');
+    void sectionExclusions().then(setSection, () => setSection('echec'));
+  };
+  return (
+    <Card variant="Llg" style={{ marginTop: 16 }}>
+      <Pressable onPress={basculer} accessibilityRole="button">
+        <Text style={TITRE}>{t('coursiers.exclu_titre')}</Text>
+      </Pressable>
+      <Text style={[CORPS, { marginTop: 6 }]}>{t('coursiers.exclu_sens')}</Text>
+      {section === 'chargement' ? (
+        <Text style={[CORPS, { marginTop: 12 }]}>{t('coursiers.chargement')}</Text>
+      ) : section === 'echec' ? (
+        <View style={{ marginTop: 12, gap: 8 }}>
+          <Text style={CORPS}>{t('coursiers.echec')}</Text>
+          <BtnGhost label={t('coursiers.reessayer')} onPress={basculer} />
+        </View>
+      ) : section !== null ? (
+        <section.NePorteJamais cle={cle} coursiers={coursiers} onCleRefusee={onCleRefusee} />
+      ) : null}
+    </Card>
   );
 }
 

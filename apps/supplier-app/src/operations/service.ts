@@ -60,6 +60,8 @@ export interface FulfillmentMark {
   readonly deliveredAt?: string;
   readonly returnedAt?: string;
   readonly pickupRefusedAt?: string;
+  /** Founder choice 4 — Séra declared the parcel lost: the order is over and the buyer refunded by Shop+. */
+  readonly lostAt?: string;
 }
 
 /** Mirrors `PaidOrderRecord` (offer-service `worker/fulfillment-do.ts`). */
@@ -266,7 +268,7 @@ export type MintResult =
     }
   /** The book refused the number itself: it does not have the canon's shape
    *  (`numero_refuse`), or it never gave that number (`inconnu`). */
-  | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' | 'numero_refuse' | 'inconnu' };
+  | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' | 'numero_refuse' | 'inconnu' | 'admission_changee' };
 
 /**
  * PURGE-FOURNISSEUR (founder 2026-08-11: « add a button to remove and erase
@@ -380,7 +382,7 @@ export interface OperationsServicePort {
   listCodes(opsKey: string): Promise<CodesResult>;
   /** Founder choice 2 (batch 21) — admit a supplier by the name he types: the
    *  book gives the number and the code, and keeps the name on his card. */
-  admettreFournisseur(opsKey: string, nom: string): Promise<MintResult>;
+  admettreFournisseur(opsKey: string, nom: string, commandId: string): Promise<MintResult>;
   /** « Changer son code » / « Redonner un code » — a new code for a number the
    *  book gave (it replaces the old one atomically). */
   mintCode(opsKey: string, supplierId: string): Promise<MintResult>;
@@ -555,7 +557,7 @@ export function resolveOperationsService(): OperationsServicePort | null {
   }
 
   /** The code door, for an admission (`{nom}`) or a number already given (`{supplierId}`). */
-  async function envoyerCode(opsKey: string, corps: { readonly nom: string } | { readonly supplierId: string }): Promise<MintResult> {
+  async function envoyerCode(opsKey: string, corps: { readonly nom: string; readonly commandId: string } | { readonly supplierId: string }): Promise<MintResult> {
     let res: Response;
     try {
       res = await fetchBorne(`${trimmed}/fulfillment/supplier-code?limit=20`, {
@@ -575,6 +577,11 @@ export function resolveOperationsService(): OperationsServicePort | null {
       if (res.status === 400 && refus?.['reason'] === 'supplier_ref_shape') return { ok: false, reason: 'numero_refuse' };
       if (res.status === 404 && refus?.['reason'] === 'inconnu') return { ok: false, reason: 'inconnu' };
       return { ok: false, reason: 'unreachable' };
+    }
+    // The admission this command made no longer stands as it was (its code was cut): a definite answer.
+    if (res.status === 409) {
+      const refus = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+      if (refus?.['reason'] === 'admission_changee') return { ok: false, reason: 'admission_changee' };
     }
     if (!res.ok) return { ok: false, reason: 'unreachable' };
     const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
@@ -986,9 +993,10 @@ export function resolveOperationsService(): OperationsServicePort | null {
       return limiteProvisoire(opsKey, actif);
     },
 
-    async admettreFournisseur(opsKey: string, nom: string): Promise<MintResult> {
-      // EXACTLY {nom} — the book gives the number; this port never names one.
-      return envoyerCode(opsKey, { nom });
+    async admettreFournisseur(opsKey: string, nom: string, commandId: string): Promise<MintResult> {
+      // EXACTLY {nom, commandId} — the book gives the number; this port never
+      // names one. The same command is the same admission, however often sent.
+      return envoyerCode(opsKey, { nom, commandId });
     },
 
     async mintCode(opsKey: string, supplierId: string): Promise<MintResult> {
@@ -1198,13 +1206,15 @@ function lireInventaire(items: readonly unknown[]): InventaireRow[] {
     if (typeof r['offerId'] !== 'string' || r['offerId'] === '') continue;
     if (typeof r['productVersionId'] !== 'string' || typeof r['supplierId'] !== 'string') continue;
     if (typeof r['name'] !== 'string' || typeof r['available'] !== 'number') continue;
+    // A missing price is not « 0 FCFA »: a row without its two money fields is dropped like any half-written row.
+    if (typeof r['basePrice'] !== 'number' || typeof r['resellerCommission'] !== 'number') continue;
     rows.push({
       offerId: r['offerId'],
       productVersionId: r['productVersionId'],
       name: r['name'],
       category: typeof r['category'] === 'string' ? r['category'] : '',
-      basePrice: typeof r['basePrice'] === 'number' ? r['basePrice'] : 0,
-      resellerCommission: typeof r['resellerCommission'] === 'number' ? r['resellerCommission'] : 0,
+      basePrice: r['basePrice'],
+      resellerCommission: r['resellerCommission'],
       available: r['available'],
       assetRefs: Array.isArray(r['assetRefs']) ? (r['assetRefs'] as string[]).filter((a) => typeof a === 'string') : [],
       supplierId: r['supplierId'],
@@ -1337,7 +1347,7 @@ function readFulfillment(value: unknown): FulfillmentMark | null {
   const r = value as Record<string, unknown>;
   const validIso = (v: unknown): v is string =>
     typeof v === 'string' && v !== '' && !Number.isNaN(Date.parse(v));
-  const marks = ['acceptedAt', 'readyAt', 'refusedAt', 'handedOverAt', 'deliveredAt', 'returnedAt', 'pickupRefusedAt'] as const;
+  const marks = ['acceptedAt', 'readyAt', 'refusedAt', 'handedOverAt', 'deliveredAt', 'returnedAt', 'pickupRefusedAt', 'lostAt'] as const;
   const lus: { -readonly [K in (typeof marks)[number]]?: string } = {};
   for (const m of marks) {
     const v = r[m];

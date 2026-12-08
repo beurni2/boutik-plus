@@ -7,6 +7,7 @@ import {
   FulfillmentProgressPayloadSchema,
   FulfillmentReadyEventSchema,
   OrderConfirmedEventSchema,
+  PackageLostEventSchema,
   PackageReadinessConfirmationSchema,
   PlatformEventSchema,
   ReadinessMessageV1Schema,
@@ -105,6 +106,13 @@ const RETOUR_PREFIX = 'retour:';
  */
 const LIVRAISON_PREFIX = 'livraison:';
 /**
+ * Founder choice 4 — Séra DECLARED THE PARCEL LOST (canon `package.lost.v1`,
+ * relayed by Shop+ on the intake key). The supplier's order ends here: nothing
+ * is taken from him and the buyer is refunded on Shop+'s side. Séra's instant,
+ * first-wins — a fact that travelled here, never one this book witnessed.
+ */
+const PERDU_PREFIX = 'perdu:';
+/**
  * REMBOURSABLE-1 (AUDIT-B+2 F-08) — the rider REFUSED the colis at pickup
  * (Séra's `delivery.refused.v1` with `rejection: 'pickup_refusal'`, relayed by
  * Shop+). The supplier typed the rider's code BEFORE handing over, so the
@@ -136,12 +144,24 @@ const SUPPLIERCONTACT_PREFIX = 'suppliercontact:';
  */
 const SUPPLIER_NUMBER_KEY = 'suppliernumber:dernier';
 /**
+ * One admission per command id: `admission:{commandId}` → the number that
+ * tap was given, written with it. The same tap arriving again gets that
+ * number back, never a second one. Only the number is kept here.
+ */
+const ADMISSION_PREFIX = 'admission:';
+/**
  * Founder choice 1 (batch 21) — his switch for « one open order at a time »
  * for a supplier he has not checked yet. Absent reads OFF: it ships off.
  */
 const LIMITE_PROVISOIRE_KEY = 'limiteprovisoire';
-/** The unit set aside for that supplier's one order while its buyer pays, one row per supplier. */
-const RETENUE_PREFIX = 'retenueprovisoire:';
+/**
+ * The unit set aside for that supplier's one order while its buyer pays, one
+ * row per supplier, under the id of that order's hold live at the counter.
+ * Written under PLACE_PREFIX only; a row an older release wrote under
+ * ANCIENNE_PLACE_PREFIX is still read, honoured and given back.
+ */
+const PLACE_PREFIX = 'placeprovisoire:';
+const ANCIENNE_PLACE_PREFIX = 'retenueprovisoire:';
 interface RetenueRecord {
   readonly orderId: string;
   readonly reservationId: string;
@@ -338,6 +358,7 @@ function pageDeSesCommandes<T extends { orderId: string; paidAt: string; colis?:
  */
 function commandeFinie(marques: ReadonlyMap<string, unknown>, orderId: string): boolean {
   if (marques.has(`${REFUS_PREFIX}${orderId}`) || marques.has(`${PICKUP_REFUS_PREFIX}${orderId}`) || marques.has(`${LIVRAISON_PREFIX}${orderId}`)) return true;
+  if (marques.has(`${PERDU_PREFIX}${orderId}`)) return true;
   return marques.has(`${RETOUR_PREFIX}${orderId}`) && (marques.get(rayonDe(orderId)) as { status?: string } | undefined)?.status !== 'pending';
 }
 
@@ -633,6 +654,13 @@ interface LivraisonRecord {
   readonly deliveredAt: string;
 }
 
+/** Founder choice 4 — the parcel Séra declared lost, as Shop+ relayed it. */
+interface PerduRecord {
+  readonly orderId: string;
+  /** Séra's instant, kept verbatim (a readable date: refused at the door otherwise). */
+  readonly lostAt: string;
+}
+
 interface ReadinessRecord {
   /** The canon confirmation VERBATIM — the evidence, as parsed. */
   readonly confirmation: PackageReadinessConfirmation;
@@ -677,7 +705,7 @@ export interface PaidOrderRecord {
 /** The mark families the founder's board folds into each order row. */
 const MARQUES_DU_CARNET = [
   RELANCE_PREFIX, ACCEPT_PREFIX, READY_PREFIX, REFUS_PREFIX,
-  HANDOVER_PREFIX, LIVRAISON_PREFIX, RETOUR_PREFIX, PICKUP_REFUS_PREFIX,
+  HANDOVER_PREFIX, LIVRAISON_PREFIX, RETOUR_PREFIX, PICKUP_REFUS_PREFIX, PERDU_PREFIX,
 ] as const;
 
 /** The messages an order's acts leave, as the founder's board names them: row, to whom, which. The counter's own row is not a message. */
@@ -712,6 +740,7 @@ function ligneDuCarnet(r: PaidOrderRecord, marques: ReadonlyMap<string, unknown>
   const retour = marques.get(`${RETOUR_PREFIX}${r.orderId}`) as RetourRecord | undefined;
   const pickup = marques.get(`${PICKUP_REFUS_PREFIX}${r.orderId}`) as PickupRefusRecord | undefined;
   const refusee = marques.get(`${REFUS_PREFIX}${r.orderId}`) as RefusRecord | undefined;
+  const perdu = marques.get(`${PERDU_PREFIX}${r.orderId}`) as PerduRecord | undefined;
   const f = {
     ...(accepted !== undefined ? { acceptedAt: accepted.acceptedAt } : {}),
     ...(ready !== undefined ? { readyAt: ready.confirmedAt } : {}),
@@ -721,6 +750,7 @@ function ligneDuCarnet(r: PaidOrderRecord, marques: ReadonlyMap<string, unknown>
     ...(pickup !== undefined ? { pickupRefusedAt: pickup.pickupRefusedAt } : {}),
     ...(refusee !== undefined ? { refusedAt: refusee.refusedAt } : {}),
     ...(refusee?.par === 'fondateur' ? { refusPar: 'fondateur' as const } : {}),
+    ...(perdu !== undefined ? { lostAt: perdu.lostAt } : {}),
   };
   const fulfillment = Object.keys(f).length === 0 ? undefined : f;
   // A message another app has still not taken, past one hour: to whom, which,
@@ -1302,6 +1332,12 @@ export class FulfillmentDO {
     return out;
   }
 
+  /** A supplier's one place: its row under the current name, else the row an older release wrote. */
+  private async placeDe(supplierId: string): Promise<RetenueRecord | undefined> {
+    const lus = await this.state.storage.get<RetenueRecord>([`${PLACE_PREFIX}${supplierId}`, `${ANCIENNE_PLACE_PREFIX}${supplierId}`]);
+    return lus.get(`${PLACE_PREFIX}${supplierId}`) ?? lus.get(`${ANCIENNE_PLACE_PREFIX}${supplierId}`);
+  }
+
   /**
    * ETIQUETTE-FOURNISSEUR-1 — the labels, rebuilt once per start of this object
    * to match the order rows exactly: every resolved order gets its label, and a
@@ -1434,7 +1470,7 @@ export class FulfillmentDO {
         const r = lus.get(`${ORDER_PREFIX}${id}`) as PaidOrderRecord | undefined;
         return r !== undefined && r.supplierResolved && r.supplierId === supplierId && r.productVersionId === pv;
       });
-      const fins = [REFUS_PREFIX, PICKUP_REFUS_PREFIX, LIVRAISON_PREFIX, RETOUR_PREFIX];
+      const fins = [REFUS_PREFIX, PICKUP_REFUS_PREFIX, LIVRAISON_PREFIX, RETOUR_PREFIX, PERDU_PREFIX];
       const marques = await this.lireParCles(siennes.flatMap((id) => fins.map((p) => `${p}${id}`).concat(rayonDe(id))));
       return Response.json({ ok: true, orderIds: siennes.filter((id) => !commandeFinie(marques, id)) });
     }
@@ -1480,7 +1516,8 @@ export class FulfillmentDO {
     if (request.method === 'POST' && pathname === '/code/mint') {
       const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
       const cles = body !== null && typeof body === 'object' && !Array.isArray(body) ? Object.keys(body) : [];
-      if (cles.length !== 1) return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
+      const admission = cles.length === 2 && cles.includes('nom') && cles.includes('commandId');
+      if (cles.length !== 1 && !admission) return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
 
       /**
        * FOUNDER CHOICE (batch 21) — HE ADMITS A SUPPLIER BY NAME; THE BOOK GIVES
@@ -1491,9 +1528,30 @@ export class FulfillmentDO {
        * key, a code row, or a byte of what leaves for Séra. A refused request
        * spends no number.
        */
-      if (cles[0] === 'nom') {
+      if (cles[0] === 'nom' || admission) {
         const nom = typeof body?.['nom'] === 'string' ? body['nom'].trim() : '';
         if (nom === '' || nom.length > 120) return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
+        const commandId = body?.['commandId'];
+        if (admission && (typeof commandId !== 'string' || commandId.trim() === '')) {
+          return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
+        }
+        const marque = admission ? `${ADMISSION_PREFIX}${commandId as string}` : null;
+        if (marque !== null) {
+          const deja = await this.state.storage.get<{ supplierId: string }>(marque);
+          if (deja !== undefined) {
+            // The same tap again: the first admission, as the book holds it now —
+            // its number, its live code and the name on its card, whatever name
+            // this retry carries.
+            const lus = await this.state.storage.get<unknown>([`${SUPPLIERCODE_PREFIX}${deja.supplierId}`, `${SUPPLIERCONTACT_PREFIX}${deja.supplierId}`]);
+            const row = lus.get(`${SUPPLIERCODE_PREFIX}${deja.supplierId}`) as { code?: string; mintedAt?: string; revokedAt?: string } | undefined;
+            const carte = lus.get(`${SUPPLIERCONTACT_PREFIX}${deja.supplierId}`) as SupplierContactRecord | undefined;
+            // Cut or erased since: there is no code to hand over, and none is invented.
+            if (row?.code === undefined || row.revokedAt !== undefined) {
+              return Response.json({ ok: false, reason: 'admission_changee' }, { status: 409 });
+            }
+            return Response.json({ ok: true, code: row.code, supplierId: deja.supplierId, mintedAt: row.mintedAt ?? '', nom: carte?.name ?? '' });
+          }
+        }
         let plusHaut = (await this.state.storage.get<number>(SUPPLIER_NUMBER_KEY)) ?? 0;
         for (const key of (await this.state.storage.list({ prefix: SUPPLIERCODE_PREFIX })).keys()) {
           // Fifteen digits at most, so the count stays an exact integer; ids
@@ -1511,8 +1569,9 @@ export class FulfillmentDO {
           [`${SUPPLIERCODE_PREFIX}${supplierId}`]: { hash, mintedAt, code },
           [`${SUPPLIERCONTACT_PREFIX}${supplierId}`]: { supplierId, name: nom, phone: '' } satisfies SupplierContactRecord,
           [SUPPLIER_NUMBER_KEY]: numero,
+          ...(marque !== null ? { [marque]: { supplierId } } : {}),
         });
-        return Response.json({ ok: true, code, supplierId, mintedAt });
+        return Response.json({ ok: true, code, supplierId, mintedAt, nom });
       }
 
       // « Changer son code » / « Redonner un code »: a number already given.
@@ -1590,7 +1649,7 @@ export class FulfillmentDO {
        */
       const orders = await this.state.storage.list<PaidOrderRecord>({ prefix: ORDER_PREFIX });
       const fermes = new Set<string>();
-      for (const prefix of [REFUS_PREFIX, LIVRAISON_PREFIX, RETOUR_PREFIX, PICKUP_REFUS_PREFIX]) {
+      for (const prefix of [REFUS_PREFIX, LIVRAISON_PREFIX, RETOUR_PREFIX, PICKUP_REFUS_PREFIX, PERDU_PREFIX]) {
         for (const key of (await this.state.storage.list({ prefix })).keys()) fermes.add(key.slice(prefix.length));
       }
       const ouvertes = new Map<string, number>();
@@ -1863,7 +1922,7 @@ export class FulfillmentDO {
       // at pickup. One map serves every lookup below: its keys carry the prefix.
       const marques = await this.lireParCles(
         siennes.flatMap((r) =>
-          [ACCEPT_PREFIX, READY_PREFIX, HANDOVER_PREFIX, LIVRAISON_PREFIX, RETOUR_PREFIX, REFUS_PREFIX, PICKUP_REFUS_PREFIX, PORTE_REFUS_PREFIX]
+          [ACCEPT_PREFIX, READY_PREFIX, HANDOVER_PREFIX, LIVRAISON_PREFIX, RETOUR_PREFIX, REFUS_PREFIX, PICKUP_REFUS_PREFIX, PORTE_REFUS_PREFIX, PERDU_PREFIX]
             .map((p) => `${p}${r.orderId}`)
             // RETOUR-RAYON-1 — and where his refused unit stands on its way back to sale.
             .concat(rayonDe(r.orderId)),
@@ -1887,6 +1946,7 @@ export class FulfillmentDO {
           const refusee = refus.get(`${REFUS_PREFIX}${r.orderId}`);
           const pickup = pickups.get(`${PICKUP_REFUS_PREFIX}${r.orderId}`);
           const porte = marques.get(`${PORTE_REFUS_PREFIX}${r.orderId}`) as PorteRefusRecord | undefined;
+          const perdu = marques.get(`${PERDU_PREFIX}${r.orderId}`) as PerduRecord | undefined;
           // RETOUR-RAYON-1 — only for a unit that goes back: waiting for his
           // return code, on its way back to the counter, or back on sale. A row
           // parked because nothing could go back says nothing.
@@ -1917,7 +1977,13 @@ export class FulfillmentDO {
             sellerBasePrice: r.sellerBasePrice,
             // COLIS-FOURNISSEUR-1 — which of HIS orders travel in one colis.
             ...(r.colis !== undefined ? { colis: r.colis } : {}),
-            ...(accepted !== undefined || ready !== undefined || handed !== undefined || livree !== undefined || retour !== undefined || refusee !== undefined || pickup !== undefined || porte !== undefined
+            // Founder choice 4 — HIS lost order carries Séra's instant ALONE on his
+            // own read. A page older than this mark reads no mark it knows and
+            // leaves the row out; with his handover mark beside it, that page
+            // would file a lost parcel under « en route ». The book keeps every mark.
+            ...(perdu !== undefined
+              ? { fulfillment: { lostAt: perdu.lostAt } }
+              : accepted !== undefined || ready !== undefined || handed !== undefined || livree !== undefined || retour !== undefined || refusee !== undefined || pickup !== undefined || porte !== undefined
               ? {
                   fulfillment: {
                     ...(accepted !== undefined ? { acceptedAt: accepted.acceptedAt } : {}),
@@ -2110,17 +2176,41 @@ export class FulfillmentDO {
         return Response.json({ ok: true, status: 'libre' });
       }
       const siennes = await this.commandesDe(supplierId);
-      const fins = [REFUS_PREFIX, PICKUP_REFUS_PREFIX, LIVRAISON_PREFIX, RETOUR_PREFIX];
+      const fins = [REFUS_PREFIX, PICKUP_REFUS_PREFIX, LIVRAISON_PREFIX, RETOUR_PREFIX, PERDU_PREFIX];
       const marques = await this.lireParCles(siennes.flatMap((id) => [...fins.map((p) => `${p}${id}`), rayonDe(id)]));
       const refus = (): Response => Response.json({ ok: false, reason: 'one_open_order' }, { status: 409 });
       if (siennes.some((id) => id !== orderId && !commandeFinie(marques, id))) return refus();
-      const key = `${RETENUE_PREFIX}${supplierId}`;
-      const place = await this.state.storage.get<RetenueRecord>(key);
+      const place = await this.placeDe(supplierId);
       const vive = place !== undefined && Date.parse(place.expiresAt) > Date.now() ? place : undefined;
       // A set-aside unit whose order is paid is counted by its order above, never twice.
       if (vive !== undefined && vive.orderId !== orderId && !siennes.includes(vive.orderId)) return refus();
-      await this.state.storage.put(key, { orderId, reservationId, expiresAt } satisfies RetenueRecord);
-      return Response.json({ ok: true, status: vive?.orderId === orderId ? 'deja' : 'pose' });
+      // The same order asking again keeps the id its hold has at the counter
+      // until the counter says it moved (`/suivre`): a retry the counter
+      // refuses must not leave the place under an id no hold carries.
+      if (vive?.orderId === orderId) return Response.json({ ok: true, status: 'deja', reservationId: vive.reservationId });
+      await this.state.storage.put(`${PLACE_PREFIX}${supplierId}`, { orderId, reservationId, expiresAt } satisfies RetenueRecord);
+      await this.state.storage.delete(`${ANCIENNE_PLACE_PREFIX}${supplierId}`);
+      return Response.json({ ok: true, status: 'pose' });
+    }
+    /** The counter moved this order's hold from `de` to `vers` (the same order under a new id): the place follows it, and only from that id. */
+    if (request.method === 'POST' && pathname === '/limite-provisoire/suivre') {
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      const supplierId = body?.['supplierId'];
+      const de = body?.['de'];
+      const vers = body?.['vers'];
+      const expiresAt = body?.['expiresAt'];
+      if (
+        typeof supplierId !== 'string' || supplierId === '' || typeof de !== 'string' || de === '' ||
+        typeof vers !== 'string' || vers === '' || typeof expiresAt !== 'string' || Number.isNaN(Date.parse(expiresAt))
+      ) {
+        return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
+      }
+      const place = await this.placeDe(supplierId);
+      if (place?.reservationId === de && de !== vers) {
+        await this.state.storage.put(`${PLACE_PREFIX}${supplierId}`, { orderId: place.orderId, reservationId: vers, expiresAt } satisfies RetenueRecord);
+        await this.state.storage.delete(`${ANCIENNE_PLACE_PREFIX}${supplierId}`);
+      }
+      return Response.json({ ok: true });
     }
     /** The unit is given back, or the counter refused it: that order no longer holds the supplier's one place. */
     if (request.method === 'POST' && pathname === '/limite-provisoire/rendre') {
@@ -2130,8 +2220,10 @@ export class FulfillmentDO {
       if (typeof supplierId !== 'string' || supplierId === '' || typeof reservationId !== 'string' || reservationId === '') {
         return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
       }
-      const key = `${RETENUE_PREFIX}${supplierId}`;
-      if ((await this.state.storage.get<RetenueRecord>(key))?.reservationId === reservationId) await this.state.storage.delete(key);
+      // Only the id the place is held under frees it; an id the counter already moved on from frees nothing.
+      const lus = await this.state.storage.get<RetenueRecord>([`${PLACE_PREFIX}${supplierId}`, `${ANCIENNE_PLACE_PREFIX}${supplierId}`]);
+      const rendues = [...lus].filter(([, r]) => r.reservationId === reservationId).map(([k]) => k);
+      if (rendues.length > 0) await this.state.storage.delete(rendues);
       return Response.json({ ok: true });
     }
 
@@ -2667,6 +2759,33 @@ export class FulfillmentDO {
       return Response.json({ ok: true, status: 'delivered', deliveredAt });
     }
 
+    /**
+     * Founder choice 4 — the parcel Séra declared lost, recorded. FIRST-WINS
+     * on Séra's own instant, like the delivery above; an order this book never
+     * registered is a 404, which the intake turns into the sender's retry.
+     */
+    if (request.method === 'POST' && pathname === '/perdu') {
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      const orderId = body?.['orderId'];
+      const lostAt = body?.['lostAt'];
+      if (
+        typeof orderId !== 'string' || orderId === '' ||
+        typeof lostAt !== 'string' || lostAt === '' || Number.isNaN(Date.parse(lostAt))
+      ) {
+        return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
+      }
+      if ((await this.state.storage.get<PaidOrderRecord>(`${ORDER_PREFIX}${orderId}`)) === undefined) {
+        return Response.json({ ok: false, reason: 'unknown_order' }, { status: 404 });
+      }
+      const key = `${PERDU_PREFIX}${orderId}`;
+      const existing = await this.state.storage.get<PerduRecord>(key);
+      if (existing !== undefined) {
+        return Response.json({ ok: true, status: 'already_lost', lostAt: existing.lostAt });
+      }
+      await this.state.storage.put(key, { orderId, lostAt } satisfies PerduRecord);
+      return Response.json({ ok: true, status: 'lost', lostAt });
+    }
+
     /** RECORD A RELANCE — the operator called this supplier, just now.
      *  Repeatable on purpose: a second call a day later is a real event, so
      *  the count grows and `at` moves to the latest. An order this book has
@@ -2769,9 +2888,9 @@ export class FulfillmentDO {
        * This door cannot tell a test order from a real one, and deleting a
        * paid order mid-road deletes the marks her refund is decided from
        * (« Annuler et rembourser » then finds no order). Ended, for this book:
-       * delivered; refused at pickup; back in his hands with its put-back on
-       * sale no longer waiting; or refused with its notice delivered to
-       * Shop+. Anything else is refused by name and nothing is written.
+       * delivered; declared lost by Séra; refused at pickup; back in his hands
+       * with its put-back on sale no longer waiting; or refused with its notice
+       * delivered to Shop+. Anything else is refused by name and nothing is written.
        */
       if (existing !== undefined) {
         const fins = await this.lireParCles([
@@ -2779,9 +2898,11 @@ export class FulfillmentDO {
           `${RETOUR_PREFIX}${orderId}`,
           `${PICKUP_REFUS_PREFIX}${orderId}`,
           `${REFUS_PREFIX}${orderId}`,
+          `${PERDU_PREFIX}${orderId}`,
         ]);
         const finie =
           fins.has(`${LIVRAISON_PREFIX}${orderId}`) ||
+          fins.has(`${PERDU_PREFIX}${orderId}`) ||
           fins.has(`${PICKUP_REFUS_PREFIX}${orderId}`) ||
           (fins.has(`${RETOUR_PREFIX}${orderId}`) && outbox.get(`${PROGRESS_OUTBOX_PREFIX}${orderId}:rayon`)?.status !== 'pending') ||
           (fins.has(`${REFUS_PREFIX}${orderId}`) && outbox.get(`${PROGRESS_OUTBOX_PREFIX}${orderId}:rejected`)?.status === 'delivered');
@@ -2799,6 +2920,7 @@ export class FulfillmentDO {
         `${REFUS_PREFIX}${orderId}`,
         `${PICKUP_REFUS_PREFIX}${orderId}`,
         `${PORTE_REFUS_PREFIX}${orderId}`,
+        `${PERDU_PREFIX}${orderId}`,
         ...outbox.keys(),
         // CROISSANCE-1 — a fact that dies with its order stops waiting too.
         ...[...outbox.keys()].map(pointeurDe),
@@ -2891,6 +3013,19 @@ export async function handleOrderConfirmedIntake(
    * record marks `supplierResolved: false`) proceeds flagless: there is no
    * counter to move, and wedging the wire would park a real paid order.
    */
+  // An order number the book already holds under ANOTHER product is not this
+  // sale's replay: refused by name before a unit of either product moves.
+  const stub = env.FULFILLMENT.get(env.FULFILLMENT.idFromName(BOOK_NAME));
+  const deja = await stub.fetch(new Request('https://do/order-of', { method: 'POST', body: JSON.stringify({ orderId: event.payload.orderId }) }));
+  if (deja.status === 200) {
+    const tenu = (await deja.json().catch(() => null)) as { productVersionId?: unknown } | null;
+    if (tenu?.productVersionId !== event.payload.productVersionId) {
+      return Response.json({ ok: false, reason: 'order_other_product' }, { status: 409 });
+    }
+  } else if (deja.status !== 404) {
+    return Response.json({ ok: false, reason: 'book_unavailable' }, { status: 503 });
+  }
+
   let oversold = false;
   try {
     const stock = await store.consumeAvailable(event.payload.productVersionId, event.payload.orderId);
@@ -2921,7 +3056,6 @@ export async function handleOrderConfirmedIntake(
       ? { colis: { packageId: event.payload.package.packageId, orderIds: [...event.payload.package.orderIds] } }
       : {}),
   };
-  const stub = env.FULFILLMENT.get(env.FULFILLMENT.idFromName(BOOK_NAME));
   const res = await stub.fetch(
     new Request('https://do/register', { method: 'POST', body: JSON.stringify(record) }),
   );
@@ -3263,6 +3397,28 @@ export async function handleDeliveredIntake(request: Request, env: FulfillmentEn
       // The PRODUCER's instant travels with the fact — this book witnessed no
       // delivery and has no clock of its own to offer for one.
       body: JSON.stringify({ orderId, deliveredAt: parsed.data.envelope.serverTime }),
+    }),
+  );
+}
+
+/**
+ * Founder choice 4 — THE LOST PARCEL ARRIVES. Séra declared it, Shop+ passes
+ * the canon `package.lost.v1` here word for word, on the same intake key as
+ * the delivered and refused facts. The canon shape whole or a 400: no money,
+ * no person, no code ever rides it. An unknown order is a 404, so the sender
+ * tries again once the paid order has landed.
+ */
+export async function handlePackageLostIntake(request: Request, env: FulfillmentEnv): Promise<Response> {
+  const raw: unknown = await request.json().catch(() => null);
+  const canon = PackageLostEventSchema.safeParse(raw);
+  if (!canon.success) {
+    return Response.json({ ok: false, reason: 'event_not_canonical', field: champRefuse(canon.error.issues) }, { status: 400 });
+  }
+  const stub = env.FULFILLMENT.get(env.FULFILLMENT.idFromName(BOOK_NAME));
+  return stub.fetch(
+    new Request('https://do/perdu', {
+      method: 'POST',
+      body: JSON.stringify({ orderId: canon.data.payload.orderId, lostAt: canon.data.payload.at }),
     }),
   );
 }

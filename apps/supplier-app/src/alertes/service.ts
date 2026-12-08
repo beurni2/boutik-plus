@@ -39,7 +39,9 @@ export type AlerteScenario =
   | 'evidence_not_validated_aging'
   | 'door_paid_then_refused'
   | 'door_paid_but_course_refused'
-  | 'message_not_delivered';
+  | 'message_not_delivered'
+  | 'producer_actor_mismatch'
+  | 'order_cancelled_after_seal';
 
 /** What Séra's message to Shop+ says, for `message_not_delivered`: the four words Séra sends, read strictly. */
 export type AlerteMessage = 'livraison' | 'refus' | 'transit' | 'perdu';
@@ -87,6 +89,8 @@ const SCENARIOS: readonly string[] = [
   'door_paid_then_refused',
   'door_paid_but_course_refused',
   'message_not_delivered',
+  'producer_actor_mismatch',
+  'order_cancelled_after_seal',
 ];
 const texte = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null);
 
