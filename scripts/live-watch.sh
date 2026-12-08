@@ -20,8 +20,9 @@
 # (`corbeille: {issue, balayage}` on /health). WATCH_CORBEILLE=1 asks it: red
 # when the last sweep stopped short or threw, and red when the last outcome is
 # older than WATCH_CORBEILLE_MAX_H hours (default 30: one daily run plus slack)
-# — a sweep that stops running leaves its last « complet » behind forever. No
-# outcome yet (no run since the deploy, or the bucket unread) is said, not red.
+# — a sweep that stops running leaves its last « complet » behind forever. A
+# service that cannot read its own outcome answers « illisible »: red too. No
+# outcome yet (no run since the deploy) is said, not red.
 #
 # Prints only the service name, the canon, the two short commits and the
 # verdict — never the /health body (the repository is public).
@@ -80,7 +81,7 @@ if [ "${WATCH_CORBEILLE:-}" = "1" ]; then
   MAX_H="${WATCH_CORBEILLE_MAX_H:-30}"
   read -r ISSUE AGE <<<"$SWEEP"
   case "$ISSUE" in
-    absent) echo "$SERVICE: photo bin — no sweep outcome yet (no run since the deploy, or the bucket was not read)" ;;
+    absent) echo "$SERVICE: photo bin — no sweep outcome yet (no run since the deploy)" ;;
     complet) [ "$AGE" -le "$MAX_H" ] || red "the photo bin was last swept ${AGE} h ago — the daily sweep has stopped running" ;;
     coupe) red "the last photo-bin sweep stopped at its page bound (${AGE} h ago) — old photos are piling up" ;;
     echec) red "the last photo-bin sweep failed (${AGE} h ago)" ;;

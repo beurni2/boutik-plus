@@ -142,6 +142,7 @@ await expect('bin: the last sweep failed → red', run(tip, { env: bin, extra: {
 await expect('bin: a finished sweep 31 h old (the daily run stopped) → red', run(tip, { env: bin, extra: { corbeille: { issue: 'complet', balayage: ilYa(31) } } }), 1, 'stopped running');
 await expect('bin: a finished sweep 31 h old with a 48 h limit → green', run(tip, { env: { ...bin, WATCH_CORBEILLE_MAX_H: '48' }, extra: { corbeille: { issue: 'complet', balayage: ilYa(31) } } }), 0, 'OK: live runs main');
 await expect('bin: an outcome word it does not know → red, never printed', run(tip, { env: bin, extra: { corbeille: { issue: MARKER, balayage: ilYa(3) } } }), 1, 'cannot be read');
+await expect('bin: the service could not read its own bin outcome (« illisible ») → red', run(tip, { env: bin, extra: { corbeille: 'illisible' } }), 1, 'cannot be read');
 await expect('bin: an outcome with no readable time → red', run(tip, { env: bin, extra: { corbeille: { issue: 'complet', balayage: 'hier' } } }), 1, 'cannot be read');
 await expect('bin: a deploy owed is still said first', run(before, { env: bin, extra: { corbeille: { issue: 'complet', balayage: ilYa(3) } } }), 1, 'a deploy is owed');
 await expect('bin: another service is never judged on a bin outcome', run(tip, { extra: { corbeille: { issue: 'echec', balayage: ilYa(3) } } }), 0, 'OK: live runs main');
