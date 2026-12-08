@@ -20,11 +20,11 @@
   },
   "dependencies": {
     "@boutik/observability": "workspace:*",
-    "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#18a094155cf04979fb75b105c8a83b8f6b9c8724&path:packages/contracts"
+    "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#040cd0cb64fd21a70cd02c21def45ab51567b0b5&path:packages/contracts"
   },
   "devDependencies": {
     "typescript": "^5.9.2",
     "vitest": "^3.2.4",
-    "@platform/certification": "git+https://github.com/beurni2/platform-contracts.git#18a094155cf04979fb75b105c8a83b8f6b9c8724&path:packages/certification"
+    "@platform/certification": "git+https://github.com/beurni2/platform-contracts.git#040cd0cb64fd21a70cd02c21def45ab51567b0b5&path:packages/certification"
   }
 }
