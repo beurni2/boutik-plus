@@ -3,6 +3,18 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-08 · Batch 23 on Boutik+ — MERGED, DEPLOYED, supplier app published
+
+**Founder.** His card « Yes, release batch 23 » (2026-12-08 16:53 UTC): release batch 23, Boutik+ after Séra. Each deploy waited for his approval in the `production` environment.
+
+**Merge.** PR #29 merged as `4d8592d` (merge commit) at 17:21 UTC, after Séra's batch 23 reached its main. On main: ci 455 green. expo-preview 298 green at 17:32 UTC: « publish allowed — 4d8592d… is main's newest commit and ci is green on it », the supplier app update was published (preview branch).
+
+**Deployed from main.** offer-deploy 69 and media-deploy 28 green at 17:43 UTC, each « deploy allowed — 4d8592d… » and « PROVENANCE OK … 4d8592d… speaking canon 3.38.0 ». web-deploy 109 green at 17:43 UTC: console first load 548 488 B gzip of the signed 552 960 B (4 472 B left: the next console change must make room first). fournisseur-web-deploy 36 green at 17:43 UTC: supplier page first load 462 811 B gzip of the signed 471 040 B.
+
+**Live check.** live-watch, dispatched on main after the deploys, green: offer, media, console page and supplier page each « canon=3.38.0 live=4d8592d main=4d8592d — OK: live runs main ». Batch 23 is fully released on Boutik+.
+
+---
+
 ## 2026-12-08 · Batch 22 on Boutik+ — MERGED, DEPLOYED, supplier app published
 
 **Founder.** His card « Yes, release batch 22 » (2026-12-08 10:16 UTC): release batch 22 in the report's order, Boutik+ after Séra. Each deploy waited for his approval in the `production` environment. His card « Yes, cancel #107 and redeploy » (16:48 UTC) for the stuck console deploy below.
