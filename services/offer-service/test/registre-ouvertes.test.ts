@@ -9,10 +9,10 @@ import { admettreAuCarnet } from './admettre.js';
  *
  * « Opérations » and « Produits » both read the supplier list (`/codes`), and
  * each row says how many of his paid orders are still open. That count is now
- * kept by the book itself: built once when the object starts (the same pass
- * that already reads every order once to file the supplier labels) and kept
- * true at every write that opens or ends an order. A later list read costs the
- * supplier rows, whatever the number of orders ever paid.
+ * kept by the book in memory: built at a list read, and dropped at every write
+ * to an order or to a mark that ends one, so the next read builds it again. A
+ * later list read with no such write between costs the supplier rows, whatever
+ * the number of orders ever paid.
  *
  * The REAL `FulfillmentDO` over the counting storage double (its bounds are
  * written at the top of `doubles/stockage-compteur.ts`): rows read are the
@@ -67,4 +67,27 @@ describe('the supplier list read', () => {
       expect(storage.rowsRead, `a list read over ${n} orders read ${storage.rowsRead} rows`).toBeLessThanOrEqual(2 * FOURNISSEURS);
     });
   }
+
+  it('an order that ends or a new one paid between two reads: the next read counts it', async () => {
+    const { book } = await livre(200);
+    const premiere = await registre(book);
+    const [s0, s1] = [premiere[0]!, premiere[1]!];
+    expect([s0.commandesOuvertes, s1.commandesOuvertes]).toEqual([10, 0]);
+
+    const d = await book.fetch(new Request('https://do/delivered', { method: 'POST', body: JSON.stringify({ orderId: 'ord-000000', deliveredAt: '2026-12-03T00:00:00.000Z' }) }));
+    expect(d.status).toBe(200);
+    const apresLivraison = await registre(book);
+    expect(apresLivraison.find((l) => l.supplierId === s0.supplierId)?.commandesOuvertes, 'a delivered order still counted open').toBe(9);
+
+    const r = await book.fetch(new Request('https://do/register', {
+      method: 'POST',
+      body: JSON.stringify({
+        orderId: 'ord-nouvelle', productVersionId: 'pv', offerVersion: 'v', paymentMode: 'FULL_PREPAY', paidAt: '2026-12-03T00:00:00.000Z',
+        zoneTo: 'z', sellerBasePrice: 5_000, productName: 'p', supplierId: s1.supplierId, supplierResolved: true, correlationId: 'c', registeredAt: 'r',
+      }),
+    }));
+    expect(r.status).toBe(200);
+    const apresVente = await registre(book);
+    expect(apresVente.find((l) => l.supplierId === s1.supplierId)?.commandesOuvertes, 'a new paid order not counted').toBe(1);
+  });
 });

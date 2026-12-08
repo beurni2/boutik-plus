@@ -66,6 +66,40 @@ export async function effacerLaCorbeille(
   return { effacees, gardees, complet: false };
 }
 
+/**
+ * Where the last sweep's outcome waits: the same private bucket, outside the
+ * bin (so no sweep erases it and no `ramener` lists it) and outside `media/`
+ * (so the read route never serves it). One object, written over by each run.
+ */
+export const BILAN_BALAYAGE = 'etat/corbeille-balayage';
+
+/** A run that finished, one that stopped at its page bound, or one that threw. */
+export type IssueBalayage = 'complet' | 'coupe' | 'echec';
+export interface BilanBalayage { readonly issue: IssueBalayage; readonly balayage: string }
+
+const ISSUES: ReadonlySet<string> = new Set<IssueBalayage>(['complet', 'coupe', 'echec']);
+
+export async function noterBilan(store: MediaStore, bilan: BilanBalayage): Promise<void> {
+  await store.put(BILAN_BALAYAGE, new TextEncoder().encode(JSON.stringify(bilan)), 'application/json');
+}
+
+/** The last outcome, or `null` when no run has written one (or what is there is not one). */
+export async function lireBilan(store: MediaStore): Promise<BilanBalayage | null> {
+  const lu = await store.read(BILAN_BALAYAGE);
+  if (lu === null) return null;
+  let v: unknown;
+  try {
+    v = JSON.parse(new TextDecoder().decode(lu.bytes));
+  } catch {
+    return null;
+  }
+  if (typeof v !== 'object' || v === null) return null;
+  const { issue, balayage } = v as Record<string, unknown>;
+  return typeof issue === 'string' && ISSUES.has(issue) && typeof balayage === 'string'
+    ? { issue: issue as IssueBalayage, balayage }
+    : null;
+}
+
 /** Counts only: photographs and vignettes, the oldest and newest bin time. Never a key. */
 export async function regarderLaCorbeille(store: MediaStore): Promise<{
   photos: number;

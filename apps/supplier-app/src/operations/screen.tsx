@@ -62,13 +62,13 @@ import {
   type SuiviRead,
 } from './view';
 import { effacerPhotosAppareilDabord, garderPhotosRestantes, photosRestantes as photosRestantesTenues, reessayerPhotosRestantes } from '../supply/media';
-import { SZoneCoursiers } from '../coursiers/zone';
 import { SAlertesSera } from '../alertes/section';
 import { mintCommandId } from '../offline/commandId';
 
-/** Founder choice 17 — two heavy sections load after the console opens, never in its first load. */
+/** Founder choice 17 — three heavy sections load after the console opens, never in its first load. */
 const sectionFonds = (): Promise<typeof import('../fonds/zone')> => import('../fonds/zone');
 const sectionColisPerdu = (): Promise<typeof import('../colis-perdu/section')> => import('../colis-perdu/section');
+const sectionCoursiers = (): Promise<typeof import('../coursiers/zone')> => import('../coursiers/zone');
 
 /**
  * A section whose file comes after the console opens. A file that does not
@@ -730,7 +730,14 @@ function SBoard({ service, opsKey, onBadKeyReset }: {
             {(m) => <m.SZoneFonds />}
           </SectionPlusTard>
         )}
-        {zone === 'coursiers' && <SZoneCoursiers />}
+        {zone === 'coursiers' && (
+          <SectionPlusTard
+            charger={sectionCoursiers}
+            attente={<Text style={[role({ f: 'IS', w: 400, s: 13 }, P.sub), { marginTop: 16 }]}>{t('coursiers.chargement')}</Text>}
+          >
+            {(m) => <m.SZoneCoursiers />}
+          </SectionPlusTard>
+        )}
 
         <SLivraisons zone={zone} />
 

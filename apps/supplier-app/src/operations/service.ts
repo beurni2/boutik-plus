@@ -62,6 +62,8 @@ export interface FulfillmentMark {
   readonly pickupRefusedAt?: string;
   /** Founder choice 4 — Séra declared the parcel lost: the order is over and the buyer refunded by Shop+. */
   readonly lostAt?: string;
+  /** The buyer refused it at her door: it is on Séra's road back, never ready to deliver again. */
+  readonly refuseePorteAt?: string;
 }
 
 /** Mirrors `PaidOrderRecord` (offer-service `worker/fulfillment-do.ts`). */
@@ -1347,7 +1349,7 @@ function readFulfillment(value: unknown): FulfillmentMark | null {
   const r = value as Record<string, unknown>;
   const validIso = (v: unknown): v is string =>
     typeof v === 'string' && v !== '' && !Number.isNaN(Date.parse(v));
-  const marks = ['acceptedAt', 'readyAt', 'refusedAt', 'handedOverAt', 'deliveredAt', 'returnedAt', 'pickupRefusedAt', 'lostAt'] as const;
+  const marks = ['acceptedAt', 'readyAt', 'refusedAt', 'handedOverAt', 'deliveredAt', 'returnedAt', 'pickupRefusedAt', 'lostAt', 'refuseePorteAt'] as const;
   const lus: { -readonly [K in (typeof marks)[number]]?: string } = {};
   for (const m of marks) {
     const v = r[m];

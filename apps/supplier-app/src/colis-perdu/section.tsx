@@ -167,11 +167,21 @@ export function SColisPerdu() {
             <View key={c.orderId} style={{ gap: 8, borderTopWidth: 1, borderTopColor: P.divider, paddingTop: 12 }}>
               <Text style={NOM}>{phraseColis(c)}</Text>
               <Articles colis={c} tenues />
-              <BtnSoft
-                label={t('perdu.choisir')}
-                icon="alertTriangle"
-                onPress={() => poserActe({ etape: 'montants', colis: c, saisies: {} })}
-              />
+              {c.sansCourse ? <Text style={CORPS}>{t('perdu.sans_course')}</Text> : null}
+              {/* While one article's custody is not read, nothing is declared on
+                  the parcel: the minute's re-read asks Séra again. */}
+              {c.inconnues !== undefined ? (
+                <>
+                  {c.inconnues.map((id) => <Text key={`inconnue-${id}`} style={CORPS}>{t('perdu.garde_pas_lue').replace('{ref}', id)}</Text>)}
+                  <Banner tone="info">{t('perdu.lecture_inconnue')}</Banner>
+                </>
+              ) : (
+                <BtnSoft
+                  label={t('perdu.choisir')}
+                  icon="alertTriangle"
+                  onPress={() => poserActe({ etape: 'montants', colis: c, saisies: {} })}
+                />
+              )}
             </View>
           ))
         : null}

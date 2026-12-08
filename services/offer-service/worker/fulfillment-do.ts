@@ -705,7 +705,7 @@ export interface PaidOrderRecord {
 /** The mark families the founder's board folds into each order row. */
 const MARQUES_DU_CARNET = [
   RELANCE_PREFIX, ACCEPT_PREFIX, READY_PREFIX, REFUS_PREFIX,
-  HANDOVER_PREFIX, LIVRAISON_PREFIX, RETOUR_PREFIX, PICKUP_REFUS_PREFIX, PERDU_PREFIX,
+  HANDOVER_PREFIX, LIVRAISON_PREFIX, RETOUR_PREFIX, PICKUP_REFUS_PREFIX, PORTE_REFUS_PREFIX, PERDU_PREFIX,
 ] as const;
 
 /** The messages an order's acts leave, as the founder's board names them: row, to whom, which. The counter's own row is not a message. */
@@ -741,6 +741,7 @@ function ligneDuCarnet(r: PaidOrderRecord, marques: ReadonlyMap<string, unknown>
   const pickup = marques.get(`${PICKUP_REFUS_PREFIX}${r.orderId}`) as PickupRefusRecord | undefined;
   const refusee = marques.get(`${REFUS_PREFIX}${r.orderId}`) as RefusRecord | undefined;
   const perdu = marques.get(`${PERDU_PREFIX}${r.orderId}`) as PerduRecord | undefined;
+  const porte = marques.get(`${PORTE_REFUS_PREFIX}${r.orderId}`) as PorteRefusRecord | undefined;
   const f = {
     ...(accepted !== undefined ? { acceptedAt: accepted.acceptedAt } : {}),
     ...(ready !== undefined ? { readyAt: ready.confirmedAt } : {}),
@@ -751,6 +752,8 @@ function ligneDuCarnet(r: PaidOrderRecord, marques: ReadonlyMap<string, unknown>
     ...(refusee !== undefined ? { refusedAt: refusee.refusedAt } : {}),
     ...(refusee?.par === 'fondateur' ? { refusPar: 'fondateur' as const } : {}),
     ...(perdu !== undefined ? { lostAt: perdu.lostAt } : {}),
+    // Refused at the buyer's door: on Séra's road back, never « prêt à livrer » again.
+    ...(porte !== undefined ? { refuseePorteAt: porte.refuseePorteAt } : {}),
   };
   const fulfillment = Object.keys(f).length === 0 ? undefined : f;
   // A message another app has still not taken, past one hour: to whom, which,
@@ -772,9 +775,60 @@ function ligneDuCarnet(r: PaidOrderRecord, marques: ReadonlyMap<string, unknown>
   };
 }
 
+/** The marks that end an order's road, for the open count of the supplier list. */
+const FINS_DE_ROUTE = [REFUS_PREFIX, LIVRAISON_PREFIX, RETOUR_PREFIX, PICKUP_REFUS_PREFIX, PERDU_PREFIX] as const;
+const OUVRE_OU_FERME = [ORDER_PREFIX, ...FINS_DE_ROUTE] as const;
+
+/**
+ * The same object state, whose storage calls `change` before any write that
+ * names an order or a mark ending one: every write site, present and future,
+ * passes through here, so the open count kept in memory is dropped at each.
+ */
+function surveillerLesCommandes(state: DurableObjectState, change: () => void): DurableObjectState {
+  const touche = (cles: unknown): boolean => {
+    const liste = typeof cles === 'string' ? [cles] : Array.isArray(cles) ? cles : typeof cles === 'object' && cles !== null ? Object.keys(cles) : [];
+    return liste.some((k) => typeof k === 'string' && OUVRE_OU_FERME.some((p) => k.startsWith(p)));
+  };
+  const storage = new Proxy(state.storage, {
+    get(cible, nom) {
+      const v = Reflect.get(cible, nom) as unknown;
+      if (typeof v !== 'function') return v;
+      if (nom === 'put' || nom === 'delete') {
+        return (...args: unknown[]) => {
+          if (touche(args[0])) change();
+          return (v as (...a: unknown[]) => unknown).apply(cible, args);
+        };
+      }
+      if (nom === 'deleteAll' || nom === 'transaction') {
+        return (...args: unknown[]) => {
+          change();
+          return (v as (...a: unknown[]) => unknown).apply(cible, args);
+        };
+      }
+      return (v as (...a: unknown[]) => unknown).bind(cible);
+    },
+  });
+  return new Proxy(state, {
+    get(cible, nom) {
+      if (nom === 'storage') return storage;
+      const v = Reflect.get(cible, nom) as unknown;
+      return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(cible) : v;
+    },
+  });
+}
+
 export class FulfillmentDO {
   /** ETIQUETTE-FOURNISSEUR-1 — the labels were rebuilt since this object started. */
   private etiquettesVerifiees = false;
+  /**
+   * Each supplier's open orders, as the supplier list counts them. Built at a
+   * list read and dropped at any write to an order or to a mark ending one
+   * (see `surveillerLesCommandes`), so a later read with no such write between
+   * costs the supplier rows only, whatever the book holds. In memory: a
+   * restarted object builds it again at its first read.
+   */
+  private ouvertes: ReadonlyMap<string, number> | null = null;
+  private readonly state: DurableObjectState;
   /**
    * Batch 21 choice 3 — the articles whose stall check is waiting on Séra's
    * answer right now (a count per article: the supplier may tap twice). The
@@ -785,7 +839,7 @@ export class FulfillmentDO {
   private readonly verificationsEnCours = new Map<string, number>();
 
   constructor(
-    private readonly state: DurableObjectState,
+    state: DurableObjectState,
     private readonly env?: {
       readonly READINESS_TTL_MS?: string;
       /**
@@ -815,7 +869,31 @@ export class FulfillmentDO {
        */
       readonly OFFER?: DurableObjectNamespace;
     },
-  ) {}
+  ) {
+    this.state = surveillerLesCommandes(state, () => {
+      this.ouvertes = null;
+    });
+  }
+
+  /**
+   * Open = not refused or cancelled, not delivered, not returned, not refused
+   * at pickup, not lost. Storage reads only: the object's input gate holds
+   * every other call while they are out, so no write lands inside the count.
+   */
+  private async compterOuvertes(): Promise<ReadonlyMap<string, number>> {
+    const orders = await this.state.storage.list<PaidOrderRecord>({ prefix: ORDER_PREFIX });
+    const fermes = new Set<string>();
+    for (const prefix of FINS_DE_ROUTE) {
+      for (const key of (await this.state.storage.list({ prefix })).keys()) fermes.add(key.slice(prefix.length));
+    }
+    const ouvertes = new Map<string, number>();
+    for (const o of orders.values()) {
+      if (!o.supplierResolved || o.supplierId === '' || fermes.has(o.orderId)) continue;
+      ouvertes.set(o.supplierId, (ouvertes.get(o.supplierId) ?? 0) + 1);
+    }
+    this.ouvertes = ouvertes;
+    return ouvertes;
+  }
 
   /**
    * ═══ READINESS-RETURN-1 — THE RETURN LEG, Boutik+ → Shop+ ═══
@@ -1087,6 +1165,12 @@ export class FulfillmentDO {
         : rayonRow
           ? await this.deliverToRayon(row.event)
           : await this.deliverToStorefront(row.event);
+      // The book takes other calls while the message is out. An order retired
+      // meanwhile took this row with it: nothing is written back for it.
+      if ((await this.state.storage.get(key)) === undefined) {
+        perimes.push(pointeurDe(key));
+        continue;
+      }
       const res = sortie === NON_CONFIGURE ? undefined : sortie;
       if (res !== undefined) {
         delivered = res.ok;
@@ -1647,16 +1731,7 @@ export class FulfillmentDO {
        * or cancelled, not delivered, not returned, not refused at pickup. A
        * count only — never an order id, never a buyer detail.
        */
-      const orders = await this.state.storage.list<PaidOrderRecord>({ prefix: ORDER_PREFIX });
-      const fermes = new Set<string>();
-      for (const prefix of [REFUS_PREFIX, LIVRAISON_PREFIX, RETOUR_PREFIX, PICKUP_REFUS_PREFIX, PERDU_PREFIX]) {
-        for (const key of (await this.state.storage.list({ prefix })).keys()) fermes.add(key.slice(prefix.length));
-      }
-      const ouvertes = new Map<string, number>();
-      for (const o of orders.values()) {
-        if (!o.supplierResolved || o.supplierId === '' || fermes.has(o.orderId)) continue;
-        ouvertes.set(o.supplierId, (ouvertes.get(o.supplierId) ?? 0) + 1);
-      }
+      const ouvertes = this.ouvertes ?? (await this.compterOuvertes());
       const codes = [...entries.entries()]
         .map(([key, v]) => ({
           supplierId: key.slice(SUPPLIERCODE_PREFIX.length),

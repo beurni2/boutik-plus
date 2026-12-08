@@ -56,6 +56,8 @@ export type SosReponse =
 export interface SosServicePort {
   lire(): Promise<SosLecture>;
   repondre(commandId: string): Promise<SosReponse>;
+  /** An alert with no name he judges a false alarm: closed in Séra's book as such (re-certify on canon 3.39.0). */
+  fausseAlerte(commandId: string): Promise<SosReponse>;
 }
 
 type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
@@ -99,6 +101,17 @@ function fichesDe(body: unknown): Map<string, { nom: string | null; telephone: s
     if (riderId !== null) fiches.set(riderId, { nom: texte(r['displayName']), telephone: texte(r['phoneAlias']) });
   }
   return fiches;
+}
+
+/**
+ * Only Séra's « acknowledged » counts as answered; a second answer is the
+ * same word with `duplicate: true`. A false alarm is answered the same way.
+ */
+function reponseDe(r: Brut): SosReponse {
+  if (r.kind !== 'ok') return r;
+  const incident = r.body !== null && typeof r.body === 'object' ? (r.body as Record<string, unknown>)['incident'] : undefined;
+  const etat = incident !== null && typeof incident === 'object' ? (incident as Record<string, unknown>)['state'] : undefined;
+  return etat === 'acknowledged' ? { kind: 'acknowledged' } : { kind: 'refused', reason: 'unknown' };
 }
 
 export function httpSosService(
@@ -145,13 +158,11 @@ export function httpSosService(
     },
 
     async repondre(commandId) {
-      const r = await call('/ops/sos/ack', { method: 'POST', body: JSON.stringify({ command_id: commandId, by: SOS_PAR }) });
-      if (r.kind !== 'ok') return r;
-      // Only Séra's « acknowledged » counts as answered; a second answer is
-      // the same word with `duplicate: true`.
-      const incident = r.body !== null && typeof r.body === 'object' ? (r.body as Record<string, unknown>)['incident'] : undefined;
-      const etat = incident !== null && typeof incident === 'object' ? (incident as Record<string, unknown>)['state'] : undefined;
-      return etat === 'acknowledged' ? { kind: 'acknowledged' } : { kind: 'refused', reason: 'unknown' };
+      return reponseDe(await call('/ops/sos/ack', { method: 'POST', body: JSON.stringify({ command_id: commandId, by: SOS_PAR }) }));
+    },
+
+    async fausseAlerte(commandId) {
+      return reponseDe(await call('/ops/sos/fausse-alerte', { method: 'POST', body: JSON.stringify({ command_id: commandId, by: SOS_PAR }) }));
     },
   };
 }

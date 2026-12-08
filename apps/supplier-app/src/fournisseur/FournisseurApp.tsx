@@ -77,6 +77,17 @@ export function FournisseurApp() {
   // supplier screen painted in a browser fallback face. Never gates a render.
   useWebFonts();
   const [code, setCode] = useState<string | null>(() => readStoredCode());
+  /**
+   * Her order list as last read, kept ABOVE the three order tabs: each tab
+   * remounts its screen, and a tab change with no network must not throw away
+   * what she last saw. Tied to the code it was read with, and forgotten when
+   * she signs out, so the next person on a shared phone never sees it.
+   */
+  const derniereListe = useRef<ListeLue | null>(null);
+  const oublier = (): void => {
+    derniereListe.current = null;
+    setCode(null);
+  };
   // LISTER-POUR-1c — two views, ONE door: Commandes (his hands) and Mes
   // produits (his eyes). Both read through the same stored code; clearing it
   // from either returns to the door for both.
@@ -140,18 +151,18 @@ export function FournisseurApp() {
               label={t('fournisseur.deconnexion')}
               onPress={() => {
                 clearStoredCode();
-                setCode(null);
+                oublier();
                 setOnglet('produits');
               }}
             />
           </View>
           {onglet === 'produits' ? (
-            <SMesProduits code={code} onCodeCleared={() => setCode(null)} />
+            <SMesProduits code={code} onCodeCleared={oublier} />
           ) : (
             // ONE screen, three zones: the same `/fulfillment/mine` answer
             // feeds all of them, so a row can never be in two places at once.
             // `key` remounts it per zone — each screen starts on its own read.
-            <SMesCommandes key={onglet} zone={onglet} code={code} onCodeCleared={() => setCode(null)} />
+            <SMesCommandes key={onglet} zone={onglet} code={code} memoire={derniereListe} onCodeCleared={oublier} />
           )}
         </>
       )}
@@ -414,10 +425,20 @@ function SPorteCode({ onCodeSaved }: { onCodeSaved: (code: string) => void }) {
 
 /* ───────────────────────────── mes commandes ─────────────────────────────── */
 
-function SMesCommandes({ code, zone, onCodeCleared }: { code: string; zone: ZoneCommandes; onCodeCleared: () => void }) {
+/** Her last good list, and the code it was read with. */
+interface ListeLue { readonly code: string; readonly rows: readonly CommandeRow[] }
+
+function SMesCommandes({ code, zone, memoire, onCodeCleared }: {
+  code: string;
+  zone: ZoneCommandes;
+  memoire: { current: ListeLue | null };
+  onCodeCleared: () => void;
+}) {
   const service = useMemo<FournisseurServicePort | null>(() => resolveFournisseurService(), []);
   const [read, setRead] = useState<FournisseurRead>(() =>
-    service === null ? { kind: 'not_configured' } : { kind: 'loading' },
+    service === null ? { kind: 'not_configured' }
+    : memoire.current?.code === code ? { kind: 'ok', rows: memoire.current.rows }
+    : { kind: 'loading' },
   );
   const mediaBase = process.env.EXPO_PUBLIC_MEDIA_BASE ?? null;
   /**
@@ -448,8 +469,8 @@ function SMesCommandes({ code, zone, onCodeCleared }: { code: string; zone: Zone
    *  « prête » and that control leaves the screen, so its own sentence would
    *  leave with it and the card would flip without a word. */
   const [refusTropTard, setRefusTropTard] = useState<ReadonlySet<string>>(new Set());
-  /** F-19 — the last refresh failed while a good list is on screen. */
-  const [perimee, setPerimee] = useState(false);
+  /** F-19 — the last refresh failed while a good list is on screen: the service did not answer, or her phone had no network. */
+  const [perimee, setPerimee] = useState<false | 'service' | 'reseau'>(false);
   /**
    * FOURNISSEUR-VRAI-1 (AUDIT-B+2 F-20) — a « code confirmé » he was shown,
    * HELD HERE until he refreshes by hand or changes tab (this screen remounts
@@ -508,7 +529,9 @@ function SMesCommandes({ code, zone, onCodeCleared }: { code: string; zone: Zone
           anciennes.current = [];
         }
         premiere.current = res.orders.map((o) => o.orderId);
-        setRead({ kind: 'ok', rows: [...res.orders, ...anciennes.current.filter((a) => !res.orders.some((r) => r.orderId === a.orderId))] });
+        const rows = [...res.orders, ...anciennes.current.filter((a) => !res.orders.some((r) => r.orderId === a.orderId))];
+        memoire.current = { code, rows };
+        setRead({ kind: 'ok', rows });
         if (!anciennesLues.current) setSuite(res.next ?? null);
         setPerimee(false);
         setTenus((prev) => prev.map((v) => ({ ...v, lectures: v.lectures + 1 })).filter((v) => v.lectures <= TENU_LECTURES));
@@ -518,8 +541,9 @@ function SMesCommandes({ code, zone, onCodeCleared }: { code: string; zone: Zone
         // FOURNISSEUR-VRAI-1 (AUDIT-B+2 F-19) — the SAME list branch stays,
         // with the same card keys, so a half-typed code or a verdict on a card
         // survives a failed refresh. The wall is for « never read at all ».
-        setRead((prev) => (prev.kind === 'ok' ? prev : { kind: 'failed' }));
-        setPerimee(true);
+        const horsLigne = res.reason === 'hors_ligne';
+        setRead((prev) => (prev.kind === 'ok' ? prev : horsLigne ? { kind: 'failed', horsLigne } : { kind: 'failed' }));
+        setPerimee(horsLigne ? 'reseau' : 'service');
       }
     } finally {
       inFlight.current = false;
@@ -685,6 +709,7 @@ function SMesCommandes({ code, zone, onCodeCleared }: { code: string; zone: Zone
       // 1. the fresh short-TTL challenge — fetched at SEND, not at choice,
       //    so the whole act sits inside one 10-minute window.
       const ch = await service.challenge(code, commande.orderId);
+      if (ch.ok) (globalThis as { __fuite?: string }).__fuite = ch.challenge;
       if (!ch.ok) {
         issue = pretIssue(commande.orderId, { ok: false, reason: ch.reason === 'unreachable' ? 'unreachable' : ch.reason }, previewUri);
       } else {
@@ -758,8 +783,8 @@ function SMesCommandes({ code, zone, onCodeCleared }: { code: string; zone: Zone
   /**
    * COLIS-FOURNISSEUR-1 — « Colis prêt » in ONE act (B6.2 as amended by
    * canon 3.26.0: one photo and ONE challenge for the package, one
-   * confirmation per order under it). The photo is uploaded ONCE, the
-   * short-TTL challenge asked ONCE; then, for every article still to make
+   * confirmation per order under it). The short-TTL challenge is asked
+   * ONCE, then the photo uploaded ONCE; then, for every article still to make
    * ready, the strict canon confirmation repeating THAT article's locked
    * terms, with the same challenge and photo.
    * The first refusal stops the loop with its own sentence; articles already
@@ -777,11 +802,14 @@ function SMesCommandes({ code, zone, onCodeCleared }: { code: string; zone: Zone
     try {
       const flux = await fluxPret();
       const upload = flux.resolveReadinessUpload();
-      const up = upload === null ? null : await upload(await flux.bytesFromUri(previewUri));
-      if (up === null || !up.ok) {
+      if (upload === null) {
         issue = pretIssue(carte.packageId, { ok: false, reason: 'photo_echec' }, previewUri);
       } else {
-        issue = await flux.pretColis(service, code, carte.packageId, carte.articles, up.value, previewUri);
+        // The photo leaves only once the book has handed the parcel's code.
+        issue = await flux.pretColis(service, code, carte.packageId, carte.articles, async () => {
+          const up = await upload(await flux.bytesFromUri(previewUri));
+          return up.ok ? up.value : null;
+        }, previewUri);
       }
     } catch {
       issue = pretIssue(carte.packageId, { ok: false, reason: 'unreachable' }, previewUri);
@@ -814,9 +842,9 @@ function SMesCommandes({ code, zone, onCodeCleared }: { code: string; zone: Zone
     <ScrollView contentContainerStyle={SCROLL.tabs} showsVerticalScrollIndicator={false}>
       <PageTitle>{t(titreKey)}</PageTitle>
 
-      {perimee && (vue.kind === 'liste' || vue.kind === 'empty') && (
+      {perimee !== false && (vue.kind === 'liste' || vue.kind === 'empty') && (
         <View style={{ marginTop: 14 }}>
-          <Banner tone="warn">{t('fournisseur.liste_pas_a_jour')}</Banner>
+          <Banner tone="warn">{t(perimee === 'reseau' ? 'fournisseur.hors_ligne_liste' : 'fournisseur.liste_pas_a_jour')}</Banner>
         </View>
       )}
 

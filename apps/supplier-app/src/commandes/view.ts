@@ -77,7 +77,8 @@ export function segmenter(
       incidents.push(o);
     }
     else if (f?.deliveredAt !== undefined || livreeOrderIds.has(o.orderId)) terminees.push(o);
-    else if (f?.handedOverAt !== undefined || enRouteOrderIds.has(o.orderId)) en_route.push(o);
+    // Refused at the buyer's door: on Séra's road back to the stall, never « prêt » again.
+    else if (f?.handedOverAt !== undefined || f?.refuseePorteAt !== undefined || enRouteOrderIds.has(o.orderId)) en_route.push(o);
     else if (o.fulfillment?.readyAt !== undefined) pret.push(o);
     else a_traiter.push(o);
   }

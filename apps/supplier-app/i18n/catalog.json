@@ -1848,6 +1848,18 @@
     "screenClass": "status"
   },
   {
+    "key": "fournisseur.hors_ligne_liste",
+    "fr": "Pas de réseau pour l'instant. Voici la dernière liste reçue.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "fournisseur.hors_ligne_vide",
+    "fr": "Pas de réseau pour l'instant. Votre liste s'affichera dès que le réseau revient.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
     "key": "fournisseur.produits_partiels",
     "fr": "Une partie seulement de vos produits est affichée.",
     "register": "neutral",
@@ -3738,6 +3750,12 @@
     "screenClass": "status"
   },
   {
+    "key": "commandes.incidents_illisibles",
+    "fr": "Les incidents n'ont pas pu être lus. La console réessaie toute seule.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
     "key": "commandes.vide_a_traiter",
     "fr": "Rien à traiter pour l'instant. Chaque vente payée arrive ici.",
     "register": "neutral",
@@ -4798,6 +4816,30 @@
     "fr": "En attente d'un coursier",
     "register": "neutral",
     "screenClass": "label"
+  },
+  {
+    "key": "coursiers.controle_ramassage",
+    "fr": "Temps de contrôle au ramassage",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "coursiers.controle_dans_cible",
+    "fr": "Dans la cible",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "coursiers.controle_hors_cible",
+    "fr": "Hors cible",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "coursiers.controle_ligne",
+    "fr": "{libelle} · Commande {ref} : {n} s — {cible}",
+    "register": "neutral",
+    "screenClass": "status"
   },
   {
     "key": "coursiers.course_retirer",
@@ -6126,6 +6168,30 @@
     "screenClass": "status"
   },
   {
+    "key": "sos.fausse_alerte",
+    "fr": "Fausse alerte",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "sos.fausse_question",
+    "fr": "C'est une fausse alerte ? Elle quitte la liste.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "sos.fausse_oui",
+    "fr": "Oui, fausse alerte",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "sos.annuler",
+    "fr": "Annuler",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
     "key": "sos.sans_cle",
     "fr": "Les alertes SOS des coursiers ont besoin de la clé Séra. Tapez-la dans Opérations, puis « Coursiers ».",
     "register": "neutral",
@@ -6370,6 +6436,24 @@
     "fr": "Commande {ref} · encore chez le coursier",
     "register": "neutral",
     "screenClass": "status"
+  },
+  {
+    "key": "perdu.garde_pas_lue",
+    "fr": "Commande {ref} · garde pas encore lue",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "perdu.lecture_inconnue",
+    "fr": "La garde n'a pas pu être lue pour ce coursier. Relisez dans un instant.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "perdu.sans_course",
+    "fr": "Colis sous sa garde, sans course. Donnez-lui une suite : un retour au vendeur ou un autre coursier.",
+    "register": "neutral",
+    "screenClass": "instruction"
   },
   {
     "key": "perdu.article_livre",
@@ -6710,6 +6794,60 @@
   {
     "key": "alertes.suite_annulee_scellee",
     "fr": "Appelez le coursier : le colis doit revenir chez le vendeur.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "alertes.titre_verif_bloquee",
+    "fr": "Vérification au ramassage bloquée",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "alertes.verif_bloquee_depuis",
+    "fr": "Bloquée par Séra {quand}, heure de Ouagadougou.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "alertes.suite_verif_bloquee",
+    "fr": "Cinq essais ont été refusés au ramassage. Le coursier n'a pas pris le colis : le vendeur le garde. Appelez le vendeur et le coursier, puis débloquez dans Opérations, « Coursiers ».",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "alertes.titre_code_bloque",
+    "fr": "Code de la cliente bloqué",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "alertes.code_bloque_depuis",
+    "fr": "Bloqué par Séra {quand}, heure de Ouagadougou.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "alertes.suite_code_bloque",
+    "fr": "Cinq mauvais codes ont été tapés. Rien n'a été remis : le coursier garde le colis. Appelez la cliente et le coursier, puis débloquez dans Opérations, « Coursiers ».",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "alertes.titre_retour_bloque",
+    "fr": "Retour chez le vendeur bloqué",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "alertes.retour_bloque_depuis",
+    "fr": "Bloqué par Séra {quand}, heure de Ouagadougou.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "alertes.suite_retour_bloque",
+    "fr": "Cinq essais ont été refusés au retour. Le coursier garde le colis. Appelez le vendeur et le coursier, puis débloquez dans Opérations, « Coursiers ».",
     "register": "neutral",
     "screenClass": "instruction"
   }

@@ -77,7 +77,10 @@ export type MineResult =
   | { readonly ok: true; readonly orders: readonly CommandeRow[]; readonly next?: string }
   /** `bad_code`: the door refused — its own sentence, distinct from the road
    *  being down; the screen returns to the code door. */
-  | { readonly ok: false; readonly reason: 'bad_code' | 'unreachable' };
+  | { readonly ok: false; readonly reason: 'bad_code' | 'unreachable' | 'hors_ligne' };
+
+/** The phone's own word that it has no network, read when a request could not even leave. */
+const sansReseau = (): boolean => (globalThis as { navigator?: { onLine?: boolean } }).navigator?.onLine === false;
 
 /**
  * LISTER-POUR-1c — ONE of his products, as `GET /offers/mine` serves it
@@ -133,7 +136,7 @@ export type RefusResult =
 
 export type ChallengeResult =
   | { readonly ok: true; readonly challenge: string; readonly expiresAt: string }
-  | { readonly ok: false; readonly reason: 'bad_code' | 'not_accepted' | 'already_ready' | 'not_yours_or_unknown' | 'unreachable' };
+  | { readonly ok: false; readonly reason: 'bad_code' | 'not_accepted' | 'already_ready' | 'not_yours_or_unknown' | 'annulee' | 'unreachable' };
 
 /** The named server refusals « Produit prêt » can answer — surfaced, never
  *  collapsed into a generic failure (each asks a DIFFERENT act of the
@@ -151,7 +154,7 @@ export type ReadyRefusal =
 
 export type ReadyResult =
   | { readonly ok: true; readonly status: 'ready' | 'already_ready'; readonly confirmedAt: string }
-  | { readonly ok: false; readonly reason: 'bad_code' | 'unreachable' | ReadyRefusal };
+  | { readonly ok: false; readonly reason: 'bad_code' | 'unreachable' | 'annulee' | ReadyRefusal };
 
 /**
  * RAMASSAGE (founder, 2026-08-09) — the pickup check, on the SUPPLIER's own
@@ -244,7 +247,8 @@ export function resolveFournisseurService(): FournisseurServicePort | null {
           headers: { Accept: 'application/json', Authorization: enTete(code) },
         }, LECTURE_MS);
       } catch {
-        return { ok: false, reason: 'unreachable' };
+        // Her network, not the service: the page says so in her words.
+        return { ok: false, reason: sansReseau() ? 'hors_ligne' : 'unreachable' };
       }
       if (res.status === 401) return { ok: false, reason: 'bad_code' };
       if (!res.ok) return { ok: false, reason: 'unreachable' };
@@ -328,6 +332,8 @@ export function resolveFournisseurService(): FournisseurServicePort | null {
       if (res === null) return { ok: false, reason: 'unreachable' };
       if (res.status === 401) return { ok: false, reason: 'bad_code' };
       if (res.status === 404) return { ok: false, reason: 'not_yours_or_unknown' };
+      // Boutik+ cancelled it after his list was read: never « réessayez ».
+      if (res.status === 409 && res.json['reason'] === 'refusee') return { ok: false, reason: 'annulee' };
       const reason = res.json['reason'];
       if (reason === 'not_accepted' || reason === 'already_ready') return { ok: false, reason };
       const challenge = res.json['challenge'];
@@ -369,6 +375,7 @@ export function resolveFournisseurService(): FournisseurServicePort | null {
       const res = await post('/fulfillment/ready', code, confirmation);
       if (res === null) return { ok: false, reason: 'unreachable' };
       if (res.status === 401) return { ok: false, reason: 'bad_code' };
+      if (res.status === 409 && res.json['reason'] === 'refusee') return { ok: false, reason: 'annulee' };
       const status = res.json['status'];
       const confirmedAt = res.json['confirmedAt'];
       if (res.json['ok'] === true && (status === 'ready' || status === 'already_ready') && typeof confirmedAt === 'string') {

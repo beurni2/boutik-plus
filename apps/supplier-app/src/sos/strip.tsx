@@ -4,7 +4,7 @@ import { P } from '../ui/v2/palette';
 import { role } from '../ui/v2/styles';
 import { GEO } from '../ui/v2/tokens';
 import { t } from '../i18n';
-import { Banner, C07BtnPrimary, Card } from '../v2/components';
+import { Banner, BtnGhost, BtnSoft, C07BtnPrimary, Card } from '../v2/components';
 import { rafraichirQuandVisible } from '../ui/rafraichir';
 import { clearStoredCleCoursiers, readStoredCleCoursiers } from '../coursiers/service';
 import { resolveSosService, SOS_RELECTURE_MS, type SosOuvert } from './service';
@@ -16,7 +16,8 @@ import { phraseCourse, phraseRecu, quandOuaga, titreSos } from './view';
  * Mounted ONCE by the shell, above the tab content, so it survives every tab
  * and view switch and keeps reading while he works anywhere in the console.
  * While Séra holds an open SOS, the strip shows it, newest first, until Séra
- * itself answers « acknowledged » to his « J'ai vu, j'appelle ».
+ * itself answers « acknowledged » to his « J'ai vu, j'appelle », or, on an
+ * alert with no name, to his « Fausse alerte ».
  *
  * Every state is said, never implied: no Séra address in this build, no Séra
  * key on this browser, Séra not answering. Those sentences are for the founder
@@ -35,6 +36,8 @@ import { phraseCourse, phraseRecu, quandOuaga, titreSos } from './view';
 const CORPS = role({ f: 'IS', w: 400, s: 13 }, P.sub);
 
 type Envoi = 'envoi' | 'echec';
+/** « Fausse alerte » on a card with no name: asked, being sent, or not confirmed by Séra. */
+type Fausse = 'question' | 'envoi' | 'echec';
 
 export function SBandeauSos({ operateur }: { operateur: boolean }) {
   const base = process.env.EXPO_PUBLIC_SERA_LOGISTICS_BASE;
@@ -44,6 +47,7 @@ export function SBandeauSos({ operateur }: { operateur: boolean }) {
   const [illisible, setIllisible] = useState(false);
   const [dernierLu, setDernierLu] = useState<string | null>(null);
   const [envois, setEnvois] = useState<Readonly<Record<string, Envoi>>>({});
+  const [fausses, setFausses] = useState<Readonly<Record<string, Fausse>>>({});
   const lectureEnCours = useRef(false);
   const envoisEnCours = useRef(new Set<string>());
   // Séra never reopens an answered alert: a read that left before his answer
@@ -143,6 +147,42 @@ export function SBandeauSos({ operateur }: { operateur: boolean }) {
     }
   }, [cleRefusee]);
 
+  const fausse = useCallback((commandId: string, etat: Fausse | null): void => {
+    setFausses((f) => {
+      const reste = { ...f };
+      if (etat === null) delete reste[commandId];
+      else reste[commandId] = etat;
+      return reste;
+    });
+  }, []);
+
+  /** His « Oui, fausse alerte »: only Séra's « acknowledged » takes the card away. */
+  const direFausse = useCallback(async (commandId: string): Promise<void> => {
+    if (envoisEnCours.current.has(commandId)) return;
+    const k = readStoredCleCoursiers();
+    const service = k === null ? null : resolveSosService(k);
+    if (k === null || service === null) {
+      fausse(commandId, 'echec');
+      return;
+    }
+    envoisEnCours.current.add(commandId);
+    fausse(commandId, 'envoi');
+    try {
+      const r = await service.fausseAlerte(commandId);
+      if (!monte.current) return;
+      if (r.kind === 'acknowledged') {
+        repondus.current.add(commandId);
+        setOuverts((o) => o.filter((x) => x.commandId !== commandId));
+        fausse(commandId, null);
+        return;
+      }
+      fausse(commandId, 'echec');
+      if (r.kind === 'bad_key') cleRefusee(k);
+    } finally {
+      envoisEnCours.current.delete(commandId);
+    }
+  }, [cleRefusee, fausse]);
+
   if (!relie) return operateur ? <Ligne texte={t('sos.pas_relie')} /> : null;
   if (cle === null && ouverts.length === 0) return operateur ? <Ligne texte={t('sos.sans_cle')} /> : null;
   if (ouverts.length === 0 && !illisible) return null;
@@ -160,7 +200,17 @@ export function SBandeauSos({ operateur }: { operateur: boolean }) {
       {/* Several open alerts scroll inside half the frame: the screen he is on stays reachable. */}
       <ScrollView style={{ maxHeight: GEO.frame.h / 2 }} contentContainerStyle={{ gap: 10 }}>
         {ouverts.map((o) => (
-          <CarteSos key={o.commandId} o={o} maintenant={maintenant} envoi={envois[o.commandId]} onRepondre={() => void repondre(o.commandId)} />
+          <CarteSos
+            key={o.commandId}
+            o={o}
+            maintenant={maintenant}
+            envoi={envois[o.commandId]}
+            onRepondre={() => void repondre(o.commandId)}
+            faux={fausses[o.commandId]}
+            onFausse={() => fausse(o.commandId, 'question')}
+            onOui={() => void direFausse(o.commandId)}
+            onAnnuler={() => fausse(o.commandId, null)}
+          />
         ))}
       </ScrollView>
     </View>
@@ -175,7 +225,16 @@ function Ligne({ texte }: { texte: string }) {
   );
 }
 
-function CarteSos({ o, maintenant, envoi, onRepondre }: { o: SosOuvert; maintenant: Date; envoi: Envoi | undefined; onRepondre: () => void }) {
+function CarteSos({ o, maintenant, envoi, onRepondre, faux, onFausse, onOui, onAnnuler }: {
+  o: SosOuvert;
+  maintenant: Date;
+  envoi: Envoi | undefined;
+  onRepondre: () => void;
+  faux: Fausse | undefined;
+  onFausse: () => void;
+  onOui: () => void;
+  onAnnuler: () => void;
+}) {
   const recu = phraseRecu(o.recuA, maintenant);
   return (
     <Card style={{ gap: 8 }}>
@@ -189,9 +248,28 @@ function CarteSos({ o, maintenant, envoi, onRepondre }: { o: SosOuvert; maintena
       <C07BtnPrimary
         label={envoi === 'envoi' ? t('sos.envoi') : o.riderId === null ? t('sos.vu_sans_nom') : t('sos.vu')}
         icon="check"
-        disabled={envoi === 'envoi'}
+        disabled={envoi === 'envoi' || faux === 'envoi'}
         onPress={onRepondre}
       />
+      {/* Only an alert with no name may be a pocket press: he is asked first, and « Annuler » sends nothing. */}
+      {o.riderId === null && envoi !== 'envoi' ? (
+        faux === undefined ? (
+          <BtnGhost label={t('sos.fausse_alerte')} onPress={onFausse} />
+        ) : (
+          <>
+            <Text style={CORPS}>{t('sos.fausse_question')}</Text>
+            {faux === 'echec' ? <Text style={CORPS}>{t('sos.ack_echec')}</Text> : null}
+            {faux === 'envoi' ? (
+              <Text style={CORPS}>{t('sos.envoi')}</Text>
+            ) : (
+              <>
+                <BtnSoft label={t('sos.fausse_oui')} onPress={onOui} />
+                <BtnGhost label={t('sos.annuler')} onPress={onAnnuler} />
+              </>
+            )}
+          </>
+        )
+      ) : null}
     </Card>
   );
 }

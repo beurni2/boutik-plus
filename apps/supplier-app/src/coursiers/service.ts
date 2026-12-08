@@ -106,6 +106,8 @@ export interface CourseRow {
    *  manifest has the course's stall stop ahead (nobody holds the parcel).
    *  Absent otherwise, and on a course nobody carries. */
   readonly reprendre?: string | undefined;
+  /** The pickup check-up time Séra's custody measured for this order, and its own word on the target. */
+  readonly controle?: { readonly dwellSec: number; readonly withinTarget: boolean } | undefined;
 }
 
 /** Founder choice 10 — one pair Séra holds: this rider never carries for this supplier. */
@@ -161,6 +163,49 @@ export interface CoursiersServicePort {
    * or hand the custody over first.
    */
   retirerCoursier(riderId: string): Promise<CoursierAnswer<null>>;
+  /**
+   * Founder choice 12 — the four rescue acts, on Séra's own doors with his
+   * Séra key. The command id is the caller's, minted once per attempt and
+   * sent again on a retry of the same act. A 200 that does not name what was
+   * done is a refusal: the desk never says an act happened that Séra did not
+   * name. Shape from Séra's dispatch console port, to re-certify on the
+   * canon's recorded answers once it records these doors.
+   */
+  reprogrammer(orderId: string, fenetre: FenetrePassage, commandId: string): Promise<CoursierAnswer<{ readonly taskId: string }>>;
+  renvoyer(orderId: string, commandId: string): Promise<CoursierAnswer<{ readonly decideAt: string; readonly colis?: RenvoiColis }>>;
+  autoriserFinDeService(riderId: string, nextOwner: NextOwner, commandId: string): Promise<CoursierAnswer<{ readonly status: string; readonly packageIds: readonly string[] }>>;
+  /** The buyer's code sends no `lock`; the pickup check or the return handover names its own. */
+  debloquer(orderId: string, commandId: string, lock?: Verrou): Promise<CoursierAnswer<{ readonly status: 'debloque' | 'pas_bloque' }>>;
+}
+
+/** The next passage, two ISO instants. */
+export interface FenetrePassage { readonly start: string; readonly end: string }
+/** Who takes the parcel when a rider ends his shift holding it. */
+export interface NextOwner { readonly kind: 'return_to_hub_task' | 'reassignment'; readonly ref: string }
+/** The codes Séra locks after too many wrong tries, besides the buyer's. */
+export type Verrou = 'pickup_check' | 'return_handover';
+/** How an article that already ended ended, as Séra names it. */
+export type FinArticle = 'livree' | 'en_retour' | 'retournee' | 'perdue' | 'non_enlevee';
+/** A parcel sent home: the articles going back, and those that had already ended. */
+export interface RenvoiColis {
+  readonly renvoyes: readonly string[];
+  readonly termines: readonly { readonly orderId: string; readonly fin: FinArticle }[];
+}
+
+const FINS: readonly string[] = ['livree', 'en_retour', 'retournee', 'perdue', 'non_enlevee'];
+const champ = (b: unknown, nom: string): unknown => (b !== null && typeof b === 'object' ? (b as Record<string, unknown>)[nom] : undefined);
+
+/** No `renvoyes` list: a single course. An ending this desk cannot name is left out, never reported as another. */
+function renvoiColisDe(b: unknown): RenvoiColis | null {
+  const renvoyes = champ(b, 'renvoyes');
+  if (!Array.isArray(renvoyes)) return null;
+  const termines: { orderId: string; fin: FinArticle }[] = [];
+  for (const e of Array.isArray(champ(b, 'termines')) ? (champ(b, 'termines') as unknown[]) : []) {
+    const orderId = champ(e, 'orderId');
+    const fin = champ(e, 'fin');
+    if (typeof orderId === 'string' && orderId !== '' && typeof fin === 'string' && FINS.includes(fin)) termines.push({ orderId, fin: fin as FinArticle });
+  }
+  return { renvoyes: renvoyes.filter((x): x is string => typeof x === 'string' && x !== ''), termines };
 }
 
 const CLE_COURSIERS_STORAGE = 'boutik.coursiers.cle';
@@ -314,6 +359,21 @@ export function courseRows(boardBody: unknown): readonly CourseRow[] {
     board['manifestes'] !== null && typeof board['manifestes'] === 'object'
       ? Object.values(board['manifestes'] as Record<string, unknown>)
       : [];
+  // The pickup check-up time, per order, as custody judged it: the desk only says it.
+  const controles = new Map<string, { dwellSec: number; withinTarget: boolean }>();
+  for (const m of manifestes) {
+    const lectures = m !== null && typeof m === 'object' ? (m as Record<string, unknown>)['custodyReadings'] : undefined;
+    for (const l of Array.isArray(lectures) ? lectures : []) {
+      if (l === null || typeof l !== 'object') continue;
+      const r = l as Record<string, unknown>;
+      const c = r['controleRamassage'];
+      const dwellSec = c !== null && typeof c === 'object' ? (c as Record<string, unknown>)['dwellSec'] : undefined;
+      const withinTarget = c !== null && typeof c === 'object' ? (c as Record<string, unknown>)['withinTarget'] : undefined;
+      if (typeof r['orderId'] === 'string' && r['orderId'] !== '' && typeof dwellSec === 'number' && Number.isFinite(dwellSec) && dwellSec >= 0 && typeof withinTarget === 'boolean') {
+        controles.set(r['orderId'], { dwellSec, withinTarget });
+      }
+    }
+  }
   for (const m of manifestes) {
     const stops = m !== null && typeof m === 'object' ? (m as Record<string, unknown>)['stops'] : undefined;
     if (!Array.isArray(stops)) continue;
@@ -348,7 +408,9 @@ export function courseRows(boardBody: unknown): readonly CourseRow[] {
       });
     }
   }
-  return [...par.values()].sort((x, y) => (x.orderId < y.orderId ? -1 : 1));
+  return [...par.values()]
+    .map((r) => (controles.has(r.orderId) ? { ...r, controle: controles.get(r.orderId) } : r))
+    .sort((x, y) => (x.orderId < y.orderId ? -1 : 1));
 }
 
 export function httpCoursiersService(
@@ -457,7 +519,53 @@ export function httpCoursiersService(
         { method: 'POST', body: JSON.stringify({ riderId, custodyNotBegun: true }) },
         () => null,
       ),
+    reprogrammer: async (orderId, fenetre, commandId) =>
+      nomme(
+        await call('/ops/reprogrammer', { method: 'POST', body: JSON.stringify({ command_id: commandId, orderId, fenetre }) }, (b) => {
+          const taskId = champ(b, 'taskId');
+          return typeof taskId === 'string' && taskId !== '' ? { taskId } : null;
+        }),
+        'reponse_sans_tache',
+      ),
+    renvoyer: async (orderId, commandId) =>
+      nomme(
+        await call('/ops/retour/decider', { method: 'POST', body: JSON.stringify({ command_id: commandId, orderId }) }, (b) => {
+          const decideAt = champ(b, 'decideAt');
+          if (typeof decideAt !== 'string' || decideAt === '') return null;
+          const colis = renvoiColisDe(b);
+          return colis === null ? { decideAt } : { decideAt, colis };
+        }),
+        'reponse_sans_decision',
+      ),
+    autoriserFinDeService: async (riderId, nextOwner, commandId) =>
+      nomme(
+        await call('/ops/shift/exception', { method: 'POST', body: JSON.stringify({ command_id: commandId, riderId, nextOwner }) }, (b) => {
+          const status = champ(b, 'status');
+          if (typeof status !== 'string' || status === '') return null;
+          const ids = champ(b, 'packageIds');
+          return { status, packageIds: Array.isArray(ids) ? ids.filter((p): p is string => typeof p === 'string') : [] };
+        }),
+        'reponse_sans_statut',
+      ),
+    debloquer: async (orderId, commandId, lock) =>
+      nomme(
+        await call(
+          '/ops/remise/debloquer',
+          { method: 'POST', body: JSON.stringify({ command_id: commandId, orderId, ...(lock !== undefined ? { lock } : {}) }) },
+          (b) => {
+            const status = champ(b, 'status');
+            return status === 'debloque' || status === 'pas_bloque' ? { status } : null;
+          },
+        ),
+        'reponse_sans_statut',
+      ),
   };
+}
+
+/** A 200 whose answer does not name what was done becomes a refusal by that name. */
+function nomme<T>(answer: CoursierAnswer<T | null>, raison: string): CoursierAnswer<T> {
+  if (answer.kind !== 'ok') return answer;
+  return answer.value === null ? { kind: 'refused', reason: raison } : { kind: 'ok', value: answer.value };
 }
 
 /** UNSET ⇒ nothing, never a demo registry. */

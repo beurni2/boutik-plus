@@ -86,7 +86,7 @@ describe('send a parcel home', () => {
 
 describe('let a rider end his shift with a parcel', () => {
   it('POSTs {command_id, riderId, nextOwner}; the status and the parcels come home', async () => {
-    const nextOwner = { kind: 'return_to_hub_task', ref: 'base-sera' };
+    const nextOwner = { kind: 'return_to_hub_task', ref: 'base-sera' } as const;
     const spy = espion(200, { ok: true, status: 'autorisee', packageIds: ['pkg-1'] });
     expect(await port(spy).autoriserFinDeService('rider-1', nextOwner, 'cmd-fin-1')).toEqual({ kind: 'ok', value: { status: 'autorisee', packageIds: ['pkg-1'] } });
     expect(appel(spy)).toEqual({
@@ -110,7 +110,7 @@ describe('unlock a locked code', () => {
     });
   });
   it('the pickup check or the return handover: the lock is named', async () => {
-    for (const lock of ['pickup_check', 'return_handover']) {
+    for (const lock of ['pickup_check', 'return_handover'] as const) {
       const spy = espion(200, { ok: true, status: 'pas_bloque' });
       expect(await port(spy).debloquer('ord-4', 'c', lock)).toEqual({ kind: 'ok', value: { status: 'pas_bloque' } });
       expect(appel(spy).body).toEqual({ command_id: 'c', orderId: 'ord-4', lock });

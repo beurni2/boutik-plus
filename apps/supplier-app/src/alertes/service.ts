@@ -8,7 +8,8 @@
  * parcel will still not be hers: she changed her mind after paying, or her
  * payment was confirmed once the parcel would no longer be delivered. And it
  * tells him when a message it sends Shop+ about a parcel (delivered, refused,
- * on its way, lost) has not got through. It
+ * on its way, lost) has not got through, and when five refused tries locked
+ * the pickup check, the buyer's code or the return handover. It
  * keeps each open until he closes it (`GET /ops/alertes`,
  * `POST /ops/alertes/ack` with `{ id, by }`), and nothing in this console
  * asked for either.
@@ -41,7 +42,10 @@ export type AlerteScenario =
   | 'door_paid_but_course_refused'
   | 'message_not_delivered'
   | 'producer_actor_mismatch'
-  | 'order_cancelled_after_seal';
+  | 'order_cancelled_after_seal'
+  | 'pickup_check_locked'
+  | 'drop_code_locked'
+  | 'return_handover_locked';
 
 /** What Séra's message to Shop+ says, for `message_not_delivered`: the four words Séra sends, read strictly. */
 export type AlerteMessage = 'livraison' | 'refus' | 'transit' | 'perdu';
@@ -91,6 +95,10 @@ const SCENARIOS: readonly string[] = [
   'message_not_delivered',
   'producer_actor_mismatch',
   'order_cancelled_after_seal',
+  // Five refused tries locked a code (re-certify on canon 3.39.0).
+  'pickup_check_locked',
+  'drop_code_locked',
+  'return_handover_locked',
 ];
 const texte = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null);
 

@@ -787,6 +787,15 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
                   ? t('coursiers.course_confiee').replace('{n}', c.coursier ?? '')
                   : t('coursiers.course_attente')}
               </Text>
+              {c.controle !== undefined ? (
+                <Text style={[PETIT, { marginTop: 2 }]}>
+                  {t('coursiers.controle_ligne')
+                    .replace('{libelle}', t('coursiers.controle_ramassage'))
+                    .replace('{ref}', c.orderId)
+                    .replace('{n}', String(c.controle.dwellSec))
+                    .replace('{cible}', t(c.controle.withinTarget ? 'coursiers.controle_dans_cible' : 'coursiers.controle_hors_cible'))}
+                </Text>
+              ) : null}
               {ui.busy === c.orderId ? (
                 <Text style={[PETIT, { marginTop: 8 }]}>{t('coursiers.course_encours')}</Text>
               ) : ui.demande === c.orderId ? (

@@ -4,7 +4,8 @@ import { P } from '../ui/v2/palette';
 import { role } from '../ui/v2/styles';
 import { GEO } from '../ui/v2/tokens';
 import { t } from '../i18n';
-import { Banner, BtnSoft, C07BtnPrimary, Card, ChipSegment, Input, PageTitle, VignetteProduit } from '../v2/components';
+import { Banner, BtnGhost, BtnSoft, C07BtnPrimary, Card, ChipSegment, Input, PageTitle, VignetteProduit } from '../v2/components';
+import { rafraichirQuandVisible } from '../ui/rafraichir';
 import {
   clearStoredOpsKey,
   readStoredOpsKey,
@@ -25,7 +26,7 @@ import {
   type LivraisonRow,
   type RemboursementOperateur,
 } from '../operations/dispatch-service';
-import { readStoredCleFonds, resolveFondsService } from '../fonds/service';
+import { clearStoredCleFonds, readStoredCleFonds, resolveFondsService } from '../fonds/service';
 import { readStoredCleCoursiers } from '../coursiers/service';
 import { resolveSeraDispatch, type BoardSera } from './sera-service';
 import { nomCoursierPour } from '../gains/view';
@@ -120,6 +121,9 @@ export function carteDuSac(
   ) === orderId;
 }
 
+/** The same minute as « Opérations » and the supplier page: the tab reads the book again while it is open. */
+const REFRESH_EVERY_MS = 60_000;
+
 export function SCommandesReel() {
   const [cle, setCle] = useState<string | null>(() => readStoredOpsKey());
   const service = useMemo(() => resolveOperationsService(), []);
@@ -197,8 +201,10 @@ function LivreCommandes({
   const [read, setRead] = useState<Read>({ kind: 'chargement' });
   const [segment, setSegment] = useState<SegmentCommandes>('a_traiter');
   const [ouvert, setOuvert] = useState<string | null>(null);
-  /** Claim-carrying orderIds, null = the fund key is not connected. */
-  const [claims, setClaims] = useState<ReadonlySet<string> | null>(null);
+  /** Claim-carrying orderIds; null = the fund key is not connected; `illisible` = the key is there and the claims could not be read. */
+  const [claims, setClaims] = useState<ReadonlySet<string> | null | 'illisible'>(null);
+  /** Only the newest read may write the screen: a slow minute's read never puts an older book back. */
+  const lecture = useRef(0);
   /**
    * BOUTIK-FLOW (founder 2026-08-09) — the two facts that split the road into
    * his three stages, each from ITS OWN authority and never inferred:
@@ -242,11 +248,15 @@ function LivreCommandes({
     // already holds the book keeps it on screen while refetching — the
     // post-confier reload must read as the row MOVING to « En route », never
     // as the whole screen flashing back to a loader.
+    lecture.current += 1;
+    const n = lecture.current;
+    const perimee = (): boolean => n !== lecture.current;
     setRead((prev) => (prev.kind === 'ok' ? prev : { kind: 'chargement' }));
     const [orders, contacts] = await Promise.all([
       service.listPaidOrders(cle),
       service.listSupplierContacts(cle),
     ]);
+    if (perimee()) return;
     if (!orders.ok) {
       if (orders.reason === 'bad_key') onCleRefusee();
       else setRead({ kind: 'echec' });
@@ -264,6 +274,7 @@ function LivreCommandes({
     const dispatchSera = cleSera === null ? null : resolveSeraDispatch();
     if (cleSera !== null && dispatchSera !== null) {
       const b = await dispatchSera.board(cleSera);
+      if (perimee()) return;
       if (b.kind === 'ok') setBoardSera(b.value);
       else echec = true;
     }
@@ -271,6 +282,7 @@ function LivreCommandes({
     const gains = resolveGainsService();
     if (cleC !== null && gains !== null) {
       const g = await gains.listGains(cleC);
+      if (perimee()) return;
       if (g.ok) setLivrees(new Set(g.rows.filter((r) => r.livree).map((r) => r.orderId)));
       else echec = true;
     }
@@ -282,12 +294,14 @@ function LivreCommandes({
     }
     else {
       const l = await dispatch.listLivraisons(cleC);
+      if (perimee()) return;
       if (l.ok) {
         setLivraisons(new Map(l.rows.map((r) => [r.orderId, r] as const)));
         setLivraisonsIncompletes(l.incomplet);
         // A sweep the page cap cut short is a partial read, said as one.
         if (l.incomplet) echec = true;
         const d = await dispatch.compterDlq(cleC);
+        if (perimee()) return;
         setDlq(d.ok ? d.n : d.reason === 'bad_key' ? null : 'illisible');
       }
       else if (l.reason === 'bad_key') {
@@ -310,16 +324,25 @@ function LivreCommandes({
     // a failure leaves null, and null renders the honest « pas relié » state,
     // never an empty list pretending nothing is signaled. Two bounded reads:
     // the open claims and the 100 most recently closed.
+    // A read that fails is never « no incident »: the key stays, and the tab
+    // says the incidents cannot be read until a later read can. A refused key
+    // is cleared, back to the line that asks for it.
     const cleFonds = readStoredCleFonds();
     const fonds = cleFonds === null ? null : resolveFondsService();
     if (cleFonds !== null && fonds !== null) {
       const signalees = await fonds.lireSignalees(cleFonds);
+      if (perimee()) return;
       if (signalees.ok) setClaims(signalees.orderIds);
-    }
+      else if (signalees.reason === 'bad_key') {
+        clearStoredCleFonds();
+        setClaims(null);
+      } else setClaims('illisible');
+    } else setClaims(null);
   }, [service, cle, onCleRefusee]);
 
   useEffect(() => {
     void charger();
+    return rafraichirQuandVisible(() => { void charger(); }, REFRESH_EVERY_MS);
   }, [charger]);
 
   if (read.kind === 'chargement') {
@@ -377,7 +400,11 @@ function LivreCommandes({
       ? [...livraisons.values()].flatMap((r) => (r.remboursement !== undefined ? [[r.orderId, r.remboursement] as const] : []))
       : [],
   );
-  const segments = segmenter(read.orders, claims ?? new Set(), enRoute, livrees, new Set(remboursements.keys()));
+  const incidentsIllisibles = claims === 'illisible';
+  const lus = segmenter(read.orders, claims === null || claims === 'illisible' ? new Set() : claims, enRoute, livrees, new Set(remboursements.keys()));
+  // While the incidents cannot be read, a delivered order may be contested:
+  // « Terminées » holds them back rather than file them as finished.
+  const segments = incidentsIllisibles ? { ...lus, terminees: [] } : lus;
   const rows = segments[segment];
   const now = Date.now();
   // The banner points at « Incidents »: only orders in his book are ever there (an
@@ -393,7 +420,12 @@ function LivreCommandes({
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
-      <PageTitle>{t('commandes.titre')}</PageTitle>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+        <View style={{ flex: 1, paddingRight: 12 }}>
+          <PageTitle>{t('commandes.titre')}</PageTitle>
+        </View>
+        <BtnGhost label={t('operations.actualiser')} onPress={() => { void charger(); }} />
+      </View>
       {/* REMBOURSEMENT-2 — a buyer's refund that cannot finish by itself is
           the one thing on this tab nobody else will notice: said at the top,
           whatever segment is open. */}
@@ -471,8 +503,13 @@ function LivreCommandes({
           <Banner tone="info">{t('commandes.incidents_pas_relie')}</Banner>
         </View>
       ) : null}
+      {incidentsIllisibles && (segment === 'incidents' || segment === 'terminees') ? (
+        <View style={{ marginTop: 12 }}>
+          <Banner tone="warn">{t('commandes.incidents_illisibles')}</Banner>
+        </View>
+      ) : null}
 
-      {rows.length === 0 ? (
+      {rows.length === 0 && incidentsIllisibles && (segment === 'incidents' || segment === 'terminees') ? null : rows.length === 0 ? (
         <Card variant="Llg" style={{ marginTop: 16 }}>
           <Text style={CORPS}>
             {t(

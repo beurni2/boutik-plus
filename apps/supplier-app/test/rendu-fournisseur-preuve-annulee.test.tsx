@@ -196,4 +196,23 @@ describe('« Envoyer la preuve » on an order cancelled after her list was read'
     expect(screen.shows('Réessayez'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(false);
     screen.unmount();
   });
+
+  it('a parcel whose cancelled article comes after the one the code names: the book refuses its « prêt », it is passed over, never « Réessayez »', async () => {
+    const colis = { packageId: 'col-e', orderIds: ['ord-e1', 'ord-e2'] };
+    const articles: Article[] = [
+      { orderId: 'ord-e1', productName: 'Pagne', productVersionId: 'pv-pagne', colis, annulee: false, fulfillment: { acceptedAt: T } },
+      { orderId: 'ord-e2', productName: 'Sandales', productVersionId: 'pv-sandales', colis, annulee: true, fulfillment: { acceptedAt: T } },
+    ];
+    const { w, screen } = await envoyer(articles);
+    expect(actes(w)).toEqual([
+      '/fulfillment/ready/challenge:ord-e1',
+      '/media',
+      '/fulfillment/ready:ord-e1',
+      '/fulfillment/ready:ord-e2',
+    ]);
+    expect(articles[0]!.fulfillment.readyAt, 'the article still his was not made ready').toBeDefined();
+    expect(articles[1]!.fulfillment.readyAt, 'the cancelled article was made ready').toBeUndefined();
+    expect(screen.shows('Réessayez'), `told to retry a cancelled order. On screen: ${JSON.stringify(screen.texts())}`).toBe(false);
+    screen.unmount();
+  });
 });
