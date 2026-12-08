@@ -3,6 +3,18 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-08 · Batch 21 on Boutik+ — MERGED, DEPLOYED, supplier app published
+
+**Founder.** « go » (2026-12-07 23:31 UTC): release batch 21, Boutik+ last. His card « Yes, merge it » (00:31 UTC) for the test-only fix below. Each deploy waited for his approval in the `production` environment.
+
+**Merge.** PR #26 merged as `b2663f6` at 00:14 UTC; main ci 448 red on one test's timing (entry below). PR #27 (the test fix, ci 449 green) merged as `5f987ed` (merge commit) at 00:34 UTC. On main: ci 450 green. expo-preview 295 green at 00:42 UTC: « publish allowed — 5f987ed… is main's newest commit and ci is green on it », the supplier app update was published (preview branch).
+
+**Deployed from main.** offer-deploy 67 and media-deploy 26 green at 00:46 UTC, each « deploy allowed — 5f987ed… » and « PROVENANCE OK … 5f987ed… speaking canon 3.36.0 ». web-deploy 106 green at 00:54 UTC: console first load 550 670 B gzip of the signed 552 960 B (2 290 B left). fournisseur-web-deploy 34 green at 00:54 UTC: supplier page 470 888 B gzip of the signed 471 040 B (152 B left; the next change to that page needs room made first, or the founder's 472 KB ceiling).
+
+**Live check.** live-watch, dispatched on main after the deploys, green: offer, media, console page and supplier page each « canon=3.36.0 live=5f987ed main=5f987ed — OK: live runs main ». Batch 21 is fully released on Boutik+.
+
+---
+
 ## 2026-12-08 · Batch 21 on Boutik+ — MERGED; one message test's timing fixed before the services and pages are released · coordinator · on the designated branch, NOT merged
 
 **Founder.** « go » (2026-12-07 23:31 UTC): release batch 21 in the report's order. Séra and Shop+ were released first; each deploy waits for his approval in the `production` environment.
