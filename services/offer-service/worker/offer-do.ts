@@ -855,8 +855,11 @@ export default {
         new Request('https://do/entry/create', { method: 'POST', body: JSON.stringify(cmd) }),
       );
       const decision = (await res.clone().json()) as CreateOfferDecision;
-      // A refused create leaves no row behind, unless this id already names a record.
-      if (decision.status === 'refused' && (await offerStub(env, cmd.offerId).fetch(new Request('https://do/entry'))).status === 404) {
+      // A create that did not land leaves no row behind — a refusal, and a shape
+      // the record calls malformed (its answer carries no status at all) —
+      // unless this id already names a record.
+      const tenu = decision.status === 'created' || decision.status === 'idempotent' || decision.status === 'collision';
+      if (!tenu && (await offerStub(env, cmd.offerId).fetch(new Request('https://do/entry'))).status === 404) {
         await indexStub(env).fetch(
           new Request('https://do/index/remove', { method: 'PUT', body: JSON.stringify({ offerId: cmd.offerId }) }),
         );
