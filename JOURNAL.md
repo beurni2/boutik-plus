@@ -3,6 +3,18 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-08 · Batch 22 on Boutik+ — MERGED, DEPLOYED, supplier app published
+
+**Founder.** His card « Yes, release batch 22 » (2026-12-08 10:16 UTC): release batch 22 in the report's order, Boutik+ after Séra. Each deploy waited for his approval in the `production` environment. His card « Yes, cancel #107 and redeploy » (16:48 UTC) for the stuck console deploy below.
+
+**Merge.** PR #28 merged as `22a7a97` (merge commit) at 11:16 UTC. On main: ci 453 green. expo-preview 297 green at 11:25 UTC, the supplier app update was published (preview branch).
+
+**Deployed from main.** media-deploy 27 green at 11:42 UTC and offer-deploy 68 green at 11:42 UTC, each « deploy allowed — 22a7a97… » and « PROVENANCE OK … 22a7a97… speaking canon 3.37.0 ». fournisseur-web-deploy 35 green at 11:43 UTC: supplier page first load 461 940 B gzip of the signed 471 040 B.
+
+**The console deploy.** web-deploy 107 sat queued in the `production` environment with no approval offered, so it could never be approved; the founder saw the review page fail to load. Cancelled on his card at 16:48 UTC and dispatched again from main as web-deploy 108, which offered the approval; he approved it. Green at 16:51 UTC: console first load 551 655 B gzip of the signed 552 960 B (1 305 B left). Batch 22 is fully released on Boutik+.
+
+---
+
 ## 2026-12-08 · Batch 23 on Boutik+ — canon 3.38.0, a parcel Séra declares lost ends the supplier's order, « Signaler » once per bag and only where Séra recorded her refusal, the riders desk's never-carries list, one admission per tap, prices that are never made up, the public voice road closed · lane B33 + coordinator · on the branch, NOT merged, NOT deployed
 
 **Founder.** « After the merge you can start the next batch, I will do the taps later » (2026-12-08 10:30 UTC) = build batch 23 once batch 22 was merged. His choices of 2026-12-07: 4 (a parcel Séra declares lost ends the supplier's order with « Séra a déclaré ce colis perdu. L'acheteuse est remboursée. Vous n'avez rien à faire. »), 5 (« Être sur Boutik+ ne vous coûte rien. Boutik+ et Shop+ ne gagnent que quand votre produit est vendu. »), 10 (the never-carries list on his riders desk), 14 and 16 (one fault per doorstep, only where Séra recorded her refusal, « Annuler ce signalement »). His card « Yes, all of them » (2026-12-08 11:13 UTC): the batch 23 words. Build only: nothing merges or deploys before his word on the batch report.
