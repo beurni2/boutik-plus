@@ -468,6 +468,7 @@ capture watch-age-proof pass node scripts/gates/watch-age-proof.mjs
 
 log "gate: public logs — live-check prints counts only (must pass)"
 capture live-check-log-proof pass node scripts/gates/live-check-log-proof.mjs
+capture rollback-proof pass node --test 'scripts/rollback/*.test.mjs'
 
 # ═══ SCAN-SECRETS-1 (AUDIT-B+2 F-18) — DEPENDENCY + SECRET SCANNING ═══
 log "gate: dependency-audit — pnpm audit --prod, high/critical outside the build-tooling allow-list (must pass)"
@@ -536,7 +537,7 @@ capture mint-path-entropy-negative fail bash scripts/gates/show-mint-path-entrop
 # no evidence artifact and nothing in CI ever proved it could fail — the exact
 # gap this file's own header legislates against ("Every gate has a negative
 # fixture and this script SHOWS each one failing once per run").
-EXPECTED_CANON="3.36.0"
+EXPECTED_CANON="3.37.0"
 CANON_VERSION="$(node -p "require('@platform/contracts/package.json').version")"
 log "canon declared: $EXPECTED_CANON · canon installed: $CANON_VERSION"
 

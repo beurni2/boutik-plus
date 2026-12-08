@@ -87,7 +87,7 @@ describe('the retire wire — exactly what the logistics door accepts', () => {
   });
 
   it('a refused key is bad_key; anything else this screen cannot act on is unreachable', () => {
-    expect(retraitDepuisAnswer({ kind: 'ok' })).toEqual({ ok: true });
+    expect(retraitDepuisAnswer({ kind: 'ok' })).toEqual({ ok: true, refs: [] });
     expect(retraitDepuisAnswer({ kind: 'bad_key' })).toEqual({ ok: false, reason: 'bad_key' });
     expect(retraitDepuisAnswer({ kind: 'unreachable' })).toEqual({ ok: false, reason: 'unreachable' });
     // A NAMED refusal is not a removal — it must never read as success.

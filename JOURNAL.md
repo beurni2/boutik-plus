@@ -3,6 +3,49 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-08 · Batch 22 on Boutik+ — canon 3.37.0, the supplier page on a shared phone, every copy of a supplier's photos and card reached by its erase, a private door for buyers' voice notes, no location in photos and clips, one cancelled article of a ready bag, a written rollback floor · lane B32 + coordinator · on the branch, NOT merged, NOT deployed
+
+**Founder.** « go » to build batch 22 (2026-12-08 01:01 UTC). His cards (02:57 UTC): « Yes, raise all four » (console web-deploy 106, supplier page fournisseur-web-deploy 34, media raised to this batch's release; offer stays at offer-deploy 62) and « Yes, all of them » (the new words: « Me déconnecter », the name lines, the bag article line, the console's cancel question). Build only: nothing merges or deploys before his word on the batch report.
+
+**What changed (lane B32, integrated by the coordinator: `4db55aa`, `fbb0165`, `7c124af`, then eight follow-ups to `e01a534`).**
+- *The supplier page on a shared phone.* One quiet « Me déconnecter » on every screen clears the kept code and returns to the code door; the next supplier on the same open page sees only his own products and orders, and a late answer meant for the first never shows. Room was made first: the proof-photo steps load on first use.
+- *Every copy reached by its erase (offer + media + console).* « Retirer » and « Effacer le fournisseur » reach the « prêt » proof photo (handed back only when no other order names it); the offer service can erase a contact card whose code row is gone (the console's button for it comes in a later batch); a publish is written to the index first and removed again on any outcome that did not create the product, so the erase always finds it; a lost publish answer leaves no unpointed photo set; « Supprimer définitivement » erases the whole set on the server; an erase over several pages keeps each page's photographs on the device list before any is destroyed.
+- *The media doors.* A buyer's voice note goes through a private door only Shop+ is bound to (no key rides the call; the public road stays one more release). Photos, thumbnails and clips carrying location data are refused at the door; the supplier app strips them before sending, proven byte for byte at the real photo door.
+- *A name that looks like a phone number.* The canon's one shared check warns at the name step, and such a product is not called « en ligne ».
+- *One cancelled article of a ready bag.* « Annuler et rembourser » after « prêt » takes the same road for a bag as for one article; the question names the rest of the parcel only when another article still travels; the supplier reads that the article is cancelled and stays with him. Crossed against Séra's batch 22.
+- *Rollback (workflow and runbook).* Offer and media uploads carry their release stamp; the run lists releases, refuses an empty, unknown, off-main, below-floor, already-live or not-last version before anything changes, switches Workers by the API without force and asks before keys go back; the console and supplier page switch to a Pages deployment, live read from the project's canonical deployment. Floors in `docs/runbooks/rollback-floors.json`: offer-deploy 62 (`e3d95cd`), media this batch's release (`4db55aa`), console web-deploy 106 (`5f987ed`), supplier page fournisseur-web-deploy 34 (`5f987ed`). ROLLBACK.md lists what pauses at each floor.
+- *Crossing tests.* Two files follow Séra's batch 22 rules (an SOS sent only under its own rider; her accord at the door before a money reason).
+
+**What changed (coordinator).** Canon pins to 3.37.0 (`863d240` at `ef6ae72`, `7d26ed0` at `4410edc`, `6db7a92` at `18a0941`), docs copied; the media floor written as `4db55aa` (`7380689`); the board expects 3.37.0 and two new walks may name Shop+'s progress door (`5c40a24`); the payment-check record re-recorded from Shop+'s own seam at its batch 22 head (`2f78944`): one row changes, the order whose payment was never confirmed is now ended; its console line is unchanged.
+
+**Sizes (measured the deploy way).** Console 551 429 B of the signed 552 960 B (1 531 B left); supplier page 461 895 B of the signed 471 040 B (9 145 B left). No new ceiling.
+
+**Evidence.**
+- *Lane B32.* Each rule red first, then green, on the real offer and media Workers under Miniflare with the store and bucket asked, and in supplier-app walks with only `fetch` and native boundaries faked. 45 mutations red, each anchored once, restored and checked (one first survived; its walk was strengthened until red).
+- *Board (coordinator, at `e01a534`, CI=true, nothing cached, Séra batch 22 beside it).* Every gate green, each negative fixture failing as required; typecheck and build tasks green; supplier app 166 files / 1 685 (none skipped: every Séra crossing ran), offer 86 / 896, media 32 / 388, service-auth 186, fulfillment 45 and the rest green; rollback 53.
+- *After the board.* The re-recorded payment-check record: Shop+'s seam 12/12 with and without capture; the three console walks that read it 16/16.
+- *Canon pin moved to `18a0941` (`6db7a92`).* The canon re-recorded Shop+'s refusal door as Shop+'s batch 22 Worker answers it (one field fewer in the record, which the console never read); the « Signaler » walk stands in with that answer. Under the old stand-in the harness refuses it (2 red of 17); with the new one 17/17. The payment-check record recorded again from Shop+'s final head gives the same rows (ids and times aside), so it was not re-committed. Full board again at `6db7a92` (CI=true, nothing cached, Séra batch 22 beside it): every gate green, each negative fixture failing as required; supplier app 166 files / 1 685, offer 86 / 896, media 32 / 388.
+
+**Verifier.** One fresh-context pass on `7d26ed0..5c40a24`: no blocker, one major, four minor, four notes. Handled once, nothing re-inspected (the 2026-08-08 law): the minors and two notes are the follow-up commits above (the index row on every not-created outcome, the bag question, the same-page handover walk, the photo cleaning at the real door, the floor's reason, a rollback line). The major and the other notes are held in the private batch record. Floors must survive the merge: merge commit, never squash.
+
+**What did not change.** No money rule, waterfall, contract shape, binding, secret or setting. No dependency added. No size ceiling raised.
+
+**Still open.** Follow-ons are held in the private batch record until their fixes deploy.
+
+---
+
+## 2026-12-08 · Batch 21 on Boutik+ — MERGED, DEPLOYED, supplier app published
+
+**Founder.** « go » (2026-12-07 23:31 UTC): release batch 21, Boutik+ last. His card « Yes, merge it » (00:31 UTC) for the test-only fix below. Each deploy waited for his approval in the `production` environment.
+
+**Merge.** PR #26 merged as `b2663f6` at 00:14 UTC; main ci 448 red on one test's timing (entry below). PR #27 (the test fix, ci 449 green) merged as `5f987ed` (merge commit) at 00:34 UTC. On main: ci 450 green. expo-preview 295 green at 00:42 UTC: « publish allowed — 5f987ed… is main's newest commit and ci is green on it », the supplier app update was published (preview branch).
+
+**Deployed from main.** offer-deploy 67 and media-deploy 26 green at 00:46 UTC, each « deploy allowed — 5f987ed… » and « PROVENANCE OK … 5f987ed… speaking canon 3.36.0 ». web-deploy 106 green at 00:54 UTC: console first load 550 670 B gzip of the signed 552 960 B (2 290 B left). fournisseur-web-deploy 34 green at 00:54 UTC: supplier page 470 888 B gzip of the signed 471 040 B (152 B left; the next change to that page needs room made first, or the founder's 472 KB ceiling).
+
+**Live check.** live-watch, dispatched on main after the deploys, green: offer, media, console page and supplier page each « canon=3.36.0 live=5f987ed main=5f987ed — OK: live runs main ». Batch 21 is fully released on Boutik+.
+
+---
+
 ## 2026-12-08 · Batch 21 on Boutik+ — MERGED; one message test's timing fixed before the services and pages are released · coordinator · on the designated branch, NOT merged
 
 **Founder.** « go » (2026-12-07 23:31 UTC): release batch 21 in the report's order. Séra and Shop+ were released first; each deploy waits for his approval in the `production` environment.

@@ -1,4 +1,6 @@
 import { mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -11,14 +13,21 @@ import { PHOTOS } from './photos.js';
 /**
  * ═══ « ANNULER ET REMBOURSER » AFTER « PRÊT »: ONE ARTICLE, OR A PARCEL OF SEVERAL ═══
  *
- * After « prêt », the founder's cancel works for an order that is a parcel on
- * its own, until the supplier hands it to a rider. For an article of a parcel
- * that holds several, today's rule stays: 409 `already_ready`, and nothing is
- * written — no refusal row, no `fulfillment.rejected.v1` for Shop+. That case
- * completes in a later release.
+ * After « prêt », the founder's cancel works until the supplier hands the
+ * parcel to a rider — for an order that is a parcel on its own, and for one
+ * article of a parcel that holds several (founder choice 3, the bag). The
+ * cancelled article takes the one-article road: a refusal row, one
+ * `fulfillment.rejected.v1` for Shop+, its pickup check refused at the stall
+ * without asking Séra. The rest of the parcel leaves as planned: the code at
+ * the stall still hands it over, and the cancelled article stays behind.
  *
  * The real offer Worker under Miniflare. Outcomes are asked of the Worker's
  * own stored rows, read with it stopped, and of what reached Shop+'s door.
+ *
+ * ⚠ THE SÉRA DOUBLE IS CONTRACT-CERTIFIED to Séra's pickup-check door, the
+ * same bounds as colis.e2e.test.ts: Bearer must be the intake secret or 401;
+ * string command_id/orderId/code or 400; `{ok:true, verdict}`, « confirmé »
+ * for any article of the parcel when the said code is the course's.
  */
 
 const SCRIPT = 'dist/worker/worker.mjs';
@@ -31,8 +40,14 @@ const ORD1 = 'ord-colis-pret-1';
 const ORD2 = 'ord-colis-pret-2';
 const SEULE = 'ord-colis-pret-seule';
 const COLIS = { packageId: 'col-pret-1', orderIds: [ORD1, ORD2] };
+const SERA_SECRET = 'test-sera-intake-secret-colis-pret';
+const CODE_COURSE = 'K7-P2Q';
+const norm = (c: string): string => c.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 const versShop: { name: string; orderId: string }[] = [];
+const seraDemande: string[] = [];
+let seraServer: Server;
+let seraBase = '';
 let mf: Miniflare | undefined;
 let code = '';
 
@@ -87,12 +102,45 @@ function rangees(dir: string): Map<string, unknown> {
 }
 
 beforeAll(async () => {
+  seraServer = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => chunks.push(c));
+    req.on('end', () => {
+      if (req.url !== '/intake/ramassage/verify') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, applied: true }));
+        return;
+      }
+      if (req.headers['authorization'] !== `Bearer ${SERA_SECRET}`) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'unauthorized' }));
+        return;
+      }
+      let parsed: Record<string, unknown> | null = null;
+      try { parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>; } catch { /* malformed */ }
+      const isStr = (v: unknown): v is string => typeof v === 'string' && v !== '';
+      if (parsed === null || !isStr(parsed['command_id']) || !isStr(parsed['orderId']) || !isStr(parsed['code'])) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, reason: 'malformed' }));
+        return;
+      }
+      seraDemande.push(parsed['orderId']);
+      const verdict = COLIS.orderIds.includes(parsed['orderId']) && norm(parsed['code']) === norm(CODE_COURSE) ? 'confirme' : 'non_confirme';
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, verdict }));
+    });
+  });
+  await new Promise<void>((resolve) => seraServer.listen(0, '127.0.0.1', resolve));
+  seraBase = `http://127.0.0.1:${(seraServer.address() as AddressInfo).port}`;
   mf = new Miniflare({
     modules: true,
     scriptPath: SCRIPT,
     durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
     durableObjectsPersist: persist,
-    bindings: { FULFILLMENT_OPS_SECRET: OPS, FULFILLMENT_WRITE_SECRET: INTAKE, PROGRESS_WRITE_SECRET: PROGRESS },
+    bindings: {
+      FULFILLMENT_OPS_SECRET: OPS, FULFILLMENT_WRITE_SECRET: INTAKE, PROGRESS_WRITE_SECRET: PROGRESS,
+      SERA_INTAKE_BASE: seraBase, SERA_INTAKE_SECRET: SERA_SECRET,
+    },
     serviceBindings: {
       STOREFRONT: async (request: Request) => {
         const corps = (await request.json().catch(() => null)) as { name?: string; payload?: { orderId?: string } } | null;
@@ -146,37 +194,50 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await mf?.dispose();
+  await new Promise<void>((resolve) => seraServer.close(() => resolve()));
   rmSync(persist, { recursive: true, force: true });
 });
 
 describe('the founder cancels after « prêt »', () => {
-  it('an article of a ready parcel of two: 409 already_ready, on either article', async () => {
-    for (const o of [ORD1, ORD2]) {
-      const r = await appel('/fulfillment/order/annuler', { orderId: o }, OPS);
-      expect(r.status, `${o}: ${r.text}`).toBe(409);
-      expect(r.json, o).toEqual({ ok: false, reason: 'already_ready' });
-    }
+  it('one article of a ready parcel of two: cancelled, like an order on its own', async () => {
+    const r = await appel('/fulfillment/order/annuler', { orderId: ORD1 }, OPS);
+    expect(r.status, r.text).toBe(200);
+    expect(r.json).toMatchObject({ ok: true, status: 'annulee' });
+    const encore = await appel('/fulfillment/order/annuler', { orderId: ORD1 }, OPS);
+    expect(encore.json, 'a second tap announces nothing new').toMatchObject({ ok: true, status: 'already_refused' });
   });
 
   it('a ready order that is a parcel on its own: cancelled', async () => {
     const r = await appel('/fulfillment/order/annuler', { orderId: SEULE }, OPS);
     expect(r.status, r.text).toBe(200);
     expect(r.json).toMatchObject({ ok: true, status: 'annulee' });
-    for (let i = 0; i < 50 && !versShop.some((m) => m.name === 'fulfillment.rejected.v1'); i += 1) await new Promise((x) => setTimeout(x, 100));
-    expect(versShop.filter((m) => m.name === 'fulfillment.rejected.v1').map((m) => m.orderId)).toEqual([SEULE]);
+    for (let i = 0; i < 50 && versShop.filter((m) => m.name === 'fulfillment.rejected.v1').length < 2; i += 1) await new Promise((x) => setTimeout(x, 100));
+    expect(versShop.filter((m) => m.name === 'fulfillment.rejected.v1').map((m) => m.orderId).sort()).toEqual([ORD1, SEULE].sort());
   });
 
-  it('ASK THE STORE: no refusal row and no cancel message for the parcel\'s articles; both for the order on its own', async () => {
+  it('at the stall: the cancelled article is refused without asking Séra; the rest of the parcel leaves', async () => {
+    const refusee = await appel('/fulfillment/ramassage/verify', { orderId: ORD1, codeRamassage: CODE_COURSE }, code);
+    expect(refusee.status, refusee.text).toBe(409);
+    expect(refusee.json).toEqual({ ok: false, reason: 'refusee' });
+    expect(seraDemande, 'Séra was asked about the cancelled article').toEqual([]);
+    const part = await appel('/fulfillment/ramassage/verify', { orderId: ORD2, codeRamassage: CODE_COURSE }, code);
+    expect(part.json, part.text).toEqual({ ok: true, verdict: 'confirme' });
+    expect(seraDemande).toEqual([ORD2]);
+  });
+
+  it('ASK THE STORE: the cancelled article is refunded and stays at the stall; the other one went with the rider', async () => {
     await mf!.dispose();
     mf = undefined;
     const lus = rangees(persist);
-    for (const o of [ORD1, ORD2]) {
-      expect(lus.has(`ready:${o}`), `${o} is not ready`).toBe(true);
-      expect(lus.has(`refus:${o}`), `a refusal row was written for ${o}`).toBe(false);
-      expect(lus.has(`progressoutbox:${o}:rejected`), `a cancel message was filed for ${o}`).toBe(false);
-    }
+    expect(lus.get(`refus:${ORD1}`)).toMatchObject({ orderId: ORD1, par: 'fondateur' });
+    expect(lus.get(`progressoutbox:${ORD1}:rejected`), 'the cancel message was never filed').toMatchObject({ event: { name: 'fulfillment.rejected.v1' } });
+    expect(lus.has(`handover:${ORD1}`), 'the cancelled article was handed to the rider').toBe(false);
+    expect(lus.has(`ready:${ORD2}`)).toBe(true);
+    expect(lus.has(`refus:${ORD2}`), 'the rest of the parcel was cancelled too').toBe(false);
+    expect(lus.has(`progressoutbox:${ORD2}:rejected`), 'a cancel message was filed for the rest of the parcel').toBe(false);
+    expect(lus.get(`handover:${ORD2}`), 'the rest of the parcel never left').toMatchObject({ orderId: ORD2 });
     expect(lus.get(`refus:${SEULE}`)).toMatchObject({ orderId: SEULE, par: 'fondateur' });
     expect(lus.get(`progressoutbox:${SEULE}:rejected`), 'the cancel message was never filed').toMatchObject({ event: { name: 'fulfillment.rejected.v1' } });
-    expect(versShop.filter((m) => m.name === 'fulfillment.rejected.v1' && m.orderId !== SEULE), 'Shop+ was told a parcel article was cancelled').toEqual([]);
+    expect(versShop.filter((m) => m.name === 'fulfillment.rejected.v1' && m.orderId === ORD2), 'Shop+ was told the rest of the parcel was cancelled').toEqual([]);
   });
 });

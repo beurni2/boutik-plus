@@ -457,6 +457,9 @@ export function produitEtatKey(reason: ProduitRow['hiddenReason']): string {
     // cause only: the founder confirms stock, so there is no act to ask of him.
     case 'stock_unconfirmed':
       return 'fournisseur.produit_stock_gele';
+    // Shop+ leaves out any product whose name looks like a phone number.
+    case 'looks_like_phone':
+      return 'fournisseur.produit_nom_numero';
   }
 }
 

@@ -1,7 +1,16 @@
 import React from 'react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route, type Wire } from './rendu';
 import { FournisseurApp } from '../src/fournisseur/FournisseurApp';
+
+// The supplier page loads its « prêt » flow the first time a photo is chosen
+// (src/fournisseur/pret-flux.ts), as a browser fetches that file once. It is
+// loaded here first, the real module, so each press below settles on the
+// screen rather than on the test runner's first transform of that file. The
+// cold load itself is walked in rendu-fournisseur-flux-pret.test.tsx.
+beforeAll(async () => {
+  await import('../src/fournisseur/pret-flux');
+});
 
 /**
  * ═══ RENDU-RÉEL — THE SUPPLIER'S COLIS CARD, DRIVEN (COLIS-FOURNISSEUR-1) ═══

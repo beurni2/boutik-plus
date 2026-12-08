@@ -139,7 +139,11 @@ export type RelanceResult =
  * the founder asked for, and it is true in both cases.
  */
 export type RetraitResult =
-  | { readonly ok: true }
+  /** `refs` — the « prêt » photograph the book let go with this order and
+   *  cannot destroy itself (it holds no photo key); the console destroys it.
+   *  Empty when there was none, or when another article of the parcel still
+   *  names it. */
+  | { readonly ok: true; readonly refs: readonly string[] }
   /** REMBOURSABLE-1 (F-37) — `refus_en_attente`: a refund notice for this
    *  order has not reached Shop+ yet, and retiring it now would lose it. The
    *  book refuses by name; the row stays and he can try again shortly.
@@ -390,7 +394,7 @@ export interface OperationsServicePort {
   finirProduits(opsKey: string, supplierId: string, acte: 'revoke' | 'mint'): Promise<FinirProduitsResult>;
   /** PURGE-FOURNISSEUR — erase him and every product he owns. IRREVERSIBLE, and
    *  refused by name when his access is still live or he has paid orders. */
-  effacerFournisseur(opsKey: string, supplierId: string): Promise<EffacerResult>;
+  effacerFournisseur(opsKey: string, supplierId: string, gardePage?: (refs: readonly string[]) => void): Promise<EffacerResult>;
   /** CODE-REVU — reread a code already given (founder ruling 2026-08-09).
    *  `code_anterieur` names a pre-ruling code the book cannot show back. */
   revealCode(opsKey: string, supplierId: string): Promise<RevealResult>;
@@ -891,7 +895,9 @@ export function resolveOperationsService(): OperationsServicePort | null {
       // Anything else non-2xx is « we do not know that it happened » — the row
       // stays on the board and he can ask again. Never a cheerful default.
       if (!res.ok) return { ok: false, reason: 'unreachable' };
-      return { ok: true };
+      const b = (await res.json().catch(() => null)) as { refs?: unknown } | null;
+      const refs = Array.isArray(b?.refs) ? b.refs.filter((x): x is string => typeof x === 'string' && x.startsWith('media/')) : [];
+      return { ok: true, refs };
     },
 
     async annulerCommande(opsKey: string, orderId: string): Promise<AnnulerResult> {
@@ -1014,7 +1020,7 @@ export function resolveOperationsService(): OperationsServicePort | null {
       return { ok: true, code: body['code'], supplierId };
     },
 
-    async effacerFournisseur(opsKey: string, supplierId: string): Promise<EffacerResult> {
+    async effacerFournisseur(opsKey: string, supplierId: string, gardePage?: (refs: readonly string[]) => void): Promise<EffacerResult> {
       /**
        * CATALOGUE-PAGES-1 (F-05) — TWO SWEEPS, a page per request. First the
        * read-only one over his whole catalogue (F-33: nothing removed while a
@@ -1068,6 +1074,9 @@ export function resolveOperationsService(): OperationsServicePort | null {
         const eb = (await e.json().catch(() => null)) as { ok?: boolean; supprimes?: unknown; refs?: unknown; fini?: unknown; suite?: unknown; reason?: unknown } | null;
         const pageRefs = Array.isArray(eb?.refs) ? eb.refs.filter((x): x is string => typeof x === 'string' && x.startsWith('media/')) : [];
         refs.push(...pageRefs);
+        // Device first, page by page: these products are already gone, so a page
+        // closed before the next answer must not take their photographs with it.
+        if (pageRefs.length > 0) gardePage?.(pageRefs);
         if (typeof eb?.supprimes === 'number') supprimes += eb.supprimes;
         if (!e.ok) {
           if (eb?.reason === 'curseur_perdu' && !relu) { relu = true; suite = undefined; continue; }

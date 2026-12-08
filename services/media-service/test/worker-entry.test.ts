@@ -38,13 +38,31 @@ describe('the media Worker’s deployed entry module', () => {
   const src = readFileSync(new URL('../worker/entry.ts', import.meta.url), 'utf8');
   const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
 
-  it('exports the handler, AudioRead and AudioEffacement, by name, and NOTHING ELSE', () => {
+  it('exports the handler, AudioRead, AudioEffacement and AudioDepot, by name, and NOTHING ELSE', () => {
     const exports = [...code.matchAll(/^\s*export\s+(.*)$/gm)].map((m) => m[1]!.trim()).sort();
     expect(exports).toEqual([
       'default handler;',
+      "{ AudioDepot } from './audio-depot.js';",
       "{ AudioEffacement } from './audio-effacement.js';",
       "{ AudioRead } from './audio-read.js';",
     ]);
+  });
+
+  it('the private voice drop is reached ONLY through the AudioDepot entrypoint: no route of the public handler names it', () => {
+    const dir = new URL('../worker/', import.meta.url);
+    const sansCommentaires = (t: string): string => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+    const lieux: Record<string, number> = {};
+    const classe: Record<string, number> = {};
+    for (const f of readdirSync(dir).filter((n) => n.endsWith('.ts')).sort()) {
+      const t = sansCommentaires(readFileSync(new URL(f, dir), 'utf8'));
+      const n = (t.match(/\bhandleAudioDepot\b/g) ?? []).length;
+      if (n > 0) lieux[f] = n;
+      const c = (t.match(/\bAudioDepot\b/g) ?? []).length;
+      if (c > 0) classe[f] = c;
+    }
+    // index.ts: its definition only. audio-depot.ts: the import and the one call.
+    expect(lieux).toEqual({ 'audio-depot.ts': 2, 'index.ts': 1 });
+    expect(classe).toEqual({ 'audio-depot.ts': 1, 'entry.ts': 1 });
   });
 
   it('the erase handler is reached ONLY through the AudioEffacement entrypoint: no route of the public handler names it', () => {

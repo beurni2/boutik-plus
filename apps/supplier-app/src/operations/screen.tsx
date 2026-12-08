@@ -61,7 +61,7 @@ import {
   type ComptesUi,
   type SuiviRead,
 } from './view';
-import { effacerPhotos, garderPhotosRestantes, photosRestantes as photosRestantesTenues, reessayerPhotosRestantes } from '../supply/media';
+import { effacerPhotosAppareilDabord, garderPhotosRestantes, photosRestantes as photosRestantesTenues, reessayerPhotosRestantes } from '../supply/media';
 import { SZoneFonds } from '../fonds/zone';
 import { SZoneCoursiers } from '../coursiers/zone';
 import { SColisPerdu } from '../colis-perdu/section';
@@ -377,7 +377,7 @@ function SBoard({ service, opsKey, onBadKeyReset }: {
     if (service === null) return;
     setAEffacer(null);
     setEffacerEchec(null);
-    const res = await service.effacerFournisseur(opsKey, supplierId);
+    const res = await service.effacerFournisseur(opsKey, supplierId, (page) => { garderPhotosRestantes(page); });
     /**
      * ⚠ THE BYTES ARE DESTROYED ON THE PARTIAL TOO (verifier BLOCKER). When the
      * catalogue went but the registry row did not, the products are ALREADY
@@ -416,9 +416,11 @@ function SBoard({ service, opsKey, onBadKeyReset }: {
      * cache keeps answering for up to its TTL. « Effacé » is true of the
      * origin, not of every cache on earth, and the sentence he reads says
      * « seront effacés » rather than claiming the past tense.
+     *
+     * DEVICE FIRST: the whole set is on the device before the first revoke,
+     * so a page closed half-way loses none of them.
      */
-    const restantes = await effacerPhotos(refs);
-    if (restantes.length > 0) setPhotosRestantes(garderPhotosRestantes(restantes));
+    if (refs.length > 0) setPhotosRestantes(await effacerPhotosAppareilDabord(refs));
     // Erased whole: no walk of his is left to finish.
     if (res.ok) setInacheves(oublierInacheve(supplierId));
     // The list is re-read so the row he just erased actually leaves the screen —

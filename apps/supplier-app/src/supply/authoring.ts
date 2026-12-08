@@ -331,6 +331,8 @@ export type PublishState =
       /** Whether the stored product carries photographs, when the answer says
        *  (F-45b) — the earlier attempt may have gone without them. */
       readonly photosEnLigne?: boolean;
+      /** The media refs the stored product shows, when the answer says. */
+      readonly refsEnLigne?: readonly string[];
     }
   /** The service answered, and declined — its own words, never a generic message. */
   | { readonly kind: 'refused'; readonly reason: string }
@@ -372,6 +374,7 @@ export async function publish(
       offerId: built.command.offerId,
       alreadyRegistered: status === 'idempotent',
       ...(res.value.photosPresentes !== undefined ? { photosEnLigne: res.value.photosPresentes } : {}),
+      ...(res.value.refsEnLigne !== undefined ? { refsEnLigne: res.value.refsEnLigne } : {}),
     };
     return net === undefined ? base : { ...base, sellerNetFcfa: net };
   }

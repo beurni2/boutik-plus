@@ -1,5 +1,5 @@
 import React from 'react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route, type Wire } from './rendu';
 import { armerSelecteur, desarmerSelecteur } from './doubles/expo-image-picker';
 import { armerManipulateur } from './doubles/expo-image-manipulator';
@@ -7,6 +7,15 @@ import { armerLectureDataUri, desarmerLecture } from './doubles/expo-file-system
 import { FournisseurApp } from '../src/fournisseur/FournisseurApp';
 import { SCommandesReel } from '../src/commandes/screen';
 import { bytesToBase64 } from '../src/studio/normalization';
+
+// The supplier page loads its « prêt » flow the first time a photo is chosen
+// (src/fournisseur/pret-flux.ts), as a browser fetches that file once. It is
+// loaded here first, the real module, so each press below settles on the
+// screen rather than on the test runner's first transform of that file. The
+// cold load itself is walked in rendu-fournisseur-flux-pret.test.tsx.
+beforeAll(async () => {
+  await import('../src/fournisseur/pret-flux');
+});
 
 /**
  * ═══ RENDU-RÉEL — AN ACT WHOSE MESSAGES WERE NOT SAVED IS SAID, AND PRESSED AGAIN ═══

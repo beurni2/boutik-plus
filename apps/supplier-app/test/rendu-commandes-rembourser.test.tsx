@@ -378,7 +378,7 @@ describe('F-10 — « Signaler » is back, under Incidents, and it is wired', ()
         : null,
   ];
   /** Her ladder record as the real door answers it: the note just written. */
-  const NOTE = { buyerRef: 'ladder:70123456', state: 'allowed', buyerRefusalCount: 1, buyerRiskState: 'watch', requiredDeposit: 0, reason: 'change_of_mind' };
+  const NOTE = { state: 'allowed', buyerRefusalCount: 1, buyerRiskState: 'watch', requiredDeposit: 0, reason: 'change_of_mind' };
   const versIncident = async (refusal: Route) => {
     storage({ [OPS_KEY_SLOT]: 'cle-ops', [CLE_C_SLOT]: 'cle-c' });
     const fil = wire(routesSignaler(refusal));

@@ -6,11 +6,7 @@ import { SCROLL, role } from '../ui/v2/styles';
 import { t } from '../i18n';
 import { Banner, BtnGhost, BtnSoft, C07BtnPrimary, Card, ChipCategory, Input, Overline, PageTitle, PhotoViewer } from '../v2/components';
 import { formatF } from '../v2/money';
-import { pickShots } from '../studio/pick';
-import { nativeImageSource } from '../studio/pick-native';
-import { bytesFromUri } from '../supply/uri-bytes';
-import { resolveReadinessUpload } from './media-upload';
-import { pretColis } from './pret-colis';
+import { ouvrirFeuillePhoto } from './feuille-photo';
 import {
   clearStoredCode,
   readStoredCode,
@@ -70,6 +66,8 @@ import type { ProduitVue } from './view';
  */
 
 const REFRESH_EVERY_MS = 60_000;
+/** What follows the photo choice loads when first needed, never at first load (see pret-flux.ts). */
+const fluxPret = (): Promise<typeof import('./pret-flux')> => import('./pret-flux');
 /** How many good reads a confirmed code's verdict outlives its card by (F-20). */
 const TENU_LECTURES = 2;
 
@@ -135,6 +133,18 @@ export function FournisseurApp() {
               <ChipCategory key={o.cle} label={o.label} active={onglet === o.cle} onPress={() => setOnglet(o.cle)} />
             ))}
           </ScrollView>
+          {/* A shared phone: whoever holds it takes her code off it here, on
+              every screen, and the next person starts at the door. */}
+          <View style={{ alignItems: 'flex-end', paddingHorizontal: 16 }}>
+            <BtnGhost
+              label={t('fournisseur.deconnexion')}
+              onPress={() => {
+                clearStoredCode();
+                setCode(null);
+                setOnglet('produits');
+              }}
+            />
+          </View>
           {onglet === 'produits' ? (
             <SMesProduits code={code} onCodeCleared={() => setCode(null)} />
           ) : (
@@ -565,9 +575,27 @@ function SMesCommandes({ code, zone, onCodeCleared }: { code: string; zone: Zone
     // cannot prove clean throw, and are refused the same way — nothing
     // uploads. Backing out of the sheet stays silent.
     const refusee = (): void => setPret((prev) => pretPhotoRefusee(prev, orderId, 'fournisseur.pret_photo_illisible') ?? prev);
-    let batch: Awaited<ReturnType<typeof pickShots>>;
+    // The sheet first, inside his tap (feuille-photo.ts says why).
+    let picked: Awaited<ReturnType<typeof ouvrirFeuillePhoto>>;
     try {
-      batch = await pickShots(nativeImageSource, 1);
+      picked = await ouvrirFeuillePhoto();
+    } catch {
+      refusee();
+      return;
+    }
+    if (picked === null || picked.length === 0) return;
+    let flux: Awaited<ReturnType<typeof fluxPret>>;
+    try {
+      flux = await fluxPret();
+    } catch {
+      // The flow's own file did not arrive: the network, never the photo. Said
+      // on his card, and the button stays for the next tap.
+      setPret((prev) => pretPhotoRefusee(prev, orderId, 'fournisseur.echec') ?? prev);
+      return;
+    }
+    let batch: Awaited<ReturnType<typeof flux.shotsFromAssets>>;
+    try {
+      batch = await flux.shotsFromAssets(flux.nativeImageSource, picked, 1);
     } catch {
       refusee();
       return;
@@ -660,11 +688,12 @@ function SMesCommandes({ code, zone, onCodeCleared }: { code: string; zone: Zone
         // 2. the stripped bytes, through the UPLOAD-ONLY seam (verifier M1:
         //    resolveMediaService carried revokeImage + /media/revoke into the
         //    artifact — a destructive capability the ruling never granted).
-        const upload = resolveReadinessUpload();
+        const flux = await fluxPret();
+        const upload = flux.resolveReadinessUpload();
         if (upload === null) {
           issue = pretIssue(commande.orderId, { ok: false, reason: 'photo_echec' }, previewUri);
         } else {
-          const bytes = await bytesFromUri(previewUri);
+          const bytes = await flux.bytesFromUri(previewUri);
           const up = await upload(bytes);
           if (!up.ok) {
             issue = pretIssue(commande.orderId, { ok: false, reason: 'photo_echec' }, previewUri);
@@ -743,12 +772,13 @@ function SMesCommandes({ code, zone, onCodeCleared }: { code: string; zone: Zone
     setPret(started);
     let issue = pretIssue(carte.packageId, { ok: false, reason: 'unreachable' }, previewUri);
     try {
-      const upload = resolveReadinessUpload();
-      const up = upload === null ? null : await upload(await bytesFromUri(previewUri));
+      const flux = await fluxPret();
+      const upload = flux.resolveReadinessUpload();
+      const up = upload === null ? null : await upload(await flux.bytesFromUri(previewUri));
       if (up === null || !up.ok) {
         issue = pretIssue(carte.packageId, { ok: false, reason: 'photo_echec' }, previewUri);
       } else {
-        issue = await pretColis(service, code, carte.packageId, carte.articles, up.value, previewUri);
+        issue = await flux.pretColis(service, code, carte.packageId, carte.articles, up.value, previewUri);
       }
     } catch {
       issue = pretIssue(carte.packageId, { ok: false, reason: 'unreachable' }, previewUri);
@@ -1244,7 +1274,9 @@ function CarteColis({ carte, pret, accepting, acceptEchec, photos, mediaBase, on
                 {a.etape === 'refusee' ? (
                   <Text style={[role({ f: 'IS', w: 600, s: 12 }, P.sub), { marginTop: 2 }]}>{t('fournisseur.colis_article_refuse')}</Text>
                 ) : a.etape === 'annulee' ? (
-                  <Text style={[role({ f: 'IS', w: 600, s: 12 }, P.sub), { marginTop: 2 }]}>{t('fournisseur.colis_article_annule')}</Text>
+                  <Text style={[role({ f: 'IS', w: 600, s: 12 }, P.sub), { marginTop: 2 }]}>
+                    {t(a.fulfillment?.readyAt !== undefined ? 'fournisseur.colis_article_annule_pret' : 'fournisseur.colis_article_annule')}
+                  </Text>
                 ) : a.etape === 'ramassage_refuse' && carte.etape !== 'ramassage_refuse' ? (
                   <Text style={[role({ f: 'IS', w: 600, s: 12 }, P.sub), { marginTop: 2 }]}>{t('fournisseur.colis_article_ramassage')}</Text>
                 ) : a.etape === 'livree' && carte.etape !== 'livree' ? (

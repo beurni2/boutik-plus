@@ -29,7 +29,7 @@ import { readStoredCleFonds, resolveFondsService } from '../fonds/service';
 import { readStoredCleCoursiers } from '../coursiers/service';
 import { resolveSeraDispatch, type BoardSera } from './sera-service';
 import { nomCoursierPour } from '../gains/view';
-import { resolveMediaBase } from '../supply/media';
+import { effacerPhotosAppareilDabord, resolveMediaBase } from '../supply/media';
 import { photoUri } from '../supply/produits-view';
 import { ConfierCoursier } from './confier';
 import { SignalerRefus } from './signaler';
@@ -344,6 +344,15 @@ function LivreCommandes({
       if (nom === '') return [];
       return [{ orderId: id, libelle: nom.length > 80 ? `${nom.slice(0, 79)}…` : nom }];
     });
+  /** An article of a parcel: does another article of it still travel? One
+   *  cancelled, refused or back home does not; one this read does not hold is
+   *  not known to have stopped, so it still counts. */
+  const resteDuColisPart = (row: PaidOrderRow): boolean =>
+    (row.colis?.orderIds ?? []).some((id) => {
+      if (id === row.orderId) return false;
+      const f = read.orders.find((o) => o.orderId === id)?.fulfillment;
+      return f?.refusedAt === undefined && f?.pickupRefusedAt === undefined && f?.returnedAt === undefined;
+    });
   const remboursements = new Map<string, RemboursementOperateur>(
     typeof livraisons === 'object'
       ? [...livraisons.values()].flatMap((r) => (r.remboursement !== undefined ? [[r.orderId, r.remboursement] as const] : []))
@@ -474,6 +483,7 @@ function LivreCommandes({
               mediaBase={mediaBase}
               coursier={nomCoursierPour(o.orderId, boardSera)}
               articlesColis={articlesColis(o)}
+              resteDuColisPart={resteDuColisPart(o)}
               remboursement={remboursements.get(o.orderId)}
               aVerifier={typeof livraisons === 'object' ? livraisons.get(o.orderId)?.aVerifier : undefined}
               livraison={livraisonDe(o.orderId)}
@@ -580,7 +590,12 @@ function BalayageEssai({ rows, service, cle, onChanged, onCleRefusee }: {
                 // THE CONFIRMED SET, never the current rows (verifier MAJOR).
                 for (const orderId of started.orderIds) {
                   const r = await service.retirerCommande(cle, orderId);
-                  if (r.ok) faits += 1;
+                  if (r.ok) {
+                    faits += 1;
+                    // The « prêt » photograph the book let go with this order:
+                    // the same device-first erase as the card's « Retirer ».
+                    await effacerPhotosAppareilDabord(r.refs);
+                  }
                   else if (r.reason === 'refus_en_attente') attente += 1;
                   else if (r.reason === 'route_en_cours') route += 1;
                   else {
@@ -651,6 +666,7 @@ function RangCommande({
   mediaBase,
   coursier,
   articlesColis,
+  resteDuColisPart,
   remboursement,
   aVerifier,
   livraison,
@@ -673,6 +689,8 @@ function RangCommande({
   coursier: string | null;
   /** COLIS-FOURNISSEUR-1 — the named articles of this order's package. */
   articlesColis: readonly { orderId: string; libelle: string }[];
+  /** Another article of this order's parcel still travels. */
+  resteDuColisPart: boolean;
   /** REMBOURSEMENT-2 — the buyer's refund on this order, when there is one. */
   remboursement: RemboursementOperateur | undefined;
   /** What Shop+'s records flag on this order, when anything. */
@@ -746,7 +764,7 @@ function RangCommande({
           <>
             <DetailTerminee row={row} service={service} cle={cle} mediaBase={mediaBase} etape={segment} coursier={coursier} articlesColis={articlesColis} buyer={livraison} cleCRefusee={cleCRefusee} onCleC={onCleC} onChanged={onChanged} onCleRefusee={onCleRefusee} />
             {annulerApresPret ? (
-              <AnnulerRembourser row={row} service={service} cle={cle} onChanged={onChanged} onCleRefusee={onCleRefusee} />
+              <AnnulerRembourser row={row} resteDuColisPart={resteDuColisPart} service={service} cle={cle} onChanged={onChanged} onCleRefusee={onCleRefusee} />
             ) : null}
           </>
         ) : (
@@ -778,7 +796,7 @@ function RangCommande({
                 order can still be cancelled and before any refund has begun.
                 After « prêt » it is offered on the ready card (above). */}
             {annulerOuvert ? (
-              <AnnulerRembourser row={row} service={service} cle={cle} onChanged={onChanged} onCleRefusee={onCleRefusee} />
+              <AnnulerRembourser row={row} resteDuColisPart={resteDuColisPart} service={service} cle={cle} onChanged={onChanged} onCleRefusee={onCleRefusee} />
             ) : null}
             {/* REMBOURSABLE-1 (F-10) — « Signaler », back where a course that
                 failed at her door lands. Never on an order the SUPPLIER refused
@@ -951,6 +969,11 @@ function RetraitCommande({ row, annulable, service, cle, onChanged, onCleRefusee
               if (started === null) return void 0;
               setUi(started);
               void service.retirerCommande(cle, row.orderId).then((r) => {
+                // The « prêt » photograph left the book with the order and only
+                // this console can destroy it. It is on the device's list before
+                // the first revoke, so a page closed now still finishes it from
+                // « Réessayer d'effacer les photos » in Opérations.
+                if (r.ok) void effacerPhotosAppareilDabord(r.refs);
                 const settled = retraitSettled(row.orderId, r);
                 setUi(settled.ui);
                 if (settled.then === 'refresh') onChanged();
@@ -1001,8 +1024,9 @@ function RetraitCommande({ row, annulable, service, cle, onChanged, onCleRefusee
  * avez annulé » appears only once the re-read carries the mark, and the refund
  * itself is Shop+'s to state. The automatic timer is NOT here (his ruling).
  */
-function AnnulerRembourser({ row, service, cle, onChanged, onCleRefusee }: {
+function AnnulerRembourser({ row, resteDuColisPart, service, cle, onChanged, onCleRefusee }: {
   row: PaidOrderRow;
+  resteDuColisPart: boolean;
   service: OperationsServicePort;
   cle: string;
   onChanged: () => void;
@@ -1024,8 +1048,15 @@ function AnnulerRembourser({ row, service, cle, onChanged, onCleRefusee }: {
         <Text style={PETIT}>{t('commandes.annuler_encours')}</Text>
       ) : etat === 'question' ? (
         <>
-          {/* Once the parcel is ready, the question says it stays with the supplier (founder's words, batch 21). */}
-          <Text style={CORPS}>{t(row.fulfillment?.readyAt !== undefined ? 'commandes.annuler_question_pret' : 'commandes.annuler_question')}</Text>
+          {/* Once the parcel is ready, the question says it stays with the supplier (founder's words, batch 21);
+              for one article of a bag, that the rest of the bag still leaves (batch 22). */}
+          <Text style={CORPS}>
+            {t(
+              row.fulfillment?.readyAt === undefined ? 'commandes.annuler_question'
+              : resteDuColisPart ? 'commandes.annuler_question_colis'
+              : 'commandes.annuler_question_pret',
+            )}
+          </Text>
           <BtnSoft label={t('commandes.annuler_garder')} onPress={() => setEtat('repos')} />
           <BtnSoft
             label={t('commandes.annuler_oui')}

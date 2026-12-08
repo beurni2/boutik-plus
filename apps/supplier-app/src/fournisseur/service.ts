@@ -103,7 +103,7 @@ export interface ProduitRow {
    *  the refusal ladder's own reason, never a local re-derivation.
    *  `raison_inconnue` is this app's own word for a reason it does not know
    *  yet (a newer Worker's rung): hidden, cause unnamed — never live. */
-  readonly hiddenReason?: 'product_not_active' | 'product_not_approved' | 'offer_not_active' | 'offer_not_effective' | 'no_photo' | 'stock_unconfirmed' | 'raison_inconnue';
+  readonly hiddenReason?: 'product_not_active' | 'product_not_approved' | 'offer_not_active' | 'offer_not_effective' | 'no_photo' | 'stock_unconfirmed' | 'looks_like_phone' | 'raison_inconnue';
   /** STOCK-VRAI-1 (AUDIT-B+2 F-12) — the sale window as the stored offer holds
    *  it; absent from an older Worker or unreadable (no date is then said). */
   readonly effective?: string;
@@ -383,7 +383,7 @@ export function resolveFournisseurService(): FournisseurServicePort | null {
 /** Every reason the ladder can send (`projection.ts` ProjectionRefusal). A
  *  reason missing here USED TO DROP the row — how a frozen product vanished from his
  *  list while it was only paused (AUDIT-B+2 F-07). */
-const HIDDEN_REASONS = ['product_not_active', 'product_not_approved', 'offer_not_active', 'offer_not_effective', 'no_photo', 'stock_unconfirmed'] as const;
+const HIDDEN_REASONS = ['product_not_active', 'product_not_approved', 'offer_not_active', 'offer_not_effective', 'no_photo', 'stock_unconfirmed', 'looks_like_phone'] as const;
 
 /** Strict, like `readCommandeRow`: a malformed row is DROPPED WHOLE — a
  *  product with an unreadable price must not render a wrong one. */

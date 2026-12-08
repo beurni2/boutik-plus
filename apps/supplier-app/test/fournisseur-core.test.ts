@@ -268,6 +268,10 @@ describe('the port — Bearer code, refusals by status, malformed rows dropped',
 describe('[source-text checks] the screen’s wiring the pure tests cannot see (verifier M1/M2/M3)', () => {
   const app = readFileSync(join(import.meta.dirname, '..', 'src/fournisseur/FournisseurApp.tsx'), 'utf8');
   const uploader = readFileSync(join(import.meta.dirname, '..', 'src/fournisseur/media-upload.ts'), 'utf8');
+  // Batch 22 — the « prêt » flow after the photo choice loads on first use (founder
+  // choice 17), through this one module; the sheet opens from feuille-photo.ts.
+  const flux = readFileSync(join(import.meta.dirname, '..', 'src/fournisseur/pret-flux.ts'), 'utf8');
+  const feuille = readFileSync(join(import.meta.dirname, '..', 'src/fournisseur/feuille-photo.ts'), 'utf8');
 
   it('the photo funnel: the picker’s STRIPPED derivative is what previews, and its bytes are what upload — no laxer path for readiness proof', () => {
     // choisirPhoto hands the reducer the derivative (EXIF/XMP/IPTC-stripped,
@@ -275,16 +279,25 @@ describe('[source-text checks] the screen’s wiring the pure tests cannot see (
     expect(app).toContain('pretChoisir(pret, orderId, shot.derivative.uri)');
     expect(app).not.toContain('shot.original');
     // envoyer reads bytes from that SAME previewUri
-    expect(app).toContain('await bytesFromUri(previewUri)');
+    // PIN EVOLVED (batch 22): through the lazy « prêt » module, which hands on the
+    // very same reader.
+    expect(app).toContain('await flux.bytesFromUri(previewUri)');
+    expect(flux).toContain("export { bytesFromUri } from '../supply/uri-bytes';");
   });
 
   it('the upload seam is the UPLOAD-ONLY module — rewiring to resolveMediaService re-ships the revoke client (verifier M1)', () => {
-    expect(app).toContain("import { resolveReadinessUpload } from './media-upload'");
+    // PIN EVOLVED (batch 22): the page reaches the upload seam only through the
+    // lazy « prêt » module, which hands on the upload-only module itself.
+    expect(app).toContain('flux.resolveReadinessUpload()');
+    expect(flux).toContain("export { resolveReadinessUpload } from './media-upload';");
     // the ban is on the IMPORT (prose may NAME the finding — the B+I-15
     // false-positive lesson): no import statement may reach resolveMediaService
-    // or its module, on any line
-    expect(app).not.toMatch(/import[\s\S]{0,200}?resolveMediaService/);
-    expect(app).not.toMatch(/from '\.\.\/supply\/media'/);
+    // or its module, on any line — nor in the two modules the page now loads
+    for (const src of [app, flux, feuille]) {
+      expect(src).not.toMatch(/import[\s\S]{0,200}?resolveMediaService/);
+      expect(src).not.toMatch(/export[\s\S]{0,200}?resolveMediaService/);
+      expect(src).not.toMatch(/from '\.\.\/supply\/media'/);
+    }
     // and the module's WHOLE import surface is pinned verbatim — the pure
     // wire vocabulary, crypto, one type; never '../supply/media', the module
     // whose class carries the revoke client. Any new import (of anything)

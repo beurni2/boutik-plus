@@ -514,6 +514,13 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
         bundle: { taskId: chain['task_id'], packageId: chain['package_id'], custodySealId: codeScelle, artifacts: [], capturedAt: T0 },
       });
       expect(preuve.status, JSON.stringify(preuve.json)).toBe(200);
+      // Séra takes a money reason at a pay-at-door order only after her accord at the door, as the rider's phone sends it.
+      const accord = await riderCustody('/rider/door/inspection', codeRider, {
+        orderId: O, command_id: 'ce-insp', inspectionCategory: 'uncategorised_conservative',
+        packageOpened: false, manufacturerSealOpened: false, custodySealIntact: true, buyerAccepts: true,
+        startedAt: T0, completedAt: T0, evidenceBundleId: 'ce-door',
+      });
+      expect(accord.status, JSON.stringify(accord.json)).toBe(200);
       const refus = await riderCustody('/rider/door/refusal', codeRider, { orderId: O, command_id: 'ce-ref', reasonCode: 'insufficient_balance' });
       expect(refus.json, JSON.stringify(refus.json)).toMatchObject({ ok: true, kind: 'window_opened' });
       const expire = await expirerALaPorte(custody, { orderId: O, command_id: 'ce-exp', at: new Date(Date.now() + 16 * 60_000).toISOString() });

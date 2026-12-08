@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "@boutik/observability": "workspace:*",
-    "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#bf688ebf85a781f04408bfb0c310c31657ea5377&path:packages/contracts",
+    "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#18a094155cf04979fb75b105c8a83b8f6b9c8724&path:packages/contracts",
     "zod": "^4.6.7"
   },
   "devDependencies": {

@@ -23,7 +23,7 @@ import type { RetraitResult } from '../operations/service';
  * is a refusal he CAN act on, and the zone names it before it gets here.)
  */
 export function retraitDepuisAnswer(answer: { readonly kind: string }): RetraitResult {
-  if (answer.kind === 'ok') return { ok: true };
+  if (answer.kind === 'ok') return { ok: true, refs: [] };
   if (answer.kind === 'bad_key') return { ok: false, reason: 'bad_key' };
   return { ok: false, reason: 'unreachable' };
 }

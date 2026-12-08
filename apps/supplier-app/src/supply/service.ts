@@ -108,6 +108,21 @@ export interface CreateOfferOutcome {
    * keeping the photos pending.
    */
   readonly photosPresentes?: boolean;
+  /** The media refs the STORED product shows (photographs and clip), read
+   *  from that same `entry`. Absent with it — then nothing is erased. */
+  readonly refsEnLigne?: readonly string[];
+}
+
+/** The media refs a stored entry's assets show: the three roles, the
+ *  details and the clip. Anything not shaped like one is skipped. */
+function refsDeEntree(assets: unknown): string[] {
+  if (typeof assets !== 'object' || assets === null) return [];
+  const a = assets as Record<string, unknown>;
+  const un = (m: unknown): string[] => {
+    const ref = typeof m === 'object' && m !== null ? (m as Record<string, unknown>)['ref'] : undefined;
+    return typeof ref === 'string' && ref.startsWith('media/') ? [ref] : [];
+  };
+  return [...un(a['heroSquare']), ...un(a['heroVertical']), ...un(a['proof']), ...(Array.isArray(a['detail']) ? a['detail'].flatMap(un) : []), ...un(a['video'])];
 }
 
 /**
@@ -157,12 +172,14 @@ export interface AttachAssetsOutcome {
   readonly reason?: string;
 }
 
-/** The six reasons the wire's refusal ladder can give — mirrors `supplier-list.ts`.
+/** The seven reasons the wire's refusal ladder can give — mirrors `supplier-list.ts`.
  *  `stock_unconfirmed` is STOCK-JOURNAL-1's freeze: nobody vouched for the
  *  count within the window, so Shop+ stopped selling on it. `no_photo` is the
- *  founder's rule « pas de photo, pas en vente ». */
+ *  founder's rule « pas de photo, pas en vente ». `looks_like_phone`: Shop+
+ *  leaves out a product whose name looks like a phone number (canon
+ *  `looksLikeContactNumber`). */
 export const HIDDEN_REASONS = [
-  'product_not_active', 'product_not_approved', 'offer_not_active', 'offer_not_effective', 'no_photo', 'stock_unconfirmed',
+  'product_not_active', 'product_not_approved', 'offer_not_active', 'offer_not_effective', 'no_photo', 'stock_unconfirmed', 'looks_like_phone',
 ] as const;
 /** This console's own word for a reason it does not know yet (a newer
  *  Worker's rung): hidden, cause unnamed. Never a wire value. */
@@ -362,7 +379,9 @@ export function readOutcome(body: unknown): CreateOfferOutcome | null {
   const entry = b['entry'];
   const reason = {
     ...(typeof b['reason'] === 'string' ? { reason: b['reason'] } : {}),
-    ...(typeof entry === 'object' && entry !== null ? { photosPresentes: (entry as Record<string, unknown>)['assets'] != null } : {}),
+    ...(typeof entry === 'object' && entry !== null
+      ? { photosPresentes: (entry as Record<string, unknown>)['assets'] != null, refsEnLigne: refsDeEntree((entry as Record<string, unknown>)['assets']) }
+      : {}),
   };
 
   const raw = b['preview'];

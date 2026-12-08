@@ -42,8 +42,8 @@ import { Banner, BtnGhost, C07BtnPrimary, HeaderStacked, Input, Overline } from 
 import { S20Wizard } from './screens2';
 import { mintCommandId } from '../offline/commandId';
 import { offerBaseConfigured, resolveSupplyService, SUPPLIER_ID, SUPPLIER_ZONE, type SupplyServicePort } from '../supply/service';
-import { resolveMediaService } from '../supply/media';
-import { assembleAssets, type ProductAssetsInput } from '../supply/assets';
+import { effacerPhotosAppareilDabord, resolveMediaService } from '../supply/media';
+import { assembleAssets, type AssemblyInput, type ProductAssetsInput } from '../supply/assets';
 import {
   netLineRefusal,
   offerWindow,
@@ -132,7 +132,23 @@ export interface ListingSession {
    *  makes the studio round-trip reachable AFTER he chose, and a trip that
    *  changes no photograph must not quietly reset his choice. */
   roles: { set: CaptureSet; roles: readonly PhotoRole[] } | null;
+  /** The product's ids, minted at the first « Publier » of this listing.
+   *  Shell-owned so a trip to the Studio after a lost answer publishes the
+   *  SAME product again, never a second one. Absent until then; a new
+   *  listing (OPEN_WIZ) starts without it. */
+  identity?: OfferIdentity;
+  /** This listing's uploads for the set and roles they were made from: a
+   *  « Réessayer » on the same photographs re-sends only what failed, never
+   *  a second copy of what already arrived. */
+  envoi?: { set: CaptureSet; ordre: string; photos: PendingPhotos };
+  /** Every photograph and clip this listing put on the media service. Once
+   *  the product service says what the product shows, the rest go. */
+  televersees?: readonly string[];
 }
+
+/** The media refs a set of uploads holds — only what arrived. */
+const refsEnvoyees = (u: AssemblyInput): string[] =>
+  [u.heroSquare, u.heroVertical, u.proof, ...u.detail].flatMap((r) => (r.ok && r.ref.ref.startsWith('media/') ? [r.ref.ref] : []));
 
 export function SListerReal({ st, d, captures, session, onKeySaved }: {
   st: S;
@@ -233,7 +249,6 @@ export function SListerReal({ st, d, captures, session, onKeySaved }: {
   }, [relire]);
   const [attachNote, setAttachNote] = useState<'sending' | 'done' | string | null>(null);
   const inFlight = useRef(false);
-  const identity = useRef<OfferIdentity | null>(null);
   /** THE ROLE ASSIGNMENT (STUDIO-BATCH-1) — index-aligned with the capture
    * set's photos, chosen by the chips on the verify step. KEYED TO THE SET
    * ITSELF: a fresh studio round-trip hands up a new object, so a stale
@@ -321,14 +336,17 @@ export function SListerReal({ st, d, captures, session, onKeySaved }: {
     setVideoNote(null); // a retry re-earns its own note
     setDetailsPerdus(0);
     try {
-      identity.current = retainIdentity(identity.current, mintCommandId);
+      // In the SHELL's session: it outlives the Studio, so the same product is
+      // asked for again after a lost answer, whatever he did in between.
+      const identity = retainIdentity(session.current.identity ?? null, mintCommandId);
+      session.current.identity = identity;
       const now = new Date().toISOString();
       const win = offerWindow(now);
       const ctx: AuthoringContext = {
         // LISTER-POUR-1b: his own id unless the recap field names another —
         // and a wrong one refuses server-side (unknown_supplier), never lands.
         supplierId: supplierPourPublication(session.current.pourFournisseur, SUPPLIER_ID),
-        ...identity.current,
+        ...identity,
         now,
         effective: win.effective,
         expiry: win.expiry,
@@ -358,7 +376,15 @@ export function SListerReal({ st, d, captures, session, onKeySaved }: {
       }
       if (captures.current !== null && mediaService !== null && order !== null) {
         const set = captures.current;
-        const { uploads, bytes } = await televerserPhotos(mediaService, set, order);
+        const ordre = JSON.stringify(order);
+        const deja = session.current.envoi;
+        // The same photographs in the same roles: only what failed goes again.
+        const { uploads, bytes } =
+          deja !== undefined && deja.set === set && deja.ordre === ordre
+            ? { uploads: await reessayerPhotos(mediaService, deja.photos), bytes: deja.photos.bytes }
+            : await televerserPhotos(mediaService, set, order);
+        session.current.envoi = { set, ordre, photos: { uploads, bytes } };
+        session.current.televersees = [...new Set([...(session.current.televersees ?? []), ...refsEnvoyees(uploads)])];
         const assembled = assembleAssets(uploads);
         tentative = { uploads, bytes };
         if (assembled.ok) {
@@ -371,7 +397,10 @@ export function SListerReal({ st, d, captures, session, onKeySaved }: {
           // did not ride, in its own sentence.
           if (session.current.video !== null) {
             const up = await mediaService.uploadVideo(session.current.video.bytes);
-            if (up.ok) assets = avecVideo(assets, up.value);
+            if (up.ok) {
+              session.current.televersees = [...(session.current.televersees ?? []), up.value.ref];
+              assets = avecVideo(assets, up.value);
+            }
             // The service's typed 400 reason surfaces in its OWN sentence —
             // « trop longue » must never read as a network failure.
             else setVideoNote(up.cause === 'http' ? videoEchecKey(up.reason) : 'publier.video_echec_envoi');
@@ -397,7 +426,23 @@ export function SListerReal({ st, d, captures, session, onKeySaved }: {
       // answers « déjà là » if they were, and that is taken as done.
       const photosPerdues =
         outcome.kind === 'published' && outcome.alreadyRegistered && assets !== undefined && outcome.photosEnLigne !== true;
-      setPending(outcome.kind === 'published' ? (leftover ?? (photosPerdues ? tentative : null)) : null);
+      const restent = outcome.kind === 'published' ? (leftover ?? (photosPerdues ? tentative : null)) : null;
+      setPending(restent);
+      /**
+       * NO PHOTOGRAPH LEFT THAT NO PRODUCT SHOWS. Once the product service
+       * names what the product shows, every upload of this listing it does
+       * not show — an earlier set after a trip to the Studio, a detail cut by
+       * the order rule — goes, unless « Envoyer les photos » still needs it.
+       * Device first, so a page closed now still finishes it from Opérations.
+       * Only when the answer names them: an answer that does not say erases
+       * nothing.
+       */
+      if (outcome.kind === 'published' && outcome.refsEnLigne !== undefined) {
+        const gardees = new Set([...outcome.refsEnLigne, ...(restent === null ? [] : refsEnvoyees(restent.uploads))]);
+        const sansProduit = (session.current.televersees ?? []).filter((r) => !gardees.has(r));
+        session.current.televersees = (session.current.televersees ?? []).filter((r) => gardees.has(r));
+        if (sansProduit.length > 0) void effacerPhotosAppareilDabord(sansProduit);
+      }
       setDetailsPerdus(outcome.kind === 'published' && !outcome.alreadyRegistered ? perdus : 0);
       setPub(outcome);
     } catch (err) {
@@ -410,7 +455,8 @@ export function SListerReal({ st, d, captures, session, onKeySaved }: {
   /** THE COMPLETION PATH — re-upload only what failed, then attach. No republish. */
   const onCompletePhotos = async (): Promise<void> => {
     if (inFlight.current || pending === null || mediaService === null || offerService === null) return;
-    if (identity.current === null) return;
+    const identity = session.current.identity;
+    if (identity === undefined) return;
     inFlight.current = true;
     setAttachNote('sending');
     try {
@@ -432,8 +478,8 @@ export function SListerReal({ st, d, captures, session, onKeySaved }: {
         else setVideoNote(up.cause === 'http' ? videoEchecKey(up.reason) : 'publier.video_echec_envoi');
       }
       const res = await joindrePhotos(offerService, {
-        commandId: `${identity.current.commandId}-assets`, // stable per attempt → the attach is idempotent too
-        offerId: identity.current.offerId,
+        commandId: `${identity.commandId}-assets`, // stable per attempt → the attach is idempotent too
+        offerId: identity.offerId,
         assets: assetsToAttach,
       });
       if (res.kind === 'jointes') {

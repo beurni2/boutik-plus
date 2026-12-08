@@ -139,10 +139,10 @@ jobs:
         run: |
           set -euo pipefail
           if [ -n "${SERA_INTAKE_BASE}" ]; then
-            pnpm exec wrangler deploy --var SERA_INTAKE_BASE:"${SERA_INTAKE_BASE}"
+            pnpm exec wrangler deploy --var SERA_INTAKE_BASE:"${SERA_INTAKE_BASE}" --message "${{ github.sha }} offer-deploy ${{ github.run_number }}"
           else
             echo "::warning title=Fil Sera NON armé::SERA_INTAKE_BASE is not set — the readiness fact has nowhere to go. The outbox keeps it and retries; nothing is dropped and nothing reports delivered."
-            pnpm exec wrangler deploy
+            pnpm exec wrangler deploy --message "${{ github.sha }} offer-deploy ${{ github.run_number }}"
           fi
 
       - name: Arm the Séra intake key (piped — warns only if the repo secret is absent)

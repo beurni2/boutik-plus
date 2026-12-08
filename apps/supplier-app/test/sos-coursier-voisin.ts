@@ -113,6 +113,7 @@ export async function telephoneDuCoursier(base: string, fetchFn: FetchFn): Promi
       const envoyer = m.resolveSosSender({
         base,
         code: session?.code ?? null,
+        riderId: session?.riderId ?? null,
         phoneId: () => m.phoneIdOf(telephone),
         onUnauthorized: (code: string) => codesRefuses.push(code),
         onRefus: (id: string, why: string) => refus.push(`${id} ${why}`),

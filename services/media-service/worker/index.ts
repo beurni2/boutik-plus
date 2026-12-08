@@ -586,6 +586,18 @@ export async function handleAudioUpload(request: Request, env: MediaWorkerEnv, n
   return Response.json({ ref: key, contentType, durationSeconds, byteLength }, { status: 201 });
 }
 
+/**
+ * THE PRIVATE VOICE DOOR — `AudioDepot` (`audio-depot.ts`), a named entrypoint
+ * with no URL and no key: who may drop a voice note is who binds it (Shop+'s
+ * service). It takes `POST /media/audio` and nothing else, with the public
+ * door's own checks and answers; every other road is AudioRead's own 404.
+ * The public door is unchanged in this release.
+ */
+export async function handleAudioDepot(request: Request, env: MediaWorkerEnv): Promise<Response> {
+  if (request.method !== 'POST' || new URL(request.url).pathname !== AUDIO_UPLOAD_PATH) return audioIntrouvable();
+  return handleAudioUpload(request, env);
+}
+
 /** THUMB-PRODUIT-1 — the vignette door. `thumb` can never match the opaque key
  *  shape (`media/{uuid}`), and the method differs anyway. */
 export const THUMB_UPLOAD_PATH = '/media/thumb';

@@ -19,6 +19,7 @@ import { chipChoisi, pourFournisseurHintKey, type ChoixFournisseur, type Fournis
 import type { SellerNetLine } from '../supply/preview';
 import { disabled, type A, type S } from './machine';
 import { t as tr } from '../i18n';
+import { looksLikeContactNumber } from '@platform/contracts';
 import {
   Banner, BtnSoft, C07BtnPrimary, Card, ChipCategory, HeaderStacked, PhotoViewer,
   Icon, IconTile, Input, MoneyBreakdown, Overline,
@@ -141,6 +142,12 @@ export function S20Wizard({ st, d, money, heroUri, photos, photosHint, fournisse
             <Text style={[role({ f: 'IS', w: 600, s: 13 }, P.sub), { marginTop: 6 }]}>{w.cat}</Text>
             <View style={{ marginTop: 18 }}>
               <Input label={tr('publier.champ_nom')} value={w.name} onChangeText={(t) => d({ t: 'WIZ_SET', patch: { name: t } })} />
+              {/* A warning only: the product can still be published; Shop+ leaves it out of the shops. */}
+              {looksLikeContactNumber(w.name) && (
+                <View style={{ marginTop: 8 }}>
+                  <Banner tone="warn">{tr('publier.nom_numero')}</Banner>
+                </View>
+              )}
             </View>
             {/* COMBINED SLICE — the product code, DERIVED from the name and
                 EDITABLE here (founder option (a)): the suggestion fills as he
