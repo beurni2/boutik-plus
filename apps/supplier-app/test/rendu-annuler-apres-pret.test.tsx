@@ -171,6 +171,38 @@ describe('his console: a ready parcel not yet in a rider\'s hands can still be c
     screen.unmount();
   });
 
+  it('a parcel of two whose other article no longer travels: the question for a parcel of one; while it still travels: the question for a parcel of several', async () => {
+    const COLIS = { packageId: 'col-2', orderIds: ['ord-prete', 'ord-prete-2'] };
+    const arretes: readonly [string, Record<string, unknown>][] = [
+      ['cancelled by him', ANNULEE_F],
+      ['refused by its supplier', { acceptedAt: PRETE_F.acceptedAt, refusedAt: '2026-12-07T07:20:00.000Z' }],
+      ['refused by the rider at pickup', { ...PRETE_F, pickupRefusedAt: '2026-12-07T08:00:00.000Z' }],
+      ['back home', { ...PRETE_F, handedOverAt: '2026-12-07T08:00:00.000Z', returnedAt: '2026-12-07T10:00:00.000Z' }],
+    ];
+    const cas: readonly [string, Record<string, unknown>, string, string][] = [
+      ...arretes.map(([quoi, f]) => [quoi, f, QUESTION_PRET, QUESTION_COLIS] as [string, Record<string, unknown>, string, string]),
+      ['still going', PRETE_F, QUESTION_COLIS, QUESTION_PRET],
+    ];
+    for (const [quoi, autre, attendue, jamais] of cas) {
+      storage({ [OPS_KEY_SLOT]: 'cle-ops' });
+      wire([
+        livre(() => [{ ...PRETE, colis: COLIS }, { ...commande('ord-prete-2', 'Pagne wax', autre), colis: COLIS }]),
+        contacts,
+        preuve,
+      ]);
+      const screen = await mountEcran(<SCommandesReel />);
+      await screen.settle();
+      await screen.press('Prêt à livrer');
+      await screen.press('Sac en cuir');
+      expect(screen.canPress(ANNULER), `${quoi}. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+      await screen.press(ANNULER);
+      expect(screen.texts(), `the other article ${quoi}: the question that is true`).toContain(attendue);
+      expect(screen.texts(), `the other article ${quoi}: never the other question`).not.toContain(jamais);
+      screen.unmount();
+      delete (globalThis as { fetch?: unknown }).fetch;
+    }
+  });
+
   it('handed over while he looked: said in words, with « Le coursier ne revient pas » as the way through; nothing claimed', async () => {
     storage({ [OPS_KEY_SLOT]: 'cle-ops' });
     wire([annulation(() => ({ status: 409, json: { ok: false, reason: 'remis_au_coursier' } })), livre(() => [PRETE]), contacts, preuve]);

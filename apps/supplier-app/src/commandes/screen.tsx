@@ -344,6 +344,15 @@ function LivreCommandes({
       if (nom === '') return [];
       return [{ orderId: id, libelle: nom.length > 80 ? `${nom.slice(0, 79)}…` : nom }];
     });
+  /** An article of a parcel: does another article of it still travel? One
+   *  cancelled, refused or back home does not; one this read does not hold is
+   *  not known to have stopped, so it still counts. */
+  const resteDuColisPart = (row: PaidOrderRow): boolean =>
+    (row.colis?.orderIds ?? []).some((id) => {
+      if (id === row.orderId) return false;
+      const f = read.orders.find((o) => o.orderId === id)?.fulfillment;
+      return f?.refusedAt === undefined && f?.pickupRefusedAt === undefined && f?.returnedAt === undefined;
+    });
   const remboursements = new Map<string, RemboursementOperateur>(
     typeof livraisons === 'object'
       ? [...livraisons.values()].flatMap((r) => (r.remboursement !== undefined ? [[r.orderId, r.remboursement] as const] : []))
@@ -474,6 +483,7 @@ function LivreCommandes({
               mediaBase={mediaBase}
               coursier={nomCoursierPour(o.orderId, boardSera)}
               articlesColis={articlesColis(o)}
+              resteDuColisPart={resteDuColisPart(o)}
               remboursement={remboursements.get(o.orderId)}
               aVerifier={typeof livraisons === 'object' ? livraisons.get(o.orderId)?.aVerifier : undefined}
               livraison={livraisonDe(o.orderId)}
@@ -656,6 +666,7 @@ function RangCommande({
   mediaBase,
   coursier,
   articlesColis,
+  resteDuColisPart,
   remboursement,
   aVerifier,
   livraison,
@@ -678,6 +689,8 @@ function RangCommande({
   coursier: string | null;
   /** COLIS-FOURNISSEUR-1 — the named articles of this order's package. */
   articlesColis: readonly { orderId: string; libelle: string }[];
+  /** Another article of this order's parcel still travels. */
+  resteDuColisPart: boolean;
   /** REMBOURSEMENT-2 — the buyer's refund on this order, when there is one. */
   remboursement: RemboursementOperateur | undefined;
   /** What Shop+'s records flag on this order, when anything. */
@@ -751,7 +764,7 @@ function RangCommande({
           <>
             <DetailTerminee row={row} service={service} cle={cle} mediaBase={mediaBase} etape={segment} coursier={coursier} articlesColis={articlesColis} buyer={livraison} cleCRefusee={cleCRefusee} onCleC={onCleC} onChanged={onChanged} onCleRefusee={onCleRefusee} />
             {annulerApresPret ? (
-              <AnnulerRembourser row={row} service={service} cle={cle} onChanged={onChanged} onCleRefusee={onCleRefusee} />
+              <AnnulerRembourser row={row} resteDuColisPart={resteDuColisPart} service={service} cle={cle} onChanged={onChanged} onCleRefusee={onCleRefusee} />
             ) : null}
           </>
         ) : (
@@ -783,7 +796,7 @@ function RangCommande({
                 order can still be cancelled and before any refund has begun.
                 After « prêt » it is offered on the ready card (above). */}
             {annulerOuvert ? (
-              <AnnulerRembourser row={row} service={service} cle={cle} onChanged={onChanged} onCleRefusee={onCleRefusee} />
+              <AnnulerRembourser row={row} resteDuColisPart={resteDuColisPart} service={service} cle={cle} onChanged={onChanged} onCleRefusee={onCleRefusee} />
             ) : null}
             {/* REMBOURSABLE-1 (F-10) — « Signaler », back where a course that
                 failed at her door lands. Never on an order the SUPPLIER refused
@@ -1011,8 +1024,9 @@ function RetraitCommande({ row, annulable, service, cle, onChanged, onCleRefusee
  * avez annulé » appears only once the re-read carries the mark, and the refund
  * itself is Shop+'s to state. The automatic timer is NOT here (his ruling).
  */
-function AnnulerRembourser({ row, service, cle, onChanged, onCleRefusee }: {
+function AnnulerRembourser({ row, resteDuColisPart, service, cle, onChanged, onCleRefusee }: {
   row: PaidOrderRow;
+  resteDuColisPart: boolean;
   service: OperationsServicePort;
   cle: string;
   onChanged: () => void;
@@ -1039,7 +1053,7 @@ function AnnulerRembourser({ row, service, cle, onChanged, onCleRefusee }: {
           <Text style={CORPS}>
             {t(
               row.fulfillment?.readyAt === undefined ? 'commandes.annuler_question'
-              : (row.colis?.orderIds.length ?? 0) > 1 ? 'commandes.annuler_question_colis'
+              : resteDuColisPart ? 'commandes.annuler_question_colis'
               : 'commandes.annuler_question_pret',
             )}
           </Text>
