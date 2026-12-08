@@ -203,8 +203,8 @@ describe('the switch is on, and the book cannot be asked about one supplier', ()
     mf = undefined;
     const tous = magasins(persist);
     const cles = tous.flatMap((m) => [...m.keys()]);
-    expect(cles, 'the control\'s place is not in the book').toContain('retenueprovisoire:F-0002');
-    expect(cles.filter((k) => k.startsWith('retenueprovisoire:F-0001')), 'a place was taken for the supplier the book could not answer about').toEqual([]);
+    expect(cles, 'the control\'s place is not in the book').toContain('placeprovisoire:F-0002');
+    expect(cles.filter((k) => k.startsWith('placeprovisoire:F-0001') || k.startsWith('retenueprovisoire:F-0001')), 'a place was taken for the supplier the book could not answer about').toEqual([]);
     const tenues = tous.flatMap((m) => Object.keys((m.get('stock-holds') as Record<string, unknown> | undefined) ?? {}));
     expect(tenues).toEqual(expect.arrayContaining(['res-jette-1', 'res-panne-2', 'res-vrai-1']));
     expect(tenues, 'the refused ask was set aside').not.toContain('res-vrai-2');

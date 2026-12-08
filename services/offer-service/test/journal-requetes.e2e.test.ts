@@ -557,6 +557,7 @@ describe('no line ever carries a person’s data', () => {
       ['GET', `/supply-projection/${S.pv}/${S.offre}`, SUPPLY_READ],
       ['POST', '/fulfillment/order-confirmed', FULFILL],
       ['POST', '/fulfillment/delivered', FULFILL],
+      ['POST', '/fulfillment/package-lost', FULFILL],
       ['POST', '/fulfillment/delivery-refused', FULFILL],
       ['POST', '/fulfillment/stock-hold', FULFILL],
       ['POST', '/fulfillment/stock-hold/release', FULFILL],

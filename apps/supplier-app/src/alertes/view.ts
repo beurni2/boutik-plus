@@ -9,6 +9,8 @@ const TITRES = {
   door_paid_then_refused: 'alertes.titre_porte_refus',
   door_paid_but_course_refused: 'alertes.titre_porte_retour',
   message_not_delivered: 'alertes.titre_message',
+  producer_actor_mismatch: 'alertes.titre_autre_compte',
+  order_cancelled_after_seal: 'alertes.titre_annulee_scellee',
 } as const;
 
 const DEPUIS = {
@@ -18,6 +20,8 @@ const DEPUIS = {
   door_paid_then_refused: 'alertes.porte_refus_depuis',
   door_paid_but_course_refused: 'alertes.porte_retour_depuis',
   message_not_delivered: 'alertes.message_depuis',
+  producer_actor_mismatch: 'alertes.autre_compte_depuis',
+  order_cancelled_after_seal: 'alertes.annulee_scellee_depuis',
 } as const;
 
 /** What Séra's message to Shop+ says, in plain words. */
@@ -75,6 +79,8 @@ export function phraseGarde(detail: string | null): string | null {
 export function phraseArgent(a: AlerteOuverte): string | null {
   if (a.scenario === 'door_paid_then_refused') return t('alertes.argent_porte_refus');
   if (a.scenario === 'door_paid_but_course_refused') return t('alertes.argent_porte_retour');
+  // Séra refused a door payment from another account than expected: it counts nothing, and no figure is shown.
+  if (a.scenario === 'producer_actor_mismatch') return t('alertes.argent_autre_compte');
   return null;
 }
 
@@ -86,5 +92,7 @@ export function phraseArgent(a: AlerteOuverte): string | null {
 export function suiteAlerte(a: AlerteOuverte): string | null {
   if (a.scenario === 'ready_package_no_task') return t('alertes.suite_pret');
   if (a.scenario === 'message_not_delivered') return t('alertes.suite_message');
+  if (a.scenario === 'producer_actor_mismatch') return t('alertes.suite_autre_compte');
+  if (a.scenario === 'order_cancelled_after_seal') return t('alertes.suite_annulee_scellee');
   return null;
 }

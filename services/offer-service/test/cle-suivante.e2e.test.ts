@@ -55,6 +55,7 @@ const PORTES: Record<NomCle, readonly Porte[]> = {
   intake: [
     { methode: 'POST', chemin: '/fulfillment/order-confirmed' },
     { methode: 'POST', chemin: '/fulfillment/delivered' },
+    { methode: 'POST', chemin: '/fulfillment/package-lost' },
     { methode: 'POST', chemin: '/fulfillment/delivery-refused' },
     { methode: 'POST', chemin: '/fulfillment/stock-hold' },
     { methode: 'POST', chemin: '/fulfillment/stock-hold/release' },

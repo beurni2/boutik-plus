@@ -603,12 +603,12 @@ describe('CONSOLE-3 — the code inventory: honest states, the mint pre-flight, 
 
   it('the footgun guard, now the book\'s (founder choice 2, batch 21): he admits by NAME and the book gives the number; a number nobody was given is « inconnu », and the list is read again', async () => {
     vi.stubEnv('EXPO_PUBLIC_OFFER_BASE', 'https://offer.example');
-    // the admission names no number at all: EXACTLY {nom}
+    // the admission names no number at all: EXACTLY {nom, commandId}
     let spy = stubFetch(async () => new Response(JSON.stringify({ ok: true, code: 'BF-N', supplierId: 'F-0013', mintedAt: 't' })));
-    const admis = await resolveOperationsService()!.admettreFournisseur('cle-ops', 'Awa Ouédraogo');
+    const admis = await resolveOperationsService()!.admettreFournisseur('cle-ops', 'Awa Ouédraogo', 'cmd-admission-1');
     if (!admis.ok) throw new Error(admis.reason);
     expect(admis.supplierId).toBe('F-0013');
-    expect(JSON.parse(String(stubCall(spy)?.body))).toEqual({ nom: 'Awa Ouédraogo' });
+    expect(JSON.parse(String(stubCall(spy)?.body))).toEqual({ nom: 'Awa Ouédraogo', commandId: 'cmd-admission-1' });
     // a typed or stale number the book never gave arms nothing: the book's 404 is named
     spy = stubFetch(async () => new Response(JSON.stringify({ ok: false, reason: 'inconnu' }), { status: 404 }));
     expect(await resolveOperationsService()!.mintCode('cle-ops', 'supplier-typo')).toEqual({ ok: false, reason: 'inconnu' });
@@ -712,7 +712,7 @@ describe('CONSOLE-3 — the code inventory: honest states, the mint pre-flight, 
     expect(source).toContain('if (seq !== codesSeq.current) return;');
     // founder choice 2 (batch 21): the field admits by NAME — no pre-flight
     // guesses about a typed number remain; the book gives the number
-    expect(source).toContain('service.admettreFournisseur(opsKey, nom)');
+    expect(source).toContain('service.admettreFournisseur(opsKey, nom, commandId)');
     expect(source).not.toContain('mintAvis');
     // while a one-time code is live, the other acts show the noter-d'abord
     // sentence in place of their buttons — never a dead tap (MAJOR-1's UI half)
@@ -1012,7 +1012,13 @@ describe('SP6.3 — [source-text checks] the fold, and a lost answer never invit
     readFileSync(join(import.meta.dirname, '..', 'src/commandes/signaler.tsx'), 'utf8');
 
   it('no number, no key, no service → the fold renders NOTHING (an action that could only fail is worse than none)', () => {
-    expect(screenSource()).toContain('if (!aUnNumero || cleC === null || service === null) return null;');
+    const source = screenSource();
+    // No key or no service: nothing at all, before even a recorded fault's « take back ».
+    expect(source).toContain('if (cleC === null || service === null) return null;');
+    expect(source.indexOf('if (cleC === null || service === null) return null;')).toBeLessThan(source.indexOf('if (signalement !== null) {'));
+    // No number: no reason list. Taking back a fault already recorded needs none.
+    expect(source).toContain('if (!aUnNumero) return null;');
+    expect(source.indexOf('if (!aUnNumero) return null;')).toBeLessThan(source.indexOf("{etat === 'repos' &&\n        MOTIFS_REFUS.map((motif) => ("));
   });
 
   it('THE REASON LIST DISAPPEARS AFTER A FAILED ATTEMPT — a lost response may mean the note landed, and two ordinary faults cost her a month', () => {

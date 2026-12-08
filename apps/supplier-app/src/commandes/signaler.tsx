@@ -43,23 +43,78 @@ export function SignalerRefus({
   orderId,
   cleC,
   aUnNumero,
+  signalement,
   onCleCRefusee,
 }: {
   orderId: string;
   cleC: string | null;
   aUnNumero: boolean;
+  /** Founder choice 14 — the fault Shop+ already holds for this order's bag
+   *  (one doorstep, one fault), and the article it sits on. */
+  signalement: { readonly orderId: string; readonly reason: string } | null;
   /** A refused key C goes back to its door, like every key on this console —
    *  never « pas de réponse » about a call the server answered. */
   onCleCRefusee: () => void;
 }) {
   const [ouvert, setOuvert] = useState(false);
-  const [etat, setEtat] = useState<'repos' | 'envoi' | 'fait' | 'echec' | 'sans_contact' | 'deja'>('repos');
+  const [etat, setEtat] = useState<'repos' | 'envoi' | 'fait' | 'echec' | 'sans_contact' | 'deja' | 'deja_colis' | 'pas_refus'>('repos');
+  const [annulation, setAnnulation] = useState<'repos' | 'envoi' | 'faite' | 'echec'>('repos');
   const service = useMemo(() => resolveRefusService(), []);
+
+  if (cleC === null || service === null) return null;
+
+  /**
+   * Founder choice 16 — A FAULT RECORDED BY MISTAKE IS TAKEN BACK IN ONE TAP.
+   * No confirm step: signalling again undoes it. The cancel goes to the
+   * article that carries the fault; its reason is the row's own, never a
+   * figure the answer repeats.
+   */
+  if (signalement !== null) {
+    if (annulation === 'faite') {
+      return (
+        <View style={{ marginTop: 8 }}>
+          <Text style={role({ f: 'IS', w: 600, s: 12 }, P.ink)}>{t('refus.annule')}</Text>
+        </View>
+      );
+    }
+    const motif = (MOTIFS_REFUS as readonly string[]).includes(signalement.reason)
+      ? t('refus.note_colis').replace('{motif}', t(libelleMotif(signalement.reason as MotifRefus)))
+      : t('refus.deja_colis');
+    const annuler = () => {
+      if (annulation === 'envoi') return;
+      setAnnulation('envoi');
+      void service.annulerSignalement(cleC, signalement.orderId).then((res) => {
+        if (res.ok) {
+          setAnnulation('faite');
+          return;
+        }
+        if (res.reason === 'bad_key') {
+          setAnnulation('repos');
+          onCleCRefusee();
+          return;
+        }
+        setAnnulation('echec');
+      });
+    };
+    return (
+      <View style={{ marginTop: 10 }}>
+        <Text style={role({ f: 'IS', w: 600, s: 12 }, P.ink)}>{motif}</Text>
+        {annulation === 'echec' && (
+          <View style={{ marginTop: 8 }}>
+            <Banner tone="warn">{t('refus.annuler_echec')}</Banner>
+          </View>
+        )}
+        <View style={{ marginTop: 8 }}>
+          <BtnSoft label={t('refus.annuler')} icon="retry" onPress={annuler} />
+        </View>
+      </View>
+    );
+  }
 
   // NO NUMBER, NO LADDER — and the row says so instead of offering an action
   // that could only fail. The order is still dispatchable by other means; it is
   // only the refusal record that has nothing to attach to.
-  if (!aUnNumero || cleC === null || service === null) return null;
+  if (!aUnNumero) return null;
 
   if (etat === 'fait') {
     return (
@@ -92,6 +147,10 @@ export function SignalerRefus({
         setEtat('sans_contact');
         return;
       }
+      if (res.reason === 'deja_colis' || res.reason === 'pas_refus_acheteuse') {
+        setEtat(res.reason === 'deja_colis' ? 'deja_colis' : 'pas_refus');
+        return;
+      }
       // REFUS-IDEMPOTENCE-1 — « already noted » is neither a success nor a
       // network fault, so it gets its own sentence rather than being folded
       // into one of the two things it is not.
@@ -120,6 +179,16 @@ export function SignalerRefus({
       {etat === 'deja' && (
         <View style={{ marginTop: 8 }}>
           <Banner tone="info">{t('refus.deja')}</Banner>
+        </View>
+      )}
+      {etat === 'deja_colis' && (
+        <View style={{ marginTop: 8 }}>
+          <Banner tone="info">{t('refus.deja_colis')}</Banner>
+        </View>
+      )}
+      {etat === 'pas_refus' && (
+        <View style={{ marginTop: 8 }}>
+          <Banner tone="info">{t('refus.pas_refus_acheteuse')}</Banner>
         </View>
       )}
 

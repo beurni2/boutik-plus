@@ -370,6 +370,12 @@ function ConfierAvecService({
       await charger();
       return;
     }
+    if (answer.kind === 'refused' && answer.reason === 'rider_excluded_for_supplier') {
+      // Founder choice 10: this rider never carries for this supplier — another rider can.
+      setAvis(t('confier.coursier_exclu'));
+      await charger();
+      return;
+    }
     if (answer.kind === 'refused') {
       // 409: the lease moved under him (rider went off shift, task taken).
       setAvis(t('confier.confier_refuse'));

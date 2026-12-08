@@ -115,6 +115,15 @@ export default {
   },
 };`;
 
+/** The bound caller that drops a voice note, in Shop+'s place: a note enters by `AudioDepot` only. */
+const DEPOSANT = `
+export default {
+  async fetch(request, env) {
+    const u = new URL(request.url);
+    return env.MEDIA_DEPOT.fetch(new Request('https://media' + u.pathname + u.search, { method: 'POST', body: await request.arrayBuffer() }));
+  },
+};`;
+
 /** A reader bound to `AudioRead` — the shape Séra's and offer-service's use. */
 const LECTEUR = `
 export default {
@@ -166,6 +175,12 @@ async function ouvrir(options: { seau?: boolean } = {}) {
         serviceBindings: { MEDIA_EFFACEMENT: { name: 'media-service', entrypoint: 'AudioEffacement' } },
       },
       {
+        name: 'deposant',
+        modules: [{ type: 'ESModule', path: 'deposant.mjs', contents: DEPOSANT }],
+        compatibilityDate: COMPAT,
+        serviceBindings: { MEDIA_DEPOT: { name: 'media-service', entrypoint: 'AudioDepot' } },
+      },
+      {
         name: 'lecteur',
         modules: [{ type: 'ESModule', path: 'lecteur.mjs', contents: LECTEUR }],
         compatibilityDate: COMPAT,
@@ -184,7 +199,12 @@ async function ouvrir(options: { seau?: boolean } = {}) {
     expect(r.status, r.texte).toBe(201);
     return r;
   };
-  const note = async (octets: Uint8Array): Promise<string> => ((await deposer('/media/audio', octets)).json as { ref: string }).ref;
+  /** A voice note enters by the private door only. */
+  const note = async (octets: Uint8Array): Promise<string> => {
+    const r = await lire((await (await mf.getWorker('deposant')).fetch('http://deposant/media/audio', { method: 'POST', body: octets } as never)) as unknown as Response);
+    expect(r.status, r.texte).toBe(201);
+    return (r.json as { ref: string }).ref;
+  };
   /** The bound caller asks to erase. `brut` sends that exact body; `chemin` defaults to the convention Shop+ uses. */
   const effacer = async (corps: unknown, o: { methode?: string; brut?: string; chemin?: string } = {}): Promise<Reponse> => {
     const methode = o.methode ?? 'POST';

@@ -222,6 +222,8 @@ function SMesProduits({ code, onCodeCleared }: { code: string; onCodeCleared: ()
       <PageTitle>{t('fournisseur.produits_titre')}</PageTitle>
       <View style={{ marginTop: 8 }}>
         <Text style={role({ f: 'IS', w: 400, s: 12.5, lh: 1.55 }, P.sub)}>{t('fournisseur.produits_intro')}</Text>
+        {/* Founder choice 5: said where he starts, in his exact words, with no amount. */}
+        <Text style={[role({ f: 'IS', w: 400, s: 12.5, lh: 1.55 }, P.sub), { marginTop: 6 }]}>{t('fournisseur.gratuit')}</Text>
       </View>
 
       {perimee && (vue.kind === 'liste' || vue.kind === 'empty') && (
@@ -379,6 +381,7 @@ function SPorteCode({ onCodeSaved }: { onCodeSaved: (code: string) => void }) {
       <PageTitle>{t('fournisseur.porte_titre')}</PageTitle>
       <View style={{ marginTop: 14 }}>
         <Banner tone="info">{t('fournisseur.code_explication')}</Banner>
+        <Text style={[role({ f: 'IS', w: 400, s: 12.5, lh: 1.55 }, P.sub), { marginTop: 8 }]}>{t('fournisseur.gratuit')}</Text>
       </View>
       <View style={{ marginTop: 16 }}>
         {/* F-06 — the phone is told this is a code: capitals, no correction. */}
@@ -1146,6 +1149,14 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
         </View>
       )}
 
+      {/* Founder choice 4 — Séra declared it lost: what happened, that she is
+          refunded, and that he has nothing to do. No act is offered. */}
+      {commande.etape === 'perdue' && (
+        <View style={{ marginTop: 10 }}>
+          <Banner tone="info">{t('fournisseur.etape_perdue')}</Banner>
+        </View>
+      )}
+
       {refusTropTard && (
         <Text style={[role({ f: 'IS', w: 600, s: 12 }, P.warnFg), { marginTop: 10 }]}>{t('fournisseur.refus_trop_tard')}</Text>
       )}
@@ -1285,6 +1296,8 @@ function CarteColis({ carte, pret, accepting, acceptEchec, photos, mediaBase, on
                   <Text style={[role({ f: 'IS', w: 600, s: 12 }, P.sub), { marginTop: 2 }]}>{t('fournisseur.colis_article_revenu')}</Text>
                 ) : a.etape === 'en_route' && a.fulfillment?.refuseePorteAt !== undefined ? (
                   <Text style={[role({ f: 'IS', w: 600, s: 12 }, P.sub), { marginTop: 2 }]}>{t('fournisseur.colis_article_refuse_porte')}</Text>
+                ) : a.etape === 'perdue' && carte.etape !== 'perdue' ? (
+                  <Text style={[role({ f: 'IS', w: 600, s: 12 }, P.sub), { marginTop: 2 }]}>{t('fournisseur.etape_perdue')}</Text>
                 ) : null}
                 <LigneRemise commande={a} />
               </View>
@@ -1395,6 +1408,12 @@ function CarteColis({ carte, pret, accepting, acceptEchec, photos, mediaBase, on
       {carte.etape === 'ramassage_refuse' && (
         <View style={{ marginTop: 12 }}>
           <Banner tone="info">{t('fournisseur.etape_ramassage_refuse')}</Banner>
+        </View>
+      )}
+
+      {carte.etape === 'perdue' && (
+        <View style={{ marginTop: 12 }}>
+          <Banner tone="info">{t('fournisseur.etape_perdue')}</Banner>
         </View>
       )}
     </Card>

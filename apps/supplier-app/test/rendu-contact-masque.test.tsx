@@ -108,7 +108,13 @@ describe('a finished order whose contact Shop+ holds back', () => {
   });
 
   it('« Signaler » stays on a returned order whose contact is held back: Shop+ finds her number itself', async () => {
-    wire(routes);
+    // Choices 14 and 16: « Signaler » is only for an order Shop+ says Séra
+    // recorded as refused by her at her door, as this one was.
+    const refuseeParElle: Route = (path) =>
+      path === '/checkout/dispatch'
+        ? { status: 200, json: { ok: true, orders: [ligne, { ...ligneRevenue, refusParAcheteuse: true }] } }
+        : null;
+    wire([refuseeParElle, ...routes]);
     const screen = await mountEcran(<SCommandesReel />);
     await screen.settle();
     await screen.press('Incidents');

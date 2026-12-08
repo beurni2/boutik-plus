@@ -108,8 +108,18 @@ export interface CourseRow {
   readonly reprendre?: string | undefined;
 }
 
+/** Founder choice 10 — one pair Séra holds: this rider never carries for this supplier. */
+export interface ExclusionRow {
+  readonly riderId: string;
+  readonly supplierId: string;
+}
+
 export interface CoursiersServicePort {
   liste(): Promise<CoursierAnswer<readonly CoursierRow[]>>;
+  /** Founder choice 10 — the pairs as Séra holds them now; a malformed row is dropped. */
+  exclusions(): Promise<CoursierAnswer<readonly ExclusionRow[]>>;
+  /** Add (`exclu`) or take away one pair. Séra answers a repeat as done. */
+  exclure(riderId: string, supplierId: string, exclu: boolean): Promise<CoursierAnswer<null>>;
   /** PURGE-ESSAI-COURSES — the board, as the founder's own `/ops/board`
    *  read gives it. Queued tasks and live assignments, nothing else. */
   courses(): Promise<CoursierAnswer<readonly CourseRow[]>>;
@@ -196,6 +206,18 @@ function reasonOf(body: unknown): string {
   if (body === null || typeof body !== 'object') return 'unknown';
   const r = (body as Record<string, unknown>)['reason'];
   return typeof r === 'string' && r !== '' ? r : 'unknown';
+}
+
+export function exclusionRows(body: unknown): readonly ExclusionRow[] {
+  const rows = body !== null && typeof body === 'object' ? (body as Record<string, unknown>)['exclusions'] : null;
+  if (!Array.isArray(rows)) return [];
+  return rows.flatMap((r): ExclusionRow[] => {
+    if (r === null || typeof r !== 'object') return [];
+    const { riderId, supplierId } = r as Record<string, unknown>;
+    return typeof riderId === 'string' && riderId !== '' && typeof supplierId === 'string' && supplierId !== ''
+      ? [{ riderId, supplierId }]
+      : [];
+  });
 }
 
 /** Defensive: this crosses the network into the only rider surface there is,
@@ -367,6 +389,9 @@ export function httpCoursiersService(
       if (codes.kind !== 'ok') return codes;
       return { kind: 'ok', value: coursierRows(roster.value, codes.value) };
     },
+    exclusions: () => call('/ops/riders/exclusions', { method: 'GET' }, exclusionRows),
+    exclure: (riderId, supplierId, exclu) =>
+      call('/ops/riders/exclusions', { method: 'POST', body: JSON.stringify({ riderId, supplierId, exclu }) }, () => null),
     async courses(): Promise<CoursierAnswer<readonly CourseRow[]>> {
       const board = await call('/ops/board', { method: 'GET' }, (b) => b);
       if (board.kind !== 'ok') return board;

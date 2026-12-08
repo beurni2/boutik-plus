@@ -52,6 +52,14 @@ export interface LivraisonRow {
    *  is then null). Shop+ sends the key only as `true`; anything else reads as
    *  not held back, and never drops the row. */
   readonly contactMasque?: true;
+  /** Founder choice 16 — TRUE only when Séra recorded this order as refused by
+   *  the buyer at her door, as Shop+ passes it on. Absent (an older Shop+) or
+   *  anything but `true` reads as not, so « Signaler » never shows on it. */
+  readonly refusParAcheteuse?: true;
+  /** The bag this order travelled in, as Shop+ knows it: one doorstep, one fault. */
+  readonly colis?: { readonly packageId: string; readonly orderIds: readonly string[] };
+  /** Choice 14 — the fault already recorded for this order's bag, and on which article. */
+  readonly signalement?: { readonly orderId: string; readonly reason: string };
 }
 
 /** Every alert class a Shop+ order object can record, by its own name. */
@@ -334,6 +342,18 @@ function readLivraisonRow(value: unknown): LivraisonRow | null {
   const remboursement = lireRemboursement(r['remboursement']);
   if (remboursement === null) return null;
   const aVerifier = lireAVerifier(r['aVerifier']);
+  // The doorstep's fields are read for « Signaler » only: one that does not
+  // read is absent, which offers no fault — never a dropped order.
+  const colis = r['colis'] as { packageId?: unknown; orderIds?: unknown } | null | undefined;
+  const colisLu = colis !== null && typeof colis === 'object' && typeof colis.packageId === 'string' && colis.packageId !== '' &&
+    Array.isArray(colis.orderIds) && colis.orderIds.every((id) => typeof id === 'string' && id !== '')
+    ? { packageId: colis.packageId, orderIds: colis.orderIds as string[] }
+    : undefined;
+  const sig = r['signalement'] as { orderId?: unknown; reason?: unknown } | null | undefined;
+  const signalement = sig !== null && typeof sig === 'object' && typeof sig.orderId === 'string' && sig.orderId !== '' &&
+    typeof sig.reason === 'string' && sig.reason !== ''
+    ? { orderId: sig.orderId, reason: sig.reason }
+    : undefined;
   return {
     orderId: r['orderId'],
     state: r['state'],
@@ -344,6 +364,9 @@ function readLivraisonRow(value: unknown): LivraisonRow | null {
     ...(remboursement !== undefined ? { remboursement } : {}),
     ...(aVerifier !== undefined ? { aVerifier } : {}),
     ...(r['contactMasque'] === true ? { contactMasque: true as const } : {}),
+    ...(r['refusParAcheteuse'] === true ? { refusParAcheteuse: true as const } : {}),
+    ...(colisLu !== undefined ? { colis: colisLu } : {}),
+    ...(signalement !== undefined ? { signalement } : {}),
   };
 }
 
@@ -437,7 +460,12 @@ export type RefusResult =
    *  just chosen is a DIFFERENT one. Its own outcome because the console must
    *  not call it « pas de réponse »: nothing was lost, something was refused,
    *  and the operator needs to know which. */
-  | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' | 'sans_contact' | 'deja_note' };
+  | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' | 'sans_contact' | 'deja_note' | 'deja_colis' | 'pas_refus_acheteuse' };
+
+/** Founder choice 16 — « Annuler ce signalement »: cancelled (or nothing left to cancel), or not. */
+export type AnnulationResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' };
 
 /**
  * RESTAURATION-TRACE-3 — « Renvoyer à Séra ». Shop+'s answers, each read for
@@ -460,6 +488,8 @@ export type RenvoiSeraResult =
  */
 export interface RefusServicePort {
   signalerRefus(cleC: string, orderId: string, motif: MotifRefus): Promise<RefusResult>;
+  /** Take back the fault recorded on THIS article of the bag (the one the row's `signalement` names). */
+  annulerSignalement(cleC: string, orderId: string): Promise<AnnulationResult>;
   renvoyerASera(cleC: string, orderId: string, commandId: string): Promise<RenvoiSeraResult>;
 }
 
@@ -488,6 +518,14 @@ export function resolveRefusService(): RefusServicePort | null {
         return { ok: false, reason: 'unreachable' };
       }
       if (res.status === 401) return { ok: false, reason: 'bad_key' };
+      // Choices 14 and 16 — Shop+'s two named answers about the doorstep: a fault
+      // already recorded for this bag, and an order Séra did not record as
+      // refused by her. Each is said; neither is « no answer ».
+      if (res.status === 409 || res.status === 422) {
+        const raison = ((await res.json().catch(() => null)) as { reason?: unknown } | null)?.reason;
+        if (res.status === 409 && raison === 'already_recorded_for_package') return { ok: false, reason: 'deja_colis' };
+        if (res.status === 422 && raison === 'not_refused_by_buyer') return { ok: false, reason: 'pas_refus_acheteuse' };
+      }
       // 422 IS THE ROUTE'S « THIS ORDER HAS NO USABLE NUMBER » — both of its
       // reasons (`no_contact_on_order`, `phone_not_keyable`) mean the same
       // thing to a console: there is nobody to key a ladder to, retrying will
@@ -504,6 +542,27 @@ export function resolveRefusService(): RefusServicePort | null {
       if (res.status === 409) return { ok: false, reason: 'deja_note' };
       if (!res.ok) return { ok: false, reason: 'unreachable' };
       return { ok: true };
+    },
+
+    async annulerSignalement(cleC: string, orderId: string): Promise<AnnulationResult> {
+      let res: Response;
+      try {
+        res = await fetchBorne(`${trimmed}/checkout/dispatch/${encodeURIComponent(orderId)}/refusal/cancel`, {
+          method: 'POST',
+          headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${cleC}` },
+          body: JSON.stringify({}),
+        }, DISPATCH_TIMEOUT_MS);
+      } catch {
+        return { ok: false, reason: 'unreachable' };
+      }
+      if (res.status === 401) return { ok: false, reason: 'bad_key' };
+      const corps = (await res.json().catch(() => null)) as { ok?: unknown; cancelled?: unknown; reason?: unknown } | null;
+      // Cancelled now, or a replay of a cancel already done (`replay: true`):
+      // the same truth. `cancelled` names the reason that was taken back.
+      if (res.status === 200 && corps?.ok === true && typeof corps.cancelled === 'string') return { ok: true };
+      // Nothing recorded any more: already taken back.
+      if (res.status === 404 && corps?.reason === 'nothing_recorded') return { ok: true };
+      return { ok: false, reason: 'unreachable' };
     },
 
     async renvoyerASera(cleC: string, orderId: string, commandId: string): Promise<RenvoiSeraResult> {

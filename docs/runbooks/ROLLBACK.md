@@ -29,6 +29,15 @@ A rollback to the floor never breaks anything: if something broke, the floor wou
 - **Cancel after « prêt ».** « Annuler et rembourser » after « prêt », until the handover; at the floor, a cancel after « prêt » is refused again.
 - **The supplier's pages.** Long lists come a page at a time; at the floor, they come in one piece.
 - **Retiring an order that went through « prêt ».** Below batch 22, or from a console page older than batch 22 (an old tab still open), « Retirer cette commande » retires the order without erasing the photo taken at « prêt »: the photo then stays stored with nothing pointing to it. So after a rollback below batch 22, do not retire orders that went through « prêt » until the service moves forward again, and reload the console after each release before you retire one.
+- **A parcel Séra declared lost.** Below batch 23, the offer service does not accept Shop+'s message that a parcel is lost, so Shop+ keeps it and sends it again once the service moves forward. Until then the supplier's order stays open, and the one-order limit counts it as open.
+- **A lost parcel on an older supplier page.** A supplier page older than batch 23 hides an order Séra declared lost. It shows again once the page moves forward. Nothing is taken from him.
+- **A lost parcel on an older console.** A console page older than batch 23 (an old tab still open, or a console rolled back below it) shows an order Séra declared lost under « En route », as if it were still on the road. Its « Retirer cette commande » then really retires it, from your screen and the supplier's. Lost marks start only once Shop+ is on batch 23, so this can only happen with an old console tab still open or a console rolled back below batch 23. Reload the console before you retire an « En route » order.
+- **Admitting a supplier by name.** Below batch 23, the offer service refuses the console's « Créer le code » (the name with its one-time command number), and the console says the creation did not pass. Admit new suppliers again once the service moves forward.
+- **The one-order limit.** Batch 23 stores a supplier's one place under a new name, and a release below it does not read that name. This only matters while the limit is switched on: it shipped switched off in batch 21 and has never been on.
+
+### What pauses at the media floor
+
+- **Voice notes from an older Shop+.** From batch 23 the media service takes voice notes only through the private door Shop+ uses since its batch 22 release. A Shop+ rolled back below its batch 22 release would send them to the old public door, which no longer answers: the sale still goes through, but the rider gets no spoken directions. So Shop+ is never rolled back below its batch 22 release while this media release is live.
 
 ### A change to stored records ships in two releases, the reader first
 

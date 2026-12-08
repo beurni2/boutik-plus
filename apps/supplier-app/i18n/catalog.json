@@ -1872,6 +1872,12 @@
     "screenClass": "general"
   },
   {
+    "key": "fournisseur.gratuit",
+    "fr": "Être sur Boutik+ ne vous coûte rien. Boutik+ et Shop+ ne gagnent que quand votre produit est vendu.",
+    "register": "money",
+    "screenClass": "general"
+  },
+  {
     "key": "fournisseur.code_libelle",
     "fr": "Votre code",
     "register": "neutral",
@@ -2494,6 +2500,42 @@
     "fr": "Retour",
     "register": "neutral",
     "screenClass": "label"
+  },
+  {
+    "key": "refus.deja_colis",
+    "fr": "Déjà noté pour ce colis.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "refus.note_colis",
+    "fr": "Noté pour ce colis : {motif}.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "refus.annuler",
+    "fr": "Annuler ce signalement",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "refus.annule",
+    "fr": "Signalement annulé. Il ne compte plus contre elle.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "refus.annuler_echec",
+    "fr": "Pas de réponse. Réessayez : annuler deux fois ne change rien.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "refus.pas_refus_acheteuse",
+    "fr": "Séra n'a pas noté de refus de la cliente sur cette commande. Rien n'a été noté.",
+    "register": "neutral",
+    "screenClass": "status"
   },
   {
     "key": "comptes.titre",
@@ -3426,6 +3468,72 @@
     "screenClass": "status"
   },
   {
+    "key": "coursiers.exclu_titre",
+    "fr": "Ne porte jamais pour ce fournisseur",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "coursiers.exclu_sens",
+    "fr": "Séra ne donne jamais à ce coursier une course de ce fournisseur.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "coursiers.exclu_ligne",
+    "fr": "{coursier} ne porte jamais pour {fournisseur}",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.exclu_ajouter",
+    "fr": "Ajouter",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "coursiers.exclu_retirer",
+    "fr": "Retirer",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "coursiers.exclu_vide",
+    "fr": "Aucun pour l'instant.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.exclu_ajoute",
+    "fr": "C'est noté. Séra ne lui donnera plus de course de ce fournisseur.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.exclu_retire",
+    "fr": "Retiré. Ce coursier peut de nouveau porter pour ce fournisseur.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.exclu_sans_liste",
+    "fr": "Pas de liste ici : votre clé n'est pas enregistrée sur cet appareil. Vous pouvez l'entrer dans l'onglet Opérations.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.exclu_liste_echec",
+    "fr": "On n'a pas pu lire la liste. Réessayez.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.id_retire",
+    "fr": "Cet identifiant a déjà servi à un coursier retiré. Choisissez-en un autre.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
     "key": "coursiers.pas_relie",
     "fr": "Cette console n'est pas reliée à Séra.",
     "register": "neutral",
@@ -3960,6 +4068,12 @@
     "screenClass": "status"
   },
   {
+    "key": "commandes.perdue_ligne",
+    "fr": "Séra a déclaré ce colis perdu. L'acheteuse est remboursée.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
     "key": "commandes.lecture_partielle",
     "fr": "Une partie des informations n’a pas pu être lue. Chaque commande est rangée d’après votre carnet.",
     "register": "neutral",
@@ -4304,6 +4418,12 @@
   {
     "key": "confier.confier_refuse",
     "fr": "Ce coursier n’est plus libre. Choisissez-en un autre.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "confier.coursier_exclu",
+    "fr": "Ce coursier ne peut pas prendre les colis de ce fournisseur. Choisissez un autre coursier.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -5040,6 +5160,30 @@
     "screenClass": "status"
   },
   {
+    "key": "operations.cartes_restees_titre",
+    "fr": "Cartes restées sans fournisseur",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "operations.cartes_restees_sens",
+    "fr": "Ce fournisseur n'est plus sur Boutik+. Sa carte garde encore son nom et son numéro.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "operations.carte_effacer",
+    "fr": "Effacer cette carte",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "operations.carte_effacee",
+    "fr": "Carte effacée. Son nom et son numéro ne sont plus ici.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
     "key": "operations.supprimer_def_partiel",
     "fr": "Les produits sont effacés, mais le fournisseur est resté. Appuyez encore pour l'enlever.",
     "register": "neutral",
@@ -5139,6 +5283,12 @@
     "key": "fournisseur.etape_refusee_porte",
     "fr": "Le client l'a refusé à la porte. Le coursier vous le ramène.",
     "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "fournisseur.etape_perdue",
+    "fr": "Séra a déclaré ce colis perdu. L'acheteuse est remboursée. Vous n'avez rien à faire.",
+    "register": "money",
     "screenClass": "status"
   },
   {
@@ -6520,5 +6670,47 @@
     "fr": "Séra garde ce message et le renvoie.",
     "register": "neutral",
     "screenClass": "status"
+  },
+  {
+    "key": "alertes.titre_autre_compte",
+    "fr": "Paiement à la porte venu d'un autre compte que prévu",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "alertes.autre_compte_depuis",
+    "fr": "Reçu et refusé par Séra {quand}, heure de Ouagadougou.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "alertes.argent_autre_compte",
+    "fr": "Séra n'a pas compté ce paiement pour cette commande.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "alertes.suite_autre_compte",
+    "fr": "Vérifiez avec le service de paiement si la cliente a payé.",
+    "register": "money",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "alertes.titre_annulee_scellee",
+    "fr": "Commande annulée, mais un coursier a déjà le colis",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "alertes.annulee_scellee_depuis",
+    "fr": "Annulation reçue par Séra {quand}, heure de Ouagadougou.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "alertes.suite_annulee_scellee",
+    "fr": "Appelez le coursier : le colis doit revenir chez le vendeur.",
+    "register": "neutral",
+    "screenClass": "instruction"
   }
 ]

@@ -18,7 +18,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
  * Both Workers are the REAL bundles on workerd: this service's
  * `dist/worker/worker.mjs` (built by `pretest`), and media-service's
  * deployed entry built here the same way its `bundle:worker` builds it, with
- * an R2 binding. The note is put in through media's own upload door.
+ * an R2 binding. The note is put in through media's own private voice door
+ * (`AudioDepot`, reached over a binding, as Shop+ reaches it); the photograph
+ * through its upload door.
  */
 
 const OFFER = 'dist/worker/worker.mjs';
@@ -26,6 +28,14 @@ const MEDIA_DIR = fileURLToPath(new URL('../../media-service/', import.meta.url)
 const OPS = 'test-fulfillment-ops-secret-b7';
 const WRITE = 'test-media-write-secret-b7';
 const LIMITE = 30_000;
+/** Shop+'s side of the voice door: a bound caller, no URL and no key. */
+const DEPOSANT = `
+export default {
+  async fetch(request, env) {
+    const u = new URL(request.url);
+    return env.MEDIA_DEPOT.fetch(new Request('https://media' + u.pathname, { method: request.method, body: await request.arrayBuffer() }));
+  },
+};`;
 
 const webmNote = (): Uint8Array => {
   const b = new Uint8Array(68).fill(0x42);
@@ -87,6 +97,12 @@ beforeAll(async () => {
         r2Buckets: { BUCKET: 'repere-audio-bucket' },
         bindings: { MEDIA_WRITE_SECRET: WRITE },
       },
+      {
+        name: 'deposant',
+        modules: [{ type: 'ESModule', path: 'deposant.mjs', contents: DEPOSANT }],
+        compatibilityDate: '2025-07-05',
+        serviceBindings: { MEDIA_DEPOT: { name: 'media-service', entrypoint: 'AudioDepot' } },
+      },
     ],
   });
   await mf.ready;
@@ -107,8 +123,10 @@ afterAll(async () => {
 });
 
 const deposer = async (path: string, bytes: Uint8Array): Promise<string> => {
-  const media = await mf.getWorker('media-service');
-  const res = (await media.fetch(`http://media${path}`, { method: 'POST', headers: { 'X-Write-Key': WRITE }, body: bytes })) as unknown as Response;
+  // A voice note enters only by the private door; a photograph by the keyed upload door.
+  const res = (path === '/media/audio'
+    ? await (await mf.getWorker('deposant')).fetch(`http://deposant${path}`, { method: 'POST', body: bytes })
+    : await (await mf.getWorker('media-service')).fetch(`http://media${path}`, { method: 'POST', headers: { 'X-Write-Key': WRITE }, body: bytes })) as unknown as Response;
   expect(res.status).toBe(201);
   return ((await res.json()) as { ref: string }).ref;
 };

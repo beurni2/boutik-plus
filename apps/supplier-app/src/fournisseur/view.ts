@@ -59,7 +59,12 @@ export type EtapeCommande =
    * Terminal: the order is cancelled, the buyer refunded, the colis stays with
    * him — so no « en route », and no return code to type (it never left).
    */
-  | 'ramassage_refuse';
+  | 'ramassage_refuse'
+  /**
+   * Founder choice 4 — Séra declared the parcel lost. Terminal: the buyer is
+   * refunded, nothing is taken from him, and there is nothing for him to do.
+   */
+  | 'perdue';
 
 /**
  * BOUTIK-SUIVI — the three screens the founder asked for, as data. A zone is
@@ -79,6 +84,7 @@ const ZONE_DE: Record<EtapeCommande, ZoneCommandes> = {
   refusee: 'livrees',
   annulee: 'livrees',
   ramassage_refuse: 'livrees',
+  perdue: 'livrees',
 };
 
 /** Each zone's own empty sentence — « rien à faire » and « rien en route »
@@ -153,6 +159,8 @@ export function etapeOf(row: CommandeRow): EtapeCommande {
   // The rider's refusal at pickup ends it AFTER his handover check: it outranks
   // the handover, or the card would say the rider has the colis forever.
   if (row.fulfillment?.pickupRefusedAt !== undefined) return 'ramassage_refuse';
+  // Séra's declaration ends the road it was on: never « en route » again.
+  if (row.fulfillment?.lostAt !== undefined) return 'perdue';
   if (row.fulfillment?.deliveredAt !== undefined) return 'livree';
   // A return ends the road after the handover, as a delivery does: the
   // colis is back in his hands, and « en route » would be a lie.
@@ -202,11 +210,11 @@ export function modeVisible(etape: EtapeCommande): boolean {
 }
 
 const ETAPE_RANK: Record<EtapeCommande, number> = {
-  a_accepter: 0, a_preparer: 1, prete: 2, en_route: 3, livree: 4, retournee: 4, refusee: 4, annulee: 4, ramassage_refuse: 4,
+  a_accepter: 0, a_preparer: 1, prete: 2, en_route: 3, livree: 4, retournee: 4, refusee: 4, annulee: 4, ramassage_refuse: 4, perdue: 4,
 };
 
 /** Rows that need no act read as an archive — newest first. */
-const ARCHIVE: readonly EtapeCommande[] = ['prete', 'en_route', 'livree', 'retournee', 'refusee', 'annulee', 'ramassage_refuse'];
+const ARCHIVE: readonly EtapeCommande[] = ['prete', 'en_route', 'livree', 'retournee', 'refusee', 'annulee', 'ramassage_refuse', 'perdue'];
 
 /** REMBOURSABLE-1 — the steps that end an article OFF the road (his refusal,
  *  the founder's cancel, the rider's refusal at pickup): a colis's step is read
@@ -226,7 +234,11 @@ export function etapeDuColis(articles: readonly CommandeVue[]): EtapeCommande {
   }
   const min = Math.min(...vivants.map((a) => ETAPE_RANK[a.etape]));
   const au = vivants.filter((a) => ETAPE_RANK[a.etape] === min).map((a) => a.etape);
-  if (min === ETAPE_RANK.livree) return vivants.some((a) => a.etape === 'retournee') ? 'retournee' : 'livree';
+  if (min === ETAPE_RANK.livree) {
+    // A bag Séra declared lost says so, never « livré ».
+    if (vivants.some((a) => a.etape === 'perdue')) return 'perdue';
+    return vivants.some((a) => a.etape === 'retournee') ? 'retournee' : 'livree';
+  }
   return au[0]!;
 }
 

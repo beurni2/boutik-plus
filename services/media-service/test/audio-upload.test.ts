@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import worker, { AUDIO_UPLOAD_PATH } from '../worker/index.js';
+import worker, { AUDIO_UPLOAD_PATH, handleAudioDepot } from '../worker/index.js';
 import { isOpaqueMediaKey } from '../src/media-key.js';
 import { AUDIO_MAX_BYTES, AUDIO_MAX_SECONDS, ProductMediaService, sniffAudio } from '../src/media.js';
 import { resolveMediaStore } from '../src/media-store.js';
@@ -11,8 +11,9 @@ import type { R2BucketLike, R2ObjectBodyLike } from '../src/media-store.js';
  * What matters: the TYPE comes from magic bytes, never a claim (WebM's EBML
  * head, Ogg's capture pattern, the MP4 family's ftyp); the byte ceiling is the
  * wall for the containers that carry no cheap clock; the MP4 family's clock IS
- * read and bounded; the same write gate stands in front; and a stored note
- * reads back through the voice-note door (never the open read) with the DERIVED content type —
+ * read and bounded; a note enters by the private door a binding reaches
+ * (`AudioDepot`), never the public URL; and a stored note reads back through
+ * the voice-note door (never the open read) with the DERIVED content type —
  * the whole road the founder's Commandes player will drive.
  */
 
@@ -136,20 +137,21 @@ describe('uploadAudio — every refusal named, the MP4 clock bounded, WebM/Ogg o
   });
 });
 
-describe('POST /media/audio — the deployed door, gate first, then the whole read-back road', () => {
-  it('no key and a wrong key are the uniform 401 — nothing reaches the bucket', async () => {
+describe('POST /media/audio — the private door, then the whole read-back road', () => {
+  it('the public URL: no key and a wrong key are the uniform 401, the write key finds no voice door — nothing reaches the bucket', async () => {
     const { bucket, objects } = stubBucket();
     const env = { BUCKET: bucket, MEDIA_WRITE_SECRET: SECRET };
     expect((await worker.fetch(audioReq(webmNote()), env)).status).toBe(401);
     expect((await worker.fetch(audioReq(webmNote(), { 'X-Write-Key': 'wrong' }), env)).status).toBe(401);
+    expect((await worker.fetch(audioReq(webmNote(), { 'X-Write-Key': SECRET }), env)).status).toBe(404);
     expect(objects.size).toBe(0);
   });
 
-  it('SEAM: a keyed WebM note stores 201 {ref}; the open read refuses it, and only the voice-note door serves the very bytes back as audio/webm', async () => {
+  it('SEAM: a WebM note through the private door stores 201 {ref}; the open read refuses it, and only the voice-note door serves the very bytes back as audio/webm', async () => {
     const { bucket } = stubBucket();
     const env = { BUCKET: bucket, MEDIA_WRITE_SECRET: SECRET };
     const note = webmNote(200);
-    const res = await worker.fetch(audioReq(note, { 'X-Write-Key': SECRET }), env);
+    const res = await handleAudioDepot(audioReq(note), env);
     expect(res.status).toBe(201);
     const body = (await res.json()) as { ref: string; contentType: string; durationSeconds: number | null; byteLength: number };
     expect(isOpaqueMediaKey(body.ref)).toBe(true);
@@ -173,7 +175,7 @@ describe('POST /media/audio — the deployed door, gate first, then the whole re
   it('a refusal names its reason on the wire — a photo at the audio door', async () => {
     const { bucket } = stubBucket();
     const env = { BUCKET: bucket, MEDIA_WRITE_SECRET: SECRET };
-    const res = await worker.fetch(audioReq(jpeg(), { 'X-Write-Key': SECRET }), env);
+    const res = await handleAudioDepot(audioReq(jpeg()), env);
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: 'rejected', reason: 'unsupported_type' });
   });
