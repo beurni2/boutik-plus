@@ -28,6 +28,7 @@ A rollback to the floor never breaks anything: if something broke, the floor wou
 - **No photo, not on sale.** A product with no photo is kept off sale; at the floor, it is not held back.
 - **Cancel after « prêt ».** « Annuler et rembourser » after « prêt », until the handover; at the floor, a cancel after « prêt » is refused again.
 - **The supplier's pages.** Long lists come a page at a time; at the floor, they come in one piece.
+- **Retiring an order that went through « prêt ».** Below batch 22, or from a console page older than batch 22 (an old tab still open), « Retirer cette commande » retires the order without erasing the photo taken at « prêt »: the photo then stays stored with nothing pointing to it. So after a rollback below batch 22, do not retire orders that went through « prêt » until the service moves forward again, and reload the console after each release before you retire one.
 
 ### A change to stored records ships in two releases, the reader first
 
