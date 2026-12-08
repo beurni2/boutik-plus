@@ -709,7 +709,6 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared }: {
       // 1. the fresh short-TTL challenge — fetched at SEND, not at choice,
       //    so the whole act sits inside one 10-minute window.
       const ch = await service.challenge(code, commande.orderId);
-      if (ch.ok) (globalThis as { __fuite?: string }).__fuite = ch.challenge;
       if (!ch.ok) {
         issue = pretIssue(commande.orderId, { ok: false, reason: ch.reason === 'unreachable' ? 'unreachable' : ch.reason }, previewUri);
       } else {
