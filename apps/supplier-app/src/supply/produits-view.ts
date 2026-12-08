@@ -111,6 +111,8 @@ export function hiddenSentence(reason: HiddenReason): string {
     case 'no_photo':
       // PAS DE PHOTO, PAS EN VENTE — the cause, and that a photo brings it back.
       return 'produits.pas_de_photo';
+    case 'looks_like_phone':
+      return 'produits.nom_numero';
     default:
       // `raison_inconnue`, and any text the inventory road carries that this
       // console does not know: the one fact true of every hidden offer —

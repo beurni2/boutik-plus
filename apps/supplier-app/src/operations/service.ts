@@ -139,7 +139,11 @@ export type RelanceResult =
  * the founder asked for, and it is true in both cases.
  */
 export type RetraitResult =
-  | { readonly ok: true }
+  /** `refs` — the « prêt » photograph the book let go with this order and
+   *  cannot destroy itself (it holds no photo key); the console destroys it.
+   *  Empty when there was none, or when another article of the parcel still
+   *  names it. */
+  | { readonly ok: true; readonly refs: readonly string[] }
   /** REMBOURSABLE-1 (F-37) — `refus_en_attente`: a refund notice for this
    *  order has not reached Shop+ yet, and retiring it now would lose it. The
    *  book refuses by name; the row stays and he can try again shortly.
@@ -891,7 +895,9 @@ export function resolveOperationsService(): OperationsServicePort | null {
       // Anything else non-2xx is « we do not know that it happened » — the row
       // stays on the board and he can ask again. Never a cheerful default.
       if (!res.ok) return { ok: false, reason: 'unreachable' };
-      return { ok: true };
+      const b = (await res.json().catch(() => null)) as { refs?: unknown } | null;
+      const refs = Array.isArray(b?.refs) ? b.refs.filter((x): x is string => typeof x === 'string' && x.startsWith('media/')) : [];
+      return { ok: true, refs };
     },
 
     async annulerCommande(opsKey: string, orderId: string): Promise<AnnulerResult> {

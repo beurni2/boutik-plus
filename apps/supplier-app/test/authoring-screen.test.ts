@@ -180,7 +180,9 @@ describe('THE INTERCEPTOR — the real publish, and the frozen rules never reach
   });
 
   it('ids are minted once per attempt via retainIdentity — a retry cannot create a second product', () => {
-    expect(lister).toMatch(/identity\.current = retainIdentity\(identity\.current, mintCommandId\)/);
+    // PIN EVOLVED (batch 22): the ids live in the shell's listing session, so a trip
+    // to the Studio after a lost answer asks for the SAME product again.
+    expect(lister).toMatch(/const identity = retainIdentity\(session\.current\.identity \?\? null, mintCommandId\);\s*session\.current\.identity = identity;/);
     expect(lister).not.toMatch(/commandId: mintCommandId\(\)/);
   });
 
@@ -255,7 +257,8 @@ describe('PHOTOGRAPHS — honest all the way through', () => {
 
   it('completion retries ONLY the failed roles and attaches with a STABLE command id (idempotent)', () => {
     expect(lister).toMatch(/u\.ok \? u : uploadRole\(mediaService, sourceOf\(kept\)\)/);
-    expect(lister).toMatch(/commandId: `\$\{identity\.current\.commandId\}-assets`/);
+    // PIN EVOLVED (batch 22): the same stable id, read from the shell's session.
+    expect(lister).toMatch(/commandId: `\$\{identity\.commandId\}-assets`/);
   });
 
   it('the ASSIGNED hero is cropped square + vertical AT PUBLISH — once, from the master\'s own dimensions', () => {

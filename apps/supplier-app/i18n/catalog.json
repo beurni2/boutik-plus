@@ -774,6 +774,12 @@
     "screenClass": "label"
   },
   {
+    "key": "publier.nom_numero",
+    "fr": "Les revendeuses ne verront pas ce nom : il ressemble à un numéro de téléphone.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
     "key": "publier.champ_code",
     "fr": "Code produit",
     "register": "neutral",
@@ -992,6 +998,12 @@
   {
     "key": "produits.pas_de_photo",
     "fr": "Pas de photo : les revendeuses ne voient pas cette offre. Elle revient en ligne dès que vous ajoutez une photo.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "produits.nom_numero",
+    "fr": "Les revendeuses ne voient pas ce produit : son nom ressemble à un numéro de téléphone.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -2172,6 +2184,12 @@
     "screenClass": "status"
   },
   {
+    "key": "fournisseur.produit_nom_numero",
+    "fr": "Les revendeuses ne le voient pas : son nom ressemble à un numéro de téléphone.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
     "key": "fournisseur.onglet_en_route",
     "fr": "En route",
     "register": "neutral",
@@ -2180,6 +2198,12 @@
   {
     "key": "fournisseur.onglet_livrees",
     "fr": "Livré",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.deconnexion",
+    "fr": "Me déconnecter",
     "register": "neutral",
     "screenClass": "label"
   },
@@ -3960,6 +3984,12 @@
     "screenClass": "status"
   },
   {
+    "key": "commandes.annuler_question_colis",
+    "fr": "Cet article sera remboursé en entier à la cliente. Le coursier ne le prendra pas : il reste chez le fournisseur. Le reste du colis part comme prévu. On ne peut pas revenir en arrière.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
     "key": "commandes.annuler_garder",
     "fr": "Garder la commande",
     "register": "neutral",
@@ -5180,6 +5210,12 @@
   {
     "key": "fournisseur.colis_article_annule",
     "fr": "Annulé par Boutik+. Le client sera remboursé.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "fournisseur.colis_article_annule_pret",
+    "fr": "Annulé par Boutik+. Le client sera remboursé. Sortez cet article du colis et gardez-le chez vous.",
     "register": "money",
     "screenClass": "status"
   },

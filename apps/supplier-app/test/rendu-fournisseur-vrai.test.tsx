@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, type ReactTestInstance } from 'react-test-renderer';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route, type Screen } from './rendu';
 import { armerSelecteur, desarmerSelecteur, ouvertures } from './doubles/expo-image-picker';
 import { armerManipulateur } from './doubles/expo-image-manipulator';
@@ -8,6 +8,15 @@ import { FournisseurApp } from '../src/fournisseur/FournisseurApp';
 import { formatF } from '../src/v2/money';
 import { bytesToBase64 } from '../src/studio/normalization';
 import { t } from '../src/i18n';
+
+// The supplier page loads its « prêt » flow the first time a photo is chosen
+// (src/fournisseur/pret-flux.ts), as a browser fetches that file once. It is
+// loaded here first, the real module, so each press below settles on the
+// screen rather than on the test runner's first transform of that file. The
+// cold load itself is walked in rendu-fournisseur-flux-pret.test.tsx.
+beforeAll(async () => {
+  await import('../src/fournisseur/pret-flux');
+});
 
 /**
  * ═══ RENDU-RÉEL — FOURNISSEUR-VRAI-1: the supplier's app tells the truth and lets him in ═══

@@ -1648,6 +1648,11 @@ export class FulfillmentDO {
       ) {
         return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
       }
+      // A card belongs to a supplier this book knows (a row, cut off or not):
+      // a card with no row is a phone number no erase could ever reach.
+      if ((await this.state.storage.get(`${SUPPLIERCODE_PREFIX}${supplierId}`)) === undefined) {
+        return Response.json({ ok: false, reason: 'inconnu' }, { status: 409 });
+      }
       // Phone may be '' — a name without a number is a valid card (the call
       // button then shows its honest « numéro non renseigné » state).
       await this.state.storage.put(`${SUPPLIERCONTACT_PREFIX}${supplierId}`, {
@@ -1757,7 +1762,14 @@ export class FulfillmentDO {
         return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
       }
       const existing = await this.state.storage.get<{ hash?: string }>(`${SUPPLIERCODE_PREFIX}${supplierId}`);
-      if (existing === undefined) return Response.json({ ok: true, status: 'absent' });
+      if (existing === undefined) {
+        // A card an older release left with no row behind it is still his
+        // number: it goes too.
+        const carte = `${SUPPLIERCONTACT_PREFIX}${supplierId}`;
+        if ((await this.state.storage.get(carte)) === undefined) return Response.json({ ok: true, status: 'absent' });
+        await this.state.storage.delete(carte);
+        return Response.json({ ok: true, status: 'carte_effacee' });
+      }
       if (existing.hash !== undefined) await this.state.storage.delete(`${CODEHASH_PREFIX}${existing.hash}`);
       // His contact card (name + phone) goes in the SAME delete as his row: one
       // write, so the console can never keep his number for a supplier who is gone.
@@ -1785,6 +1797,8 @@ export class FulfillmentDO {
         connu: row !== undefined,
         coupe: row?.revokedAt !== undefined,
         aDesCommandes,
+        // A card with no row (left by an older release): the erase still takes it.
+        carte: row === undefined && (await this.state.storage.get(`${SUPPLIERCONTACT_PREFIX}${supplierId}`)) !== undefined,
       });
     }
 
@@ -2157,14 +2171,11 @@ export class FulfillmentDO {
         if (!(await this.ecrireAvecMessages(orderId, 'storefront', {}, [['rejected', existing.refusedAt]]))) return pasSauve();
         return Response.json({ ok: true, status: 'already_refused', refusedAt: existing.refusedAt });
       }
-      // After « prêt », a parcel of several articles keeps today's rule: the
-      // founder's cancel of one of its articles completes in a later release.
-      if ((order.colis?.orderIds.length ?? 0) > 1 && (await this.state.storage.get(`${READY_PREFIX}${orderId}`)) !== undefined) {
-        return Response.json({ ok: false, reason: 'already_ready' }, { status: 409 });
-      }
       // Batch 21 choice 3: after « prêt » too, until the supplier hands the
       // parcel to a rider at his stall. From that handover on it is on Séra's
-      // road, and « Le coursier ne revient pas » is the way back.
+      // road, and « Le coursier ne revient pas » is the way back. One article
+      // of a parcel of several takes the same road: it stays at the stall
+      // (the stall check below refuses it), and the rest of the parcel goes.
       const route = [HANDOVER_PREFIX, PICKUP_REFUS_PREFIX, LIVRAISON_PREFIX, PORTE_REFUS_PREFIX, RETOUR_PREFIX];
       if ((await this.lireParCles(route.map((p) => `${p}${orderId}`))).size > 0) {
         return Response.json({ ok: false, reason: 'remis_au_coursier' }, { status: 409 });
@@ -2798,11 +2809,31 @@ export class FulfillmentDO {
       // all — the « ONE WRITE, NOT TWO » law this repo already lives by. A
       // half-purged order (record gone, marks stranded) would be invisible
       // and un-retirable, the disappearance family.
+      /**
+       * THE « PRÊT » PHOTOGRAPH LEAVES WITH ITS ORDER. Its only name in this
+       * book is the readiness row deleted below, and this Worker holds no
+       * photo key: so the answer hands it to the console, which destroys it
+       * (the `refs` road « Effacer le fournisseur » already takes). A parcel
+       * of several shares one photograph: it is handed back only when no
+       * other article still on the book names it.
+       */
+      // Read tolerantly: the retire is the road that clears a stored row, so a
+      // row that names no photograph hands none back and never stops it.
+      const pret = await this.state.storage.get<ReadinessRecord>(`${READY_PREFIX}${orderId}`);
+      const refs: string[] = [];
+      const ref = pret?.confirmation?.photoRef?.ref;
+      if (typeof ref === 'string') {
+        const autres = (existing?.colis?.orderIds ?? []).filter((id) => id !== orderId);
+        const partagee = [...(await this.lireParCles(autres.map((id) => `${READY_PREFIX}${id}`))).values()]
+          .some((r) => (r as ReadinessRecord).confirmation?.photoRef?.ref === ref);
+        if (!partagee) refs.push(ref);
+      }
       await this.state.storage.delete(keys);
       if (existing === undefined) {
         return Response.json({ ok: true, status: 'inconnu' });
       }
-      return Response.json({ ok: true, status: 'retire', orderId });
+      // `refs` only when there is a photograph: every other answer stays byte for byte what it was.
+      return Response.json({ ok: true, status: 'retire', orderId, ...(refs.length > 0 ? { refs } : {}) });
     }
 
     return Response.json({ error: 'not_found' }, { status: 404 });

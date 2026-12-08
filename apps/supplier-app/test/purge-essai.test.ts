@@ -50,7 +50,7 @@ describe('the retire port — the exact bytes the console puts on the wire', () 
     vi.stubEnv('EXPO_PUBLIC_OFFER_BASE', 'https://offer.example');
     const spy = stubFetch(async () => new Response(JSON.stringify({ ok: true, status: 'retire' })));
     const res = await resolveOperationsService()!.retirerCommande('cle-ops', 'ord-7');
-    expect(res).toEqual({ ok: true });
+    expect(res).toEqual({ ok: true, refs: [] });
     const [url, init] = spy.mock.calls[0]!;
     expect(url).toBe('https://offer.example/fulfillment/order/retirer');
     expect(init?.method).toBe('POST');
@@ -100,7 +100,7 @@ describe('two taps, and the second one is checked by value', () => {
   });
 
   it('a failure is KEYED to its own order and asks the board for the truth only on success', () => {
-    const ok = retraitSettled('ord-1', { ok: true });
+    const ok = retraitSettled('ord-1', { ok: true, refs: [] });
     expect(ok.then, 'the row leaves only when the BOOK says so').toBe('refresh');
     const echec = retraitSettled('ord-1', { ok: false, reason: 'unreachable' });
     expect(echec.then).toBe('none');

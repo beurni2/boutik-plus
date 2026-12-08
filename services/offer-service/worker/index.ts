@@ -104,8 +104,18 @@ async function effacerFournisseur(request: Request, env: Env): Promise<Response>
     new Request('https://do/supplier/effacable', { method: 'POST', body: JSON.stringify({ supplierId }) }),
   );
   const faits = (await faitsRes.json().catch(() => null)) as
-    | { connu?: boolean; coupe?: boolean; aDesCommandes?: boolean }
+    | { connu?: boolean; coupe?: boolean; aDesCommandes?: boolean; carte?: boolean }
     | null;
+  if (faits !== null && faits.connu !== true && faits.carte === true && faits.aDesCommandes !== true) {
+    // A contact card an older release left with no supplier row: no catalogue
+    // or row is left to erase, only his name and number — taken here.
+    if (etape === 'verifier') return Response.json({ ok: true, supplierId, verifie: true });
+    const carte = await book.fetch(
+      new Request('https://do/code/effacer', { method: 'POST', body: JSON.stringify({ supplierId }) }),
+    );
+    if (!carte.ok) return Response.json({ ok: false, reason: 'registre_echoue', supprimes: 0, refs: [] }, { status: 502 });
+    return Response.json({ ok: true, supplierId, supprimes: 0, refs: [], ...(etape === 'effacer' ? { fini: true } : {}) });
+  }
   if (faits === null || faits.connu !== true) {
     return Response.json({ ok: false, reason: 'inconnu' }, { status: 404 });
   }

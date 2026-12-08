@@ -29,7 +29,7 @@ import { readStoredCleFonds, resolveFondsService } from '../fonds/service';
 import { readStoredCleCoursiers } from '../coursiers/service';
 import { resolveSeraDispatch, type BoardSera } from './sera-service';
 import { nomCoursierPour } from '../gains/view';
-import { resolveMediaBase } from '../supply/media';
+import { effacerPhotosAppareilDabord, resolveMediaBase } from '../supply/media';
 import { photoUri } from '../supply/produits-view';
 import { ConfierCoursier } from './confier';
 import { SignalerRefus } from './signaler';
@@ -580,7 +580,12 @@ function BalayageEssai({ rows, service, cle, onChanged, onCleRefusee }: {
                 // THE CONFIRMED SET, never the current rows (verifier MAJOR).
                 for (const orderId of started.orderIds) {
                   const r = await service.retirerCommande(cle, orderId);
-                  if (r.ok) faits += 1;
+                  if (r.ok) {
+                    faits += 1;
+                    // The « prêt » photograph the book let go with this order:
+                    // the same device-first erase as the card's « Retirer ».
+                    await effacerPhotosAppareilDabord(r.refs);
+                  }
                   else if (r.reason === 'refus_en_attente') attente += 1;
                   else if (r.reason === 'route_en_cours') route += 1;
                   else {
@@ -951,6 +956,11 @@ function RetraitCommande({ row, annulable, service, cle, onChanged, onCleRefusee
               if (started === null) return void 0;
               setUi(started);
               void service.retirerCommande(cle, row.orderId).then((r) => {
+                // The « prêt » photograph left the book with the order and only
+                // this console can destroy it. It is on the device's list before
+                // the first revoke, so a page closed now still finishes it from
+                // « Réessayer d'effacer les photos » in Opérations.
+                if (r.ok) void effacerPhotosAppareilDabord(r.refs);
                 const settled = retraitSettled(row.orderId, r);
                 setUi(settled.ui);
                 if (settled.then === 'refresh') onChanged();
@@ -1024,8 +1034,15 @@ function AnnulerRembourser({ row, service, cle, onChanged, onCleRefusee }: {
         <Text style={PETIT}>{t('commandes.annuler_encours')}</Text>
       ) : etat === 'question' ? (
         <>
-          {/* Once the parcel is ready, the question says it stays with the supplier (founder's words, batch 21). */}
-          <Text style={CORPS}>{t(row.fulfillment?.readyAt !== undefined ? 'commandes.annuler_question_pret' : 'commandes.annuler_question')}</Text>
+          {/* Once the parcel is ready, the question says it stays with the supplier (founder's words, batch 21);
+              for one article of a bag, that the rest of the bag still leaves (batch 22). */}
+          <Text style={CORPS}>
+            {t(
+              row.fulfillment?.readyAt === undefined ? 'commandes.annuler_question'
+              : (row.colis?.orderIds.length ?? 0) > 1 ? 'commandes.annuler_question_colis'
+              : 'commandes.annuler_question_pret',
+            )}
+          </Text>
           <BtnSoft label={t('commandes.annuler_garder')} onPress={() => setEtat('repos')} />
           <BtnSoft
             label={t('commandes.annuler_oui')}

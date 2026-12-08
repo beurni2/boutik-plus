@@ -25,9 +25,11 @@ import { FournisseurApp } from '../src/fournisseur/FournisseurApp';
  * the real offer Worker and the real Séra (200 `annulee`; 409
  * `remis_au_coursier`; 409 `verification_en_cours`; the stall check after a
  * cancel 409 `refusee`), and `services/offer-service/test/annuler-colis-pret.e2e.test.ts`
- * proves 409 `already_ready` for an article of a ready parcel of several
- * (that case completes in a later release); the rows are `/fulfillment/orders` and
- * `/fulfillment/mine` with `refusPar: 'fondateur'` beside `refusedAt`.
+ * proves 200 `annulee` for an article of a ready parcel of several (the rest
+ * of the parcel goes on, and a rider's code for the cancelled article is
+ * refused); the rows are `/fulfillment/orders` and `/fulfillment/mine` with
+ * `refusPar: 'fondateur'` beside `refusedAt`, and `colis` on each article of a
+ * parcel.
  * Appearance is NOT claimed here.
  */
 
@@ -41,6 +43,8 @@ const DEJA_PRETE = 'Le colis est déjà prêt : il ne peut plus être annulé ic
 // The founder's words for the question once the parcel is ready (batch 21, E).
 const QUESTION_PRET = 'La cliente sera remboursée en entier. Le coursier ne prendra pas le colis : il reste chez le fournisseur. On ne peut pas revenir en arrière.';
 const QUESTION_AVANT = 'La cliente sera remboursée en entier. Le fournisseur verra que vous avez annulé. On ne peut pas revenir en arrière.';
+// The founder's words for an article of a ready parcel of several (batch 22, H).
+const QUESTION_COLIS = 'Cet article sera remboursé en entier à la cliente. Le coursier ne le prendra pas : il reste chez le fournisseur. Le reste du colis part comme prévu. On ne peut pas revenir en arrière.';
 
 const BASE = {
   productPhotoRef: '',
@@ -126,12 +130,21 @@ describe('his console: a ready parcel not yet in a rider\'s hands can still be c
     screen.unmount();
   });
 
-  it('an article of a ready parcel of several: today\'s line, nothing claimed, and he goes on to the next tab and back', async () => {
+  it('an article of a ready parcel of several: its own question, {orderId} alone, it moves to Incidents as his act, and the rest of the parcel stays ready', async () => {
     storage({ [OPS_KEY_SLOT]: 'cle-ops' });
     const COLIS = { packageId: 'col-1', orderIds: ['ord-prete', 'ord-prete-2'] };
+    let annulee = false;
     const fil = wire([
-      annulation(() => ({ status: 409, json: { ok: false, reason: 'already_ready' } })),
-      livre(() => [{ ...PRETE, colis: COLIS }, { ...commande('ord-prete-2', 'Pagne wax', PRETE_F), colis: COLIS }]),
+      (path, body, _s, headers) =>
+        path === '/fulfillment/order/annuler'
+          ? headers['authorization'] === 'Bearer cle-ops' && JSON.stringify(body) === JSON.stringify({ orderId: 'ord-prete' })
+            ? ((annulee = true), { status: 200, json: { ok: true, status: 'annulee', refusedAt: ANNULEE_F.refusedAt } })
+            : { status: 400, json: { ok: false, reason: 'malformed' } }
+          : null,
+      livre(() => [
+        { ...PRETE, colis: COLIS, ...(annulee ? { fulfillment: ANNULEE_F } : {}) },
+        { ...commande('ord-prete-2', 'Pagne wax', PRETE_F), colis: COLIS },
+      ]),
       contacts,
       preuve,
     ]);
@@ -139,16 +152,22 @@ describe('his console: a ready parcel not yet in a rider\'s hands can still be c
     await screen.settle();
     await screen.press('Prêt à livrer');
     await screen.press('Sac en cuir');
+    expect(screen.canPress(ANNULER), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     await screen.press(ANNULER);
+    expect(fil.calls.some((c) => c.path === '/fulfillment/order/annuler'), 'one press refunded').toBe(false);
+    expect(screen.texts(), 'the question says the article stays and the rest of the parcel goes').toContain(QUESTION_COLIS);
+    expect(screen.texts(), 'never the question for a parcel of one').not.toContain(QUESTION_PRET);
     await screen.press(OUI);
     await screen.settle();
-    expect(fil.calls.filter((c) => c.path === '/fulfillment/order/annuler')).toHaveLength(1);
-    expect(screen.texts(), `On screen: ${JSON.stringify(screen.texts())}`).toContain(DEJA_PRETE);
-    expect(screen.shows('Vous avez annulé'), 'a cancel claimed that the book refused').toBe(false);
-    await screen.press('À traiter');
+    const posts = fil.calls.filter((c) => c.path === '/fulfillment/order/annuler');
+    expect(posts).toHaveLength(1);
+    expect(posts[0]!.body).toEqual({ orderId: 'ord-prete' });
+    expect(screen.texts(), 'the old « déjà prêt » refusal').not.toContain(DEJA_PRETE);
+    await screen.press('Incidents');
+    expect(screen.shows('Sac en cuir'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.texts()).toContain(FAIT);
     await screen.press('Prêt à livrer');
-    expect(screen.shows('Sac en cuir'), `the tree did not survive: ${JSON.stringify(screen.texts())}`).toBe(true);
-    expect(screen.shows('Pagne wax')).toBe(true);
+    expect(screen.shows('Pagne wax'), `the rest of the parcel left « Prêt à livrer »: ${JSON.stringify(screen.texts())}`).toBe(true);
     screen.unmount();
   });
 
@@ -207,6 +226,9 @@ describe('his page: the supplier whose ready order was cancelled', () => {
     (path) => (path === '/offers/mine' ? { status: 200, json: { items: [] } } : null),
   ];
   const LIGNE_PRETE_ANNULEE = 'Boutik+ a annulé cette commande. Le client sera remboursé. Le colis reste chez vous : ne le donnez à aucun coursier.';
+  // The founder's words for one article of a ready parcel of several (batch 22, E).
+  const ARTICLE_PRET_ANNULE = 'Annulé par Boutik+. Le client sera remboursé. Sortez cet article du colis et gardez-le chez vous.';
+  const ARTICLE_ANNULE = 'Annulé par Boutik+. Le client sera remboursé.';
 
   it('the card says Boutik+ cancelled it and to keep the parcel; it no longer asks for a rider\'s code', async () => {
     wiredEnv();
@@ -220,6 +242,24 @@ describe('his page: the supplier whose ready order was cancelled', () => {
     expect(screen.texts(), `On screen: ${JSON.stringify(screen.texts())}`).toContain(LIGNE_PRETE_ANNULEE);
     expect(screen.shows('Ne la préparez pas'), 'he is told not to prepare a parcel he already prepared').toBe(false);
     expect(screen.canPress('Vérifier le code')).toBe(false);
+    screen.unmount();
+  });
+
+  it('one article of his ready parcel cancelled: that article says to take it out of the parcel and keep it; the parcel still goes', async () => {
+    wiredEnv();
+    storage({ 'boutik.fournisseur.code': CODE });
+    const COLIS = { packageId: 'col-1', orderIds: ['ord-prete', 'ord-prete-2'] };
+    wire(mine(() => [
+      { ...ligne(ANNULEE_F), colis: COLIS },
+      { ...ligne(PRETE_F), orderId: 'ord-prete-2', productName: 'Pagne wax', productVersionId: 'pv-ord-prete-2', colis: COLIS },
+    ]));
+    const screen = await mountEcran(<FournisseurApp />);
+    await screen.press('Commandes');
+    await screen.settle();
+    expect(screen.shows('Pagne wax'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.texts(), `On screen: ${JSON.stringify(screen.texts())}`).toContain(ARTICLE_PRET_ANNULE);
+    expect(screen.texts(), 'the line for an article cancelled before it was ready').not.toContain(ARTICLE_ANNULE);
+    expect(screen.texts(), 'the whole parcel is not cancelled').not.toContain(LIGNE_PRETE_ANNULEE);
     screen.unmount();
   });
 

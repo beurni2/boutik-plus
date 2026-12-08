@@ -837,10 +837,30 @@ export default {
           remplace = tenant;
         }
       }
+      // THE INDEX ROW FIRST. « Supprimer définitivement » finds a supplier's
+      // products through the index only, so the row is written before the
+      // record it names: whatever step a publish stops at, the erase still
+      // reaches what was written. A row whose record never landed is skipped
+      // by every walk, and the replay of the same command writes the record.
+      const rangee = JSON.stringify({
+        offerId: cmd.offerId,
+        productVersionId: cmd.product.id,
+        // ETIQUETTE-FOURNISSEUR-1 — born labelled.
+        ...(typeof (cmd.product as { supplierId?: unknown }).supplierId === 'string'
+          ? { supplierId: (cmd.product as { supplierId: string }).supplierId }
+          : {}),
+      });
+      await indexStub(env).fetch(new Request('https://do/index/add', { method: 'PUT', body: rangee }));
       const res = await offerStub(env, cmd.offerId).fetch(
         new Request('https://do/entry/create', { method: 'POST', body: JSON.stringify(cmd) }),
       );
       const decision = (await res.clone().json()) as CreateOfferDecision;
+      // A refused create leaves no row behind, unless this id already names a record.
+      if (decision.status === 'refused' && (await offerStub(env, cmd.offerId).fetch(new Request('https://do/entry'))).status === 404) {
+        await indexStub(env).fetch(
+          new Request('https://do/index/remove', { method: 'PUT', body: JSON.stringify({ offerId: cmd.offerId }) }),
+        );
+      }
       // THE POINTER AND THE INDEX ROW LAND ON 'created' **AND** 'idempotent'
       // (device incident 2026-07-26 — a published product invisible in
       // Produits). These are TWO writes to TWO DOs with no transaction across
@@ -864,15 +884,18 @@ export default {
         // index row — this entry stays unreachable rather than a second face
         // for one product.
         if (pose.status === 409) {
+          await indexStub(env).fetch(
+            new Request('https://do/index/remove', { method: 'PUT', body: JSON.stringify({ offerId: cmd.offerId }) }),
+          );
           return Response.json({ status: 'refused', reason: 'product_version_taken' } satisfies CreateOfferDecision);
         }
+        // The record's own label repairs a row an older release wrote without one.
         await indexStub(env).fetch(
           new Request('https://do/index/add', {
             method: 'PUT',
             body: JSON.stringify({
               offerId: cmd.offerId,
               productVersionId: decision.entry.product.id,
-              // ETIQUETTE-FOURNISSEUR-1 — born labelled.
               supplierId: decision.entry.product.supplierId,
             }),
           }),

@@ -1,5 +1,6 @@
 import type { OfferEntry } from './offer-core.js';
-import { buildSupplyProjection, wireAssetRefs, type ProjectionRefusal } from './projection.js';
+import { looksLikeContactNumber } from '@platform/contracts';
+import { buildSupplyProjection, wireAssetRefs, type ProjectionRefusal, type SupplyProjection } from './projection.js';
 import { estRetireAcces } from './retrait-acces.js';
 
 /**
@@ -73,7 +74,7 @@ export interface SupplierOfferRow {
    * than from a local `now > expiry` is what stops the two drifting: one ladder,
    * one home.
    */
-  readonly hiddenReason?: ProjectionRefusal;
+  readonly hiddenReason?: ProjectionRefusal | 'looks_like_phone';
   /**
    * STOCK-JOURNAL-1 — when a human last vouched for this stock (server
    * clock). ABSENT on an entry that predates the slice: the console says
@@ -148,6 +149,16 @@ export function buildFullInventory(entries: readonly OfferEntry[], nowIso: strin
   return { asOf: nowIso, items };
 }
 
+/**
+ * Shop+ leaves out of its shops a product whose typed text holds something
+ * shaped like a phone number (canon `looksLikeContactNumber`), judged on every
+ * string of the record it reads except the references nobody types. The same
+ * judgement here, on the same record, so his screens never call it « en ligne ».
+ */
+const REFERENCES = new Set(['productVersionId', 'offerVersion', 'videoRef']);
+const ressembleNumero = (projection: SupplyProjection): boolean =>
+  Object.entries(projection).some(([k, v]) => !REFERENCES.has(k) && typeof v === 'string' && looksLikeContactNumber(v));
+
 export function buildSupplierList(
   supplierId: string,
   entries: readonly OfferEntry[],
@@ -185,7 +196,7 @@ export function buildSupplierList(
       // The stored assets are the one truth; no re-derivation, no second rule.
       ...(entry.assets?.video !== undefined ? { videoRef: entry.assets.video.ref } : {}),
       ...(entry.variantsNote === undefined ? {} : { variantsNote: entry.variantsNote }),
-      ...(built.ok ? {} : { hiddenReason: built.reason }),
+      ...(!built.ok ? { hiddenReason: built.reason } : ressembleNumero(built.projection) ? { hiddenReason: 'looks_like_phone' as const } : {}),
       ...(entry.stockConfirmedAt === undefined ? {} : { stockConfirmedAt: entry.stockConfirmedAt }),
       effective: entry.offer.effective,
       expiry: entry.offer.expiry,

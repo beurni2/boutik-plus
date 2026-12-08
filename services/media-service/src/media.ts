@@ -189,39 +189,86 @@ export function imageDimensions(bytes: Uint8Array, fmt: ImageFormat): { width: n
 }
 
 /**
- * ═══ CAMERA METADATA IN A JPEG HEADER — read, never edited ═══
+ * ═══ CAMERA METADATA ANYWHERE IN A JPEG — read, never edited ═══
  *
  * Imaging gate « EXIF stripped ». The phone strips before it sends (its own
- * `jpegCarriesExif` post-condition); this is the same question asked again at
- * the vignette door (`putThumb`), so a vignette still carrying metadata is
- * refused before anything is stored. As the app's check: ANY APP1 (Exif,
- * where a phone writes its GPS, and XMP) and ANY APP13 (IPTC) counts,
- * whatever its identifier, and only the header is walked — up to the start
- * of the scan.
+ * `jpegCarriesExif` post-condition); both image doors ask again, over the
+ * WHOLE file, before anything is stored. Metadata, wherever a segment can
+ * stand (the header, between two scans, after the last one): ANY APP1 (Exif,
+ * where a phone writes its GPS, and XMP), ANY APP13 (IPTC), and an APP2 whose
+ * identifier is « MPF » (its secondary pictures carry their own Exif). And
+ * ANY byte after the end-of-image marker: a second picture or a maker's
+ * trailer rides there, and no decoder needs it. An APP2 colour profile and a
+ * JFIF APP0 are not metadata.
+ *
+ * Inside a scan the walk steps over the image data as a decoder does: a
+ * stuffed FF 00 and a restart marker (FF D0…D7) are data, fill bytes (FF FF)
+ * pad the next marker. A file that ends inside a scan has nothing after it.
  *
  * WHERE THE APP'S WALK STOPS AND ANSWERS « clean », THIS ONE REFUSES (`null`):
- * a byte that is not a marker, a marker that carries no length (fill byte,
- * TEM, RSTn, SOI, EOI) — read as one, its next bytes would be taken for a
- * length and could step over an APP1 — and a header that ends before any
- * scan. A length under 2 lands the next step on a byte that is not a marker,
- * and a segment running past the end ends the header before any scan, so
- * both are refused by those two. On the phone none of this reaches the check
- * — the strip refuses it first; here nothing stands before this walk, and a
- * check you can dodge by malforming the header is a suggestion.
+ * a byte between segments that is not a marker, a marker that carries no
+ * length where a segment should stand (fill byte, TEM, RSTn, SOI), and a
+ * header that ends before any scan (its end-of-image marker included). A length under 2 lands the next step on a
+ * byte that is not a marker, and a segment running past the end ends the
+ * header before any scan, so both are refused by those two. A check you can
+ * dodge by malforming the file is a suggestion.
  *
  * Bounded: every step moves forward, and no read leaves the buffer.
  */
 export function jpegMetadataVerdict(bytes: Uint8Array): 'clean' | 'metadata' | null {
+  const n = bytes.length;
   let i = 2; // after SOI
-  while (i + 4 <= bytes.length) {
+  let scan = false;
+  while (i + 2 <= n) {
     if (bytes[i] !== 0xff) return null;
     const marker = bytes[i + 1]!;
-    if (marker === 0xda) return 'clean'; // start of scan: the header is over
-    if (marker === 0xff || marker === 0x00 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd9)) return null;
+    // End of image: refused before any scan (a header that ends there); after one, nothing may follow.
+    if (marker === 0xd9) return !scan ? null : i + 2 === n ? 'clean' : 'metadata';
+    if (i + 4 > n) return null;
+    if (marker === 0xff || marker === 0x00 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) return null;
     if (marker === 0xe1 || marker === 0xed) return 'metadata';
+    if (marker === 0xe2 && startsWith(bytes, [0x4d, 0x50, 0x46, 0x00], i + 4)) return 'metadata'; // « MPF\0 »
     i += 2 + be16(bytes, i + 2);
+    if (marker !== 0xda) continue;
+    scan = true;
+    // The scan's data, up to the next marker that is not data.
+    while (i < n) {
+      if (bytes[i] !== 0xff) { i += 1; continue; }
+      const suivant = bytes[i + 1];
+      if (suivant === undefined) return 'clean';
+      if (suivant === 0x00 || (suivant >= 0xd0 && suivant <= 0xd7) || suivant === 0xff) { i += suivant === 0xff ? 1 : 2; continue; }
+      break;
+    }
+    if (i >= n) return 'clean';
   }
   return null;
+}
+
+/**
+ * ═══ CAMERA METADATA ANYWHERE IN A PNG ═══
+ *
+ * The same question for the other image the doors take. Metadata: an eXIf
+ * chunk (Exif, GPS included), tEXt, zTXt and iTXt (free text and XMP), and
+ * ANY byte after IEND. Every other chunk (IHDR, IDAT, pHYs, sRGB, gAMA…) is
+ * picture. Chunks are walked by their own lengths; a file that ends inside a
+ * chunk has nothing after it.
+ */
+const PNG_METADONNEES = new Set(['eXIf', 'tEXt', 'zTXt', 'iTXt']);
+export function pngMetadataVerdict(bytes: Uint8Array): 'clean' | 'metadata' {
+  let i = 8; // after the signature
+  while (i + 8 <= bytes.length) {
+    const type = String.fromCharCode(bytes[i + 4]!, bytes[i + 5]!, bytes[i + 6]!, bytes[i + 7]!);
+    if (PNG_METADONNEES.has(type)) return 'metadata';
+    const fin = i + 12 + be32(bytes, i);
+    if (type === 'IEND') return fin === bytes.length ? 'clean' : 'metadata';
+    i = fin;
+  }
+  return 'clean';
+}
+
+/** Both image doors ask this one question, over the whole file. */
+export function imageMetadataVerdict(bytes: Uint8Array, fmt: ImageFormat): 'clean' | 'metadata' | null {
+  return fmt === 'png' ? pngMetadataVerdict(bytes) : jpegMetadataVerdict(bytes);
 }
 
 /* ---------------------------------------------------------------- video -- */
@@ -347,10 +394,13 @@ export function mp4DurationSeconds(bytes: Uint8Array): number | null {
  * holds, because nothing is rewritten.
  *
  * THE PICTURE IS NEVER READ. Only these boxes are entered: the file's top
- * level → `moov` · `udta` · `meta` · `uuid`; `moov` → `udta` · `meta` · `uuid`
- * · `trak`; `trak` → `udta` · `meta` · `uuid` · the one path
- * `mdia/minf/stbl/stsd` (sample descriptions). `mdat`, `moof` and every other
- * box are stepped over by their size, so no frame can ever look like a place.
+ * level → `moov` · `moof` · `udta` · `meta` · `uuid`; `moov` → `udta` · `meta`
+ * · `uuid` · `trak`; `moof` (a fragment) → `udta` · `meta` · `uuid` · `traf`;
+ * `trak` and `traf` → `udta` · `meta` · `uuid`, and for `trak` the one path
+ * `mdia/minf/stbl/stsd` (sample descriptions); `udta` → its codes, `XMP_`,
+ * `meta` and `uuid`; `meta` → `keys`, `ilst` and `xml `. `mdat` and every
+ * other box are stepped over by their size, so no frame can ever look like a
+ * place.
  *
  * WHAT COUNTS AS A PLACE:
  *   · `udta/©xyz` — QuickTime's ISO 6709 string; what Android's writer and
@@ -359,8 +409,9 @@ export function mp4DurationSeconds(bytes: Uint8Array): number | null {
  *   · a `keys` entry starting `com.apple.quicktime.location` in a `meta` — the
  *     iPhone's own record (ISO6709 and the keys beside it);
  *   · an `ilst` item `©xyz` — the same string in item-list form;
- *   · an XMP packet (`udta/XMP_` or the XMP `uuid`) naming GPSLatitude or
- *     GPSLongitude — searched inside that one box only, never the file;
+ *   · an XMP packet (`udta/XMP_`, the XMP `uuid` wherever it stands, or a
+ *     `meta`'s `xml ` box) naming GPSLatitude or GPSLongitude — searched
+ *     inside that one box only, never the file;
  *   · a `mebx` timed-metadata sample entry whose key table declares a
  *     `com.apple.quicktime.location` key;
  *   · the same places under the spellings other writers use, as a common
@@ -466,6 +517,8 @@ export function mp4LocationVerdict(bytes: Uint8Array): 'clean' | 'location' | nu
     if (kids === null) return false;
     for (const k of kids) {
       if (k.type === 'keys' && !cles(k)) return false;
+      // ISO's XML box: version+flags, then the packet.
+      if (k.type === 'xml ') xmp(k.body + 4, k.end);
       if (k.type === 'ilst') {
         const items = enfants(k.body, k.end, false);
         if (items === null) return false;
@@ -481,6 +534,7 @@ export function mp4LocationVerdict(bytes: Uint8Array): 'clean' | 'location' | nu
       if (k.type === '\u00a9xyz' || k.type === '@xyz' || k.type === 'loci') lieu = true;
       else if (k.type === 'XMP_') xmp(k.body, k.end);
       else if (k.type === 'meta' && !meta(k)) return false;
+      else if (k.type === 'uuid' && !uuid(k)) return false;
     }
     return true;
   };
@@ -532,6 +586,18 @@ export function mp4LocationVerdict(bytes: Uint8Array): 'clean' | 'location' | nu
     }
     return descriptions(b, ['mdia', 'minf', 'stbl', 'stsd']);
   };
+  /** A fragment and its track fragments carry user data, meta and uuid boxes as the movie does. */
+  const fragment = (b: Box): boolean => {
+    const kids = enfants(b.body, b.end, false);
+    if (kids === null) return false;
+    for (const k of kids) {
+      if (k.type === 'udta' && !udta(k)) return false;
+      if (k.type === 'meta' && !meta(k)) return false;
+      if (k.type === 'uuid' && !uuid(k)) return false;
+      if (k.type === 'traf' && !fragment(k)) return false;
+    }
+    return true;
+  };
   const moov = (b: Box): boolean => {
     const kids = enfants(b.body, b.end, false);
     if (kids === null) return false;
@@ -548,6 +614,7 @@ export function mp4LocationVerdict(bytes: Uint8Array): 'clean' | 'location' | nu
   if (racine === null) return null;
   for (const b of racine) {
     if (b.type === 'moov' && !moov(b)) return null;
+    if (b.type === 'moof' && !fragment(b)) return null;
     if (b.type === 'udta' && !udta(b)) return null;
     if (b.type === 'meta' && !meta(b)) return null;
     if (b.type === 'uuid' && !uuid(b)) return null;
@@ -653,7 +720,7 @@ export interface StoredImage {
 
 export type UploadOutcome =
   | { readonly ok: true; readonly image: StoredImage }
-  | { readonly ok: false; readonly reason: RejectReason };
+  | { readonly ok: false; readonly reason: RejectReason | 'metadata_present' };
 
 /**
  * A best-effort cache purge for a revoked key. The Worker supplies
@@ -684,6 +751,11 @@ export class ProductMediaService {
     if (dims.width < IMAGE_MIN_DIM || dims.height < IMAGE_MIN_DIM) {
       return { ok: false, reason: 'bad_dimensions' };
     }
+    // The photograph is public once its product is: camera metadata is refused
+    // here, before the store, wherever in the file it stands.
+    const metadonnees = imageMetadataVerdict(bytes, fmt);
+    if (metadonnees === null) return { ok: false, reason: 'unsupported_type' };
+    if (metadonnees === 'metadata') return { ok: false, reason: 'metadata_present' };
 
     const contentType = fmt === 'png' ? 'image/png' : 'image/jpeg';
     const key = mintMediaKey(); // fresh CSPRNG token — never derived, never sequential
@@ -714,7 +786,7 @@ export class ProductMediaService {
    *      the minted namespace;
    *   2. the bytes must be a real, small image — same magic sniff and pure-JS
    *      dimension read as every other door, with the vignette's own bounds —
-   *      and a JPEG must carry no camera metadata (`jpegMetadataVerdict`);
+   *      and it must carry no camera metadata anywhere (`imageMetadataVerdict`);
    *   3. the PARENT must exist — a vignette for nothing is a write to nowhere;
    *   4. the caller must hold the PARENT'S OWN TOKEN — the one its upload
    *      answered (MEDIA-PORTE-1, F-41; the load-bearing gate, see above);
@@ -740,11 +812,9 @@ export class ProductMediaService {
     if (dims.width < THUMB_MIN_DIM || dims.height < THUMB_MIN_DIM) return { ok: false, reason: 'bad_dimensions' };
     // Every buyer tile loads the vignette: camera metadata is refused here,
     // before any storage question, so a refused vignette leaves nothing behind.
-    if (fmt === 'jpeg') {
-      const metadonnees = jpegMetadataVerdict(bytes);
-      if (metadonnees === null) return { ok: false, reason: 'unsupported_type' };
-      if (metadonnees === 'metadata') return { ok: false, reason: 'metadata_present' };
-    }
+    const metadonnees = imageMetadataVerdict(bytes, fmt);
+    if (metadonnees === null) return { ok: false, reason: 'unsupported_type' };
+    if (metadonnees === 'metadata') return { ok: false, reason: 'metadata_present' };
 
     const parent = await this.store.stat(parentKey);
     if (parent === null) return { ok: false, reason: 'no_parent' };

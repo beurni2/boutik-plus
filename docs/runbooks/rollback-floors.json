@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "services": {
+    "offer-service": {
+      "kind": "worker",
+      "floor": {
+        "sha": "e3d95cdf61dc43dab3bac3b903104b8b80ebf9d8",
+        "label": "offer-deploy 62",
+        "why": "The oldest offer release that reads every product, order and supplier record the service may have stored without misreading it."
+      },
+      "known": [
+        { "id": "a99003e5-ea59-4769-ac11-e792f2835c5f", "sha": "e3d95cdf61dc43dab3bac3b903104b8b80ebf9d8", "label": "offer-deploy 62" },
+        { "id": "83f34633-e0f1-46ed-9899-b9d7ba63ab46", "sha": "07df961597d616653c39a9445cf1f866f8536f5f", "label": "offer-deploy 63" },
+        { "id": "1868e475-52bf-4f03-a2d2-bae056858d82", "sha": "515eeb592de80eea77e6692cf7d48e854ead6d2e", "label": "offer-deploy 64" },
+        { "id": "cc6fbe28-19b6-4d3a-8d84-db39f1adbbdf", "sha": "dd69a3dc7bcde3ebe9c50aa8e70876aa2cf424f8", "label": "offer-deploy 65" },
+        { "id": "28148e98-01cf-4b4b-a696-ba8e22d7a11b", "sha": "a089dd645006ca676f8f71d92717d493b3f0c3c9", "label": "offer-deploy 66" },
+        { "id": "b5828318-0b1b-4b96-8c52-6578275b45e9", "sha": "5f987ed66891a17d4804ed5e64726d93a7bea0a2", "label": "offer-deploy 67" }
+      ]
+    },
+    "media-service": {
+      "kind": "worker",
+      "floor": {
+        "sha": "TO-BE-SET-AT-INTEGRATION",
+        "label": "media-deploy",
+        "why": "The release that adds the private door for voice notes: an older one would leave every voice note stored since unreachable by the buyer page."
+      },
+      "known": []
+    },
+    "boutik-plus-web": {
+      "kind": "pages",
+      "floor": {
+        "sha": "5f987ed66891a17d4804ed5e64726d93a7bea0a2",
+        "label": "web-deploy 106",
+        "why": "The oldest console that understands every answer the offer service gives at its own floor."
+      },
+      "known": []
+    },
+    "boutik-plus-fournisseur": {
+      "kind": "pages",
+      "floor": {
+        "sha": "5f987ed66891a17d4804ed5e64726d93a7bea0a2",
+        "label": "fournisseur-web-deploy 34",
+        "why": "The oldest supplier page that understands every answer the offer service gives at its own floor."
+      },
+      "known": []
+    }
+  }
+}

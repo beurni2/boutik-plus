@@ -315,61 +315,126 @@ describe('rollback — a version brought back that holds the rewind key turns th
 
 /**
  * The rollback itself, run under bash: only what reaches Cloudflare or the clock is stood in.
- *   · `pnpm exec wrangler deployments list --json` answers an empty list;
- *   · `pnpm exec wrangler rollback <version> --message … --yes` is written down and prints what
- *     wrangler 4.130.0 prints when keys changed since that version (wrangler-dist/cli.js, handleRollback:
- *     « The following secrets have changed since version <id> was deployed. … », then « ␣␣* NAME » each);
- *   · `curl` answers 200 to every /health read; `sleep` takes no time.
+ *   · `pnpm exec wrangler versions list --json`, `versions view <id> --json` and
+ *     `deployments list --json` answer in wrangler 4.130.0's JSON layout: two
+ *     releases (the one brought back, which held the rewind key, and the live
+ *     one), each version's key NAMES in its view, the live one at 100 %;
+ *   · `curl` answers Cloudflare's API: one account, the switch refused with
+ *     10220 (keys changed since that version), the forced switch accepted;
+ *     every API call is written down; 200 to every /health read;
+ *   · `sleep` takes no time. Each is written down with the folder it ran in; any
+ *     other call is written down as NOT EXPECTED and fails.
+ * The run reads its decision and floors from a local history made here, where
+ * the version brought back is a release of main above its floor.
  * It models nothing else.
  */
-const FAUX_PNPM_ROLLBACK = `#!/usr/bin/env bash
-case "$1 $2 $3" in
-  "exec wrangler deployments") echo "pnpm $* (in \${PWD#"$FAUX_RACINE"/})" >> "$FAUX_JOURNAL"; echo "[]" ;;
-  "exec wrangler rollback")
-    echo "pnpm exec wrangler rollback $4 (in \${PWD#"$FAUX_RACINE"/})" >> "$FAUX_JOURNAL"
-    echo "The following secrets have changed since version $4 was deployed. Please confirm you wish to continue with the rollback"
-    for n in $FAUX_CHANGEES; do echo "  * $n"; done
-    echo "Worker Version $4 has been deployed to 100% of traffic."
-    echo
-    echo "Current Version ID: $4" ;;
+const API = 'https://api.cloudflare.com/client/v4';
+const fauxPnpmRetour = (autre: string, c2: string, c3: string): string => `#!/usr/bin/env bash
+ici="\${PWD#"$FAUX_RACINE"/}"
+case "$*" in
+  "exec wrangler versions list --json")
+    echo "pnpm $* (in $ici)" >> "$FAUX_JOURNAL"
+    echo '[{"id":"${V1}","metadata":{"created_on":"2026-12-01T10:00:00.000000Z"},"annotations":{"workers/triggered_by":"upload","workers/message":"${c2} offer-deploy 70"}},{"id":"${V2}","metadata":{"created_on":"2026-12-02T10:00:00.000000Z"},"annotations":{"workers/triggered_by":"upload","workers/message":"${c3} offer-deploy 71"}}]' ;;
+  "exec wrangler deployments list --json")
+    echo "pnpm $* (in $ici)" >> "$FAUX_JOURNAL"
+    echo '[{"id":"d-1","created_on":"2026-12-02T10:01:00.000000Z","versions":[{"version_id":"${V2}","percentage":100}]}]' ;;
+  "exec wrangler versions view ${V1} --json")
+    echo "pnpm $* (in $ici)" >> "$FAUX_JOURNAL"
+    echo '{"id":"${V1}","resources":{"script":{"etag":"e1"},"bindings":[{"name":"${autre}","type":"secret_text"},{"name":"${CLE}","type":"secret_text"}]}}' ;;
+  "exec wrangler versions view ${V2} --json")
+    echo "pnpm $* (in $ici)" >> "$FAUX_JOURNAL"
+    echo '{"id":"${V2}","resources":{"script":{"etag":"e2"},"bindings":[{"name":"${autre}","type":"secret_text"}]}}' ;;
   *) echo "pnpm $* (NOT EXPECTED)" >> "$FAUX_JOURNAL"; exit 1 ;;
 esac
 `;
-const FAUX_CURL_SANTE = `#!/usr/bin/env bash
-while [ $# -gt 0 ]; do case "$1" in -o) printf '{}' > "$2"; shift 2 ;; *) shift ;; esac; done
-printf 200
+const FAUX_CURL_RETOUR = `#!/usr/bin/env bash
+cat > /dev/null
+methode=GET; sortie=""; adresse=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -X) methode="$2"; shift 2 ;;
+    -o) sortie="$2"; shift 2 ;;
+    -H|-m|-w|--data-binary) shift 2 ;;
+    -*) shift ;;
+    *) adresse="$1"; shift ;;
+  esac
+done
+case "$methode $adresse" in
+  "GET ${API}/accounts") echo "curl $methode $adresse" >> "$FAUX_JOURNAL"; printf '{"success":true,"errors":[],"result":[{"id":"acc-1"}]}' > "$sortie"; printf 200 ;;
+  "POST ${API}/accounts/acc-1/workers/scripts/"*"/deployments") echo "curl $methode $adresse" >> "$FAUX_JOURNAL"; printf '{"success":false,"errors":[{"code":10220}],"result":null}' > "$sortie"; printf 400 ;;
+  "POST ${API}/accounts/acc-1/workers/scripts/"*"/deployments?force=true") echo "curl $methode $adresse" >> "$FAUX_JOURNAL"; printf '{"success":true,"errors":[],"result":{}}' > "$sortie"; printf 200 ;;
+  "GET "*/health) printf '{}' > "$sortie"; printf 200 ;;
+  *) echo "curl $methode $adresse (NOT EXPECTED)" >> "$FAUX_JOURNAL"; exit 7 ;;
+esac
 `;
 const FAUX_SLEEP = '#!/usr/bin/env bash\nexit 0\n';
 
+/** A local history c1 → c2 → c3 on main, the shared decision, and floors at c1 for both Workers. */
+function leBancDuRetour(): { depot: string; c2: string; c3: string } {
+  const depot = mkdtempSync(join(tmpdir(), 'cle-retour-'));
+  const git = (...args: string[]): string => execFileSync('git', ['-c', 'user.name=Banc', '-c', 'user.email=banc@exemple.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: depot, encoding: 'utf8' }).trim();
+  git('init', '-q', '-b', 'main');
+  const commit = (nom: string): string => {
+    writeFileSync(join(depot, 'histoire.txt'), `${nom}\n`);
+    git('add', 'histoire.txt');
+    git('commit', '-q', '-m', nom);
+    return git('rev-parse', 'HEAD');
+  };
+  const c1 = commit('c1');
+  const c2 = commit('c2');
+  const c3 = commit('c3');
+  mkdirSync(join(depot, 'scripts/rollback'), { recursive: true });
+  writeFileSync(join(depot, 'scripts/rollback/decide.mjs'), readFileSync(join(RACINE, 'scripts/rollback/decide.mjs')));
+  mkdirSync(join(depot, 'docs/runbooks'), { recursive: true });
+  const plancher = (label: string) => ({ kind: 'worker', floor: { sha: c1, label, why: 'bench' }, known: [] });
+  writeFileSync(join(depot, 'docs/runbooks/rollback-floors.json'), JSON.stringify({ version: 1, services: { 'offer-service': plancher('offer-deploy 69'), 'media-service': plancher('media-deploy 69') } }));
+  for (const d of ['services/offer-service', 'services/media-service']) mkdirSync(join(depot, d), { recursive: true });
+  return { depot, c2, c3 };
+}
+
 describe('rollback — the rewind key named among the keys that went back is never to be put back', () => {
-  const RECUL = 'List the versions, then roll back if asked, then read /health';
+  const ETAPE_RETOUR = 'rollback';
   const laRecul = (): string[] => {
-    const pas = etapes(lire('rollback.yml')).find((p) => nomDe(p) === RECUL);
-    expect(pas, `step « ${RECUL} »`).toBeDefined();
+    const pas = etapes(lire('rollback.yml')).find((p) => p.some((l) => new RegExp(`^ {8}id:\\s*${ETAPE_RETOUR}\\s*$`).test(l)));
+    expect(pas, `step id: ${ETAPE_RETOUR}`).toBeDefined();
     return pas!;
   };
 
   it('RESTAURATION_CLE listed as changed: its warning says never to put it back and where the way to remove it is; every other key keeps its own way back', async () => {
     for (const [service, autre, conseil] of [
-      ['offer-service', 'FULFILLMENT_OPS_SECRET', "To put today's value back: run offer-deploy on main (it writes this key on every run)."],
-      ['media-service', 'MEDIA_WRITE_SECRET', "To put today's value back: no workflow writes this key: put it again by hand (wrangler secret put, value piped), as when it was first set."],
+      ['offer-service', 'FULFILLMENT_OPS_SECRET', "Today's value comes back only by moving forward: run offer-deploy on main first. It does not write this key, so put it again the way it was first set only after offer-deploy has run, never on the rolled-back code."],
+      ['media-service', 'MEDIA_WRITE_SECRET', "Today's value comes back only by moving forward: run media-deploy on main first. It does not write this key, so put it again the way it was first set only after media-deploy has run, never on the rolled-back code."],
     ] as const) {
+      const { depot, c2, c3 } = leBancDuRetour();
       const j = await jouer(
         laRecul(),
         scenes(autre).sans,
-        { SERVICE: service, DO_ROLLBACK: 'true', VERSION: V1, BASE_0: 'https://offer.exemple', BASE_1: 'https://media.exemple', GITHUB_RUN_ID: '7', FAUX_CHANGEES: `${autre} ${CLE}` },
-        { pnpm: FAUX_PNPM_ROLLBACK, curl: FAUX_CURL_SANTE, sleep: FAUX_SLEEP },
-      );
+        {
+          SERVICE: service, DO_ROLLBACK: 'true', VERSION: V1, KEYS_GO_BACK: 'true',
+          BASE_0: 'https://offer.exemple', BASE_1: 'https://media.exemple', GITHUB_RUN_ID: '7',
+          GITHUB_SHA: c3, GITHUB_WORKSPACE: depot, FAUX_RACINE: depot,
+        },
+        { pnpm: fauxPnpmRetour(autre, c2, c3), curl: FAUX_CURL_RETOUR, sleep: FAUX_SLEEP },
+      ).finally(() => rmSync(depot, { recursive: true, force: true }));
       const dit = `${service}\n${j.sortie}`;
       expect(j.code, dit).toBe(0);
       expect(ligneDe(j.sortie, `::warning title=Key ${CLE} went back with the version::`), dit).toBe(
         `::warning title=Key ${CLE} went back with the version::${CLE} now holds the value it had in that older version. Never put this key back: it lives for one rewind run only. If it is still on the service, the red step « Rewind key still on this service » says how to remove it.`,
       );
-      // The control: the other key's way back is word for word what it was.
+      // The control: the other key's way back is the rule for a key its release does not write.
       expect(ligneDe(j.sortie, `::warning title=Key ${autre} went back with the version::`), dit).toBe(
         `::warning title=Key ${autre} went back with the version::${autre} now holds the value it had in that older version. ${conseil}`,
       );
-      expect(j.journal, dit).toEqual([`pnpm exec wrangler deployments list --json (in services/${service})`, `pnpm exec wrangler rollback ${V1} (in services/${service})`]);
+      const S = `${API}/accounts/acc-1/workers/scripts/${service}/deployments`;
+      expect(j.journal, dit).toEqual([
+        `pnpm exec wrangler versions list --json (in services/${service})`,
+        `pnpm exec wrangler deployments list --json (in services/${service})`,
+        `pnpm exec wrangler versions view ${V2} --json (in services/${service})`,
+        `pnpm exec wrangler versions view ${V1} --json (in services/${service})`,
+        `curl GET ${API}/accounts`,
+        `curl POST ${S}`,
+        `curl POST ${S}?force=true`,
+      ]);
     }
   });
 });

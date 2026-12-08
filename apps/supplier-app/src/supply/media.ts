@@ -423,6 +423,23 @@ export function garderPhotosRestantes(refs: readonly string[]): readonly string[
 }
 
 /**
+ * DEVICE FIRST — for photographs only this console can still reach (the
+ * service that named them has already let them go). The whole set is written
+ * to the device's list BEFORE the first revoke, and each one leaves the list
+ * the moment it is destroyed: a page that closes half-way leaves exactly the
+ * ones not yet destroyed, and « Réessayer d'effacer les photos » finishes them.
+ * Returns the whole list as the device now holds it.
+ */
+export async function effacerPhotosAppareilDabord(refs: readonly string[]): Promise<readonly string[]> {
+  const nos = [...new Set(refs.filter((r) => r.startsWith('media/')))];
+  garderPhotosRestantes(nos);
+  for (const ref of nos) {
+    if ((await effacerPhotos([ref])).length === 0) ecrirePhotos(lirePhotos().filter((r) => r !== ref));
+  }
+  return lirePhotos();
+}
+
+/**
  * Try again, on the photo key as it is NOW. Only the photos this attempt
  * actually destroyed leave the list; anything added while it ran stays.
  */

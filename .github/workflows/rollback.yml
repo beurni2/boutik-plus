@@ -1,55 +1,65 @@
 name: rollback
 
-# ROLLBACK — put one live service back on a version Cloudflare already holds.
+# ROLLBACK — point one live part back at a release Cloudflare still holds.
 #
-# It rebuilds nothing and uploads nothing: Cloudflare keeps the service's
-# last 100 versions, and this only points the service back at one of them.
-# Every run first lists the newest versions (date and version id only), so
-# a run with an empty « version » is also the way to read that list.
+# It rebuilds nothing and uploads nothing. Every run first lists the releases
+# (newest first, each by its last version, the live one and those below the
+# floor marked) and reads the live page, so an unticked run is also the way
+# to read that list.
 #
-#   · version empty, rollback unticked → list only, nothing changes;
-#   · rollback ticked, version empty   → back to the version before the
-#     current one;
-#   · rollback ticked, version given   → back to that version.
+#   · rollback unticked → list only, nothing changes;
+#   · rollback ticked   → the version given is checked by the shared decision
+#     (scripts/rollback/decide.mjs) BEFORE anything changes: a release of
+#     main, at or above the floor in docs/runbooks/rollback-floors.json, not
+#     the one already live, the last version of its release. Any refusal is
+#     printed in its own words and nothing changes. An empty version is
+#     refused.
 #
-# KEYS GO BACK WITH THE VERSION. A Worker's keys (its secrets) belong to
-# each version: going back to an older version puts back the key values that
-# version had. When a key changed since, Cloudflare first refuses (code
-# 10220); outside a terminal wrangler answers its own question with « yes »
-# and rolls back anyway, older key values included. This run does not try to
-# stop that: after the rollback it names each key that went back (names only,
-# as wrangler prints them) and says how to write today's value again.
+# A Worker switches through Cloudflare's API with the same account token,
+# never forced: when a key changed since that version Cloudflare refuses
+# (10220) and nothing changes, unless the dispatcher ticked keys_go_back.
+# Then the same switch is forced, and the run names each key that went back
+# (names only, read from the two versions) and how today's value comes back:
+# only by moving forward from main, never by a key put on the rolled-back
+# code. A Pages site switches to an earlier production release of the project;
+# its live release is the project's canonical one.
 #
-# WHAT IT CANNOT DO, stated so nobody counts on it: it does not roll back
-# data (stored orders, custody records, accounts), and Cloudflare refuses a
-# rollback across a change of Durable Object classes or migrations, or to a
-# version whose bindings were since deleted. Then the road is forward: revert
-# on main and deploy again. The page docs/runbooks/ROLLBACK.md says all of it
-# in plain words.
+# WHAT IT CANNOT DO, stated so nobody counts on it: it does not roll back data
+# (stored orders, custody records, accounts), and it reaches only the newest
+# ten versions Cloudflare lists. The page docs/runbooks/ROLLBACK.md says all
+# of it in plain words.
 #
 # Only from main, and only once the founder approves the run (`production`).
-# The log prints dates, version ids, the live release and canon — never
-# account e-mails (wrangler's own lines are filtered) or a live answer.
+# The log prints dates, labels, version ids, key names, the live release and
+# canon, and Cloudflare's error codes; never an answer as it came (an author's
+# e-mail is in it).
 
 on:
   workflow_dispatch:
     inputs:
       service:
-        description: "Which live service"
+        description: "Which live service or page"
         required: true
         type: choice
         options:
           - offer-service
           - media-service
+          - boutik-plus-web
+          - boutik-plus-fournisseur
       rollback:
-        description: "Tick to roll back. Unticked, the run only lists the versions."
+        description: "Tick to roll back. Unticked, the run only lists the releases."
         required: false
         type: boolean
         default: false
       version:
-        description: "Version id to go back to (from the list). Empty = the version before the current one."
+        description: "The last version of the release to go back to, copied from the list."
         required: false
         type: string
+      keys_go_back:
+        description: "Tick only if you accept that the keys go back to what that version had"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -65,13 +75,17 @@ jobs:
     # Nothing changes live until the founder approves this run.
     environment: production
     steps:
+      # The whole history: the decision asks git whether a release is on main
+      # and at or above its floor.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0 (what the moving v4 resolves to)
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
-      # The deploy tool comes from the lock file (wrangler 4.130.0); the
+      # The Cloudflare tool comes from the lock file (wrangler 4.130.0); the
       # platform-contracts grant is the scoped one ci.yml explains (a temp
       # gitconfig only this step reads, deleted after; nothing written when
       # the secret is unset).
@@ -89,71 +103,243 @@ jobs:
           fi
           trap 'rm -f "$GIT_CONFIG_GLOBAL"' EXIT
           pnpm install --frozen-lockfile
-      - name: List the versions, then roll back if asked, then read /health
+      - name: List the releases, then roll back if asked and allowed, then read the live page
+        id: rollback
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           SERVICE: ${{ inputs.service }}
           DO_ROLLBACK: ${{ inputs.rollback }}
           VERSION: ${{ inputs.version }}
+          KEYS_GO_BACK: ${{ inputs.keys_go_back }}
           BASE_0: ${{ secrets.EXPO_PUBLIC_OFFER_BASE }}
           BASE_1: ${{ secrets.EXPO_PUBLIC_MEDIA_BASE }}
         run: |
           set -euo pipefail
+          # The decision and the floors are read from the checkout, at its root.
+          cd "$GITHUB_WORKSPACE"
+          API=https://api.cloudflare.com/client/v4
           case "$SERVICE" in
-            offer-service) DIR=services/offer-service; BASE="$BASE_0" ;;
-            media-service) DIR=services/media-service; BASE="$BASE_1" ;;
+            offer-service) KIND=worker; DIR=services/offer-service; PAGE="${BASE_0%/}/health"; WF=offer-deploy ;;
+            media-service) KIND=worker; DIR=services/media-service; PAGE="${BASE_1%/}/health"; WF=media-deploy ;;
+            boutik-plus-web|boutik-plus-fournisseur) KIND=pages; DIR=.; PAGE="https://$SERVICE.pages.dev/release.json"; WF="" ;;
             *) echo "::error::unknown service"; exit 1 ;;
           esac
-          [[ "$VERSION" =~ ^[0-9a-f-]{0,64}$ ]] || { echo "::error::the version must be a version id from the list"; exit 1; }
-          cd "$DIR"
-          # Never an account e-mail in this public log.
-          quiet() { sed -E 's/[[:alnum:]._%+-]+@[[:alnum:].-]+/<e-mail>/g'; }
-          echo "---- the 10 newest deployments of $SERVICE (date · version (traffic)) ----"
-          pnpm exec wrangler deployments list --json 2>/dev/null | node -e '
-            const t = require("fs").readFileSync(0, "utf8");
-            const list = JSON.parse(t.slice(t.indexOf("["), t.lastIndexOf("]") + 1));
-            list.sort((a, b) => String(b.created_on).localeCompare(String(a.created_on)));
-            for (const d of list.slice(0, 10))
-              console.log(new Date(d.created_on).toISOString(), "·", (d.versions || []).map((v) => `${v.version_id} (${v.percentage}%)`).join(", "));
-          ' || echo "(could not read the list)"
+          [[ "$VERSION" =~ ^[0-9A-Za-z-]{0,64}$ ]] || { echo "::error::the version must be a version id from the list"; exit 1; }
+          T="$(mktemp -d)"
+          trap 'rm -rf "$T"' EXIT
+          ID_OK='^[0-9A-Za-z-]{1,64}$'
+
+          # Cloudflare's API: the key goes in on stdin, never on the command
+          # line; the answer goes to the file named and only the HTTP code is
+          # printed. Answers are read by node and never printed as they came.
+          cf() {
+            local code
+            rm -f "$3"
+            code="$(printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -sS -m 30 -X "$1" -H @- -H 'Content-Type: application/json' ${4:+--data-binary "@$4"} -o "$3" -w '%{http_code}' "$API$2" 2>/dev/null)" || code=000
+            printf '%s' "$code"
+          }
+          # « ok » when Cloudflare says success, else its error codes (numbers only).
+          codes() {
+            node -e '
+              let b = null; try { b = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); } catch {}
+              if (b !== null && b.success === true) console.log("ok");
+              else console.log(((b && Array.isArray(b.errors)) ? b.errors : []).map((e) => Number(e && e.code)).filter(Number.isInteger).join(" ") || "none");
+            ' "$1"
+          }
           health() {
-            OUT="$(mktemp)"
-            CODE="$(curl -sS -m 20 -o "$OUT" -w '%{http_code}' "${BASE%/}/health" 2>/dev/null)" || CODE=000
+            local code
+            code="$(curl -sS -m 20 -o "$T/page" -w '%{http_code}' "$PAGE" 2>/dev/null)" || code=000
             node -e '
               let b = {}; try { b = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); } catch {}
               const ok = (v) => (typeof v === "string" && /^[0-9A-Za-z.+-]{1,40}$/.test(v) ? v : "?");
               console.log(`${process.argv[2]}: HTTP ${process.argv[3]} · release=${ok(b.release)} · canon=${ok(b.canon)}`);
-            ' "$OUT" "$1" "$CODE"
-            rm -f "$OUT"
+            ' "$T/page" "$1" "$code"
+            rm -f "$T/page"
           }
+          ACC=""
+          account() {
+            [ "$(cf GET /accounts "$T/accounts")" = 200 ] || { echo "::error::could not read the Cloudflare account: nothing changed"; exit 1; }
+            local n
+            n="$(node -e '
+              let b = {}; try { b = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); } catch {}
+              const r = Array.isArray(b.result) ? b.result : [];
+              const id = r.length === 1 ? String(r[0] && r[0].id) : "";
+              console.log(r.length + " " + id);
+            ' "$T/accounts")"
+            if [ "${n%% *}" != 1 ]; then
+              [ "${n%% *}" = 0 ] && echo "::error::this key reaches no account: nothing changed" || echo "::error::this key reaches more than one account: nothing changed"
+              exit 1
+            fi
+            ACC="${n#* }"
+            [[ "$ACC" =~ $ID_OK ]] || { echo "::error::could not read the Cloudflare account: nothing changed"; exit 1; }
+            echo "account found: yes"
+          }
+
+          # ── What Cloudflare holds, and which version is live ──
+          if [ "$KIND" = worker ]; then
+            ( cd "$DIR" && pnpm exec wrangler versions list --json ) > "$T/list.json" 2>/dev/null || { echo "::error::could not read the versions of $SERVICE: nothing changed"; exit 1; }
+            ( cd "$DIR" && pnpm exec wrangler deployments list --json ) > "$T/deployments.json" 2>/dev/null || { echo "::error::could not read which version of $SERVICE is live: nothing changed"; exit 1; }
+            # The newest 30 versions' views (their code's etag, their key names), and the live one's.
+            node -e '
+              const fs = require("fs");
+              const json = (f, a, z) => { const t = fs.readFileSync(f, "utf8"); return JSON.parse(t.slice(t.indexOf(a), t.lastIndexOf(z) + 1)); };
+              const list = json(process.argv[1], "[", "]").sort((x, y) => String(y.metadata && y.metadata.created_on).localeCompare(String(x.metadata && x.metadata.created_on)));
+              const deps = json(process.argv[2], "[", "]").sort((x, y) => String(y.created_on).localeCompare(String(x.created_on)));
+              const ids = list.slice(0, 30).map((v) => String(v.id));
+              for (const v of (deps[0] && deps[0].versions) || []) ids.push(String(v.version_id));
+              console.log([...new Set(ids)].join("\n"));
+            ' "$T/list.json" "$T/deployments.json" > "$T/ids"
+            while read -r ID; do
+              [[ "$ID" =~ $ID_OK ]] || continue
+              ( cd "$DIR" && pnpm exec wrangler versions view "$ID" --json ) > "$T/view-$ID.json" 2>/dev/null || rm -f "$T/view-$ID.json"
+            done < "$T/ids"
+            # Read-only, in every run: a look that changes nothing proves the
+            # key reaches its one account before a real rollback needs it.
+            account
+          else
+            account
+            [ "$(cf GET "/accounts/$ACC/pages/projects/$SERVICE/deployments?env=production" "$T/list.json")" = 200 ] || { echo "::error::could not read the releases of $SERVICE: nothing changed"; exit 1; }
+            [ "$(cf GET "/accounts/$ACC/pages/projects/$SERVICE" "$T/project.json")" = 200 ] || { echo "::error::cannot tell which version is live: nothing changed"; exit 1; }
+          fi
+          # The decision's input: every version with its release clues, the live one, the floor, main.
+          LIVE="$(node -e '
+            const fs = require("fs");
+            const [kind, dir, version, service, mainSha] = process.argv.slice(1);
+            const json = (f, a, z) => { const t = fs.readFileSync(f, "utf8"); return JSON.parse(t.slice(t.indexOf(a), t.lastIndexOf(z) + 1)); };
+            const s = JSON.parse(fs.readFileSync("docs/runbooks/rollback-floors.json", "utf8")).services[service];
+            if (s === undefined || s.kind !== kind) { console.log("nofloor"); process.exit(0); }
+            let versions = [];
+            let liveId = "";
+            let state = "live";
+            if (kind === "worker") {
+              versions = json(dir + "/list.json", "[", "]").map((v) => {
+                const a = v.annotations || {};
+                let etag = "";
+                try { etag = String(json(dir + "/view-" + v.id + ".json", "{", "}").resources.script.etag || ""); } catch {}
+                return { id: String(v.id), createdOn: String(v.metadata && v.metadata.created_on), message: typeof a["workers/message"] === "string" ? a["workers/message"] : "", triggeredBy: String(a["workers/triggered_by"] || ""), etag };
+              });
+              const deps = json(dir + "/deployments.json", "[", "]").sort((x, y) => String(y.created_on).localeCompare(String(x.created_on)));
+              const now = (deps[0] && deps[0].versions) || [];
+              if (now.length === 1 && Number(now[0].percentage) === 100) liveId = String(now[0].version_id);
+              else state = now.length > 1 ? "split" : "unknown";
+            } else {
+              const list = JSON.parse(fs.readFileSync(dir + "/list.json", "utf8")).result || [];
+              versions = list.map((d) => ({ id: String(d.id), createdOn: String(d.created_on), message: String((d.deployment_trigger && d.deployment_trigger.metadata && d.deployment_trigger.metadata.commit_hash) || ""), triggeredBy: String((d.deployment_trigger && d.deployment_trigger.type) || ""), etag: "" }));
+              const project = JSON.parse(fs.readFileSync(dir + "/project.json", "utf8")).result || {};
+              const c = project.canonical_deployment;
+              if (c && typeof c.id === "string" && c.id !== "") liveId = c.id;
+              else state = "unknown";
+            }
+            fs.writeFileSync(dir + "/input.json", JSON.stringify({ version, floor: s.floor, known: s.known, versions, liveId, mainSha }));
+            console.log(state === "live" ? "live " + liveId : state);
+          ' "$KIND" "$T" "$VERSION" "$SERVICE" "$GITHUB_SHA")"
+          [ "$LIVE" != nofloor ] || { echo "::error::$SERVICE has no floor in docs/runbooks/rollback-floors.json: nothing changed"; exit 1; }
+          LIVE_ID=""
+          case "$LIVE" in "live "*) LIVE_ID="${LIVE#live }" ;; esac
+
+          echo "---- the releases of $SERVICE, newest first (date · release · its last version) ----"
+          node scripts/rollback/decide.mjs list < "$T/input.json" > "$T/releases.json"
+          node -e '
+            const clean = (v) => String(v).replace(/[^0-9A-Za-z.:_ -]/g, "");
+            const releases = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+            for (const r of releases)
+              console.log(`${clean(r.createdOn)} · ${clean(r.label)} · ${clean(r.lastVersionId)}${r.live ? " · live now" : ""}${r.belowFloor ? " · below the floor" : ""}`);
+            const live = releases.find((r) => r.live);
+            if (live !== undefined) console.log(`Live now: ${clean(live.label)} (its last version ${clean(live.lastVersionId)}).`);
+          ' "$T/releases.json"
+          case "$LIVE" in
+            split) echo "A split deployment is live: two versions share the traffic." ;;
+            unknown) echo "Cloudflare does not say which version is live." ;;
+          esac
           health "live before"
           if [ "$DO_ROLLBACK" != "true" ]; then
-            echo "List only: nothing was changed. Tick « rollback » to go back one version, or give a version id."
+            echo "List only: nothing was changed. To go back, tick « rollback » and give the last version of a release from the list."
             exit 0
           fi
+          [ "$LIVE" != split ] || { echo "::error title=Rollback refused::a split deployment is live: finish it first. Nothing changed."; exit 1; }
+          [ -n "$LIVE_ID" ] || { echo "::error title=Rollback refused::cannot tell which version is live. Nothing changed."; exit 1; }
+
+          # ── The decision, before anything changes ──
+          node scripts/rollback/decide.mjs decide < "$T/input.json" > "$T/decision.json"
+          VERDICT="$(node -e '
+            const d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+            console.log(d.ok === true ? "ok " + d.versionId + " " + d.release.label : "no " + d.words);
+          ' "$T/decision.json")"
+          case "$VERDICT" in
+            "ok "*) ;;
+            *) echo "::error title=Rollback refused::${VERDICT#no } Nothing changed."; exit 1 ;;
+          esac
+          VERDICT="${VERDICT#ok }"
+          TARGET="${VERDICT%% *}"
+          LABEL="${VERDICT#* }"
+          [[ "$TARGET" =~ $ID_OK ]] || { echo "::error::the version is not a version id: nothing changed"; exit 1; }
+          echo "Allowed: $LABEL, version $TARGET."
           START=$(date +%s)
-          rearm() {
-            case "$SERVICE:$1" in
-            # The rewind key lives for one rewind run: never written back.
-            *:RESTAURATION_CLE) echo "Never put this key back: it lives for one rewind run only. If it is still on the service, the red step « Rewind key still on this service » says how to remove it" ;;
-            offer-service:*) echo "To put today's value back: run offer-deploy on main (it writes this key on every run)" ;;
-            media-service:*) echo "To put today's value back: no workflow writes this key: put it again by hand (wrangler secret put, value piped), as when it was first set" ;;
-              *) echo "To put today's value back: run this service's deploy on main, or put it again the way it was first set" ;;
-            esac
-          }
-          RB="$(mktemp)"
-          pnpm exec wrangler rollback ${VERSION:+"$VERSION"} --message "rollback from GitHub run $GITHUB_RUN_ID" --yes 2>&1 | quiet | tee "$RB"
-          # The keys that went back with the version: wrangler lists their
-          # names (never values) under « The following secrets have changed ».
-          if grep -q 'secrets have changed' "$RB"; then
-            KEYS="$(awk '/secrets have changed/ { f = 1; next } f && /^[[:space:]]*\*[[:space:]]/ { print $2; next } f { f = 0 }' "$RB" | tr -cd 'A-Za-z0-9_\n')"
-            [ -n "$KEYS" ] || echo "::warning title=Keys went back with the version::the deploy tool said keys changed since that version but named none here. Run this service's deploy on main to write its keys again."
-            for K in $KEYS; do
-              echo "::warning title=Key $K went back with the version::$K now holds the value it had in that older version. $(rearm "$K")."
-            done
+
+          # ── The switch ──
+          if [ "$KIND" = worker ]; then
+            node -e '
+              console.log(JSON.stringify({ strategy: "percentage", versions: [{ version_id: process.argv[1], percentage: 100 }], annotations: { "workers/message": "rollback from GitHub run " + process.argv[2] } }));
+            ' "$TARGET" "$GITHUB_RUN_ID" > "$T/body.json"
+            SWITCH="/accounts/$ACC/workers/scripts/$SERVICE/deployments"
+            CODE="$(cf POST "$SWITCH" "$T/answer.json" "$T/body.json")"
+            [ "$CODE" != 000 ] || { echo "::error::the switch got no answer: it may or may not have happened. Run again with « rollback » unticked to see which version is live."; exit 1; }
+            ERRS="$(codes "$T/answer.json")"
+            FORCED=false
+            if [ "$ERRS" != ok ]; then
+              if [[ " $ERRS " != *" 10220 "* ]]; then
+                echo "::error title=Cloudflare refused the switch::code $ERRS. Nothing changed."
+                exit 1
+              fi
+              if [ "$KEYS_GO_BACK" != "true" ]; then
+                echo "::error title=Keys changed since that version::Nothing changed. A key of $SERVICE changed since that version, so Cloudflare refused the switch. Going back anyway would put every key back to what that version had, and today's values would come back only by moving forward again. To accept that, run again with keys_go_back ticked."
+                exit 1
+              fi
+              CODE="$(cf POST "$SWITCH?force=true" "$T/answer.json" "$T/body.json")"
+              [ "$CODE" != 000 ] || { echo "::error::the forced switch got no answer: it may or may not have happened. Run again with « rollback » unticked to see which version is live."; exit 1; }
+              ERRS="$(codes "$T/answer.json")"
+              [ "$ERRS" = ok ] || { echo "::error title=Cloudflare refused the switch::code $ERRS. Nothing changed."; exit 1; }
+              FORCED=true
+            fi
+            if [ "$FORCED" = true ]; then
+              echo "::warning title=The keys went back with the version::The keys are back to what that version had. Today's values come back only by moving forward again (the release workflow from main), never by putting a key on the rolled-back code."
+              # How today's value of one key comes back, by its name.
+              rearm() {
+                case "$SERVICE:$1" in
+                  # The rewind key lives for one rewind run: never written back.
+                  *:RESTAURATION_CLE) echo "Never put this key back: it lives for one rewind run only. If it is still on the service, the red step « Rewind key still on this service » says how to remove it" ;;
+                  offer-service:SERA_INTAKE_SECRET|offer-service:VERIFIED_SUPPLIERS) echo "Today's value comes back only by moving forward: run $WF on main (it writes this key). Never put a key on the rolled-back code" ;;
+                  *) echo "Today's value comes back only by moving forward: run $WF on main first. It does not write this key, so put it again the way it was first set only after $WF has run, never on the rolled-back code" ;;
+                esac
+              }
+              # Names only: the keys of the version now live, and those only the old live one held.
+              node -e '
+                const fs = require("fs");
+                const names = (f) => { try { const t = fs.readFileSync(f, "utf8"); const v = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)); return (v.resources.bindings || []).filter((b) => b && b.type === "secret_text").map((b) => String(b.name)); } catch { return null; } };
+                const target = names(process.argv[1]);
+                const before = names(process.argv[2]);
+                if (target === null || before === null) { console.log("?"); process.exit(0); }
+                const good = (n) => /^[A-Za-z0-9_]{1,128}$/.test(n);
+                if (![...target, ...before].every(good)) console.log("?");
+                for (const n of [...new Set(target.filter(good))].sort()) console.log("T " + n);
+                for (const n of [...new Set(before.filter((x) => good(x) && !target.includes(x)))].sort()) console.log("L " + n);
+              ' "$T/view-$TARGET.json" "$T/view-$LIVE_ID.json" > "$T/keys"
+              while read -r WHERE K; do
+                case "$WHERE" in
+                  T) echo "::warning title=Key $K went back with the version::$K now holds the value it had in that older version. $(rearm "$K")." ;;
+                  L) echo "::warning title=Key $K went back with the version::$K is not on that version: it comes back only when the service moves forward. $(rearm "$K")." ;;
+                  *) echo "::warning title=Keys not named::some keys of $SERVICE could not be read, so they are not named here. Today's values come back only by moving forward: run $WF on main, then put again the way it was first set, only after $WF has run, any key it does not write. Never put a key on the rolled-back code." ;;
+                esac
+              done < "$T/keys"
+            fi
+          else
+            CODE="$(cf POST "/accounts/$ACC/pages/projects/$SERVICE/deployments/$TARGET/rollback" "$T/answer.json")"
+            [ "$CODE" != 000 ] || { echo "::error::the switch got no answer: it may or may not have happened. Run again with « rollback » unticked to see which version is live."; exit 1; }
+            ERRS="$(codes "$T/answer.json")"
+            [ "$ERRS" = ok ] || { echo "::error title=Cloudflare refused the switch::code $ERRS. Nothing changed."; exit 1; }
           fi
-          rm -f "$RB"
-          # Cloudflare reports the switch, not the rollout: read /health for up to a minute.
+          echo "Switched to $LABEL (version $TARGET)."
+          # Cloudflare reports the switch, not the rollout: read the live page for up to a minute.
           for attempt in $(seq 1 12); do sleep 5; health "live after ($attempt)"; done
           echo "rollback done in $(( $(date +%s) - START )) s — compare the release above with the one before."
 
