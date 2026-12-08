@@ -61,7 +61,7 @@ import {
   type ComptesUi,
   type SuiviRead,
 } from './view';
-import { effacerPhotosAppareilDabord, photosRestantes as photosRestantesTenues, reessayerPhotosRestantes } from '../supply/media';
+import { effacerPhotosAppareilDabord, garderPhotosRestantes, photosRestantes as photosRestantesTenues, reessayerPhotosRestantes } from '../supply/media';
 import { SZoneFonds } from '../fonds/zone';
 import { SZoneCoursiers } from '../coursiers/zone';
 import { SColisPerdu } from '../colis-perdu/section';
@@ -377,7 +377,7 @@ function SBoard({ service, opsKey, onBadKeyReset }: {
     if (service === null) return;
     setAEffacer(null);
     setEffacerEchec(null);
-    const res = await service.effacerFournisseur(opsKey, supplierId);
+    const res = await service.effacerFournisseur(opsKey, supplierId, (page) => { garderPhotosRestantes(page); });
     /**
      * ⚠ THE BYTES ARE DESTROYED ON THE PARTIAL TOO (verifier BLOCKER). When the
      * catalogue went but the registry row did not, the products are ALREADY
