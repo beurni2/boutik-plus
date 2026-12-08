@@ -358,6 +358,7 @@ jobs:
           set -uo pipefail
           case "$SERVICE" in
             offer-service|media-service) ;;
+            boutik-plus-web|boutik-plus-fournisseur) echo "A page holds no keys: nothing to check here."; exit 0 ;;
             *) echo "::error::unknown service"; exit 1 ;;
           esac
           cd "services/$SERVICE"

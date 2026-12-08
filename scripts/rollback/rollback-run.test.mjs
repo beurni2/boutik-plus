@@ -213,6 +213,11 @@ function scriptDe(pas) {
   const marge = Math.min(...bloc.filter((l) => l.trim() !== '').map(retrait));
   return bloc.map((l) => l.slice(marge)).join('\n');
 }
+/** Every step of the one job, in order: its name, its condition, its script ('' for an action). */
+function lesPas() {
+  const ts = taches(lire(ROLLBACK).split('\n'));
+  return etapes(ts[0]).map((p) => ({ nom: cleDe(p, 'name') ?? cleDe(p, 'uses'), si: cleDe(p, 'if'), script: scriptDe(p) }));
+}
 /** The step that switches: `id: rollback` in the one job. */
 function etapeDuRetour() {
   const ts = taches(lire(ROLLBACK).split('\n'));
@@ -323,6 +328,8 @@ const dit = process.argv.slice(2).join(' ');
 const ligne = { pnpm: dit, ici: path.relative(process.env.FAUX_RACINE, process.cwd()) };
 const scene = JSON.parse(fs.readFileSync(process.env.FAUX_SCENE, 'utf8'));
 const vue = /^exec wrangler versions view (\\S+) --json$/.exec(dit);
+// The install step, only in a scene that drives the whole job.
+if (dit === 'install --frozen-lockfile' && scene.installe === true) { fs.appendFileSync(process.env.FAUX_JOURNAL, JSON.stringify(ligne) + '\\n'); process.exit(0); }
 let sortie;
 if (dit === 'exec wrangler versions list --json') sortie = scene.versions;
 else if (dit === 'exec wrangler deployments list --json') sortie = scene.deployments;
@@ -461,8 +468,7 @@ function scenePages(curl = {}) {
 }
 
 /** Runs the switching step's own script under bash at the bench, the stand-ins first on PATH. */
-async function jouer(scene, entrees) {
-  const script = etapeDuRetour();
+async function jouer(scene, entrees, script = etapeDuRetour()) {
   const { depot, c4 } = leBanc();
   const ici = mkdtempSync(join(tmpdir(), 'rollback-jeu-'));
   try {
@@ -680,6 +686,42 @@ describe('rollback.yml, run: the offer Worker', () => {
     assert.match(r.sortie, /10007/);
     assert.deepEqual(posts(r.journal).map((l) => l.curl), [`POST ${BASCULE}`]);
     propre(r);
+  });
+});
+
+describe('rollback.yml, run: a Pages site, the whole job', () => {
+  test('a Pages switch that succeeds ends green, step by step: no step after it turns the run red', async () => {
+    const entrees = {
+      SERVICE: 'boutik-plus-web', DO_ROLLBACK: 'true', VERSION: 'p-c3',
+      GIT_CONFIG_GLOBAL: join(tmpdir(), `rollback-gitconfig-${process.pid}`), PLATFORM_CONTRACTS_READ_TOKEN: '',
+    };
+    const scene = { ...scenePages(), installe: true };
+    let vert = true;
+    const menes = [];
+    for (const p of lesPas()) {
+      if (p.script === '') continue; // an action (checkout, pnpm, node): not driven here
+      // GitHub's rule: a step with no condition runs only while every step before it passed.
+      if (p.si !== 'always()' && !vert) continue;
+      const r = await jouer(scene, entrees, p.script);
+      menes.push(p.nom);
+      assert.equal(r.code, 0, `« ${p.nom} » turned a successful Pages rollback red:\n${r.sortie}`);
+      propre(r);
+      if (r.code !== 0) vert = false;
+    }
+    assert.deepEqual(menes, [
+      'Install (frozen lockfile) with a scoped platform-contracts grant, discarded after',
+      'List the releases, then roll back if asked and allowed, then read the live page',
+      'A rewind key left on the service turns this run red (names only)',
+    ]);
+  });
+
+  test('control: the rewind-key step still refuses a service it does not know', async () => {
+    const pas = lesPas().find((p) => p.nom === 'A rewind key left on the service turns this run red (names only)');
+    assert.ok(pas !== undefined);
+    const r = await jouer(scenePages(), { SERVICE: 'service-inconnu' }, pas.script);
+    assert.equal(r.code, 1, r.sortie);
+    assert.match(r.sortie, /::error::unknown service/);
+    assert.deepEqual(r.journal, [], 'it asked something for a service it does not know');
   });
 });
 
