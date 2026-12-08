@@ -33,6 +33,7 @@ const ANNULER = 'Annuler';
 const FAIT = 'Retour décidé. Le coursier ramène le colis au vendeur.';
 const DEJA = 'Le colis est déjà en route vers le vendeur. Relisez le tableau.';
 const GARDE_MUETTE = "Le service de garde n'a pas répondu. Réessayez.";
+const NON_ACCEPTEE = "Le coursier n'a pas encore accepté la course.";
 
 const iso = (offsetMs: number): string => new Date(Date.now() + offsetMs).toISOString();
 const AT = iso(-60 * MINUTE);
@@ -134,6 +135,29 @@ describe('« Renvoyer au vendeur » on the riders desk', () => {
     await attendre(s, () => s.shows(FAIT), 'the retry landing');
     const ids = b.appels.map((a) => a.body['command_id']);
     expect(ids, 'three presses on one course, ONE act').toEqual([ids[0], ids[0], ids[0]]);
+    expect(b.renvoyes(), 'ASK THE BOOK').toEqual(['ord-a']);
+    s.unmount();
+  }, 20_000);
+
+  it('a course offered but not yet accepted: after « oui », Séra\'s word is said, the button comes back, and the book is unchanged', async () => {
+    const b = brancher();
+    b.refuser('renvoyer', 409, 'course_non_acceptee');
+    const s = await ouvrir();
+    await s.press(RENVOYER, 0);
+    expect(s.shows(QUESTION), 'he is asked first').toBe(true);
+    await s.press(OUI);
+    await attendre(s, () => s.shows(NON_ACCEPTEE), 'the refusal said');
+    expect(b.appels, 'Séra was asked once').toHaveLength(1);
+    expect(b.renvoyes(), 'ASK THE BOOK: no way home decided').toEqual([]);
+    expect(b.aPasser().map((a) => a.orderId), 'ASK THE BOOK: still waiting').toEqual(['ord-a']);
+    expect(b.enDeuxieme().map((d) => d.orderId), 'ASK THE BOOK: still on its passage').toEqual(['ord-b']);
+    expect(s.canPress(RENVOYER), 'the way to try again').toBe(true);
+
+    // The other row has the same button, so only the book can say whose came back.
+    await s.press(RENVOYER, 0);
+    await s.press(OUI);
+    await attendre(s, () => s.shows(FAIT), 'the retry landing');
+    expect(b.appels[1]!.body['orderId'], 'the refused course got its button back').toBe('ord-a');
     expect(b.renvoyes(), 'ASK THE BOOK').toEqual(['ord-a']);
     s.unmount();
   }, 20_000);

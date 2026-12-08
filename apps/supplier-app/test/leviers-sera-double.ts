@@ -91,6 +91,8 @@ export interface LivreLeviers {
   finsAutorisees(): Readonly<Record<string, Json>>;
   /** The next call to this door is refused with this recorded refusal, once (401: the refused key). */
   refuser(porte: Porte, status: number, reason: string): void;
+  /** The next call to this door is lost on the way, before Séra's book sees it: the fetch rejects, as a lost network does. */
+  couper(porte: Porte): void;
 }
 
 export function livreLeviers(init: {
@@ -111,6 +113,7 @@ export function livreLeviers(init: {
   const renvoyes: string[] = [];
   const appels: LivreLeviers['appels'] = [];
   const refus = new Map<Porte, Reponse>();
+  const coupes = new Set<Porte>();
   // Séra answers a command id it already settled with its first answer again.
   const rejoues = new Map<string, Reponse>();
   let lectures = 0;
@@ -234,6 +237,10 @@ export function livreLeviers(init: {
     (path, body, _s, headers) => {
       const porte = (Object.keys(CHEMINS) as Porte[]).find((p) => CHEMINS[p] === path);
       if (porte === undefined) return null;
+      if (coupes.has(porte)) {
+        coupes.delete(porte);
+        throw new TypeError('Failed to fetch');
+      }
       const corps = body ?? {};
       appels.push({ porte, body: corps, auth: headers['authorization'] });
       if (headers['authorization'] !== `Bearer ${init.cle}`) return { status: 401, json: { error: 'unauthorized' } };
@@ -262,6 +269,9 @@ export function livreLeviers(init: {
     finsAutorisees: () => fins,
     refuser: (porte, status, reason) => {
       refus.set(porte, { status, json: status === 401 ? { error: 'unauthorized' } : { ok: false, reason } });
+    },
+    couper: (porte) => {
+      coupes.add(porte);
     },
   };
 }

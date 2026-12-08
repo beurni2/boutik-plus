@@ -1,7 +1,7 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act } from 'react-test-renderer';
-import { mountEcran, storage, wire, wiredEnv, type Screen } from './rendu';
+import { mountEcran, storage, wire, wiredEnv, type Screen, type Wire } from './rendu';
 import { SZoneCoursiers } from '../src/coursiers/zone';
 import { quandOuaga } from '../src/sos/view';
 import { livreLeviers, rider, type LivreLeviers } from './leviers-sera-double';
@@ -37,6 +37,8 @@ const FAIT_AIDE = 'Le coursier le voit sur son téléphone.';
 const INCOMPLET = 'Choisissez le jour et les deux heures.';
 const FIN_AVANT = "L'heure de fin doit venir après le début.";
 const PAS_RECU = "Séra n'a pas encore reçu l'absence. Relisez dans un instant.";
+const NON_ACCEPTEE = "Le coursier n'a pas encore accepté la course.";
+const INJOIGNABLE = "Séra n'a pas répondu. Réessayez.";
 
 const iso = (offsetMs: number): string => new Date(Date.now() + offsetMs).toISOString();
 const AT = iso(-60 * MINUTE);
@@ -55,15 +57,15 @@ function demain(): { saisie: string; start: string; end: string } {
   };
 }
 
-function brancher(recordedAt: string): LivreLeviers {
+/** The book, and the harness's own log of every call the desk made — a lost call included. */
+function brancher(recordedAt: string): LivreLeviers & { readonly fils: Wire } {
   const livre = livreLeviers({
     cle: CLE,
     at: AT,
     riders: [rider('rider-awa', 'Awa', AT)],
     aPasser: [{ assignmentId: 'asg-a', orderId: 'ord-a', riderId: 'rider-awa', taskId: 'task-a', reasonCode: 'honest_absence', recordedAt }],
   });
-  wire(livre.routes);
-  return livre;
+  return { ...livre, fils: wire(livre.routes) };
 }
 
 async function ouvrir(): Promise<Screen> {
@@ -158,6 +160,46 @@ describe('« Fixer le passage » on the riders desk', () => {
     await attendre(s, () => s.shows(FAIT_AIDE), 'the retry landing');
     expect(b.appels.map((a) => a.body['command_id']), 'two presses, ONE act').toEqual([b.appels[0]!.body['command_id'], b.appels[0]!.body['command_id']]);
     expect(b.enDeuxieme(), 'ASK THE BOOK: fixed').toHaveLength(1);
+    s.unmount();
+  }, 20_000);
+
+  it('a course offered but not yet accepted: Séra\'s word is said, the button comes back, and the book is unchanged', async () => {
+    const b = brancher(iso(-30 * MINUTE));
+    b.refuser('reprogrammer', 409, 'course_non_acceptee');
+    const s = await ouvrir();
+    const d = demain();
+    await saisir(s, d.saisie, '10:00', '12:00');
+    await s.press(FIXER);
+    await attendre(s, () => s.shows(NON_ACCEPTEE), 'the refusal said');
+    expect(b.appels, 'Séra was asked once').toHaveLength(1);
+    expect(b.aPasser().map((a) => a.orderId), 'ASK THE BOOK: still waiting').toEqual(['ord-a']);
+    expect(b.enDeuxieme(), 'ASK THE BOOK: nothing fixed').toEqual([]);
+    expect(s.canPress(FIXER), 'the way to try again').toBe(true);
+    s.unmount();
+  }, 20_000);
+
+  it('a call that never gets an answer is said, nothing is written, and the same window again is the same act, landing once', async () => {
+    const b = brancher(iso(-30 * MINUTE));
+    b.couper('reprogrammer');
+    const s = await ouvrir();
+    const d = demain();
+    await saisir(s, d.saisie, '10:00', '12:00');
+    await s.press(FIXER);
+    await attendre(s, () => s.shows(INJOIGNABLE), 'the lost call said');
+    const perdus = b.fils.calls.filter((c) => c.path === '/ops/reprogrammer');
+    expect(perdus, 'the desk did send it').toHaveLength(1);
+    expect(b.appels, 'ASK THE BOOK: Séra never saw it').toEqual([]);
+    expect(b.aPasser(), 'ASK THE BOOK: still waiting').toHaveLength(1);
+    expect(b.enDeuxieme(), 'ASK THE BOOK: nothing fixed').toEqual([]);
+    expect(s.canPress(FIXER), 'the way to try again').toBe(true);
+
+    await s.press(FIXER);
+    await attendre(s, () => s.shows(FAIT_AIDE), 'the retry landing');
+    expect(b.appels, 'it lands once').toHaveLength(1);
+    expect(b.appels[0]!.body['command_id'], 'the same window again is the same act').toBe(perdus[0]!.body?.['command_id']);
+    expect(b.enDeuxieme().map((x) => ({ orderId: x.orderId, window: x.window })), 'ASK THE BOOK: one fix, with his window').toEqual([
+      { orderId: 'ord-a', window: { start: d.start, end: d.end } },
+    ]);
     s.unmount();
   }, 20_000);
 });
