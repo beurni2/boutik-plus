@@ -660,7 +660,8 @@ describe('a row an older build left keeps its first send on the board', () => {
     await commande(m, W, PV_A);
     await accepter(m, code, W);
     await pret(m, code, W, PV_A);
-    await attendreQue(() => chezSera(W).length >= 1, 8_000);
+    // Séra hears the try before the Worker books its failure: stop only once the book holds that failed try.
+    await attendreQue(() => chezSera(W).length >= 1 && ((lireEnMarche(dir, cle)?.['attempts'] as number | undefined) ?? 0) >= 1, 8_000);
     await eteindre(m);
 
     // As an older build left it: failing, no first-try time, its fact dated two hours ago, due now.

@@ -3,6 +3,16 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-08 · Batch 21 on Boutik+ — MERGED; one message test's timing fixed before the services and pages are released · coordinator · on the designated branch, NOT merged
+
+**Founder.** « go » (2026-12-07 23:31 UTC): release batch 21 in the report's order. Séra and Shop+ were released first; each deploy waits for his approval in the `production` environment.
+
+**Merge.** PR #26 (ci green on `b0ac925`) merged as `b2663f6` (merge commit) at 00:14 UTC. On main, ci 448 was red on ONE test of 879 in the order service, on the same tree that passed on the pull request: « a row an older build left keeps its first send on the board » found the row's failed-try count at 0. Nothing in the service is wrong: Séra's stand-in counts a try the moment it hears it, before the Worker writes the failure to its book, and the test stopped the Worker in between. The deploys take only main's newest commit green in ci, so nothing could be released.
+
+**Fix (test only).** The test now stops the Worker only once the book itself holds that failed try (read from the running Worker's store, as the same test already does for the next try). Proven: with Séra's 503 answer slowed by 600 ms, the old wait is red with the exact ci message and the new one is green; the probe was then removed. Order service, uncached: typecheck exit 0; 81 files, 879 tests green; the two tests of that block green six runs in a row. No service code, no other test, no gate changed; nothing re-run to get green.
+
+---
+
 ## 2026-12-07 · Batch 21 on Boutik+ — canon 3.36.0, supplier numbers the book gives, one open order at a time for unchecked suppliers (switched off), a unit set aside only from a product on sale, « Annuler et rembourser » after « prêt » until the handover · coordinator + lane B31 · on the branch, NOT merged, NOT deployed
 
 **Founder.** His request (2026-12-07 15:23 UTC) to check the new audit and fix it in five batches; his choices card (« Yes, all of them », 15:29 UTC) and his words card (« Yes, all of them », 16:40 UTC). Build only: nothing merges or deploys before his word on the batch report.
