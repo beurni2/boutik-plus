@@ -57,7 +57,7 @@ export function SignalerRefus({
   onCleCRefusee: () => void;
 }) {
   const [ouvert, setOuvert] = useState(false);
-  const [etat, setEtat] = useState<'repos' | 'envoi' | 'fait' | 'echec' | 'sans_contact' | 'deja' | 'deja_colis' | 'pas_refus'>('repos');
+  const [etat, setEtat] = useState<'repos' | 'envoi' | 'fait' | 'echec' | 'sans_contact' | 'deja' | 'deja_sac' | 'pas_refus'>('repos');
   const [annulation, setAnnulation] = useState<'repos' | 'envoi' | 'faite' | 'echec'>('repos');
   const service = useMemo(() => resolveRefusService(), []);
 
@@ -147,8 +147,8 @@ export function SignalerRefus({
         setEtat('sans_contact');
         return;
       }
-      if (res.reason === 'deja_colis' || res.reason === 'pas_refus_acheteuse') {
-        setEtat(res.reason === 'deja_colis' ? 'deja_colis' : 'pas_refus');
+      if (res.reason === 'deja_sac' || res.reason === 'pas_refus_acheteuse') {
+        setEtat(res.reason === 'deja_sac' ? 'deja_sac' : 'pas_refus');
         return;
       }
       // REFUS-IDEMPOTENCE-1 — « already noted » is neither a success nor a
@@ -181,7 +181,7 @@ export function SignalerRefus({
           <Banner tone="info">{t('refus.deja')}</Banner>
         </View>
       )}
-      {etat === 'deja_colis' && (
+      {etat === 'deja_sac' && (
         <View style={{ marginTop: 8 }}>
           <Banner tone="info">{t('refus.deja_colis')}</Banner>
         </View>

@@ -460,7 +460,7 @@ export type RefusResult =
    *  just chosen is a DIFFERENT one. Its own outcome because the console must
    *  not call it « pas de réponse »: nothing was lost, something was refused,
    *  and the operator needs to know which. */
-  | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' | 'sans_contact' | 'deja_note' | 'deja_colis' | 'pas_refus_acheteuse' };
+  | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' | 'sans_contact' | 'deja_note' | 'deja_sac' | 'pas_refus_acheteuse' };
 
 /** Founder choice 16 — « Annuler ce signalement »: cancelled (or nothing left to cancel), or not. */
 export type AnnulationResult =
@@ -523,7 +523,7 @@ export function resolveRefusService(): RefusServicePort | null {
       // refused by her. Each is said; neither is « no answer ».
       if (res.status === 409 || res.status === 422) {
         const raison = ((await res.json().catch(() => null)) as { reason?: unknown } | null)?.reason;
-        if (res.status === 409 && raison === 'already_recorded_for_package') return { ok: false, reason: 'deja_colis' };
+        if (res.status === 409 && raison === 'already_recorded_for_package') return { ok: false, reason: 'deja_sac' };
         if (res.status === 422 && raison === 'not_refused_by_buyer') return { ok: false, reason: 'pas_refus_acheteuse' };
       }
       // 422 IS THE ROUTE'S « THIS ORDER HAS NO USABLE NUMBER » — both of its
