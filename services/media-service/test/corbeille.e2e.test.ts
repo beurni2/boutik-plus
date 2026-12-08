@@ -96,6 +96,15 @@ const mp4Of = (seconds: number): Uint8Array =>
   concat(boxOf('ftyp', new Uint8Array([0x69, 0x73, 0x6f, 0x6d, 0, 0, 0, 0])), boxOf('moov', mvhdV0(1_000, Math.round(seconds * 1_000))));
 
 /** A caller Worker that holds the `AudioRead` binding — the shape Séra's and offer-service's use. */
+/** The bound caller that drops a voice note, in Shop+'s place: a note enters by `AudioDepot` only. */
+const DEPOSANT = `
+export default {
+  async fetch(request, env) {
+    const u = new URL(request.url);
+    return env.MEDIA_DEPOT.fetch(new Request('https://media' + u.pathname + u.search, { method: 'POST', body: await request.arrayBuffer() }));
+  },
+};`;
+
 const APPELANT = `
 export default {
   async fetch(request, env) {
@@ -149,6 +158,12 @@ async function ouvrir(options: { cles?: Record<string, string>; seau?: boolean }
         compatibilityDate: COMPAT,
         serviceBindings: { MEDIA_AUDIO: { name: 'media-service', entrypoint: 'AudioRead' } },
       },
+      {
+        name: 'deposant',
+        modules: [{ type: 'ESModule', path: 'deposant.mjs', contents: DEPOSANT }],
+        compatibilityDate: COMPAT,
+        serviceBindings: { MEDIA_DEPOT: { name: 'media-service', entrypoint: 'AudioDepot' } },
+      },
     ],
   });
   ouverts.push(mf);
@@ -185,7 +200,10 @@ async function ouvrir(options: { cles?: Record<string, string>; seau?: boolean }
     });
   };
   const deposer = async (path: string, bytes: Uint8Array): Promise<string> => {
-    const r = await appel('POST', path, { headers: { 'X-Write-Key': WRITE }, body: bytes });
+    // A voice note enters by the private door only.
+    const r = path === '/media/audio'
+      ? await lire((await (await mf.getWorker('deposant')).fetch(`http://deposant${path}`, { method: 'POST', body: bytes } as never)) as unknown as Response)
+      : await appel('POST', path, { headers: { 'X-Write-Key': WRITE }, body: bytes });
     expect(r.status, r.texte).toBe(201);
     return (r.json as { ref: string }).ref;
   };

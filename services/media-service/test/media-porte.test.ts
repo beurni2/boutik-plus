@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import worker, { THUMB_UPLOAD_PATH, THUMB_TOKEN_HEADER } from '../worker/index.js';
+import worker, { THUMB_UPLOAD_PATH, THUMB_TOKEN_HEADER, handleAudioDepot } from '../worker/index.js';
 import type { R2BucketLike, R2ObjectBodyLike } from '../src/media-store.js';
 
 /**
@@ -178,7 +178,6 @@ describe('F-43 — no storage bound is said, never faked', () => {
   const doors: [string, () => Request][] = [
     ['photo', () => post('/media', png(1280, 1280))],
     ['video', () => post('/media/video', mp4())],
-    ['audio', () => post('/media/audio', new Uint8Array([0x4f, 0x67, 0x67, 0x53, 1, 2, 3, 4]))],
     ['vignette', () => post(thumbUrl(PARENT), png(320, 320, 8_000), { [THUMB_TOKEN_HEADER]: 'x' })],
     [
       'revoke',
@@ -198,6 +197,12 @@ describe('F-43 — no storage bound is said, never faked', () => {
       expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
     });
   }
+  // A voice note enters by the private door a binding reaches, never the public URL.
+  it('audio, by its private door: 503 storage_unbound — never a 2xx with a ref nothing holds', async () => {
+    const res = await handleAudioDepot(new Request(`${ORIGIN}/media/audio`, { method: 'POST', body: new Uint8Array([0x4f, 0x67, 0x67, 0x53, 1, 2, 3, 4]) }), env);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ service: 'media-service', status: 'unavailable', reason: 'storage_unbound' });
+  });
 
   it('the gate still answers first: no key, no word about storage', async () => {
     const res = await worker.fetch(new Request(`${ORIGIN}/media`, { method: 'POST', body: png(1280, 1280) }), env);

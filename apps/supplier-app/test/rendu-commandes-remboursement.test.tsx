@@ -83,6 +83,9 @@ const ligne = (orderId: string, remboursement: unknown) => ({
   zoneTo: 'Gounghin',
   remboursement,
   aVerifier: null,
+  refusParAcheteuse: false,
+  colis: null,
+  signalement: null,
 });
 
 const routes: Route[] = [
@@ -102,6 +105,8 @@ const routes: Route[] = [
               {
                 ...ligne('ord-bloquee', { etat: 'bloque', raison: 'refus_du_prestataire' }),
                 aVerifier: { elements: [{ classe: 'provider_refused_refund', le: '2026-09-23T08:30:00.000Z' }], coupees: 0 },
+                // A refund the provider refused: Shop+'s recorded form carries its bag.
+                colis: { packageId: 'pkg-ord-bloquee', orderIds: ['ord-bloquee'] },
               },
               ligne('ord-ordinaire', null),
             ],

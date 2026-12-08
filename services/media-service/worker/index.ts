@@ -563,13 +563,13 @@ export async function handleVideoUpload(request: Request, env: MediaWorkerEnv, n
 export const AUDIO_UPLOAD_PATH = '/media/audio';
 
 /**
- * `POST /media/audio` — the ONLY way a VOICE enters the bucket. Same laws as
- * the photo and video doors: the body IS the note (raw bytes, no multipart);
- * the declared Content-Type is IGNORED (the magic sniff decides — WebM, Ogg
- * or the MP4 family, what phones' recorders actually emit); NO caller input
- * reaches the key; behind the SAME write gate. The expected caller is Shop+'s
- * order Worker forwarding a buyer's repère note server-side — the write key
- * never rides in the buyer's public bundle.
+ * `POST /media/audio` on `AudioDepot` — the ONLY way a VOICE enters the
+ * bucket. Same laws as the photo and video doors: the body IS the note (raw
+ * bytes, no multipart); the declared Content-Type is IGNORED (the magic sniff
+ * decides — WebM, Ogg or the MP4 family, what phones' recorders actually
+ * emit); NO caller input reaches the key. The caller is Shop+'s order Worker
+ * forwarding a buyer's repère note over its binding; the public URL takes no
+ * voice note.
  */
 export async function handleAudioUpload(request: Request, env: MediaWorkerEnv, now = new Date().toISOString()): Promise<Response> {
   const store = resolveMediaStore(env);
@@ -589,9 +589,8 @@ export async function handleAudioUpload(request: Request, env: MediaWorkerEnv, n
 /**
  * THE PRIVATE VOICE DOOR — `AudioDepot` (`audio-depot.ts`), a named entrypoint
  * with no URL and no key: who may drop a voice note is who binds it (Shop+'s
- * service). It takes `POST /media/audio` and nothing else, with the public
- * door's own checks and answers; every other road is AudioRead's own 404.
- * The public door is unchanged in this release.
+ * service). It takes `POST /media/audio` and nothing else; every other road is
+ * AudioRead's own 404. It is the only door a voice note enters by.
  */
 export async function handleAudioDepot(request: Request, env: MediaWorkerEnv): Promise<Response> {
   if (request.method !== 'POST' || new URL(request.url).pathname !== AUDIO_UPLOAD_PATH) return audioIntrouvable();
@@ -921,10 +920,6 @@ async function handle(request: Request, env: MediaWorkerEnv & MediaWriteAuthEnv,
     // VIDEO-PRODUIT-1b — behind the same write gate above; dispatch only.
     if (request.method === 'POST' && pathname === VIDEO_UPLOAD_PATH) {
       return handleVideoUpload(request, env);
-    }
-    // REPERE-AUDIO-REEL — behind the same write gate above; dispatch only.
-    if (request.method === 'POST' && pathname === AUDIO_UPLOAD_PATH) {
-      return handleAudioUpload(request, env);
     }
     // THUMB-PRODUIT-1 — behind the same write gate above; dispatch only.
     if (request.method === 'POST' && pathname === THUMB_UPLOAD_PATH) {

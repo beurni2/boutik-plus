@@ -67,6 +67,9 @@ const ligne = (orderId: string) => ({
   zoneTo: 'Gounghin',
   remboursement: null,
   aVerifier: null,
+  refusParAcheteuse: false,
+  colis: null,
+  signalement: null,
 });
 
 /** The network's own failure: no `reason`, so it is never read as Shop+'s word. */

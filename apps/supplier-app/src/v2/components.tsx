@@ -259,14 +259,16 @@ export const Card = ({ children, variant = 'L', style }: { children: ReactNode; 
   <View style={[variant === 'row' ? s.cardRow : s.cardL, variant === 'Llg' && s.cardLlg, variant === 'Llist' && s.cardLlist, style]}>{children}</View>
 );
 
-// FRAIS-ZERO (founder 2026-08-25): the fee line is gone — rate 0, and a
-// « −0 F » row would name a charge that does not exist. net = B − C.
-export function MoneyBreakdown({ B, C, netV, netSize = 'L', note, overline }: { B: string; C: string; netV: string; netSize?: 'L' | 'XL'; note?: string; overline?: string }) {
+// FRAIS-ZERO (founder 2026-08-25): at rate 0 there is no fee line — a « −0 F »
+// row would name a charge that does not exist, and net = B − C. The day a rate
+// is not zero the caller passes the canon's own fee, and the lines still add up.
+export function MoneyBreakdown({ B, C, fee, netV, netSize = 'L', note, overline }: { B: string; C: string; fee?: string; netV: string; netSize?: 'L' | 'XL'; note?: string; overline?: string }) {
   const lines: [string, string, boolean][] = [
     // Law 6 (F-91): the three labels read from the catalog; C19.ORDER stays in
     // styles.ts as the board's measured values the pixel gate compares.
     [tr('publier.champ_prix'), B, false],
     [tr('publier.ligne_commission'), `${C19.minus}${C}`, true],
+    ...(fee !== undefined ? [[tr('gains.frais_fournisseur'), `${C19.minus}${fee}`, true] as [string, string, boolean]] : []),
   ];
   return (
     <Card>

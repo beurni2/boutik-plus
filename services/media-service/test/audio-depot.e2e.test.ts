@@ -9,12 +9,12 @@ import { AUDIO_MAX_BYTES } from '../src/media.js';
 /**
  * ═══ A BUYER'S VOICE NOTE ENTERS THROUGH A DOOR ONLY A BOUND SERVICE REACHES ═══
  *
- * Shop+'s own service drops the buyer's voice note into the bucket. Today it
- * does so through the public door, with the write key. `AudioDepot` is the
- * private road for it: a named entrypoint with no URL and no key, reachable
- * only by a Worker that declares the binding, and it takes voice notes and
- * nothing else — the same bucket holds every product photograph, vignette,
- * clip and proof photograph. The public door is unchanged in this release.
+ * Shop+'s own service drops the buyer's voice note into the bucket through
+ * `AudioDepot`: a named entrypoint with no URL and no key, reachable only by a
+ * Worker that declares the binding, and it takes voice notes and nothing else
+ * — the same bucket holds every product photograph, vignette, clip and proof
+ * photograph. The public URL takes no voice note, with or without the write
+ * key: it is the only road, not a second one.
  *
  * Driven against the REAL bundle (`dist/worker/worker.mjs`, built by
  * `pretest`) on workerd. The caller is a stand-in that only forwards, as
@@ -166,7 +166,7 @@ describe('D1 — the bound caller drops a voice note with no key: the bucket hol
 });
 
 describe('D2 — it takes voice notes and nothing else', () => {
-  it('a photograph is refused by the sniff, with the public door\'s own reason, and nothing is stored', async () => {
+  it('a photograph is refused by the sniff, with the sniff\'s own reason, and nothing is stored', async () => {
     const b = await leBanc();
     const avant = await b.cles();
     const res = await b.deposer(pasUneVoix());
@@ -203,14 +203,16 @@ describe('D2 — it takes voice notes and nothing else', () => {
   }, LIMITE);
 });
 
-describe('D3 — control: the public door is unchanged in this release', () => {
-  it('no key is still a 401; the write key still stores a note', async () => {
+describe('D3 — a voice note enters by the private door only: the public road takes none', () => {
+  it('no key is still a 401; the write key no longer stores a note; the private door still does', async () => {
     const b = await leBanc();
     const avant = await b.cles();
     const sans = await b.publique('/media/audio', webmNote(0x45));
     expect(sans.status, sans.texte).toBe(401);
-    expect(await b.cles(), 'ASK THE BUCKET: nothing stored without the key').toEqual(avant);
     const avec = await b.publique('/media/audio', webmNote(0x46), { 'X-Write-Key': WRITE });
-    expect(avec.status, avec.texte).toBe(201);
+    expect(avec.status, `the public road still took a voice note: ${avec.texte}`).toBe(404);
+    expect(await b.cles(), 'ASK THE BUCKET: nothing stored by the public road').toEqual(avant);
+    const prive = await b.deposer(webmNote(0x47));
+    expect(prive.status, prive.texte).toBe(201);
   }, LIMITE);
 });

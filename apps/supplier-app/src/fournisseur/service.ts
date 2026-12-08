@@ -60,6 +60,9 @@ export interface CommandeRow {
     /** RETOUR-RAYON-1 — only for a refused unit that goes back on sale: it
      *  waits for his return code, is on its way back to sale, or is back. */
     readonly remiseEnVente?: 'au_retour' | 'en_cours' | 'faite';
+    /** Founder choice 4 — Séra declared the parcel lost (→ the archive). His
+     *  own read carries this mark alone on such an order. */
+    readonly lostAt?: string;
   };
   /**
    * COLIS-FOURNISSEUR-1 — the colis this order travels in (one buyer, one
@@ -456,7 +459,7 @@ function readCommandeRow(value: unknown): CommandeRow | null {
     // one drops the WHOLE row. A row demoted to « no handover » would re-arm
     // the ramassage check over a colis already gone (verifier N4's law, now
     // guarding two more fields).
-    const marks = ['acceptedAt', 'readyAt', 'handedOverAt', 'deliveredAt', 'returnedAt', 'refusedAt', 'pickupRefusedAt', 'refuseePorteAt'] as const;
+    const marks = ['acceptedAt', 'readyAt', 'handedOverAt', 'deliveredAt', 'returnedAt', 'refusedAt', 'pickupRefusedAt', 'refuseePorteAt', 'lostAt'] as const;
     const lus: Partial<Record<(typeof marks)[number], string>> = {};
     for (const m of marks) {
       if (fr[m] === undefined) continue;

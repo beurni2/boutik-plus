@@ -128,8 +128,9 @@ export class OfferDO {
       // …and prices that are not whole francs are malformed here too (verifier
       // MINOR): past this door the money kernel throws a RangeError, which must
       // stay an error — so the shape is refused BEFORE it, never caught after.
+      // A commission below zero is the same kernel refusal (§5.4: C ≥ 0).
       const prix = cmd.draft as { basePrice?: unknown; resellerCommission?: unknown };
-      if (!Number.isSafeInteger(prix.basePrice) || !Number.isSafeInteger(prix.resellerCommission)) {
+      if (!Number.isSafeInteger(prix.basePrice) || !Number.isSafeInteger(prix.resellerCommission) || (prix.resellerCommission as number) < 0) {
         return Response.json({ error: 'malformed' }, { status: 400 });
       }
       const current = await this.state.storage.get<OfferEntry>(ENTRY_KEY);

@@ -231,6 +231,7 @@ export function S20Wizard({ st, d, money, heroUri, photos, photosHint, fournisse
                 <MoneyBreakdown
                   B={montant(w.B)}
                   C={montant(w.C)}
+                  {...(money.net.sellerPlatformFeeFcfa !== 0 ? { fee: formatF(money.net.sellerPlatformFeeFcfa) } : {})}
                   netV={formatF(money.net.sellerNetFcfa)}
                   netSize="XL"
                 />
@@ -352,6 +353,13 @@ export function S20Wizard({ st, d, money, heroUri, photos, photosHint, fournisse
                 <Text style={role({ f: 'IS', w: 400, s: 14 }, P.sub)}>{tr('publier.ligne_commission')}</Text>
                 <Text style={[role({ f: 'IS', w: 700, s: 14 }, P.sub), TNUM]}>{montant(w.C)}</Text>
               </View>
+              {/* The canon's fee, said beside the commission whenever the rate is not zero. */}
+              {money.kind === 'figure' && money.net.sellerPlatformFeeFcfa !== 0 ? (
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5 }}>
+                  <Text style={role({ f: 'IS', w: 400, s: 14 }, P.sub)}>{tr('gains.frais_fournisseur')}</Text>
+                  <Text style={[role({ f: 'IS', w: 700, s: 14 }, P.sub), TNUM]}>{formatF(money.net.sellerPlatformFeeFcfa)}</Text>
+                </View>
+              ) : null}
             </Card>
             {/* LISTER-POUR-1b/2 — WHOM THIS PUBLICATION IS FOR (founder orders
                 2026-08-02: « I want to be the one listing the products for

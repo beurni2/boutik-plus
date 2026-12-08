@@ -1,5 +1,5 @@
 import offerRouter, { OfferDO } from './offer-do.js';
-import { BOOK_NAME, FulfillmentDO, ORDER_ID_MINTED, champRefuse, nomDErreur, forwardOpsCodeAdmin, forwardSupplierAct, handleDeliveredIntake, handleOrderConfirmedIntake, handleRefusedIntake, handleOrderAnnuler, handleOrderCoursierAbsent, handleOrderEvidence, handleOrderRetirer, handlePaidOrdersList, handleRelance, handleSupplierCodesList, handleSupplierContactSet, handleSupplierContactsList, resolveSupplierIdByCode, supplierHasActiveCode } from './fulfillment-do.js';
+import { BOOK_NAME, FulfillmentDO, ORDER_ID_MINTED, champRefuse, nomDErreur, forwardOpsCodeAdmin, forwardSupplierAct, handleDeliveredIntake, handleOrderConfirmedIntake, handlePackageLostIntake, handleRefusedIntake, handleOrderAnnuler, handleOrderCoursierAbsent, handleOrderEvidence, handleOrderRetirer, handlePaidOrdersList, handleRelance, handleSupplierCodesList, handleSupplierContactSet, handleSupplierContactsList, resolveSupplierIdByCode, supplierHasActiveCode } from './fulfillment-do.js';
 import { StockHoldMessageV1Schema, StockReleaseMessageV1Schema } from '@platform/contracts';
 import { CORRELATION_HEADER, createLogger, makeHealthFetch, type LogSink } from '@boutik/observability';
 import { makeSupplyFetch, OPAQUE_MEDIA_REF, SERVICE_NAME } from '../src/supply-endpoint.js';
@@ -325,7 +325,9 @@ async function colisEnAttente(env: Env, offerId: string): Promise<{ ids: string[
  * decides whether this supplier may have one more open order (his switch,
  * off until he turns it on). A supplier on his checked list is never asked
  * about. `pose` names the supplier whose one place this ask has just taken,
- * so a refusal at the counter gives it back. A book that cannot be asked
+ * so a refusal at the counter gives it back. `deja` is the same order asking
+ * again: its place stays under the id its live hold carries, and moves to the
+ * new id only once the counter has moved that hold there. A book that cannot be asked
  * (no answer, or any answer but yes or `one_open_order`) leaves this one ask
  * unlimited: the unit is set aside at the counter as it would be with the
  * switch off, no place is taken, and one warn line names the supplier number.
@@ -335,7 +337,7 @@ async function placeProvisoire(
   productVersionId: string,
   reservationId: string,
   orderId: string,
-): Promise<{ refus: Response } | { pose: string | null }> {
+): Promise<{ refus: Response } | { pose: string | null } | { deja: { supplierId: string; reservationId: string; expiresAt: string } }> {
   const store = resolveOfferStore({ OFFER_DO: { fetch: (req: Request): Promise<Response> => offerRouter.fetch(req, env) } });
   const entree = await store.getEntryByProductVersion(productVersionId);
   // An unknown product is the counter's own 404; a checked supplier is never limited.
@@ -356,12 +358,28 @@ async function placeProvisoire(
   } catch {
     return sansLimite();
   }
-  const body = (await res.json().catch(() => null)) as { ok?: unknown; status?: unknown; reason?: unknown } | null;
+  const body = (await res.json().catch(() => null)) as { ok?: unknown; status?: unknown; reason?: unknown; reservationId?: unknown } | null;
   if (res.status === 409 && body?.reason === 'one_open_order') {
     return { refus: Response.json({ error: 'one_open_order' }, { status: 409 }) };
   }
   if (res.status !== 200 || body?.ok !== true) return sansLimite();
+  if (body.status === 'deja' && typeof body.reservationId === 'string') {
+    return { deja: { supplierId: entree.product.supplierId, reservationId: body.reservationId, expiresAt } };
+  }
   return { pose: body.status === 'pose' ? entree.product.supplierId : null };
+}
+
+/** The counter moved this order's hold to `vers`: the place follows, from the id it was held under only. */
+async function suivrePlace(env: Env, place: { supplierId: string; reservationId: string; expiresAt: string }, vers: string): Promise<void> {
+  const book = env.FULFILLMENT.get(env.FULFILLMENT.idFromName(BOOK_NAME));
+  try {
+    await book.fetch(new Request('https://do/limite-provisoire/suivre', {
+      method: 'POST',
+      body: JSON.stringify({ supplierId: place.supplierId, de: place.reservationId, vers, expiresAt: place.expiresAt }),
+    }));
+  } catch {
+    // Unanswered, the place stays under the old id and frees itself when its expiry passes.
+  }
 }
 
 /** The supplier's one place, given back. A book that does not answer keeps it only until the hold's own expiry. */
@@ -555,7 +573,7 @@ const CORRELATION_ID_MAX = 64;
 /** Every route this Worker answers, by its template: the only route a line may name. */
 const ROUTES = new Set([
   '/supply-grouping', '/supply-projections',
-  '/fulfillment/order-confirmed', '/fulfillment/delivered', '/fulfillment/delivery-refused',
+  '/fulfillment/order-confirmed', '/fulfillment/delivered', '/fulfillment/delivery-refused', '/fulfillment/package-lost',
   '/fulfillment/stock-hold', '/fulfillment/stock-hold/release',
   '/fulfillment/orders', '/fulfillment/order-evidence', '/fulfillment/repere-audio',
   '/fulfillment/supplier-contact', '/fulfillment/supplier-contacts', '/fulfillment/relance',
@@ -791,6 +809,12 @@ async function handle(request: Request, env: Env): Promise<Response> {
       if (refused) return refused;
       return handleDeliveredIntake(request, env);
     }
+    /** Founder choice 4 — the parcel Séra declared lost, relayed by Shop+ on the same intake key as the delivery. */
+    if (request.method === 'POST' && fp === '/fulfillment/package-lost') {
+      const refused = await rejectUnauthorizedBearer(request, env.FULFILLMENT_WRITE_SECRET, env.FULFILLMENT_WRITE_SECRET_NEXT);
+      if (refused) return refused;
+      return handlePackageLostIntake(request, env);
+    }
     /**
      * STOCK-VENDU-1b — the REFUSED-course fact, on the same terms as the
      * delivered one: Séra proved it, Shop+ relays the canon
@@ -846,7 +870,10 @@ async function handle(request: Request, env: Env): Promise<Response> {
         const place = await placeProvisoire(env, pv, reservationId, (canon.data as { orderId: string }).orderId);
         if ('refus' in place) return place.refus;
         const res = await auCompteur();
-        if (res.status !== 200 && place.pose !== null) await rendrePlace(env, place.pose, reservationId);
+        if ('deja' in place) {
+          // Refused, the order's earlier hold is still the live one: the place keeps its id.
+          if (res.status === 200) await suivrePlace(env, place.deja, reservationId);
+        } else if (res.status !== 200 && place.pose !== null) await rendrePlace(env, place.pose, reservationId);
         return res;
       }
       const res = await auCompteur();

@@ -101,7 +101,8 @@ describe('« À vérifier » — the payment checks Shop+ raises are said by the
       'refunded_order_leg_unrefunded',
       'fournisseur_jamais_prevenu',
       "La commande est notée comme remboursée. Mais le service de paiement n'a pas confirmé qu'il a rendu à la cliente tout l'argent dû.",
-      { state: 'refunded', remboursement: { etat: 'fait' } },
+      // A refunded order with no bag: Shop+'s recorded form holds her contact back.
+      { state: 'refunded', remboursement: { etat: 'fait' }, contact: null },
     ],
   ];
   for (const [classe, role, phrase, champs] of cas) {

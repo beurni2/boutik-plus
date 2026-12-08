@@ -51,6 +51,9 @@ const ligne = {
   zoneTo: 'Gounghin',
   remboursement: null,
   aVerifier: null,
+  refusParAcheteuse: false,
+  colis: null,
+  signalement: null,
 };
 
 const routes = (renvoi: { status: number; json: Record<string, unknown> }): Route[] => [

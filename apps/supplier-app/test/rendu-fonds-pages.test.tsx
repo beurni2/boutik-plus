@@ -64,7 +64,8 @@ const ligne = (orderId: string, remboursement: unknown) => ({
   orderId,
   state: etatDe(remboursement) === 'fait' ? 'refunded' : 'confirmed',
   createdAt: '2026-11-20T06:00:00.000Z',
-  contact: { phone: '70 11 22 33', quartier: 'Gounghin', repere: 'Face à la pharmacie' },
+  // Shop+'s recorded forms: a refunded order with no bag holds her contact back.
+  contact: etatDe(remboursement) === 'fait' ? null : { phone: '70 11 22 33', quartier: 'Gounghin', repere: 'Face à la pharmacie' },
   productVersionId: 'pv',
   zoneTo: 'Gounghin',
   remboursement,
@@ -74,6 +75,10 @@ const ligne = (orderId: string, remboursement: unknown) => ({
       : etatDe(remboursement) === 'bloque'
         ? A_VERIFIER('provider_refused_refund')
         : null,
+  refusParAcheteuse: false,
+  // A refund the provider refused: Shop+'s recorded form carries its bag.
+  colis: etatDe(remboursement) === 'bloque' ? { packageId: `pkg-${orderId}`, orderIds: [orderId] } : null,
+  signalement: null,
 });
 
 const shop = (rows: readonly ReturnType<typeof ligne>[]): Route => (path, _b, _s, headers) =>

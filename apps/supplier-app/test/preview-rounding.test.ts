@@ -117,9 +117,14 @@ describe('the wizard cannot fall back to the demo math — the capability is gon
     expect(bound).not.toContain('net');
     // and the wizard reads its figures off the passed-in canon preview, at both
     // money sites, inside the `kind === 'figure'` arm of the union.
-    // FRAIS-ZERO (founder 2026-08-25): the fee line is gone from the
-    // breakdown, so the only money bindings left are the net's.
-    expect(src).not.toMatch(/sellerPlatformFeeFcfa/);
+    // FRAIS-ZERO (founder 2026-08-25): at the rate in force (0) there is no
+    // fee line. Batch 23: the fee gets its own line only when the canon
+    // preview says it is not 0, and it is read off that preview alone.
+    const fee = src.match(/[\w.]*sellerPlatformFeeFcfa/g) ?? [];
+    expect(new Set(fee)).toEqual(new Set(['money.net.sellerPlatformFeeFcfa']));
+    expect(src).toContain('{...(money.net.sellerPlatformFeeFcfa !== 0 ? { fee: formatF(money.net.sellerPlatformFeeFcfa) } : {})}');
+    expect(src).toContain("{money.kind === 'figure' && money.net.sellerPlatformFeeFcfa !== 0 ? (");
+    expect(fee.length, 'a fee binding outside the two gated sites').toBe(4);
     expect(src).toMatch(/netV=\{formatF\(money\.net\.sellerNetFcfa\)\}/);
     expect(src).toMatch(/\{formatF\(money\.net\.sellerNetFcfa\)\}<\/Text>/);
   });

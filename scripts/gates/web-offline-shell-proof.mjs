@@ -10,7 +10,9 @@ import { runInNewContext } from 'node:vm';
  * on a copy of the committed fixture page (gates/fixtures/web-size-dist):
  *
  *   · it writes sw.js whose precache is EXACTLY index.html + the script
- *     index.html loads + the font — nothing guessed, nothing missing;
+ *     index.html loads + every other script of the page (a section that
+ *     loads later is its own file, which index.html never names) + the
+ *     font — nothing guessed, nothing missing;
  *   · the same bytes give the same version (a redeploy of an unchanged page
  *     re-downloads nothing), and one changed byte gives a new version (a
  *     changed page is never served from an old cache);
@@ -26,6 +28,8 @@ import { runInNewContext } from 'node:vm';
  *     (Cloudflare Pages redirects /index.html → /, and a navigation refuses
  *     a redirected answer — the verifier's BLOCKER on this slice);
  *   · a failed navigation is answered with that copy;
+ *   · a section's own file, fetched at install, is answered from the cache
+ *     once the network is gone;
  *   · an HTML page sent back under a hashed script name is never kept.
  *
  * What it does NOT claim: how a real browser runs the worker. That was walked
@@ -40,9 +44,13 @@ const work = mkdtempSync(join(tmpdir(), 'offline-shell-proof-'));
 const failures = [];
 const ok = (m) => console.log(`  ok — ${m}`);
 
+/** A section loaded later: its own file, named by no tag in index.html. Written
+ *  into each working copy (the committed fixture is the size gate's too). */
+const SECTION = '_expo/static/js/web/section-9a8b7c6d.js';
 const copy = (name) => {
   const d = join(work, name);
   cpSync(FIXTURE, d, { recursive: true });
+  writeFileSync(join(d, SECTION), 'globalThis.section = 1;\n');
   return d;
 };
 const run = (dist, extra = []) => spawnSync('node', [shell, dist, ...extra], { encoding: 'utf8' });
@@ -106,6 +114,11 @@ async function runTheWorker(sw, failures) {
   if (offline === undefined || (await offline.clone().text()) !== '<html>coquille</html>') failures.push('an offline navigation did not get the shell');
   else ok('an offline navigation is answered with the shell');
 
+  if (!asked.includes(`${ORIGIN}/${SECTION}`)) failures.push('a section loaded later was not fetched at install');
+  const section = await answer({ method: 'GET', url: `${ORIGIN}/${SECTION}`, mode: 'no-cors' }).catch(() => undefined);
+  if (section === undefined || (await section.clone().text()) !== 'ok') failures.push('offline, a section loaded later was not answered from the cache');
+  else ok('offline, a section loaded later is answered from the cache');
+
   network = async () => new Response('<html>app</html>', { status: 200, headers: { 'content-type': 'text/html' } });
   const lost = `${ORIGIN}/_expo/static/js/web/index-disparu.js`;
   await answer({ method: 'GET', url: lost, mode: 'no-cors' });
@@ -125,9 +138,9 @@ const ra = run(a);
 if (ra.status !== 0) failures.push(`the fixture page was refused: ${ra.stderr}`);
 else {
   const { sw, version, precache } = read(a);
-  const want = ['index.html', '_expo/static/js/web/index-0f1e2d3c.js', 'assets/fonts/Fixture.0a1b2c.ttf'];
+  const want = ['index.html', '_expo/static/js/web/index-0f1e2d3c.js', SECTION, 'assets/fonts/Fixture.0a1b2c.ttf'];
   if (JSON.stringify(precache) !== JSON.stringify(want)) failures.push(`precache is ${JSON.stringify(precache)}, want ${JSON.stringify(want)}`);
-  else ok('the precache is exactly index.html, its script and the font');
+  else ok('the precache is exactly index.html, its script, the section loaded later and the font');
   if (!/^[0-9a-f]{16}$/.test(version ?? '') || sw.includes('__VERSION__') || sw.includes('__PRECACHE__')) failures.push('the placeholders were not filled');
   else ok(`both placeholders filled (version ${version})`);
 

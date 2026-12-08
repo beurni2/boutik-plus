@@ -216,7 +216,7 @@ describe('PLAFONDS-PORTES-1 — the upload doors meet one ceiling per address, b
     });
   }, LIMITE);
 
-  it('from an address past the ceiling, the voice note, the revoke, the photo bin and the reads answer as before — never counted', async () => {
+  it('from an address past the ceiling, the voice road, the revoke, the photo bin and the reads answer as before — never counted', async () => {
     const debut = await fenetreFraiche();
     const dans: Reponse[] = [];
     for (let i = 0; i < PLAFOND; i += 1) dans.push(await photo(mf, CONTROLE, 0x61 + i));
@@ -238,7 +238,8 @@ describe('PLAFONDS-PORTES-1 — the upload doors meet one ceiling per address, b
     expect(fenetre(), 'the walk crossed a minute boundary').toBe(debut);
     expect({ epuise, note, lecture, retrait, corbeille, preflight, sante }).toEqual({
       epuise: 429,
-      note: 201,
+      // The public road takes no voice note (it enters by AudioDepot only): its own 404, never the ceiling's 429.
+      note: 404,
       lecture: 200,
       retrait: { status: 200, corps: { status: 'revoked', ref: dans[1]!.json['ref'] }, retryAfter: null, cors: '*' },
       corbeille: 200,

@@ -68,10 +68,11 @@ export function segmenter(
   for (const o of orders) {
     // REMBOURSEMENT-2 — refused by the supplier, or being refunded: the order
     // will not be delivered, and it must never sit in a queue that relays it.
+    // Founder choice 4: a parcel Séra declared lost ends here too.
     const f = o.fulfillment;
     if (
       claimedOrderIds.has(o.orderId) || f?.refusedAt !== undefined || f?.pickupRefusedAt !== undefined ||
-      f?.returnedAt !== undefined || rembourseesOrderIds.has(o.orderId)
+      f?.returnedAt !== undefined || f?.lostAt !== undefined || rembourseesOrderIds.has(o.orderId)
     ) {
       incidents.push(o);
     }
@@ -85,7 +86,8 @@ export function segmenter(
 
 /**
  * RETRAIT-PAYE-1 — the rows the sweep may offer: those whose road the BOOK
- * says has ended (delivered, back, refused at pickup, or refused). Only the
+ * says has ended (delivered, back, refused at pickup, refused, or declared
+ * lost by Séra). Only the
  * book's own marks, never another Worker's word the book would not accept. A
  * refused row is offered because this screen cannot see whether its notice
  * reached Shop+; the book still judges each one when the call lands.
@@ -94,7 +96,7 @@ export function routeFinie(row: PaidOrderRow): boolean {
   const f = row.fulfillment;
   return (
     f?.deliveredAt !== undefined || f?.returnedAt !== undefined ||
-    f?.pickupRefusedAt !== undefined || f?.refusedAt !== undefined
+    f?.pickupRefusedAt !== undefined || f?.refusedAt !== undefined || f?.lostAt !== undefined
   );
 }
 
