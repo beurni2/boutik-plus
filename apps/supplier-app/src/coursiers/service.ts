@@ -163,13 +163,17 @@ export interface CoursiersServicePort {
    * or hand the custody over first.
    */
   retirerCoursier(riderId: string): Promise<CoursierAnswer<null>>;
+  /** Founder choice 12 — Séra's board as it answered, for the four rescue
+   *  buttons; the riders desk reads it (./leviers-vue), so this file, loaded
+   *  with every screen, stays the size it was. */
+  tableau(): Promise<CoursierAnswer<unknown>>;
   /**
    * Founder choice 12 — the four rescue acts, on Séra's own doors with his
    * Séra key. The command id is the caller's, minted once per attempt and
    * sent again on a retry of the same act. A 200 that does not name what was
    * done is a refusal: the desk never says an act happened that Séra did not
-   * name. Shape from Séra's dispatch console port, to re-certify on the
-   * canon's recorded answers once it records these doors.
+   * name. Each answer read here is one of the forms Séra's suite recorded
+   * (canon 3.39.0).
    */
   reprogrammer(orderId: string, fenetre: FenetrePassage, commandId: string): Promise<CoursierAnswer<{ readonly taskId: string }>>;
   renvoyer(orderId: string, commandId: string): Promise<CoursierAnswer<{ readonly decideAt: string; readonly colis?: RenvoiColis }>>;
@@ -454,6 +458,7 @@ export function httpCoursiersService(
     exclusions: () => call('/ops/riders/exclusions', { method: 'GET' }, exclusionRows),
     exclure: (riderId, supplierId, exclu) =>
       call('/ops/riders/exclusions', { method: 'POST', body: JSON.stringify({ riderId, supplierId, exclu }) }, () => null),
+    tableau: () => call('/ops/board', { method: 'GET' }, (b) => b),
     async courses(): Promise<CoursierAnswer<readonly CourseRow[]>> {
       const board = await call('/ops/board', { method: 'GET' }, (b) => b);
       if (board.kind !== 'ok') return board;

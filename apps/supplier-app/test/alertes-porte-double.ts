@@ -1,3 +1,5 @@
+import type { Route } from './rendu';
+
 /**
  * ═══ SÉRA'S ALERT BOOK, DOUBLED: the founder's two door-payment alerts ═══
  *
@@ -60,6 +62,12 @@ export interface LivreDouble {
   couperAck(coupe: boolean): void;
   /** The book's answer to one request at its base. */
   repondre(input: string, init?: RequestInit): Promise<Response>;
+  /**
+   * The same book as a route on the harness's checked path, so every answer
+   * it gives is judged against Séra's recorded forms. A close lost on the
+   * network is no answer at all: `couperAck` applies to `repondre` only.
+   */
+  route: Route;
 }
 
 /**
@@ -73,41 +81,53 @@ export function livreLogistique(base: string, cleOps: string, lignes: readonly J
   let lectures = 0;
   let coupe = false;
 
-  const repondre = async (input: string, init?: RequestInit): Promise<Response> => {
-    const url = new URL(input);
-    const methode = init?.method ?? 'GET';
-    const auth = new Headers(init?.headers).get('Authorization');
-    const route = `${methode} ${url.pathname}`;
-    if (route !== 'GET /ops/alertes' && route !== 'POST /ops/alertes/ack') throw new TypeError('Failed to fetch');
+  /** The book's answer to one of its two doors; null when the network lost the close. */
+  const servir = (route: 'GET /ops/alertes' | 'POST /ops/alertes/ack', corps: Json | null, auth: string | null): { status: number; json: Json } | null => {
     if (route === 'POST /ops/alertes/ack') {
-      const corps = (typeof init?.body === 'string' ? JSON.parse(init.body) : null) as Json | null;
       acks.push({ id: corps?.['id'], by: corps?.['by'], auth });
-      if (coupe) throw new TypeError('Failed to fetch');
+      if (coupe) return null;
     } else {
       lectures += 1;
     }
-    if (auth !== `Bearer ${cleOps}`) return Response.json({ error: 'unauthorized' }, { status: 401 });
+    if (auth !== `Bearer ${cleOps}`) return { status: 401, json: { error: 'unauthorized' } };
     if (route === 'GET /ops/alertes') {
       const liste = [...ouvertes.values()].sort((a, b) => {
         const d = Date.parse(String(a['since'])) - Date.parse(String(b['since']));
         return d !== 0 ? d : String(a['id']) < String(b['id']) ? -1 : String(a['id']) > String(b['id']) ? 1 : 0;
       });
-      return Response.json({ ok: true, alertes: liste });
+      return { status: 200, json: { ok: true, alertes: liste } };
     }
-    const corps = (typeof init?.body === 'string' ? JSON.parse(init.body) : null) as Json | null;
     const id = corps?.['id'];
     const by = corps?.['by'];
     if (typeof id !== 'string' || id.trim() === '' || id.length > 1024 || typeof by !== 'string' || by.trim() === '' || by.length > 256) {
-      return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
+      return { status: 400, json: { ok: false, reason: 'malformed' } };
     }
     const deja = fermees.get(id);
-    if (deja !== undefined) return Response.json({ ok: true, duplicate: true, alerte: deja.alerte });
+    if (deja !== undefined) return { status: 200, json: { ok: true, duplicate: true, alerte: deja.alerte } };
     const ligne = ouvertes.get(id);
-    if (ligne === undefined) return Response.json({ ok: false, reason: 'alerte_inconnue' }, { status: 404 });
+    if (ligne === undefined) return { status: 404, json: { ok: false, reason: 'alerte_inconnue' } };
     const alerte = { ...ligne, acknowledgedAt: new Date().toISOString(), acknowledgedBy: by };
     ouvertes.delete(id);
     fermees.set(id, { alerte });
-    return Response.json({ ok: true, duplicate: false, alerte });
+    return { status: 200, json: { ok: true, duplicate: false, alerte } };
+  };
+
+  const repondre = async (input: string, init?: RequestInit): Promise<Response> => {
+    const url = new URL(input);
+    const methode = init?.method ?? 'GET';
+    const route = `${methode} ${url.pathname}`;
+    if (route !== 'GET /ops/alertes' && route !== 'POST /ops/alertes/ack') throw new TypeError('Failed to fetch');
+    const corps = (route === 'POST /ops/alertes/ack' && typeof init?.body === 'string' ? JSON.parse(init.body) : null) as Json | null;
+    const r = servir(route, corps, new Headers(init?.headers).get('Authorization'));
+    if (r === null) throw new TypeError('Failed to fetch');
+    return Response.json(r.json, { status: r.status });
+  };
+
+  const route: Route = (path, body, _search, headers) => {
+    const auth = headers['authorization'] ?? null;
+    if (path === '/ops/alertes' && body === null) return servir('GET /ops/alertes', null, auth);
+    if (path === '/ops/alertes/ack') return servir('POST /ops/alertes/ack', body, auth);
+    return null;
   };
 
   return {
@@ -118,5 +138,6 @@ export function livreLogistique(base: string, cleOps: string, lignes: readonly J
       coupe = c;
     },
     repondre,
+    route,
   };
 }

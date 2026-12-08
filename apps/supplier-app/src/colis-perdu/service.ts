@@ -147,7 +147,7 @@ export function colisEnMain(body: unknown): readonly ColisEnMain[] | null {
   }
   // Séra lists apart each parcel custody still places with a rider while no
   // live course carries it; its door declares it for that one order
-  // (re-certify on canon 3.39.0). The field is left out when empty.
+  // (recorded by Séra's suite, canon 3.39.0). The field is left out when empty.
   const sansCourse = board['colisSansCourse'];
   for (const brut of Array.isArray(sansCourse) ? sansCourse : []) {
     const r = objet(brut);

@@ -1272,7 +1272,7 @@ export default {
     // object that throws (a reset during a deploy) must cost that product
     // alone. A read that fails leaves its product OUT of this answer — never
     // an older copy of it — and the reader treats a missing product as « not
-    // read », not as withdrawn.
+    // read », not as taken off sale.
     if (request.method === 'GET' && pathname === '/supply-entries') {
       const idxRes = await indexStub(env).fetch(new Request('https://do/index'));
       const rows = (await idxRes.json()) as IndexRow[];

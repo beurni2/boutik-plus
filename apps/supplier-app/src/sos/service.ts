@@ -56,7 +56,7 @@ export type SosReponse =
 export interface SosServicePort {
   lire(): Promise<SosLecture>;
   repondre(commandId: string): Promise<SosReponse>;
-  /** An alert with no name he judges a false alarm: closed in Séra's book as such (re-certify on canon 3.39.0). */
+  /** An alert with no name he judges a false alarm: closed in Séra's book as such (recorded by Séra's suite, canon 3.39.0). */
   fausseAlerte(commandId: string): Promise<SosReponse>;
 }
 

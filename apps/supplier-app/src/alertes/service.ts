@@ -95,7 +95,7 @@ const SCENARIOS: readonly string[] = [
   'message_not_delivered',
   'producer_actor_mismatch',
   'order_cancelled_after_seal',
-  // Five refused tries locked a code (re-certify on canon 3.39.0).
+  // Five refused tries locked a code (recorded by Séra's suite, canon 3.39.0).
   'pickup_check_locked',
   'drop_code_locked',
   'return_handover_locked',

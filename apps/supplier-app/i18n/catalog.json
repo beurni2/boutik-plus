@@ -6850,5 +6850,563 @@
     "fr": "Cinq essais ont été refusés au retour. Le coursier garde le colis. Appelez le vendeur et le coursier, puis débloquez dans Opérations, « Coursiers ».",
     "register": "neutral",
     "screenClass": "instruction"
+  },
+  {
+    "key": "reprog.section",
+    "fr": "Prochain passage à fixer",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "reprog.intro",
+    "fr": "Le client était absent ou le lieu introuvable. Le coursier garde le colis. Fixez le prochain passage : il s'affiche sur son téléphone.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "reprog.chargement",
+    "fr": "Un instant…",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reprog.echec",
+    "fr": "Le tableau n'a pas répondu.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reprog.echec_aide",
+    "fr": "Le service ne répond pas. Relisez plus tard.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "reprog.vide",
+    "fr": "Aucun passage à fixer.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reprog.vide_aide",
+    "fr": "Quand un client est absent, sa course arrive ici.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "reprog.raison_honest_absence",
+    "fr": "Client absent",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reprog.raison_unusable_location",
+    "fr": "Lieu introuvable",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reprog.raison_provider_failure",
+    "fr": "Panne du paiement",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "reprog.raison_autre",
+    "fr": "Livraison à refaire",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reprog.colis_avec",
+    "fr": "colis avec",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "reprog.depuis",
+    "fr": "Depuis {quand}, heure de Ouagadougou.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reprog.jour",
+    "fr": "Jour",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "reprog.debut",
+    "fr": "De",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "reprog.fin",
+    "fr": "À",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "reprog.heures_ouaga",
+    "fr": "Heures de Ouagadougou.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "reprog.fixer",
+    "fr": "Fixer le passage",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "reprog.en_cours",
+    "fr": "Envoi…",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reprog.fait",
+    "fr": "C'est fixé pour le {date}, de {debut} à {fin}, heure de Ouagadougou.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reprog.fait_aide",
+    "fr": "Le coursier le voit sur son téléphone.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reprog.saisie_incomplete",
+    "fr": "Choisissez le jour et les deux heures.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "reprog.saisie_fin_avant_debut",
+    "fr": "L'heure de fin doit venir après le début.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "reprog.saisie_passee",
+    "fr": "Ce créneau est déjà passé.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "reprog.refus_order_not_rescheduled",
+    "fr": "Séra n'a pas encore reçu l'absence. Relisez dans un instant.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reprog.refus_course_non_acceptee",
+    "fr": "Le coursier n'a pas encore accepté la course.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reprog.refus_no_active_course",
+    "fr": "Cette course n'est plus sur le tableau.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reprog.refus_prior_task_mismatch",
+    "fr": "Cette course a changé depuis. Relisez le tableau.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reprog.refus_pas_prete",
+    "fr": "La commande n'est plus prête à livrer. Vérifiez le paiement et le vendeur, puis relisez.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "reprog.refus_autre",
+    "fr": "Séra a refusé. Relisez le tableau.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reprog.injoignable",
+    "fr": "Séra n'a pas répondu. Réessayez.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reprog.relire",
+    "fr": "Relire",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "reprog.deuxieme_etat",
+    "fr": "2e passage fixé",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reprog.deuxieme_sans_fenetre",
+    "fr": "Passage prévu, sans heure connue.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reprog.renvoyer",
+    "fr": "Renvoyer au vendeur",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "reprog.renvoi_titre",
+    "fr": "Renvoyer ce colis au vendeur ?",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "reprog.renvoi_confirm",
+    "fr": "Le colis retourne au vendeur. Aucun frais pour le client. Le coursier le voit sur son téléphone.",
+    "register": "money",
+    "screenClass": "general"
+  },
+  {
+    "key": "reprog.renvoi_confirmer",
+    "fr": "Oui, renvoyer",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "reprog.renvoi_fait",
+    "fr": "Retour décidé. Le coursier ramène le colis au vendeur.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reprog.renvoi_garde_muette",
+    "fr": "Le service de garde n'a pas répondu. Réessayez.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reprog.renvoi_refuse",
+    "fr": "Séra a refusé ce retour. Relisez le tableau.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reprog.renvoi_deja_en_route",
+    "fr": "Le colis est déjà en route vers le vendeur. Relisez le tableau.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reprog.renvoi_fait_colis",
+    "fr": "Retour décidé pour les articles encore chez le coursier.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reprog.renvoi_article_part",
+    "fr": "Part chez le vendeur.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reprog.renvoi_article_livre",
+    "fr": "Déjà livré. Il reste chez le client.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reprog.renvoi_article_en_retour",
+    "fr": "Déjà en route vers le vendeur.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reprog.renvoi_article_rendu",
+    "fr": "Déjà rendu au vendeur.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reprog.renvoi_article_perdu",
+    "fr": "Déjà déclaré perdu.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reprog.renvoi_article_non_enleve",
+    "fr": "Resté chez le vendeur. Le coursier ne l'a jamais pris.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reprog.colis_retour_seul",
+    "fr": "Une partie du colis rentre déjà chez le vendeur. Renvoyez aussi le reste.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "fin_service.autoriser",
+    "fr": "Autoriser la fin de service avec le colis",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "fin_service.question",
+    "fr": "Autoriser ce coursier à finir son service avec le colis ?",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "fin_service.aide",
+    "fr": "Le colis reste sous sa garde jusqu'à la remise. Dites où il va ensuite.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "fin_service.base",
+    "fr": "Le colis revient à la base Séra",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "fin_service.autre_coursier",
+    "fr": "Un autre coursier reprend le colis",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "fin_service.coursier_qui",
+    "fr": "Quel coursier reprend le colis ?",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "fin_service.coursier_manquant",
+    "fr": "Dites quel coursier reprend le colis.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "fin_service.annuler",
+    "fr": "Annuler",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "fin_service.fait",
+    "fr": "Fin de service autorisée. Le coursier peut passer hors ligne avec le colis.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "fin_service.en_attente",
+    "fr": "Autorisation donnée, en attente du coursier.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "fin_service.refus_pas_de_colis",
+    "fr": "Ce coursier ne porte aucun colis.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "fin_service.refus_garde_illisible",
+    "fr": "La garde n'a pas pu être vérifiée. Réessayez dans un instant.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "fin_service.echec",
+    "fr": "L'accord n'a pas été donné. Réessayez.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "remise.section",
+    "fr": "Codes bloqués",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "remise.intro",
+    "fr": "Cinq mauvais codes ont été tapés. Rien n'a été remis : le coursier garde le colis.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "remise.avant",
+    "fr": "Appelez la cliente et le coursier avant de débloquer.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "remise.depuis",
+    "fr": "Bloqué depuis {quand}, heure de Ouagadougou.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "remise.debloquer",
+    "fr": "Débloquer le code",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "remise.confirmer_question",
+    "fr": "Débloquer ce code ?",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "remise.confirmer_aide",
+    "fr": "Le coursier aura de nouveau cinq essais.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "remise.confirmer",
+    "fr": "Oui, débloquer",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "remise.annuler",
+    "fr": "Annuler",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "remise.en_cours",
+    "fr": "Envoi…",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "remise.fait",
+    "fr": "Code débloqué. Le coursier peut retaper le code.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "remise.refus",
+    "fr": "Le code n'a pas pu être débloqué.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "remise.refus_aide",
+    "fr": "Relisez le tableau, puis réessayez.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "remise.vide",
+    "fr": "Aucun code bloqué.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "remise.partiel",
+    "fr": "Cette liste n'est peut-être pas complète.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "remise.partiel_aide",
+    "fr": "Relisez le tableau dans un instant.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "remise.genre_cliente",
+    "fr": "Code de la cliente",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "remise.genre_ramassage",
+    "fr": "Vérification au ramassage",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "remise.genre_retour",
+    "fr": "Retour chez le vendeur",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "remise.ramassage_intro",
+    "fr": "Cinq essais ont été refusés au ramassage. Le coursier n'a pas pris le colis : le vendeur le garde.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "remise.retour_intro",
+    "fr": "Cinq essais ont été refusés au retour. Le coursier garde le colis.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "remise.avant_vendeur",
+    "fr": "Appelez le vendeur et le coursier avant de débloquer.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "remise.debloquer_ramassage",
+    "fr": "Débloquer la vérification",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "remise.debloquer_retour",
+    "fr": "Débloquer la remise",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "remise.confirmer_ramassage",
+    "fr": "Débloquer cette vérification ?",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "remise.confirmer_retour",
+    "fr": "Débloquer cette remise ?",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "remise.fait_ramassage",
+    "fr": "Vérification débloquée. Le coursier peut l'envoyer encore.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "remise.fait_retour",
+    "fr": "Remise débloquée. Le coursier peut échanger encore les deux codes.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "remise.refus_ramassage",
+    "fr": "La vérification n'a pas pu être débloquée.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "remise.refus_retour",
+    "fr": "La remise n'a pas pu être débloquée.",
+    "register": "neutral",
+    "screenClass": "status"
   }
 ]

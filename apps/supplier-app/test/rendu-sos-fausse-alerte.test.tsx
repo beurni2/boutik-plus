@@ -14,13 +14,12 @@ import { AppV2 } from '../src/v2/AppV2';
  * alerte » tells Séra, and only Séra's « acknowledged » takes the card away. A
  * named rider's card never offers it.
  *
- * ⚠ TO RE-CERTIFY ON CANON 3.39.0: the door `POST /ops/sos/fausse-alerte`
- * `{command_id, by}` has no recorded answer yet. It is answered here by hand
- * in S47's shape, copied from the answer door: 200 `{ok, duplicate, incident
- * (state acknowledged, fausseAlerte: true), ackSeconds}`, 404
- * `unknown_incident`, 400 `malformed`. The SOS read and the answer door are
- * answered as in `rendu-sos-sans-nom.test.tsx`; everything else goes to the
- * recorded stand-in.
+ * The SOS read and the door `POST /ops/sos/fausse-alerte` `{command_id, by}`
+ * are answered here in the forms Séra's suite recorded (canon 3.39.0) — 200
+ * `{ok, duplicate, event, incident (state acknowledged, fausseAlerte),
+ * ackSeconds}`, 404 `unknown_incident`, 400 `malformed` — and judged at
+ * Séra's base like every other stand-in; everything else goes to the recorded
+ * stand-in.
  *
  * Bound: nothing here claims how anything LOOKS.
  */
@@ -88,10 +87,13 @@ interface Livre {
   ligne(commandId: string): Record<string, unknown> | undefined;
 }
 
+/**
+ * Séra's SOS book as routes on the harness's checked path: every answer given
+ * at Séra's base is judged against the forms Séra's suite recorded. Only a
+ * close lost on the network is thrown before it, because a lost call is no
+ * answer at all.
+ */
 function brancher(lignes: Record<string, unknown>[], routes: readonly Route[] = []): Livre {
-  wire(routes);
-  const viaWire = (globalThis as { fetch: (i: string, init?: RequestInit) => Promise<Response> }).fetch;
-  const sera = new URL(SERA_BASE).origin;
   const ackSeconds = (l: Record<string, unknown>): number | null =>
     l['state'] === 'acknowledged' ? Math.round((Date.parse(String(l['acknowledgedAt'])) - Date.parse(String(l['receivedAt']))) / 1000) : null;
   const livre: Livre = {
@@ -100,27 +102,35 @@ function brancher(lignes: Record<string, unknown>[], routes: readonly Route[] = 
     coupe: false,
     ligne: (commandId) => lignes.find((l) => l['commandId'] === commandId),
   };
+  const sos: Route = (path, body) => {
+    if (path === '/ops/sos' && body === null) {
+      return { status: 200, json: { ok: true, incidents: lignes.map((l) => ({ ...l, ackSeconds: ackSeconds(l) })) } };
+    }
+    if (path !== '/ops/sos/fausse-alerte') return null;
+    if (typeof body?.['command_id'] !== 'string' || typeof body['by'] !== 'string') return { status: 400, json: { ok: false, reason: 'malformed' } };
+    const i = lignes.findIndex((l) => l['commandId'] === body['command_id']);
+    if (i < 0) return { status: 404, json: { ok: false, reason: 'unknown_incident' } };
+    const avant = lignes[i]!;
+    const duplicate = avant['state'] === 'acknowledged';
+    const incident = duplicate ? avant : { ...avant, state: 'acknowledged', acknowledgedAt: T_ACK, acknowledgedBy: body['by'], fausseAlerte: true };
+    lignes[i] = incident;
+    return { status: 200, json: { ok: true, duplicate, event: 'evt-fausse-alerte', incident, ackSeconds: ackSeconds(incident) } };
+  };
+  const w = wire([sos, ...routes]);
+  const viaWire = (globalThis as { fetch: (i: string, init?: RequestInit) => Promise<Response> }).fetch;
+  const sera = new URL(SERA_BASE).origin;
   (globalThis as { fetch: unknown }).fetch = async (input: string, init?: RequestInit): Promise<Response> => {
     const url = new URL(input);
-    const cle = `${init?.method ?? 'GET'} ${url.pathname}`;
-    livre.appels.push(cle);
-    if (url.origin === sera && cle === 'GET /ops/sos') {
-      return Response.json({ ok: true, incidents: lignes.map((l) => ({ ...l, ackSeconds: ackSeconds(l) })) });
-    }
-    if (url.origin === sera && cle === 'POST /ops/sos/fausse-alerte') {
-      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-      livre.fausses.push({ body, auth: (init?.headers as Record<string, string> | undefined)?.['Authorization'] });
+    if (url.origin === sera && url.pathname === '/ops/sos/fausse-alerte') {
+      livre.fausses.push({
+        body: JSON.parse(String(init?.body)) as Record<string, unknown>,
+        auth: (init?.headers as Record<string, string> | undefined)?.['Authorization'],
+      });
       if (livre.coupe) throw new TypeError('Failed to fetch');
-      if (typeof body['command_id'] !== 'string' || typeof body['by'] !== 'string') return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
-      const i = lignes.findIndex((l) => l['commandId'] === body['command_id']);
-      if (i < 0) return Response.json({ ok: false, reason: 'unknown_incident' }, { status: 404 });
-      const avant = lignes[i]!;
-      const duplicate = avant['state'] === 'acknowledged';
-      const incident = duplicate ? avant : { ...avant, state: 'acknowledged', acknowledgedAt: T_ACK, acknowledgedBy: body['by'], fausseAlerte: true };
-      lignes[i] = incident;
-      return Response.json({ ok: true, duplicate, incident, ackSeconds: ackSeconds(incident) });
     }
-    return viaWire(input, init);
+    const r = await viaWire(input, init);
+    livre.appels.splice(0, livre.appels.length, ...w.calls.map((c) => `${c.method} ${c.path}`));
+    return r;
   };
   return livre;
 }

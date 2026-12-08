@@ -16,10 +16,10 @@ import { livreLogistique, type LivreDouble } from './alertes-porte-double';
  * unlocking. « J'ai vu » closes it in Séra's book, and only Séra's answer
  * takes it away.
  *
- * ⚠ TO RE-CERTIFY ON CANON 3.39.0: the three lines follow S47's shape
- * (`{id: '<scenario>:<orderId>:<since>', scenario, orderId, since}`), served
- * by `alertes-porte-double.ts`, whose book serves any line it is given; they
- * have no recorded answer yet.
+ * The three lines (`{id: '<scenario>:<orderId>:<since>', scenario, orderId,
+ * since}`) are served by `alertes-porte-double.ts` through the harness, which
+ * judges each answer at Séra's base against the forms Séra's suite recorded
+ * (canon 3.39.0).
  *
  * The real console root is mounted and pressed; only `globalThis.fetch` is
  * faked. Bound: nothing here claims how anything LOOKS.
@@ -57,12 +57,22 @@ const VERROUS = [
 
 const iso = (offsetMs: number): string => new Date(Date.now() + offsetMs).toISOString();
 
+/**
+ * The alert book answers on the harness's checked path, so each line and each
+ * close is judged against Séra's recorded forms. Séra's other doors meet a
+ * network fault, as before: an outage is never kinder than a door.
+ */
 function brancher(lignes: readonly Record<string, unknown>[]): LivreDouble {
-  wire([]);
-  const viaWire = (globalThis as { fetch: (i: string, init?: RequestInit) => Promise<Response> }).fetch;
   const livre = livreLogistique(SERA_BASE, OPS, lignes);
-  (globalThis as { fetch: unknown }).fetch = async (input: string, init?: RequestInit): Promise<Response> =>
-    new URL(input).origin === new URL(SERA_BASE).origin ? livre.repondre(input, init) : viaWire(input, init);
+  wire([livre.route]);
+  const viaWire = (globalThis as { fetch: (i: string, init?: RequestInit) => Promise<Response> }).fetch;
+  (globalThis as { fetch: unknown }).fetch = async (input: string, init?: RequestInit): Promise<Response> => {
+    const url = new URL(input);
+    if (url.origin === new URL(SERA_BASE).origin && url.pathname !== '/ops/alertes' && url.pathname !== '/ops/alertes/ack') {
+      throw new TypeError('Failed to fetch');
+    }
+    return viaWire(input, init);
+  };
   return livre;
 }
 

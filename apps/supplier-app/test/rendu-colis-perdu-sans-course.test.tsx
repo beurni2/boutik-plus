@@ -14,11 +14,10 @@ import { poserActe } from '../src/colis-perdu/acte';
  * do, and lets the founder declare it lost through the same door: Séra
  * declares such a parcel for its one order, with its one amount.
  *
- * ⚠ TO RE-CERTIFY ON CANON 3.39.0: the board's `colisSansCourse` field
- * (`[{orderId, riderId, packageId|null, asOf}]`, left out when empty) has no
- * recorded answer yet, so the board and the declare door are answered here by
- * hand, in the form Séra gives them; the board's other fields are its
- * recorded forms. Only `fetch` and the browser storage are doubled.
+ * The board's `colisSansCourse` field (`[{orderId, riderId, packageId,
+ * asOf}]`, left out when empty) and the declare door are answered in the
+ * forms Séra's suite recorded (canon 3.39.0), judged at Séra's base like every
+ * other stand-in. Only `fetch` and the browser storage are doubled.
  *
  * Bound: nothing here claims how anything LOOKS.
  */
@@ -40,7 +39,7 @@ const rider = {
   privacyAck: { ackAt: T, noticeVersion: 'v1' },
 };
 
-type SansCourse = { orderId: string; riderId: string; packageId: string | null; asOf: string };
+type SansCourse = { orderId: string; riderId: string; packageId: string; asOf: string };
 
 const planche = (sansCourse: readonly SansCourse[] | undefined) => ({
   ok: true,
@@ -57,20 +56,17 @@ const planche = (sansCourse: readonly SansCourse[] | undefined) => ({
   },
 });
 
-/** Séra's board and its declare door, answered by hand; anything else goes to the recorded stand-in. */
+/** Séra's board and its declare door, on the harness's checked path: each answer is judged against Séra's recorded forms. */
 function brancher(sansCourse: readonly SansCourse[] | undefined): { envois: Record<string, unknown>[] } {
-  wire([]);
-  const viaWire = (globalThis as { fetch: (i: string, init?: RequestInit) => Promise<Response> }).fetch;
   const envois: Record<string, unknown>[] = [];
-  (globalThis as { fetch: unknown }).fetch = async (input: string, init?: RequestInit): Promise<Response> => {
-    const path = new URL(input).pathname;
-    if (path === '/ops/board') return Response.json(planche(sansCourse));
-    if (path === '/ops/colis/perdu') {
-      envois.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
-      return Response.json({ ok: true, status: 'declare' });
-    }
-    return viaWire(input, init);
-  };
+  wire([
+    (path) => (path === '/ops/board' ? { status: 200, json: planche(sansCourse) } : null),
+    (path, body) => {
+      if (path !== '/ops/colis/perdu') return null;
+      envois.push(body ?? {});
+      return { status: 200, json: { ok: true, status: 'declare' } };
+    },
+  ]);
   return { envois };
 }
 
@@ -111,7 +107,7 @@ describe('« Colis perdu en route » lists a parcel a rider holds with no course
   });
 
   it('declared through the same door, for its one order and its one amount; Séra\'s answer is said', async () => {
-    const b = brancher([{ orderId: 'ord-s', riderId: 'r-awa', packageId: null, asOf: T }]);
+    const b = brancher([{ orderId: 'ord-s', riderId: 'r-awa', packageId: 'pkg-s', asOf: T }]);
     const s = await ouvrir();
     await s.press(DECLARER);
     await s.type('15 000', 'Commande ord-s');
@@ -127,7 +123,7 @@ describe('« Colis perdu en route » lists a parcel a rider holds with no course
   });
 
   it('a rider the roster does not name: the row still shows, under the id Séra gave', async () => {
-    brancher([{ orderId: 'ord-t', riderId: 'r-inconnu', packageId: null, asOf: T }]);
+    brancher([{ orderId: 'ord-t', riderId: 'r-inconnu', packageId: 'pkg-t', asOf: T }]);
     const s = await ouvrir();
     expect(s.shows('Commande ord-t · chez r-inconnu'), `On screen: ${JSON.stringify(s.texts())}`).toBe(true);
     expect(s.canPress(DECLARER)).toBe(true);
