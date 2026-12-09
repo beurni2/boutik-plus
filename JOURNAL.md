@@ -3,6 +3,18 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-09 · Batch 24 on Boutik+ — MERGED, DEPLOYED, supplier app published
+
+**Founder.** His card « Yes, release batch 24 » (2026-12-09 13:49 UTC): release batch 24 in the report's order, Boutik+ after Séra (canon PR #18 merged as `7f344a7`; Séra PR #32 merged as `6689ae4`). Each deploy waited for his approval in the `production` environment. His card « Yes, narrow them in batch 25 » (13:49 UTC) is for batch 25's shop-text rules on Shop+.
+
+**Merge.** Main merged into the branch first (`4bfa460`, no file changes), PR ci green. PR #30 merged as `f2c2065` (merge commit) at 15:17 UTC, after Séra's batch 24 reached its main. On main: ci 458 green. expo-preview 300 green at 15:26 UTC: « publish allowed — f2c2065… is main's newest commit and ci is green on it », the supplier app update was published (preview branch).
+
+**Deployed from main.** offer-deploy 70 and media-deploy 29 green at 15:29 UTC, each « deploy allowed — f2c2065… » and « PROVENANCE OK … f2c2065… speaking canon 3.39.0 »; the offer run's « KEY OK — Séra accepts this key on Boutik+'s door, and only there ». web-deploy 110 green at 15:29 UTC: console first load 547 551 B gzip of the signed 552 960 B (5 409 B left). fournisseur-web-deploy 37 green at 15:29 UTC: supplier page first load 465 192 B gzip of the signed 471 040 B (5 848 B left).
+
+**Live check.** live-watch 14, dispatched on main after the deploys, green: offer, media, console page and supplier page each « canon=3.39.0 live=f2c2065 main=f2c2065 — OK: live runs main ». Batch 24 is fully released on Boutik+.
+
+---
+
 ## 2026-12-09 · Batch 24 on Boutik+ — canon 3.39.0, the founder's desks keep their place, Séra's four rescue buttons on the riders desk, locked codes and false alarms on Opérations, the supplier's list kept offline, reads that answer late keep what is true · lane B35 + coordinator · on the branch, NOT merged, NOT deployed
 
 **Founder.** « in the meantime you can start the next batch » (2026-12-08 18:11 UTC) = build batch 24. His card « Yes, refuse the hand-over » (18:31 UTC) and his card « Yes, all of them » (19:12 UTC): the batch 24 words and choices 1 to 4. Build only: nothing merges or deploys before his word on the batch report.
