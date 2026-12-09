@@ -27,12 +27,16 @@ import { basename, join } from 'node:path';
  *      carries no `if:` (which could skip it), no `continue-on-error:`
  *      (which could ignore its refusal), and nothing but its name, its run:
  *      and an env: holding GH_TOKEN only (a `shell:` could run something in
- *      its place, an env key like BASH_ENV runs a file before it); and no
- *      step after it whose run: deploys or writes to Cloudflare carries
- *      always(), failure() or cancelled() in its `if:`, which would run it
- *      after the guard refused. Its limit: the guard step's own keys are
- *      read, not env: or defaults: set for its whole job or workflow, and
- *      an action's own work is not read — except an app publish
+ *      its place, an env key like BASH_ENV runs a file before it); neither
+ *      the workflow nor the job sets `defaults:` (a default shell or folder
+ *      would run the guard otherwise than as written); and a step after it
+ *      that can run past a refusal (always(), failure() or cancelled()
+ *      anywhere in it) may only list the keys or take one off — no action,
+ *      wrangler in any form only for secret list, versions secret list or
+ *      secret delete, pnpm only as `exec wrangler`, no shell, interpreter,
+ *      package runner or network tool, no ./… and no script file. Its limit:
+ *      env: set for the whole job or workflow (BASH_ENV, say) is not read
+ *      — except an app publish
  *      (rule 7, which starts with its own decision) and the one rollback
  *      workflow (rule 8), by name. The rewinds (CONFIG.rewinds) run the guard
  *      as `bash scripts/deploy-only-main.sh --rewind`, which skips the
@@ -429,22 +433,6 @@ function keysUnder(step, key) {
   return keys;
 }
 const withKeys = (step) => keysUnder(step, 'with');
-/** A step's own `if:`, with the lines that continue it (a block or a folded value). */
-function stepIf(step) {
-  const item = indentOf(step[0]);
-  for (const [i, l] of step.entries()) {
-    if (i > 0 && indentOf(l) !== item + 2) continue;
-    const m = l.match(i === 0 ? /^\s*-\s+if:(.*)$/ : /^\s*if:(.*)$/);
-    if (!m) continue;
-    const out = [m[1]];
-    for (const x of step.slice(i + 1)) {
-      if (x.trim() !== '' && indentOf(x) <= item + 2) break;
-      out.push(x);
-    }
-    return out.join(' ').replace(/\s+/g, ' ').trim();
-  }
-  return null;
-}
 /** A step's whole `run:` script, one entry per line (a one-line run is one entry). */
 function runScriptOf(step) {
   for (const [i, l] of step.entries()) {
@@ -507,29 +495,50 @@ function guardNotFirst(job, want) {
 }
 
 /**
- * A WRITE AFTER THE GUARD RUNS ONLY IF THE GUARD PASSED. A step's `if:` with
- * always(), failure() or cancelled() runs it after a failed step — the guard's
- * refusal included. So after the guard, no step whose run: deploys or writes
- * to Cloudflare carries one: wrangler deploy, versions deploy, secret put or
- * pages deploy (bare, through pnpm or npx), or a `cf` call other than GET. The
- * steps that only read, or take the rewind key off, keep their always().
- * ITS LIMIT: it reads run: lines as written; an action's own work, and a
- * write any other way (curl, a script in another language), are not read.
+ * A STEP THAT CAN RUN PAST A REFUSAL MAY ONLY LIST THE KEYS OR TAKE ONE OFF.
+ * always(), failure() or cancelled() anywhere in a step after the guard — any
+ * letter case, a quoted 'if', a folded or block if:, a one-line {…} step —
+ * runs it after a failed step, the guard's refusal included. Such a step is
+ * held to a LIST, not read for what it must not do: no action; wrangler, in
+ * any form (bare, through pnpm or npx, by path, quoted or not), only for
+ * secret list, versions secret list or secret delete; pnpm only as `exec
+ * wrangler`; none of the programs below; no ./… and no script file.
+ * ITS LIMIT: it reads the step as written; a program not named here, or a
+ * verb assembled at run time, is beyond it.
  */
-function writesPastGuard(job, want) {
+const PAST_REFUSAL_WRANGLER = ['secret list', 'versions secret list', 'secret delete'];
+const PAST_REFUSAL_BANNED = ['python3', 'python', 'bash', 'zsh', 'sh', 'node', 'npm', 'npx', 'yarn', 'cf', 'curl', 'wget', 'gh', 'source', 'eval'];
+function pastARefusal(job, want) {
   const steps = stepsOf(job);
   const at = steps.findIndex((st) => runScriptOf(st).length === 1 && runScriptOf(st)[0] === want);
   if (at < 0) return [];
-  const out = [];
+  const out = new Set();
   for (const st of steps.slice(at + 1)) {
-    const cond = stepIf(st);
-    if (cond === null || !/\b(?:always|failure|cancelled)\s*\(/i.test(cond)) continue;
-    const lines = runScriptOf(st).filter((l) => !/^\s*#/.test(l));
-    const writes = lines.some((l) => /\bwrangler(?:\s+\S+)*?\s+(?:deploy|secret\s+put)\b/.test(l) || /(?:^|[\s;|&($`])cf\s+["']?(?!GET\b)[A-Za-z]+/.test(l));
-    if (writes) out.push(`step « ${stepKey(st, 'name') ?? runScriptOf(st)[0] ?? st[0].trim()} » writes with if: ${cond} (a write after the guard runs only when the guard passed: no always(), failure() or cancelled())`);
+    const text = st.join('\n');
+    const status = text.match(/\b(always|failure|cancelled)\s*\(/i);
+    if (status === null) continue;
+    const said = `step « ${stepKey(st, 'name') ?? runScriptOf(st)[0] ?? st[0].trim()} » runs past a refusal (${status[1].toLowerCase()}())`;
+    // The words that follow, up to where the shell ends the command (; | & ) < > `).
+    const after = (i) => text.slice(i).split('\n')[0].split(/[;|&)<>`]/)[0].trim().split(/\s+/).map((w) => w.replace(/^["']|["']$/g, ''));
+    if (/\buses["']?\s*:/.test(text)) out.add(`${said} and uses an action (it may only list the keys or take one off)`);
+    for (const m of text.matchAll(/\bwrangler\b["']?/g)) {
+      const sub = [];
+      for (const w of after(m.index + m[0].length)) { if (!/^[a-z][a-z-]*$/.test(w)) break; sub.push(w); }
+      if (![3, 2].some((n) => PAST_REFUSAL_WRANGLER.includes(sub.slice(0, n).join(' ')))) out.add(`${said} and runs ${['wrangler', ...sub].join(' ')} (only ${PAST_REFUSAL_WRANGLER.join(', ')})`);
+    }
+    for (const m of text.matchAll(/(?<![\w-])pnpm(?![\w-])/g)) {
+      const ws = after(m.index + m[0].length);
+      if (ws[0] !== 'exec' || ws[1] !== 'wrangler') out.add(`${said} and runs pnpm ${ws.slice(0, 2).join(' ')} (only pnpm exec wrangler)`);
+    }
+    for (const m of text.matchAll(new RegExp(`(?<![\\w.-])(${PAST_REFUSAL_BANNED.join('|')})(?![\\w-])`, 'g'))) out.add(`${said} and runs ${m[1]}`);
+    for (const m of text.matchAll(/(?<![\w.])\.\.?\/\S*/g)) out.add(`${said} and runs ${m[0]} (no ./… in it)`);
+    for (const m of text.matchAll(/[\w./$-]*\.(?:sh|bash|zsh|js|mjs|cjs|ts|py|pl|rb)(?![\w-])/g)) out.add(`${said} and runs a script file (${m[0]})`);
   }
-  return out;
+  return [...out];
 }
+
+/** A `defaults:` key: the workflow's (indent 0) or a job's (indent 4), quoted or not. */
+const setsDefaults = (lines, indent) => lines.some((l) => new RegExp(`^ {${indent}}["']?defaults["']?\\s*:`).test(strip(l)));
 
 /** Each word of a command line, its quotes taken off. */
 const words = (args) => (Array.isArray(args) ? args : args.trim().split(/\s+/)).map((w) => w.replace(/^["']|["']$/g, '')).filter(Boolean);
@@ -647,8 +656,10 @@ for (const file of files) {
     for (const job of jobs) {
       const why = guardNotFirst(job, want);
       if (why !== null) refused.push(`${file} job ${job.name} deploys but ${why}`);
-      for (const w of writesPastGuard(job, want)) refused.push(`${file} job ${job.name} deploys but ${w}`);
+      for (const w of pastARefusal(job, want)) refused.push(`${file} job ${job.name} deploys but ${w}`);
+      if (setsDefaults(job.lines, 4)) refused.push(`${file} job ${job.name} deploys but sets defaults: (a default shell or folder would run the guard otherwise than as written)`);
     }
+    if (setsDefaults(raw, 0)) refused.push(`${file} sets defaults: for the whole workflow (a default shell or folder would run the guard otherwise than as written)`);
   }
   // The rewind's guard skips the newest-run question: only the rewinds may ask it that way.
   if (CONFIG.rewindGuard && !isRewind) {
