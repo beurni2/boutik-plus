@@ -7,14 +7,17 @@
  * seen: an alert still open is the section above's to show.
  *
  * THE WIRE, in one place (`cheminPage`): the whole book is asked with
- * `?tout=1`, the SOS whole-book read's own bound; a page that is not the last
- * names the next in `suite`, sent back as `&suite=`; Séra pages at 200. The
- * order is Séra's, kept as it comes.
+ * `?tout=1`; the next page with `&apres=<the page's suite>`, sent back exactly
+ * as given. Every page names `suite`: the next mark while pages follow, `null`
+ * on the last. Séra pages in its own storage order, not by time, so the
+ * newest-first order the desk shows is made here (`plusRecentesDAbord`), once
+ * the whole book is read.
  *
  * Loaded with the history desk only, after the console opens. Read
  * defensively: an entry this console cannot read is said as unread, never
- * dropped in silence, and a `suite` it cannot read makes the page unread —
- * a history cut short must not look like the end of it.
+ * dropped in silence. An answer that does not name `suite` comes from a Séra
+ * that ignores `?tout` and answers the open list; it is unread, never taken
+ * for the end of the book.
  */
 
 import { alerteDe, appelSera, type AlerteOuverte } from './service';
@@ -32,16 +35,14 @@ export type HistoriqueLecture =
 
 export interface HistoriqueServicePort {
   /** One page: the first with `null`, the next with the `suite` the last one named. */
-  lirePage(suite: string | null): Promise<HistoriqueLecture>;
+  lirePage(apres: string | null): Promise<HistoriqueLecture>;
 }
 
 type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
 
-export function cheminPage(suite: string | null): string {
-  return suite === null ? '/ops/alertes?tout=1' : `/ops/alertes?tout=1&suite=${encodeURIComponent(suite)}`;
+export function cheminPage(apres: string | null): string {
+  return apres === null ? '/ops/alertes?tout=1' : `/ops/alertes?tout=1&apres=${encodeURIComponent(apres)}`;
 }
-
-const texte = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null);
 
 /** The seen alerts of one page, the next page's mark, and whether a seen entry was skipped; null when the answer is not a page. */
 function pageDe(body: unknown): { vues: AlerteVue[]; suite: string | null; entreesIllisibles: boolean } | null {
@@ -49,29 +50,33 @@ function pageDe(body: unknown): { vues: AlerteVue[]; suite: string | null; entre
   const b = body as Record<string, unknown>;
   const liste = b['alertes'];
   if (!Array.isArray(liste)) return null;
-  const brute = b['suite'];
-  if (brute !== undefined && brute !== null && texte(brute) === null) return null;
+  const suite = b['suite'];
+  if (suite !== null && (typeof suite !== 'string' || suite === '')) return null;
   const vues: AlerteVue[] = [];
   let entreesIllisibles = false;
   for (const entree of liste) {
-    const vueA = entree !== null && typeof entree === 'object' ? (entree as Record<string, unknown>)['acknowledgedAt'] : undefined;
-    // Still open: not history.
-    if (entree !== null && typeof entree === 'object' && (vueA === undefined || vueA === null)) continue;
+    // Still open: Séra writes no `acknowledgedAt` at all on it.
+    if (entree !== null && typeof entree === 'object' && !('acknowledgedAt' in entree)) continue;
     const a = alerteDe(entree);
-    const quand = texte(vueA);
-    if (a === null || quand === null) {
+    const vueA = (entree as Record<string, unknown> | null)?.['acknowledgedAt'];
+    if (a === null || typeof vueA !== 'string' || Number.isNaN(Date.parse(vueA))) {
       entreesIllisibles = true;
       continue;
     }
-    vues.push({ ...a, vueA: quand });
+    vues.push({ ...a, vueA });
   }
-  return { vues, suite: texte(brute), entreesIllisibles };
+  return { vues, suite, entreesIllisibles };
+}
+
+/** Newest seen first; two seen at the same moment by id, so the order never depends on Séra's pages. */
+export function plusRecentesDAbord(vues: readonly AlerteVue[]): AlerteVue[] {
+  return [...vues].sort((a, b) => Date.parse(b.vueA) - Date.parse(a.vueA) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 export function httpHistoriqueService(base: string, cle: string, fetchFn?: FetchFn, timeoutMs?: number): HistoriqueServicePort {
   return {
-    async lirePage(suite) {
-      const r = await appelSera(base, cle, cheminPage(suite), { method: 'GET' }, fetchFn, timeoutMs);
+    async lirePage(apres) {
+      const r = await appelSera(base, cle, cheminPage(apres), { method: 'GET' }, fetchFn, timeoutMs);
       if (r.kind !== 'ok') return r;
       const page = pageDe(r.body);
       return page === null ? { kind: 'refused', reason: 'unreadable' } : { kind: 'ok', ...page };
