@@ -1,0 +1,6 @@
+# NEGATIVE FIXTURE: an image binding written as a dotted key under an environment in a Worker's settings — the imaging-architecture gate MUST fail on this file.
+name = "fixture"
+main = "worker.ts"
+
+[env.production]
+images.binding = "IMAGES"

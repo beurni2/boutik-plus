@@ -32,18 +32,23 @@ import { basename, join } from 'node:path';
  *      would make it « guard || true »); neither the workflow nor the job
  *      sets `defaults:`, and the job runs in no `container:` (a default
  *      shell or folder, or an image's own shell and env, would run the guard
- *      otherwise than as written); and a step after it that can run past a
+ *      otherwise than as written); the workflow's env: and the job's own
+ *      env: hold only GH_TOKEN and EXPO_PUBLIC_… names, one key per line,
+ *      never a flow map or an expression (BASH_ENV or ENV would run a file
+ *      before the guard, DEPLOY_REMOTE move where it reads main, PATH pick
+ *      its programs); and a step after it that can run past a
  *      refusal (always(), failure(), cancelled() or success() anywhere in it,
  *      unless its own if: is success() alone, or success() && X where X
  *      names no status function and holds no ||) may only list the keys or
  *      take one off — no action,
  *      wrangler in any form only for secret list, versions secret list or
  *      secret delete, pnpm only as `exec wrangler`, no shell, interpreter,
- *      package runner or network tool, no ./… and no script file. Its limit:
- *      env: set for the whole job or workflow (BASH_ENV, say) is not read
- *      — except an app publish
- *      (rule 7, which starts with its own decision) and the one rollback
- *      workflow (rule 8), by name. The rewinds (CONFIG.rewinds) run the guard
+ *      package runner or network tool, no ./… and no script file. All of it
+ *      binds every such workflow except an app publish (rule 7, which starts
+ *      with its own decision) and the one rollback workflow (rule 8), by
+ *      name. Its limit: it reads the workflow file; the runner a job lands on
+ *      (runs-on) and that runner's own environment are beyond it. The
+ *      rewinds (CONFIG.rewinds) run the guard
  *      as `bash scripts/deploy-only-main.sh --rewind`, which skips the
  *      newest-run question, and no other workflow may run it that way.
  *      And an unnamed workflow that publishes an app (EXPO_TOKEN, a Pages
@@ -584,6 +589,38 @@ function pastARefusal(job, want) {
 /** A `defaults:` key: the workflow's (indent 0) or a job's (indent 4), quoted or not. */
 const setsDefaults = (lines, indent) => lines.some((l) => new RegExp(`^ {${indent}}["']?defaults["']?\\s*:`).test(strip(l)));
 
+/**
+ * WHAT SITS ABOVE THE GUARD. The workflow's env: and a guarded job's own env:
+ * reach the guard's shell before its first line runs: BASH_ENV or ENV runs a
+ * file first, DEPLOY_REMOTE moves where it reads main, PATH picks its
+ * programs. So only GH_TOKEN and public EXPO_PUBLIC_ names may sit there, one
+ * key per line: a value on the env: line itself (a flow map, an expression)
+ * and a line under it that is not a plain key are refused, because what they
+ * set cannot be read here. `indent` is where that env: key sits. Returns the
+ * reasons, each starting with `where`.
+ */
+const ENV_ABOVE_GUARD = /^(?:GH_TOKEN|EXPO_PUBLIC_[A-Z0-9_]+)$/;
+function envAboveGuard(lines, indent, where) {
+  const out = [];
+  for (const [i, l] of lines.entries()) {
+    const m = strip(l).match(new RegExp(`^ {${indent}}["']?env["']?\\s*:(.*)$`));
+    if (m === null) continue;
+    if (m[1].trim() !== '') { out.push(`${where} is written on one line (« ${m[1].trim()} »): one key per line, only GH_TOKEN and EXPO_PUBLIC_…`); continue; }
+    let child = -1;
+    for (const c of lines.slice(i + 1).map(strip)) {
+      if (c.trim() === '') continue;
+      if (indentOf(c) <= indent) break;
+      if (child < 0) child = indentOf(c);
+      if (indentOf(c) > child) continue; // the value of the key above it
+      const k = c.match(/^\s*(?:"([^"]*)"|'([^']*)'|([A-Za-z_][A-Za-z0-9_]*))\s*:(?:\s|$)/);
+      const key = k?.[1] ?? k?.[2] ?? k?.[3];
+      if (key === undefined) out.push(`${where} holds a line this gate cannot read (« ${c.trim()} »): one key per line`);
+      else if (!ENV_ABOVE_GUARD.test(key)) out.push(`${where} sets ${key} (only GH_TOKEN and EXPO_PUBLIC_… may be set above the guard)`);
+    }
+  }
+  return out;
+}
+
 /** Each word of a command line, its quotes taken off. */
 const words = (args) => (Array.isArray(args) ? args : args.trim().split(/\s+/)).map((w) => w.replace(/^["']|["']$/g, '')).filter(Boolean);
 
@@ -703,8 +740,11 @@ for (const file of files) {
       for (const w of pastARefusal(job, want)) refused.push(`${file} job ${job.name} deploys but ${w}`);
       if (setsDefaults(job.lines, 4)) refused.push(`${file} job ${job.name} deploys but sets defaults: (a default shell or folder would run the guard otherwise than as written)`);
       if (job.lines.some((l) => /^ {4}["']?container["']?\s*:/.test(l))) refused.push(`${file} job ${job.name} deploys but runs in a container: (its image, shell and env would run the guard otherwise than as written)`);
+      const keys = indentOf(job.lines.find((l) => l.trim() !== '') ?? '');
+      for (const r of envAboveGuard(job.lines, keys, 'its env:')) refused.push(`${file} job ${job.name} deploys but ${r}`);
     }
     if (setsDefaults(raw, 0)) refused.push(`${file} sets defaults: for the whole workflow (a default shell or folder would run the guard otherwise than as written)`);
+    for (const r of envAboveGuard(raw, 0, "the workflow's env:")) refused.push(`${file} deploys but ${r}`);
   }
   // The rewind's guard skips the newest-run question: only the rewinds may ask it that way.
   if (CONFIG.rewindGuard && !isRewind) {
