@@ -210,9 +210,10 @@ describe('« Colis perdu en route » sits in Opérations, beside the SOS alerts'
     ]);
     const screen = await ouvrirOperations();
     expect(screen.shows(TITRE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
-    expect(screen.shows("Aucun coursier n'a de colis en main en ce moment.")).toBe(true);
+    expect(screen.shows("Aucun coursier n'a de colis en main en ce moment."), 'a custody not read yet never says nobody holds a parcel').toBe(false);
     expect(screen.shows('ord-au-stand'), 'a parcel no rider holds is not listed').toBe(false);
-    expect(screen.shows('ord-inconnu'), 'a parcel whose holder is unknown is not listed').toBe(false);
+    expect(screen.shows('Commande ord-inconnu · garde pas encore lue'), 'a parcel whose holder is unknown is kept and named as not read').toBe(true);
+    expect(screen.shows("La garde n'a pas pu être lue pour ce coursier. Relisez dans un instant.")).toBe(true);
     expect(screen.canPress(DECLARER)).toBe(false);
     screen.unmount();
   }, 20_000);

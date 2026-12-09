@@ -59,10 +59,11 @@ jobs:
         env:
           BASE: ${{ secrets.EXPO_PUBLIC_OFFER_BASE }}
         run: bash scripts/live-watch.sh offer "$BASE" services/offer-service packages/observability packages/service-auth services/fulfillment-service pnpm-lock.yaml pnpm-workspace.yaml package.json tsconfig.base.json turbo.json
-      - name: Does the live media service still run main?
+      - name: Does the live media service still run main, and did its photo bin get swept?
         if: ${{ !cancelled() }}
         env:
           BASE: ${{ secrets.EXPO_PUBLIC_MEDIA_BASE }}
+          WATCH_CORBEILLE: '1'
         run: bash scripts/live-watch.sh media "$BASE" services/media-service packages/observability packages/service-auth pnpm-lock.yaml pnpm-workspace.yaml package.json tsconfig.base.json turbo.json
       - name: Does the live console page still run main?
         if: ${{ !cancelled() }}

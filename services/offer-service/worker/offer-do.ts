@@ -787,6 +787,8 @@ const LIST_PAGE_MAX = 40;
 const RETRAIT_PAGE_MAX = 20;
 /** The erase's five calls per offer (entry, pointer read, pointer delete, index, entry delete): 1 + 5 × 8 (+ 1 for labels learnt). */
 const PURGE_PAGE_MAX = 8;
+/** Entries the reseller catalogue read asks at once: the 20 of `PHOTO_LOOKUP_MAX` (fulfillment-do.ts), the book's own concurrent-read bound. */
+const LECTURES_EN_VOL = 20;
 
 const pageParams = (url: string): [string | null, string | null] => {
   const q = new URL(url).searchParams;
@@ -1264,14 +1266,29 @@ export default {
     // is applied above by the SAME `serveProjection` the single read uses. An
     // orphaned index row (offer gone) is honestly SKIPPED, exactly as the admin
     // list already does — a 404 for one offer must not fail the whole collection.
+    //
+    // READ IN BATCHES, EACH READ ON ITS OWN. One by one, a catalogue of a few
+    // hundred products outlasts Shop+'s 2 s wait for this answer; and one
+    // object that throws (a reset during a deploy) must cost that product
+    // alone. A read that fails leaves its product OUT of this answer — never
+    // an older copy of it — and the reader treats a missing product as « not
+    // read », not as taken off sale.
     if (request.method === 'GET' && pathname === '/supply-entries') {
       const idxRes = await indexStub(env).fetch(new Request('https://do/index'));
       const rows = (await idxRes.json()) as IndexRow[];
       const entries: OfferEntry[] = [];
-      for (const r of rows) {
-        const eRes = await offerStub(env, r.offerId).fetch(new Request('https://do/entry'));
-        if (eRes.status !== 200) continue;
-        entries.push((await eRes.json()) as OfferEntry);
+      for (let i = 0; i < rows.length; i += LECTURES_EN_VOL) {
+        const lot = await Promise.all(
+          rows.slice(i, i + LECTURES_EN_VOL).map(async (r): Promise<OfferEntry | null> => {
+            try {
+              const eRes = await offerStub(env, r.offerId).fetch(new Request('https://do/entry'));
+              return eRes.status === 200 ? ((await eRes.json()) as OfferEntry) : null;
+            } catch {
+              return null;
+            }
+          }),
+        );
+        for (const e of lot) if (e !== null) entries.push(e);
       }
       return Response.json(entries);
     }

@@ -28,6 +28,7 @@ import {
   type CoursiersServicePort,
 } from './service';
 import { CoursierAbsent, livresEnAttente } from './coursier-absent';
+import { FinDeService, LeviersCartes, useLeviers } from './leviers';
 import {
   COURSIERS_IDLE,
   acteDemarre,
@@ -137,6 +138,8 @@ function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () =
   const [nouvelId, setNouvelId] = useState('');
   const [nouveauNom, setNouveauNom] = useState('');
   const [nouveauTel, setNouveauTel] = useState('');
+  /** Founder choice 12 — the four rescue buttons, read off Séra's board. */
+  const leviers = useLeviers(cle, onCleRefusee);
 
   const charger = useCallback(async (): Promise<void> => {
     const service: CoursiersServicePort | null = resolveCoursiersService(cle);
@@ -295,6 +298,9 @@ function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () =
         </View>
       ) : null}
 
+      {/* Live rescue work first: a locked code or a parcel waiting for its next passage. */}
+      <LeviersCartes l={leviers} />
+
       {vue !== null && vue.kind !== 'liste' ? (
         <Card variant="Llg" style={{ marginTop: 16 }}>
           <Text style={CORPS}>{t(vue.message)}</Text>
@@ -351,6 +357,7 @@ function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () =
                 <View style={{ marginTop: 8 }}>
                   <Banner tone={etat.ton === 'ok' ? 'success' : 'info'}>{t(etat.label)}</Banner>
                 </View>
+                <FinDeService l={leviers} riderId={c.riderId} />
                 {!c.certified ? (
                   <View style={{ marginTop: 12 }}>
                     <C07BtnPrimary
@@ -787,6 +794,15 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
                   ? t('coursiers.course_confiee').replace('{n}', c.coursier ?? '')
                   : t('coursiers.course_attente')}
               </Text>
+              {c.controle !== undefined ? (
+                <Text style={[PETIT, { marginTop: 2 }]}>
+                  {t('coursiers.controle_ligne')
+                    .replace('{libelle}', t('coursiers.controle_ramassage'))
+                    .replace('{ref}', c.orderId)
+                    .replace('{n}', String(c.controle.dwellSec))
+                    .replace('{cible}', t(c.controle.withinTarget ? 'coursiers.controle_dans_cible' : 'coursiers.controle_hors_cible'))}
+                </Text>
+              ) : null}
               {ui.busy === c.orderId ? (
                 <Text style={[PETIT, { marginTop: 8 }]}>{t('coursiers.course_encours')}</Text>
               ) : ui.demande === c.orderId ? (

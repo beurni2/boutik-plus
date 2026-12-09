@@ -111,14 +111,23 @@ describe('the board: only parcels a rider holds', () => {
     ]);
   });
 
-  it('at the stall, unknown, or no reading at all: not offered', () => {
+  it('at the stall: not offered; unknown, or no reading at all: kept, said as unknown', () => {
     expect(colisEnMain(planche({ readings: { 'ord-a': 'ailleurs' } }))).toEqual([]);
-    expect(colisEnMain(planche({ readings: { 'ord-a': 'inconnue' } }))).toEqual([]);
-    expect(colisEnMain(planche({ readings: {} }))).toEqual([]);
+    const inconnue = [{ orderId: 'ord-a', commandes: [], riderId: 'r-awa', nom: 'Awa', inconnues: ['ord-a'] }];
+    expect(colisEnMain(planche({ readings: { 'ord-a': 'inconnue' } }))).toEqual(inconnue);
+    expect(colisEnMain(planche({ readings: {} }))).toEqual(inconnue);
   });
 
-  it('a parcel of two orders: one with no reading holds the whole course back; both held, both are named, exactly as a whole parcel', () => {
-    expect(colisEnMain(planche({ readings: { 'ord-a': 'coursier' }, colis: ['ord-a', 'ord-b'] }))).toEqual([]);
+  it('a rider whose manifest is missing: his course is kept, every article unknown — never « nobody holds a parcel »', () => {
+    const p = planche({ readings: {}, colis: ['ord-a', 'ord-b'] });
+    delete (p.board.manifestes as Record<string, unknown>)['r-awa'];
+    expect(colisEnMain(p)).toEqual([{ orderId: 'ord-a', commandes: [], riderId: 'r-awa', nom: 'Awa', inconnues: ['ord-a', 'ord-b'] }]);
+  });
+
+  it('a parcel of two orders: one with no reading keeps the course, that one named unknown; both held, both are named, exactly as a whole parcel', () => {
+    expect(colisEnMain(planche({ readings: { 'ord-a': 'coursier' }, colis: ['ord-a', 'ord-b'] }))).toEqual([
+      { orderId: 'ord-a', commandes: ['ord-a'], riderId: 'r-awa', nom: 'Awa', inconnues: ['ord-b'] },
+    ]);
     expect(colisEnMain(planche({ readings: { 'ord-a': 'coursier', 'ord-b': 'coursier' }, colis: ['ord-a', 'ord-b'] }))).toEqual([
       { orderId: 'ord-a', commandes: ['ord-a', 'ord-b'], riderId: 'r-awa', nom: 'Awa' },
     ]);
@@ -138,13 +147,15 @@ describe('the board: only parcels a rider holds', () => {
     ]);
   });
 
-  it('how Séra settled an order wins over a reading last heard before it; nothing held, nothing offered; an unknown reading holds it back', () => {
+  it('how Séra settled an order wins over a reading last heard before it; nothing held, nothing offered; an unknown reading keeps the course, named', () => {
     const colis = ['ord-a', 'ord-b'];
     expect(colisEnMain(planche({ readings: { 'ord-a': 'coursier', 'ord-b': 'coursier' }, colis, reglement: { 'ord-b': 'livree' } }))).toEqual([
       { orderId: 'ord-a', commandes: ['ord-a'], riderId: 'r-awa', nom: 'Awa', finies: [{ orderId: 'ord-b', fin: 'livree' }] },
     ]);
     expect(colisEnMain(planche({ readings: { 'ord-a': 'ailleurs', 'ord-b': 'ailleurs' }, colis, reglement: { 'ord-b': 'livree' } }))).toEqual([]);
-    expect(colisEnMain(planche({ readings: { 'ord-a': 'coursier', 'ord-b': 'inconnue' }, colis }))).toEqual([]);
+    expect(colisEnMain(planche({ readings: { 'ord-a': 'coursier', 'ord-b': 'inconnue' }, colis }))).toEqual([
+      { orderId: 'ord-a', commandes: ['ord-a'], riderId: 'r-awa', nom: 'Awa', inconnues: ['ord-b'] },
+    ]);
     // A word Séra's settlement does not have is no settlement: the reading decides.
     expect(colisEnMain(planche({ readings: { 'ord-a': 'coursier', 'ord-b': 'coursier' }, colis, reglement: { 'ord-b': 'partie' } }))).toEqual([
       { orderId: 'ord-a', commandes: ['ord-a', 'ord-b'], riderId: 'r-awa', nom: 'Awa' },

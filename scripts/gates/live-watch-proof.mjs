@@ -23,6 +23,10 @@ import { join, resolve } from 'node:path';
  *         green when the stamped release is main's newest; red when it lags
  *         in its inputs, and red when the page has no release.json (deployed
  *         before the stamp), so an unstamped page never reads « OK ».
+ * Media's photo bin (WATCH_CORBEILLE=1): green only when the last sweep
+ *         finished within the limit; red when it stopped short, failed, is
+ *         older than the limit, or cannot be read; « no outcome yet » said;
+ *         a service not asked about its bin is never judged on one.
  * And on every case: the output never carries the /health body (a marker
  * field in the fake body must never be printed). Exit 0 when every case
  * answers as it must, 1 otherwise, 2 when the proof could not set itself up.
@@ -77,7 +81,7 @@ const base = `http://127.0.0.1:${server.address().port}`;
 
 const MARKER = 'BODY-MARKER-never-printed';
 const INPUTS = ['services/svc', 'pnpm-lock.yaml'];
-const run = (release, { code = 200, address = base, extra = {}, inputs = INPUTS, path, stamped = true } = {}) => {
+const run = (release, { code = 200, address = base, extra = {}, inputs = INPUTS, path, stamped = true, env = {} } = {}) => {
   status = code;
   const fields = { ok: true, canon: '3.28.0', marker: MARKER, ...extra };
   if (release !== undefined) fields.release = release;
@@ -88,7 +92,7 @@ const run = (release, { code = 200, address = base, extra = {}, inputs = INPUTS,
   return new Promise((done) => {
     const child = spawn('bash', [script, 'svc', address, ...inputs], {
       cwd: repo,
-      env: { PATH: process.env.PATH, HOME: process.env.HOME ?? work, WATCH_MAIN: 'main', ...(path ? { WATCH_PATH: path } : {}) },
+      env: { PATH: process.env.PATH, HOME: process.env.HOME ?? work, WATCH_MAIN: 'main', ...(path ? { WATCH_PATH: path } : {}), ...env },
     });
     let out = '';
     child.stdout.on('data', (d) => { out += d; });
@@ -127,6 +131,21 @@ await expect("a page stamped with main's newest → green", run(tip, { path: '/r
 await expect('a page stamped with an older release that differs in its inputs → red', run(before, { path: '/release.json' }), 1, 'a deploy is owed');
 await expect('a page with no release.json (deployed before the stamp) → red', run(tip, { path: '/release.json', stamped: false }), 1, '/release.json answered 404');
 await expect('a page whose release.json names no release → red', run(undefined, { path: '/release.json' }), 1, 'names no release');
+// The media service's photo-bin sweep (WATCH_CORBEILLE=1): only a finished,
+// recent sweep is green; a missing outcome is said, not red.
+const ilYa = (h) => new Date(Date.now() - h * 3600000).toISOString();
+const bin = { WATCH_CORBEILLE: '1' };
+await expect('bin: the last sweep finished 3 h ago → green', run(tip, { env: bin, extra: { corbeille: { issue: 'complet', balayage: ilYa(3) } } }), 0, 'OK: live runs main');
+await expect('bin: no sweep outcome yet → green, and said', run(tip, { env: bin }), 0, 'no sweep outcome yet');
+await expect('bin: the last sweep stopped at its page bound → red', run(tip, { env: bin, extra: { corbeille: { issue: 'coupe', balayage: ilYa(3) } } }), 1, 'stopped at its page bound');
+await expect('bin: the last sweep failed → red', run(tip, { env: bin, extra: { corbeille: { issue: 'echec', balayage: ilYa(3) } } }), 1, 'sweep failed');
+await expect('bin: a finished sweep 31 h old (the daily run stopped) → red', run(tip, { env: bin, extra: { corbeille: { issue: 'complet', balayage: ilYa(31) } } }), 1, 'stopped running');
+await expect('bin: a finished sweep 31 h old with a 48 h limit → green', run(tip, { env: { ...bin, WATCH_CORBEILLE_MAX_H: '48' }, extra: { corbeille: { issue: 'complet', balayage: ilYa(31) } } }), 0, 'OK: live runs main');
+await expect('bin: an outcome word it does not know → red, never printed', run(tip, { env: bin, extra: { corbeille: { issue: MARKER, balayage: ilYa(3) } } }), 1, 'cannot be read');
+await expect('bin: the service could not read its own bin outcome (« illisible ») → red', run(tip, { env: bin, extra: { corbeille: 'illisible' } }), 1, 'cannot be read');
+await expect('bin: an outcome with no readable time → red', run(tip, { env: bin, extra: { corbeille: { issue: 'complet', balayage: 'hier' } } }), 1, 'cannot be read');
+await expect('bin: a deploy owed is still said first', run(before, { env: bin, extra: { corbeille: { issue: 'complet', balayage: ilYa(3) } } }), 1, 'a deploy is owed');
+await expect('bin: another service is never judged on a bin outcome', run(tip, { extra: { corbeille: { issue: 'echec', balayage: ilYa(3) } } }), 0, 'OK: live runs main');
 
 server.close();
 rmSync(work, { recursive: true, force: true });
@@ -135,4 +154,4 @@ if (failures.length > 0) {
   for (const f of failures) console.error(`  - ${f}`);
   process.exit(1);
 }
-console.log('live-watch-proof OK — green only when live and main have no difference in what the service is built from; every other case red; no live body printed');
+console.log('live-watch-proof OK — green only when live and main have no difference in what the service is built from (and, for the photo bin, its last sweep finished recently); every other case red; no live body printed');

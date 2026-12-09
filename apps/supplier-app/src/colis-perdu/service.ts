@@ -35,6 +35,10 @@ export interface ColisEnMain {
   readonly nom: string;
   /** Present only on a package part of which already ended: those orders, and how. */
   readonly finies?: readonly { readonly orderId: string; readonly fin: Fin }[];
+  /** Articles whose custody Séra's reading does not say yet: the course stays on the desk, said as unknown. */
+  readonly inconnues?: readonly string[];
+  /** A parcel custody places with the rider while no live course carries it: one order, declared on its own. */
+  readonly sansCourse?: true;
 }
 
 export type LectureColis =
@@ -114,8 +118,9 @@ export function colisEnMain(body: unknown): readonly ColisEnMain[] | null {
     const autres = Array.isArray(ids) ? ids.filter((x): x is string => texte(x) !== null) : [];
     const articles = autres.includes(orderId) ? autres : [orderId, ...autres];
     const reglement = objet(enCourse?.['reglement']) ?? {};
-    const lectures = objet(manifestes[riderId])?.['custodyReadings'];
-    if (!Array.isArray(lectures)) continue;
+    // No reading for this rider is not « nobody holds a parcel »: each article is unknown.
+    const brutes = objet(manifestes[riderId])?.['custodyReadings'];
+    const lectures: readonly unknown[] = Array.isArray(brutes) ? brutes : [];
     const lecture = new Map<string, unknown>();
     for (const l of lectures) {
       const o = objet(l);
@@ -124,16 +129,32 @@ export function colisEnMain(body: unknown): readonly ColisEnMain[] | null {
     }
     const commandes: string[] = [];
     const finies: { orderId: string; fin: Fin }[] = [];
-    let illisible = false;
+    const inconnues: string[] = [];
     for (const id of articles) {
       const regle = reglement[id];
       if (typeof regle === 'string' && FINS.has(regle)) finies.push({ orderId: id, fin: regle as Fin });
       else if (lecture.get(id) === 'coursier') commandes.push(id);
       else if (lecture.get(id) === 'ailleurs') finies.push({ orderId: id, fin: 'ailleurs' });
-      else illisible = true;
+      // One article whose custody is not read yet never drops its course.
+      else inconnues.push(id);
     }
-    if (illisible || commandes.length === 0) continue;
-    out.push({ orderId, commandes, riderId, nom: noms.get(riderId) ?? riderId, ...(finies.length > 0 ? { finies } : {}) });
+    if (commandes.length === 0 && inconnues.length === 0) continue;
+    out.push({
+      orderId, commandes, riderId, nom: noms.get(riderId) ?? riderId,
+      ...(finies.length > 0 ? { finies } : {}),
+      ...(inconnues.length > 0 ? { inconnues } : {}),
+    });
+  }
+  // Séra lists apart each parcel custody still places with a rider while no
+  // live course carries it; its door declares it for that one order
+  // (recorded by Séra's suite, canon 3.39.0). The field is left out when empty.
+  const sansCourse = board['colisSansCourse'];
+  for (const brut of Array.isArray(sansCourse) ? sansCourse : []) {
+    const r = objet(brut);
+    const orderId = texte(r?.['orderId']);
+    const riderId = texte(r?.['riderId']);
+    if (orderId === null || riderId === null) continue;
+    out.push({ orderId, commandes: [orderId], riderId, nom: noms.get(riderId) ?? riderId, sansCourse: true });
   }
   return out.sort((x, y) => (x.orderId < y.orderId ? -1 : 1));
 }

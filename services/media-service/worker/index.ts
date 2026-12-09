@@ -2,7 +2,7 @@ import { CORRELATION_HEADER, createLogger, makeHealthFetch, type LogSink } from 
 import { isOpaqueMediaKey, MEDIA_KEY_PREFIX } from '../src/media-key.js';
 import { resolveMediaStore, type R2BucketLike, type R2RangeLike } from '../src/media-store.js';
 import { CORBEILLE_PREFIX, ProductMediaService, THUMB_WRITE_WINDOW_MS, thumbKeyFor } from '../src/media.js';
-import { CORBEILLE_JOURS_MS, effacerLaCorbeille, ramenerDeLaCorbeille, regarderLaCorbeille } from '../src/corbeille.js';
+import { CORBEILLE_JOURS_MS, effacerLaCorbeille, lireBilan, noterBilan, ramenerDeLaCorbeille, regarderLaCorbeille } from '../src/corbeille.js';
 import { rejectUnauthorizedRestauration, rejectUnauthorizedRevoke, rejectUnauthorizedWrite, type MediaWriteAuthEnv } from './auth.js';
 import { admis, refusLimite, type Limiteur } from './limite.js';
 
@@ -865,7 +865,13 @@ export default {
     return reponse;
   },
 
-  /** CORBEILLE-PHOTO-1 — the daily sweep (wrangler.toml `[triggers]`): one line of counts, never a key. */
+  /**
+   * CORBEILLE-PHOTO-1 — the daily sweep (wrangler.toml `[triggers]`): one line of counts, never a key.
+   * Each run also leaves its outcome where `/health` reads it, so a run that
+   * throws or stops at its page bound reaches the founder's live check. A run
+   * that throws is still thrown, so the platform's own record of the run says
+   * so too. A run that never happens leaves the last outcome as it was.
+   */
   async scheduled(controller: { readonly scheduledTime: number }, env: MediaWorkerEnv): Promise<void> {
     const logger = createLogger({ service: SERVICE_NAME, correlationId: crypto.randomUUID() });
     const store = resolveMediaStore(env);
@@ -873,7 +879,18 @@ export default {
       logger.error('corbeille', { reason: 'storage_unbound' });
       return;
     }
-    logger.info('corbeille', { ...(await effacerLaCorbeille(store, controller.scheduledTime)) });
+    const balayage = new Date(controller.scheduledTime).toISOString();
+    let compte: Awaited<ReturnType<typeof effacerLaCorbeille>>;
+    try {
+      compte = await effacerLaCorbeille(store, controller.scheduledTime);
+    } catch (erreur) {
+      logger.error('corbeille', { issue: 'echec', error: erreur instanceof Error ? erreur.name : 'error' });
+      // The bucket may be what failed; the thrown run stays the louder signal.
+      await noterBilan(store, { issue: 'echec', balayage }).catch(() => undefined);
+      throw erreur;
+    }
+    logger.info('corbeille', { ...compte });
+    await noterBilan(store, { issue: compte.complet ? 'complet' : 'coupe', balayage });
   },
 };
 
@@ -937,5 +954,22 @@ async function handle(request: Request, env: MediaWorkerEnv & MediaWriteAuthEnv,
       }
       return handleMediaRead(request, key, env, ctx);
     }
-    return health(request);
+    return sante(request, env);
+}
+
+/**
+ * `/health`, plus the last bin sweep's outcome under `corbeille` once a run has
+ * left one. The live check reads it with no key. Only « no outcome yet » leaves
+ * the field out: an outcome that cannot be read (no bucket bound, a read that
+ * throws, an object that is not one) is the fixed word `illisible`, never a
+ * failure of this answer.
+ */
+async function sante(request: Request, env: MediaWorkerEnv): Promise<Response> {
+  const reponse = health(request);
+  if (reponse.status !== 200 || request.method !== 'GET') return reponse;
+  const store = resolveMediaStore(env);
+  const bilan = store === null ? 'illisible' : await lireBilan(store).catch(() => 'illisible' as const);
+  if (bilan === null) return reponse;
+  const corps = (await reponse.json()) as Record<string, unknown>;
+  return Response.json({ ...corps, corbeille: bilan }, { headers: reponse.headers });
 }

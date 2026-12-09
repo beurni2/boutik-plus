@@ -260,7 +260,7 @@ describe('PREUVE-PRETE-1 — « Envoyer la preuve » through his own code, on th
     // CODE-COLIS-1 — his own port, counted as it passes: ONE code for the parcel
     let codesDemandes = 0;
     const compte = { ...svc, challenge: (c: string, o: string) => ((codesDemandes += 1), svc.challenge(c, o)) };
-    const issue = await pretColis(compte, code, carte.packageId, carte.articles, up.value);
+    const issue = await pretColis(compte, code, carte.packageId, carte.articles, async () => up.value);
     expect(issue.then, JSON.stringify(issue)).toBe('refresh');
     expect(codesDemandes, 'one code per parcel').toBe(1);
 
@@ -301,14 +301,14 @@ describe('PREUVE-PRETE-1 — « Envoyer la preuve » through his own code, on th
       ready: (c: string, body: Parameters<FournisseurServicePort['ready']>[1]) => (appels.push(`ready:${body.orderId}`), svc.ready(c, body)),
     };
     expect(carte.articles.map((a) => a.etape)).toEqual(['a_preparer', 'a_preparer']);
-    const issue = await pretColis(compte, code, carte.packageId, carte.articles, up.value);
+    const issue = await pretColis(compte, code, carte.packageId, carte.articles, async () => up.value);
     expect(issue.then, JSON.stringify(issue)).toBe('refresh');
     expect(appels).toEqual(['challenge:ord-preuve-h1', 'challenge:ord-preuve-h2', 'ready:ord-preuve-h2']);
     for (const o of colis.orderIds) expect(await readyAtDe(o), o).toEqual(expect.any(String));
 
     // and a tap after THAT (its answer lost too): the book says all ready, the card re-reads — never a failure
     appels.length = 0;
-    const encore = await pretColis(compte, code, carte.packageId, carte.articles, up.value);
+    const encore = await pretColis(compte, code, carte.packageId, carte.articles, async () => up.value);
     expect(encore.then, JSON.stringify(encore)).toBe('refresh');
     expect(appels).toEqual(['challenge:ord-preuve-h1', 'challenge:ord-preuve-h2']);
   });

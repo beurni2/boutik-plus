@@ -54,7 +54,7 @@ describe('COLIS-FOURNISSEUR-1 · CODE-COLIS-1 — one photo, one code, one confi
   it('readies EVERY article still to prepare: ONE challenge for the parcel, each its own terms, the same photo — then refreshes', async () => {
     const { service, appels } = port();
     const articles = [article('o1', 'pv-a', ACCEPTE), article('o2', 'pv-b', ACCEPTE)];
-    const issue = await pretColis(service, 'CODE-F', 'pkg-1', articles, PHOTO);
+    const issue = await pretColis(service, 'CODE-F', 'pkg-1', articles, async () => PHOTO);
     expect(issue.then).toBe('refresh');
     expect(appels.map((a) => `${a.acte}:${a.orderId}`)).toEqual(['challenge:o1', 'ready:o1', 'ready:o2']);
     expect(appels.every((a) => a.code === 'CODE-F')).toBe(true);
@@ -74,25 +74,25 @@ describe('COLIS-FOURNISSEUR-1 · CODE-COLIS-1 — one photo, one code, one confi
       article('o2', 'pv-b', ACCEPTE),
       article('o3', 'pv-c', { refusedAt: '2026-09-23T07:06:00.000Z' }),
     ];
-    const issue = await pretColis(service, 'CODE-F', 'pkg-1', articles, PHOTO);
+    const issue = await pretColis(service, 'CODE-F', 'pkg-1', articles, async () => PHOTO);
     expect(issue.then).toBe('refresh');
     expect(appels.map((a) => `${a.acte}:${a.orderId}`)).toEqual(['challenge:o2', 'ready:o2']);
   });
 
   it('the first refusal STOPS the bag with its own sentence, named on the colis', async () => {
     const { service, appels } = port({ ready: (o) => (o === 'o1' ? { ok: false, reason: 'locked_terms_mismatch' } : { ok: true, status: 'ready', confirmedAt: 'x' }) });
-    const issue = await pretColis(service, 'CODE-F', 'pkg-1', [article('o1', 'pv-a', ACCEPTE), article('o2', 'pv-b', ACCEPTE)], PHOTO);
+    const issue = await pretColis(service, 'CODE-F', 'pkg-1', [article('o1', 'pv-a', ACCEPTE), article('o2', 'pv-b', ACCEPTE)], async () => PHOTO);
     expect(issue).toEqual({ ui: { etat: 'refus', orderId: 'pkg-1', messageKey: 'fournisseur.pret_termes' }, then: 'none' });
     expect(appels.map((a) => a.orderId)).toEqual(['o1', 'o1']);
   });
 
   it('a refused challenge stops too, with its own sentence; a dead code goes back to the door', async () => {
     const a = port({ challenge: () => ({ ok: false, reason: 'unreachable' }) });
-    expect(await pretColis(a.service, 'C', 'pkg-1', [article('o1', 'pv-a', ACCEPTE), article('o2', 'pv-b', ACCEPTE)], PHOTO))
+    expect(await pretColis(a.service, 'C', 'pkg-1', [article('o1', 'pv-a', ACCEPTE), article('o2', 'pv-b', ACCEPTE)], async () => PHOTO))
       .toEqual({ ui: { etat: 'refus', orderId: 'pkg-1', messageKey: 'fournisseur.pret_echec' }, then: 'none' });
     expect(a.appels).toHaveLength(1);
     const b = port({ challenge: () => ({ ok: false, reason: 'bad_code' }) });
-    expect((await pretColis(b.service, 'C', 'pkg-1', [article('o1', 'pv-a', ACCEPTE), article('o2', 'pv-b', ACCEPTE)], PHOTO)).then).toBe('bad_code');
+    expect((await pretColis(b.service, 'C', 'pkg-1', [article('o1', 'pv-a', ACCEPTE), article('o2', 'pv-b', ACCEPTE)], async () => PHOTO)).then).toBe('bad_code');
     expect(b.appels).toHaveLength(1);
   });
 
@@ -105,7 +105,7 @@ describe('COLIS-FOURNISSEUR-1 · CODE-COLIS-1 — one photo, one code, one confi
       challenge: (o) => (o === 'o1' ? { ok: false, reason: 'already_ready' } : { ok: true, challenge: `defi-${o}`, expiresAt: 'x' }),
       ready: (o) => (o === 'o1' ? { ok: false, reason: 'already_ready' } : { ok: true, status: 'ready', confirmedAt: 'x' }),
     });
-    const issue = await pretColis(service, 'CODE-F', 'pkg-1', [article('o1', 'pv-a', ACCEPTE), article('o2', 'pv-b', ACCEPTE)], PHOTO);
+    const issue = await pretColis(service, 'CODE-F', 'pkg-1', [article('o1', 'pv-a', ACCEPTE), article('o2', 'pv-b', ACCEPTE)], async () => PHOTO);
     expect(issue.then).toBe('refresh');
     // o1, which the book said is ready, is sent no second « prêt »
     expect(appels.map((a) => `${a.acte}:${a.orderId}`)).toEqual(['challenge:o1', 'challenge:o2', 'ready:o2']);
@@ -114,7 +114,7 @@ describe('COLIS-FOURNISSEUR-1 · CODE-COLIS-1 — one photo, one code, one confi
 
   it('verifier MINOR 2 — every « prêt » landed but the answer was lost: the next tap finds the whole bag ready and re-reads it (« Prêt »), never a failure', async () => {
     const { service, appels } = port({ challenge: () => ({ ok: false, reason: 'already_ready' }) });
-    const issue = await pretColis(service, 'CODE-F', 'pkg-1', [article('o1', 'pv-a', ACCEPTE), article('o2', 'pv-b', ACCEPTE)], PHOTO);
+    const issue = await pretColis(service, 'CODE-F', 'pkg-1', [article('o1', 'pv-a', ACCEPTE), article('o2', 'pv-b', ACCEPTE)], async () => PHOTO);
     expect(issue.then).toBe('refresh');
     expect(appels.map((a) => `${a.acte}:${a.orderId}`)).toEqual(['challenge:o1', 'challenge:o2']);
   });
@@ -122,7 +122,7 @@ describe('COLIS-FOURNISSEUR-1 · CODE-COLIS-1 — one photo, one code, one confi
   it('a ready article listed AFTER the one the code was asked for answers already_ready on its « prêt » — and the bag goes on', async () => {
     const { service, appels } = port({ ready: (o) => (o === 'o2' ? { ok: false, reason: 'already_ready' } : { ok: true, status: 'ready', confirmedAt: 'x' }) });
     const issue = await pretColis(service, 'CODE-F', 'pkg-1',
-      [article('o1', 'pv-a', ACCEPTE), article('o2', 'pv-b', ACCEPTE), article('o3', 'pv-c', ACCEPTE)], PHOTO);
+      [article('o1', 'pv-a', ACCEPTE), article('o2', 'pv-b', ACCEPTE), article('o3', 'pv-c', ACCEPTE)], async () => PHOTO);
     expect(issue.then).toBe('refresh');
     expect(appels.map((a) => `${a.acte}:${a.orderId}`)).toEqual(['challenge:o1', 'ready:o1', 'ready:o2', 'ready:o3']);
   });

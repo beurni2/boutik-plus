@@ -111,7 +111,7 @@ async function livre(): Promise<Livre> {
     appels,
     inattendus,
     etat: async (commandId) => {
-      const r = (await mf.dispatchFetch(`${BASE}/ops/sos`, { headers: { Authorization: `Bearer ${OPS}` } })) as unknown as Response;
+      const r = (await mf.dispatchFetch(`${BASE}/ops/sos?tout=1`, { headers: { Authorization: `Bearer ${OPS}` } })) as unknown as Response;
       const incidents = ((await r.json()) as { incidents: Record<string, unknown>[] }).incidents;
       return incidents.find((i) => i['commandId'] === commandId);
     },

@@ -3,6 +3,59 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-09 · Batch 24 on Boutik+ — canon 3.39.0, the founder's desks keep their place, Séra's four rescue buttons on the riders desk, locked codes and false alarms on Opérations, the supplier's list kept offline, reads that answer late keep what is true · lane B35 + coordinator · on the branch, NOT merged, NOT deployed
+
+**Founder.** « in the meantime you can start the next batch » (2026-12-08 18:11 UTC) = build batch 24. His card « Yes, refuse the hand-over » (18:31 UTC) and his card « Yes, all of them » (19:12 UTC): the batch 24 words and choices 1 to 4. Build only: nothing merges or deploys before his word on the batch report.
+
+**What changed (lane B35: tests first `6a9c430`, then `cb9c585`, `6d80408`, `6eb2758`, `653bf9d`, and after the verifier `34d098e`, integrated as `fb6970c`).**
+- *Commandes (console).* Re-reads by itself every minute, with a refresh button; a read that gets no answer keeps the book and an opened card on screen and says so. « Terminées » holds delivered orders back until the fund read has answered; while it has not, « Incidents » says it is reading instead of asking for the key. Incidents that cannot be read are said. An order refused at the door stays on the road back.
+- *Lost-parcel desk (console).* A course whose custody is not read yet is kept and named, with no declare button; an article whose custody is not read is never said to be with the rider; a parcel a rider holds with no course is listed.
+- *Riders desk (console + supplier app).* Shows the pickup check-up time, loads when opened, and keeps only its newest board read. Séra's four rescue buttons (unlock a code, fix the passage, send home, end of shift): each asks first, one act on the wire at a time across the four, a retry of the same act in the same window reuses its command, a course not yet accepted is refused in Séra's words, a call that gets no answer writes nothing and says so.
+- *Opérations (console).* Locked codes arrive as alerts; an SOS with no name can be closed as a false alarm, with a question first.
+- *Supplier page.* Her last list stays on the phone offline and says so; the code comes before the photo; a parcel cancelled after her list was read sends no photo and is named.
+- *Offer service.* The outbox never writes back a row that was retired or changed during its send (so « prêt » pressed again still sends); the founder's board carries the door-refusal mark; the reseller feed reads in batches of 20, one failing read leaving only that product out; the supplier list keeps its open count between writes, dropped on any write to an order or an end mark.
+- *Media service.* Each bin sweep leaves its outcome; /health reports it, and says « illisible » when it cannot be read.
+- *Words.* Every new line is the founder's approved text; 93 riders-desk keys copied byte for byte from the console catalog, with their register.
+
+**What changed (coordinator).** Canon pin 3.39.0, moved three times as the canon's recordings grew, always additions only: `c6067b4` (at `c50b044`: the rule-book lines, the buyer site's first-visit count, Séra's founder-desk doors; docs copied), `57374fa` (at `1ae9044`: Séra's answers for a course not yet accepted), `aac2386` (at `c8266b8`: Shop+'s founder doors), `2ee46ed` (at `6088103`, final: two rule-book lines fixed by the canon's verifier; typecheck 14 of 14, retired-names scan green). Each time frozen install clean, drift check OK, pin declared OK. Live watch: the media check also reads how the last bin sweep ended and is red when it cannot read it (`2ab982a`, `86970d7`: 10 more proof cases, 4 mutations red).
+
+**Sizes (measured the deploy way at `34d098e`).** Console first load 547 511 B gzip, inside its signed 552 960 B. Supplier page 465 184 B, inside 471 040 B.
+
+**Evidence.**
+- *Lane B35.* Each rule red first, then green, on the real offer and media Workers under Miniflare with the store asked, and in supplier-app walks with only `fetch` and native boundaries faked; every Séra stand-in gives only forms Séra recorded. Whole suites at the end: supplier app 196 files / 1 858 tests, offer 98 / 943, media 34 / 401, typecheck clean. About 92 mutations over four rounds (35, 34, 12, 11), each anchor matched once, each red, restored byte-identical. One leftover mutation line was found by the coordinator's review and removed in `6d80408` before integration; the lane's runner now backs up per file, and every later head was checked clean of mutation text.
+- *Re-runs by the coordinator* (one worker, bundles rebuilt first): the lever files 74/74, the lever walks 17/17, the last round's files offer 2/2, media 13/13, walks 20/20.
+- *Board (coordinator, CI=true, nothing cached, build first, Séra and Shop+ beside the clone, at `aac2386`).* Build green, typecheck 14 of 14, tests 20 of 21 tasks (offer 98 files / 943, media 34 / 401, service-auth 186, fulfillment 45, the rest green), every negative fixture failing as required, and two gates red. (1) Four supplier-app files, 10 tests: the SOS walks asked Séra's SOS list for an answered alert, and Séra's list now serves open alerts by default (its whole book behind `?tout=1`); the lane had run them beside batch 23's Séra. The console keeps the default read; the walks' own reads of the book now ask for the whole book. (2) The storefront scan: three new offer tests bind or name Shop+'s storefront service and were not on its allowed list; their lines added, each saying what it does. Both in `2cdbc8f`; then the four files 15/15 beside the final Séra and the scan green.
+
+**Verifier.** One fresh-context pass on the lane at `653bf9d`: no blocker, two major, five minor, seven notes. Handled once, nothing re-inspected (the 2026-08-08 law): both majors, four minors and two notes are `34d098e` (Commandes keeps the book when a read gets no answer; no key asked while the fund read has not answered; newest riders-desk read wins; the outbox writes back only the copy it sent; the bin outcome « illisible »; the lost-parcel heading for an unread order; one real-Worker case for the open count; the rollback line). One minor (20 product reads in flight, the same bound as the photo lookup) and the remaining notes are kept here or in the private batch record; one note goes to the founder in the batch report.
+
+**Kept for the record.**
+- `reprog.deuxieme_fenetre` is not copied to the supplier app: no screen there uses it.
+- Refusal names Séra may give on the lost-parcel doors that are not in the canon's recordings are out of scope here; they are proven by a pure mapping test, never by a stand-in serving an unrecorded form.
+- Fields Séra records but the riders desk does not read yet are left unread. Two answers Séra's rescue doors can give are not in the canon's recordings yet, so no walk serves them; a stand-in limited to the recordings is stricter than the real door, never kinder.
+- A first try that fails re-arms at the 1-second rung. A send that succeeds while « prêt » is pressed again is sent once more; receivers take a repeat of the same fact once.
+- The case « Séra wrote, the answer was lost » is proven by Séra's own suite (same command id, written once).
+- The open count needs no guard against a write landing while it is built: it makes only storage reads, and the storage object's input gate holds every other event until they return. A generation guard written for that case could never fire (its mutation survived) and was removed; the count's proof stays green.
+
+**What did not change.** No money rule, waterfall, contract shape, secret or setting. No dependency added. Fee rates stay at 0. This batch does not touch the one-open-order switch.
+
+**Release order.** Séra first, then Boutik+ (offer, media, console, supplier page), then Shop+.
+
+**Still open.** Follow-ons are held in the private batch record until their fixes deploy.
+
+---
+
+## 2026-12-08 · Batch 23 on Boutik+ — MERGED, DEPLOYED, supplier app published
+
+**Founder.** His card « Yes, release batch 23 » (2026-12-08 16:53 UTC): release batch 23, Boutik+ after Séra. Each deploy waited for his approval in the `production` environment.
+
+**Merge.** PR #29 merged as `4d8592d` (merge commit) at 17:21 UTC, after Séra's batch 23 reached its main. On main: ci 455 green. expo-preview 298 green at 17:32 UTC: « publish allowed — 4d8592d… is main's newest commit and ci is green on it », the supplier app update was published (preview branch).
+
+**Deployed from main.** offer-deploy 69 and media-deploy 28 green at 17:43 UTC, each « deploy allowed — 4d8592d… » and « PROVENANCE OK … 4d8592d… speaking canon 3.38.0 ». web-deploy 109 green at 17:43 UTC: console first load 548 488 B gzip of the signed 552 960 B (4 472 B left: the next console change must make room first). fournisseur-web-deploy 36 green at 17:43 UTC: supplier page first load 462 811 B gzip of the signed 471 040 B.
+
+**Live check.** live-watch, dispatched on main after the deploys, green: offer, media, console page and supplier page each « canon=3.38.0 live=4d8592d main=4d8592d — OK: live runs main ». Batch 23 is fully released on Boutik+.
+
+---
+
 ## 2026-12-08 · Batch 22 on Boutik+ — MERGED, DEPLOYED, supplier app published
 
 **Founder.** His card « Yes, release batch 22 » (2026-12-08 10:16 UTC): release batch 22 in the report's order, Boutik+ after Séra. Each deploy waited for his approval in the `production` environment. His card « Yes, cancel #107 and redeploy » (16:48 UTC) for the stuck console deploy below.

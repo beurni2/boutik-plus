@@ -11,6 +11,9 @@ const TITRES = {
   message_not_delivered: 'alertes.titre_message',
   producer_actor_mismatch: 'alertes.titre_autre_compte',
   order_cancelled_after_seal: 'alertes.titre_annulee_scellee',
+  pickup_check_locked: 'alertes.titre_verif_bloquee',
+  drop_code_locked: 'alertes.titre_code_bloque',
+  return_handover_locked: 'alertes.titre_retour_bloque',
 } as const;
 
 const DEPUIS = {
@@ -22,6 +25,9 @@ const DEPUIS = {
   message_not_delivered: 'alertes.message_depuis',
   producer_actor_mismatch: 'alertes.autre_compte_depuis',
   order_cancelled_after_seal: 'alertes.annulee_scellee_depuis',
+  pickup_check_locked: 'alertes.verif_bloquee_depuis',
+  drop_code_locked: 'alertes.code_bloque_depuis',
+  return_handover_locked: 'alertes.retour_bloque_depuis',
 } as const;
 
 /** What Séra's message to Shop+ says, in plain words. */
@@ -94,5 +100,9 @@ export function suiteAlerte(a: AlerteOuverte): string | null {
   if (a.scenario === 'message_not_delivered') return t('alertes.suite_message');
   if (a.scenario === 'producer_actor_mismatch') return t('alertes.suite_autre_compte');
   if (a.scenario === 'order_cancelled_after_seal') return t('alertes.suite_annulee_scellee');
+  // A locked code: who holds the parcel, whom to call, and where to unlock it.
+  if (a.scenario === 'pickup_check_locked') return t('alertes.suite_verif_bloquee');
+  if (a.scenario === 'drop_code_locked') return t('alertes.suite_code_bloque');
+  if (a.scenario === 'return_handover_locked') return t('alertes.suite_retour_bloque');
   return null;
 }

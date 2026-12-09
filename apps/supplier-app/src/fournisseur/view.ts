@@ -14,7 +14,8 @@ export type FournisseurRead =
   | { readonly kind: 'loading' }
   | { readonly kind: 'not_configured' }
   | { readonly kind: 'bad_code' }
-  | { readonly kind: 'failed' }
+  /** `horsLigne`: the phone had no network when the read could not leave. */
+  | { readonly kind: 'failed'; readonly horsLigne?: true }
   | { readonly kind: 'ok'; readonly rows: readonly CommandeRow[] };
 
 /** The card's one primary action follows the order's true state. */
@@ -276,7 +277,7 @@ export function fournisseurVue(read: FournisseurRead, zone: ZoneCommandes = 'com
   if (read.kind === 'loading') return { kind: 'loading', message: 'fournisseur.chargement' };
   if (read.kind === 'not_configured') return { kind: 'not_configured', message: 'fournisseur.non_configure' };
   if (read.kind === 'bad_code') return { kind: 'bad_code', message: 'fournisseur.code_refuse' };
-  if (read.kind === 'failed') return { kind: 'failed', message: 'fournisseur.echec' };
+  if (read.kind === 'failed') return { kind: 'failed', message: read.horsLigne ? 'fournisseur.hors_ligne_vide' : 'fournisseur.echec' };
   const cartes = cartesDe(read.rows.map((r) => ({ ...r, etape: etapeOf(r) })))
     .filter((c) => ZONE_DE[etapeDeCarte(c)] === zone)
     .sort((a, b) => {
@@ -368,7 +369,7 @@ export type PretIssue =
   | { readonly ui: PretUi; readonly then: 'none' };
 
 /** Every refusal, its own sentence — the mapping the tests pin. */
-export function pretRefusKey(reason: Exclude<ReadyResult, { ok: true }>['reason']): string {
+export function pretRefusKey(reason: Exclude<Exclude<ReadyResult, { ok: true }>['reason'], 'annulee'>): string {
   switch (reason) {
     case 'challenge_expired':
     case 'challenge_missing_or_mismatched':
@@ -406,6 +407,8 @@ export function pretIssue(
   if ('ok' in result && result.ok) return { ui: PRET_REPOS, then: 'refresh' };
   if (result.reason === 'bad_code') return { ui: PRET_REPOS, then: 'bad_code' };
   if (result.reason === 'already_ready') return { ui: PRET_REPOS, then: 'refresh' }; // it IS ready — show the truth
+  // Boutik+ cancelled it: the re-read turns the card into the cancelled one, never a retry.
+  if (result.reason === 'annulee') return { ui: PRET_REPOS, then: 'refresh' };
   const garde = previewUri !== undefined && PRET_RETENTABLE.includes(result.reason) ? { previewUri } : {};
   if (result.reason === 'photo_echec') {
     return { ui: { etat: 'refus', orderId, messageKey: 'fournisseur.pret_photo_echec', ...garde }, then: 'none' };

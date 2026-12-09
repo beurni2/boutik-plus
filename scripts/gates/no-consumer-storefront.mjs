@@ -161,5 +161,8 @@ if (isMainModule) runScanGate({
     { file: 'apps/supplier-app/test/rendu-renvoyer-sera.test.tsx', pattern: 'checkout-route', ruling: 'the Commandes screen’s walk over the dispatch/gains/dlq wires and the resend door, certified stand-ins (RESTAURATION-TRACE-3)' },
     { file: 'apps/supplier-app/test/rendu-renvoyer-sera-reponses.test.tsx', pattern: 'checkout-route', ruling: 'the Commandes screen’s walk over each recorded answer of the resend door, certified stand-ins (RESTAURATION-TRACE-3)' },
     { file: 'services/media-service/worker/index.ts', pattern: 'storefront', ruling: 'names the Shop+ storefront Worker as the one service bound to the voice-erase entrypoint (EFFACEMENT-VOIX-1)' },
+    { file: 'services/offer-service/test/envoi-pendant-retrait.e2e.test.ts', pattern: 'storefront', ruling: 'the STOREFRONT service binding the outbox sends to while « Retirer » lands, asked what it received' },
+    { file: 'services/offer-service/test/rearme-pendant-envoi.e2e.test.ts', pattern: 'storefront', ruling: 'the STOREFRONT service binding the outbox sends to while « prêt » is pressed again' },
+    { file: 'services/offer-service/test/rayon-lecture.test.ts', pattern: 'storefront', ruling: 'names where Shop+ sets its wait on the catalogue read (its storefront service), the bound the batched read stays under' },
   ],
 });

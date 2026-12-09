@@ -89,7 +89,7 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('SOS-DESK — a real SOS re
         body: JSON.stringify(body),
       });
     const livre = async (): Promise<Incident[]> => {
-      const r = await mf.dispatchFetch('http://sera/ops/sos', { headers: { Authorization: `Bearer ${OPS}` } });
+      const r = await mf.dispatchFetch('http://sera/ops/sos?tout=1', { headers: { Authorization: `Bearer ${OPS}` } });
       expect(r.status).toBe(200);
       return ((await r.json()) as { incidents: Incident[] }).incidents;
     };
