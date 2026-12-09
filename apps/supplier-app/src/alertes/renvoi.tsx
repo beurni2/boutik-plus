@@ -35,6 +35,14 @@ import {
 const CORPS = role({ f: 'IS', w: 400, s: 13 }, P.sub);
 const PETIT = role({ f: 'IS', w: 400, s: 12 }, P.sub);
 
+/**
+ * Séra's refusal in the desk's words, but one: course_non_reprogrammee. On
+ * the desk it means a missed delivery Séra has not heard of yet; here the
+ * parcel is on no such desk (Séra refuses this road while the package still
+ * holds an order that is not cancelled), so that sentence would be untrue.
+ */
+const refusAlerte = (reason: string): string => (reason === 'course_non_reprogrammee' ? 'reprog.refus_autre' : refusRenvoiKey(reason));
+
 export function RenvoiAnnulee({ orderId, onCleRefusee }: { orderId: string; onCleRefusee: (cle: string) => void }) {
   const acte: Acte = `renvoi:${orderId}`;
   // Loaded by his press of « Renvoyer au vendeur »: the question is already asked.
@@ -64,7 +72,7 @@ export function RenvoiAnnulee({ orderId, onCleRefusee }: { orderId: string; onCl
       return;
     }
     if (answer.kind !== 'ok') {
-      setUi((prev) => echoue(prev, acte, answer.kind === 'refused' ? refusRenvoiKey(answer.reason) : 'reprog.injoignable'));
+      setUi((prev) => echoue(prev, acte, answer.kind === 'refused' ? refusAlerte(answer.reason) : 'reprog.injoignable'));
       return;
     }
     setUi((prev) => reussi(prev, acte, { kind: 'renvoi', orderId, colis: answer.value.colis ?? null }));

@@ -43,6 +43,8 @@ const ANNULER = 'Annuler';
 const VU = "J'ai vu";
 const REFUSE = 'Séra a refusé ce retour. Relisez le tableau.';
 const GARDE_MUETTE = "Le service de garde n'a pas répondu. Réessayez.";
+const REFUS_AUTRE = 'Séra a refusé. Relisez le tableau.';
+const ABSENCE = "Séra n'a pas encore reçu l'absence. Relisez dans un instant.";
 
 const iso = (offsetMs: number): string => new Date(Date.now() + offsetMs).toISOString();
 const AT = iso(-60 * MINUTE);
@@ -166,6 +168,23 @@ describe('« Renvoyer au vendeur » on the alert of a cancelled order whose parc
     const ids = livre.appels.map((a) => a.body['command_id']);
     expect(ids, 'three presses on one parcel, ONE act').toEqual([ids[0], ids[0], ids[0]]);
     expect(livre.renvoyes(), 'ASK THE BOOK').toEqual(['ord-annulee']);
+    s.unmount();
+  }, 20_000);
+
+  it('Séra\'s 409 course_non_reprogrammee on this road: « Séra a refusé », nothing is said as decided, and both ways out stay', async () => {
+    const { livre } = brancher([{ orderId: 'ord-annulee' }]);
+    const s = await ouvrir();
+    livre.refuser('renvoyer', 409, 'course_non_reprogrammee');
+    await demander(s);
+    await s.press(OUI);
+    await attendre(s, () => s.shows(REFUS_AUTRE), 'Séra\'s refusal said');
+    // This parcel is on no desk of missed deliveries: the desk's sentence for that refusal would be untrue here.
+    expect(s.shows(ABSENCE), 'the riders desk\'s sentence for this refusal').toBe(false);
+    expect(s.texts().some((x) => x.includes('Retour décidé')), 'nothing said as decided').toBe(false);
+    expect(livre.appels).toHaveLength(1);
+    expect(livre.renvoyes(), 'ASK THE BOOK: nothing decided').toEqual([]);
+    expect(s.canPress(RENVOYER), 'the way to try again').toBe(true);
+    expect(s.canPress(VU), 'the alert can still be closed').toBe(true);
     s.unmount();
   }, 20_000);
 });
