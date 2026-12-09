@@ -7,6 +7,7 @@ import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
+import { portePret } from './sera-pret.js';
 
 /**
  * A RETURNED UNIT STILL ON ITS WAY BACK TO SALE IS NOT A FINISHED ORDER — on
@@ -97,14 +98,17 @@ const payer = (sur: Miniflare, orderId: string, paidAt: string) =>
   }, `Bearer ${FULFILL_SECRET}`);
 
 beforeAll(async () => {
+  const porte = portePret();
   seraServer = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', (c: Buffer) => chunks.push(c));
     req.on('end', () => {
       res.setHeader('Content-Type', 'application/json');
       if (req.url !== '/intake/retour/verify') {
-        res.writeHead(200);
-        res.end(JSON.stringify({ ok: true, applied: true }));
+        // Séra's « prêt » door answers as the shared stand-in does; its other doors get a plain success.
+        const r = req.url === '/intake/readiness' ? porte(Buffer.concat(chunks).toString('utf8')) : { status: 200, body: { ok: true } };
+        res.writeHead(r.status);
+        res.end(JSON.stringify(r.body));
         return;
       }
       if (req.headers['authorization'] !== `Bearer ${SERA_SECRET}`) {

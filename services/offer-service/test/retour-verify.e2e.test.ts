@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
+import { portePret } from './sera-pret.js';
 
 /**
  * ═══ RETOUR-VERIFY — the supplier's RETURN door, through the REAL Worker ═══
@@ -55,6 +56,7 @@ let seraBase = '';
 const norm = (v: string): string => v.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 beforeAll(async () => {
+  const porte = portePret();
   seraServer = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', (c: Buffer) => chunks.push(c));
@@ -67,8 +69,10 @@ beforeAll(async () => {
         return;
       }
       if (req.url !== '/intake/retour/verify') {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: true, applied: true }));
+        // Séra's « prêt » door answers as the shared stand-in does; its other doors get a plain success.
+        const r = req.url === '/intake/readiness' ? porte(body) : { status: 200, body: { ok: true } };
+        res.writeHead(r.status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(r.body));
         return;
       }
       retourPosts.push({ auth: req.headers['authorization'] ?? null, body });

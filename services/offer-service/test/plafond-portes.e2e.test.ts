@@ -8,6 +8,7 @@ import { Miniflare } from 'miniflare';
 import { unstable_readConfig } from 'wrangler';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
+import { portePret } from './sera-pret.js';
 
 /**
  * ═══ PLAFONDS-PORTES-1 — THE SUPPLIER'S DOORS HAVE ONE CEILING PER ADDRESS,
@@ -85,6 +86,7 @@ let sera: Server;
 let seraBase = '';
 
 beforeAll(async () => {
+  const porte = portePret();
   sera = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', (c: Buffer) => chunks.push(c));
@@ -95,7 +97,9 @@ beforeAll(async () => {
         res.end(JSON.stringify(json));
       };
       if (req.url !== '/intake/ramassage/verify' && req.url !== '/intake/retour/verify') {
-        reponse(200, { ok: true, applied: true });
+        // Séra's « prêt » door answers as the shared stand-in does; its other doors get a plain success.
+        const r = req.url === '/intake/readiness' ? porte(body) : { status: 200, body: { ok: true } };
+        reponse(r.status, r.body);
         return;
       }
       seraRecu.push({ door: req.url, body });

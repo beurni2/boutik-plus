@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
+import { portePret } from './sera-pret.js';
 
 /**
  * ═══ RAMASSAGE-VERIFY — the supplier door, through the REAL Worker ═══
@@ -48,16 +49,19 @@ let seraBase = '';
 const norm = (v: string): string => v.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 beforeAll(async () => {
+  const porte = portePret();
   seraServer = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', (c: Buffer) => chunks.push(c));
     req.on('end', () => {
       const body = Buffer.concat(chunks).toString('utf8');
-      // The readiness outbox shares this base; answer it 200 so its retries
-      // stay quiet, and judge ONLY the verify door here.
+      // The readiness outbox shares this base: its door answers as the shared
+      // stand-in does, and ONLY the verify door is judged here.
       if (req.url !== '/intake/ramassage/verify') {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: true, applied: true }));
+        // Séra's « prêt » door answers as the shared stand-in does; its other doors get a plain success.
+        const r = req.url === '/intake/readiness' ? porte(body) : { status: 200, body: { ok: true } };
+        res.writeHead(r.status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(r.body));
         return;
       }
       verifyPosts.push({ auth: req.headers['authorization'] ?? null, body });

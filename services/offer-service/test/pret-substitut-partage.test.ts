@@ -14,43 +14,41 @@ import { describe, expect, it } from 'vitest';
  * `as_of_in_future` — outside comments; it takes the answer from the shared
  * door and scripts only an outage, a held answer, or a wrong key or address.
  *
- * PAS_ENCORE names the files that still answer every Séra door but their own
- * with a plain success (the readiness door among them). Each is listed with
- * its reason, and the list cannot go stale: a file that no longer writes the
- * words must leave it.
+ * PAS_ENCORE would name a file not yet on the shared door, each with its
+ * reason; it is empty, and the list cannot go stale: a file that no longer
+ * writes the words must leave it. A file's OTHER Séra doors (the code checks
+ * it does not script) may still answer a plain success, without the door's
+ * words.
  */
 
 const ICI = import.meta.dirname;
 const PARTAGE = 'sera-pret.ts';
 const CE_FICHIER = 'pret-substitut-partage.test.ts';
 
-const PAS_ENCORE = new Map<string, string>(
-  [
-    'annuler-colis-pret.e2e.test.ts',
-    'colis.e2e.test.ts',
-    'coursier-absent.e2e.test.ts',
-    'plafond-portes.e2e.test.ts',
-    'ramassage-verify.e2e.test.ts',
-    'rayon-en-cours.e2e.test.ts',
-    'retour-nomme.e2e.test.ts',
-    'retour-rayon.e2e.test.ts',
-    'retour-verify.e2e.test.ts',
-    'stock-journal.e2e.test.ts',
-  ].map((f) => [f, 'answers every Séra door but its code check with a plain success, the readiness door among them; not yet on the shared stand-in']),
-);
+const PAS_ENCORE = new Map<string, string>([]);
 
 /** The files moved onto the shared door: each imports it and calls it. */
 const SUR_LE_PARTAGE = [
+  'annuler-colis-pret.e2e.test.ts',
   'annuler-rembourser.e2e.test.ts',
+  'colis.e2e.test.ts',
   'colis-perdu-carnet.e2e.test.ts',
+  'coursier-absent.e2e.test.ts',
   'fils-messages.e2e.test.ts',
   'messages-partages.e2e.test.ts',
   'numero-donne.e2e.test.ts',
+  'plafond-portes.e2e.test.ts',
+  'ramassage-verify.e2e.test.ts',
+  'rayon-en-cours.e2e.test.ts',
   'readiness-regle.e2e.test.ts',
   'rearme-pendant-envoi.e2e.test.ts',
+  'retour-nomme.e2e.test.ts',
+  'retour-rayon.e2e.test.ts',
+  'retour-verify.e2e.test.ts',
   'retrait-paye.e2e.test.ts',
   'reveil-pendant-tournee.e2e.test.ts',
   'sera-readiness.e2e.test.ts',
+  'stock-journal.e2e.test.ts',
 ];
 
 /** Comments are prose about a stand-in, not the stand-in's answer. */

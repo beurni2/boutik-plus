@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
+import { portePret } from './sera-pret.js';
 
 /**
  * ═══ COLIS-FOURNISSEUR-1 — BOUTIK+'S HALF, THROUGH THE REAL WORKER ═══
@@ -59,6 +60,7 @@ let seraServer: Server;
 let seraBase = '';
 
 beforeAll(async () => {
+  const porte = portePret();
   seraServer = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', (c: Buffer) => chunks.push(c));
@@ -66,8 +68,10 @@ beforeAll(async () => {
       const body = Buffer.concat(chunks).toString('utf8');
       const door = req.url === '/intake/ramassage/verify' ? CODE_COURSE : req.url === '/intake/retour/verify' ? CODE_RETOUR : null;
       if (door === null) {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: true, applied: true }));
+        // Séra's « prêt » door answers as the shared stand-in does; its other doors get a plain success.
+        const r = req.url === '/intake/readiness' ? porte(body) : { status: 200, body: { ok: true } };
+        res.writeHead(r.status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(r.body));
         return;
       }
       if (req.headers['authorization'] !== `Bearer ${SERA_SECRET}`) {
