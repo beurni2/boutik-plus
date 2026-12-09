@@ -57,7 +57,8 @@ import { basename, join } from 'node:path';
  *      a verb assembled at run time is beyond it;
  *   9. ONE QUEUE PER SERVICE (CONFIG.queues): a service's release, its rewind
  *      and the rollback (grouped by the service it is asked for) share one
- *      concurrency group, so no two act on one service at once;
+ *      concurrency group, so no two act on one service at once; the
+ *      rollback's `service` choices are exactly the release queues;
  *  10. ci.yml re-runs the board on a `schedule:` three times a day (05:00,
  *      11:00 and 17:00 UTC), not only on a push; and the live watch
  *      (CONFIG.watch) runs half an hour after each of those runs, its first
@@ -284,6 +285,28 @@ function keysIn(body) {
 }
 
 /** Lines of a top-level key's block (e.g. `on:`), comments stripped. */
+/** The `options:` of the `service` input under `on: workflow_dispatch: inputs:`. */
+function serviceChoices(on) {
+  const at = on.findIndex((l) => /^ {6}service:\s*$/.test(l));
+  if (at < 0) return [];
+  const out = [];
+  let opts = -1;
+  for (const l of on.slice(at + 1)) {
+    if (l.trim() === '') continue;
+    if (indentOf(l) <= 6) break;
+    if (opts < 0) {
+      const flow = l.match(/^\s+options:\s*\[(.*)\]\s*$/);
+      if (flow) return flow[1].split(',').map((x) => x.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
+      if (/^\s+options:\s*$/.test(l)) opts = indentOf(l);
+      continue;
+    }
+    const item = l.match(/^\s*-\s+["']?([^"'\s]+)["']?\s*$/);
+    if (indentOf(l) < opts || (indentOf(l) === opts && !item)) break;
+    if (item) out.push(item[1]);
+  }
+  return out;
+}
+
 function topBlock(lines, key) {
   const start = lines.findIndex((l) => new RegExp(`^${key}:`).test(l));
   if (start < 0) return null;
@@ -626,6 +649,14 @@ for (const file of files) {
       if (CONFIG.requireEnvironment && !hasLine(job.lines, /^ {4}environment:\s*production\s*$/)) refused.push(`${file} job ${job.name} rolls back without \`environment: production\``);
     }
     if (has(raw, /pnpm build|bundle:worker|wrangler(\s+\S+)*\s+deploy\b|pages deploy|eas update|esbuild/)) refused.push(`${file} is the rollback but builds or uploads code (it may only point a service back at a version Cloudflare holds)`);
+    // It queues on the service it is given: the services it offers are exactly
+    // the release queues, so it always waits with the release of what it touches.
+    if (CONFIG.queues) {
+      const releases = [...new Set(Object.values(CONFIG.queues).filter((q) => !q.startsWith('${{')))];
+      const choices = serviceChoices(on ?? []);
+      for (const c of choices.filter((x) => !releases.includes(x))) refused.push(`${file} is the rollback and offers « ${c} », which no release queues in (the release queues: ${releases.join(', ')})`);
+      for (const q of releases.filter((x) => !choices.includes(x))) refused.push(`${file} is the rollback and does not offer « ${q} », a release queue (its service choices are the release queues)`);
+    }
     // WHAT IT MAY DO, listed: anything not on the list is refused, so a new
     // way to change the live service cannot slip past a list of what not to do.
     // ITS LIMIT: it reads commands as written; a verb assembled at run time

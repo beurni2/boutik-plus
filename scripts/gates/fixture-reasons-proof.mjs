@@ -49,6 +49,7 @@ const GROUPS = [
       'rewind-own-group': 'restauration.yml queues in « restauration », not « offer-service »',
       'rewind-plain-guard': 'its first run: step is not `bash scripts/deploy-only-main.sh --rewind`',
       'rollback-cf-delete': 'is the rollback and calls Cloudflare with DELETE',
+      'rollback-choice-without-queue': 'is the rollback and offers « boutik-plus-console », which no release queues in',
       'rollback-curl-sends': 'is the rollback and sends with curl outside cf',
       'rollback-deploy-through-action': 'is the rollback and uses an action this gate does not list (cloudflare/wrangler-action)',
       'rollback-fixed-group': 'rollback.yml queues in « rollback », not « ${{ inputs.service }} »',
