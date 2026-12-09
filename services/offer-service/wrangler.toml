@@ -141,7 +141,10 @@ entrypoint = "AudioRead"
 # his orders, his products, accept, refuse, the readiness challenge and its
 # confirmation, the pickup check and the return check — share one count per
 # address, asked before the one order book is reached. The founder's doors
-# and the machine doors (Shop+'s, over its binding) are never counted here.
+# (his own key) have a count of their own per address, on this same binding
+# and at this same ceiling, asked before any key is compared; the machine
+# doors (Shop+'s, over its binding) are never counted here. An IPv6 caller is
+# counted by its /48, an IPv4 caller by its address.
 #
 # THE NUMBER IS FOR OUAGADOUGOU, NOT FOR A DATACENTRE: many phones sit behind
 # one carrier address, so a ceiling per address is a ceiling per

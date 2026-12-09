@@ -48,10 +48,12 @@ crons = ["17 3 * * *"]
 # ═══ PLAFONDS-PORTES-1 — ONE CEILING PER CALLER ADDRESS ON THE UPLOAD DOORS ═══
 # (worker/limite.ts has the why.) The photograph, the clip and the vignette
 # (POST /media, /media/video, /media/thumb) share one count per address,
-# asked before the write gate and before any byte is read or stored. Never
-# counted: the voice note (Shop+'s Worker sends it over a service binding,
-# with no caller address), the founder's revoke and photo-bin doors, and
-# every read.
+# asked before the write gate and before any byte is read or stored. The
+# founder's photo-removal door has a count of its own per address, on this
+# same binding and at this same ceiling, asked before any key is compared.
+# Never counted: the voice note (Shop+'s Worker sends it over a service
+# binding, with no caller address), the photo-bin door, and every read. An
+# IPv6 caller is counted by its /48, an IPv4 caller by its address.
 #
 # THE NUMBER IS FOR OUAGADOUGOU, NOT FOR A DATACENTRE: many phones sit behind
 # one carrier address. Counted from the apps: the founder's publish sends five
