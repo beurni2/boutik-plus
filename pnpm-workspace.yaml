@@ -121,9 +121,9 @@ onlyBuiltDependencies:
 # up with the release that writes), the widened « looks like a phone number »
 # check, and the answers Séra and Shop+ recorded for their new doors.
 overrides:
-  "@platform/kernel-types": "git+https://github.com/beurni2/platform-contracts.git#1ae904410de72dd2be6be97ec617b419f0969927&path:packages/kernel-types"
-  "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#1ae904410de72dd2be6be97ec617b419f0969927&path:packages/contracts"
-  "@platform/ui-tokens": "git+https://github.com/beurni2/platform-contracts.git#1ae904410de72dd2be6be97ec617b419f0969927&path:packages/ui-tokens"
+  "@platform/kernel-types": "git+https://github.com/beurni2/platform-contracts.git#c8266b89573fbc319ad0b0f8976b3c4f0f9b499d&path:packages/kernel-types"
+  "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#c8266b89573fbc319ad0b0f8976b3c4f0f9b499d&path:packages/contracts"
+  "@platform/ui-tokens": "git+https://github.com/beurni2/platform-contracts.git#c8266b89573fbc319ad0b0f8976b3c4f0f9b499d&path:packages/ui-tokens"
 
 # AUDIT-B+1 F12 (2026-08-06) — @platform/i18n moved on its own wave to
 # 199bc2ab: the copy-lint's banned-register list gained administrative-process
