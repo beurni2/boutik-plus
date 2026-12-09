@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { deserialize, serialize } from 'node:v8';
 import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it } from 'vitest';
+import { portePret } from './sera-pret.js';
 
 /**
  * ═══ BOUTIK+ GIVES THE SUPPLIER NUMBER; THE NAME STAYS WITH THE FOUNDER ═══
@@ -41,6 +42,8 @@ const SALIF = 'Salif Compaoré';
 const MORCEAUX = ['Awa', 'Ouédraogo', 'Issa', 'Kaboré', 'Mariam', 'Sawadogo', 'Fatou', 'Zongo', 'Salif', 'Compaoré'];
 
 const versSera: { url: string; body: string }[] = [];
+/** Séra's « prêt » door: the shared stand-in (only Séra is reachable from this test). */
+const porte = portePret();
 
 const demarrer = (): Miniflare =>
   new Miniflare({
@@ -55,8 +58,10 @@ const demarrer = (): Miniflare =>
       SERA_INTAKE_SECRET: SERA_SECRET,
     },
     outboundService: async (request: Request) => {
-      versSera.push({ url: request.url, body: await request.text() });
-      return Response.json({ ok: true, applied: true });
+      const body = await request.text();
+      versSera.push({ url: request.url, body });
+      const r = porte(body);
+      return Response.json(r.body, { status: r.status });
     },
   });
 

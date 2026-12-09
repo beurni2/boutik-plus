@@ -8,6 +8,7 @@ import { deserialize, serialize } from 'node:v8';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
+import { portePret, refusPret } from './sera-pret.js';
 import {
   FulfillmentAcceptedEventSchema,
   FulfillmentProgressPayloadSchema,
@@ -36,14 +37,14 @@ import {
  * Worker code stubbed. Outcomes are read from the BOOK: the Worker's own
  * persisted rows (read with it stopped) and the founder's board read.
  *
- * SÉRA HERE IS A STAND-IN for its readiness door, a local http origin. Its
- * answers are the real door's (sera, logistics-do.ts `/intake/readiness`):
- * 401 on a wrong key, 400 `malformed` on a body outside the canon shape, 422
- * `as_of_in_future` past five minutes ahead, else 200 `{ ok, orderId,
- * applied: true }`. A test may give an order a planned answer instead: a 400
- * `malformed` (a Séra whose shape refuses this message), a 503 (a Séra that
- * is down), or no answer until the test lets it go (then a 503, only so the
- * stand-in can close). It never applies anything: it records what arrived.
+ * SÉRA HERE IS A STAND-IN for its readiness door, a local http origin: 401
+ * on a wrong key, and otherwise the answer of the shared « prêt » stand-in
+ * (sera-pret.ts), which reads the body the way the real door does and is
+ * certified against the forms Séra recorded. A test may give an order a
+ * planned answer instead: the door's own 400 `malformed` (a Séra whose shape
+ * refuses this message), a 503 (a Séra that is down), or no answer until the
+ * test lets it go (then a 503, only so the stand-in can close). It records
+ * what arrived.
  *
  * SHOP+ HERE IS A STAND-IN for its progress door, on the Worker's own service
  * binding. Its answers are the real door's (shop-plus: its Worker's index.ts
@@ -95,6 +96,7 @@ let seraServer: Server;
 let seraBase = '';
 
 beforeAll(async () => {
+  const porte = portePret();
   seraServer = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', (c: Buffer) => chunks.push(c));
@@ -106,21 +108,25 @@ beforeAll(async () => {
       };
       if (req.headers['authorization'] !== `Bearer ${SERA_SECRET}`) return repondre(401, { error: 'unauthorized' });
       if (req.url !== '/intake/readiness') return repondre(404, { ok: false });
+      const corps = Buffer.concat(chunks).toString('utf8');
       let lu: unknown = null;
-      try { lu = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { /* not JSON */ }
+      try { lu = JSON.parse(corps); } catch { /* not JSON */ }
+      // The order a plan is for; every answer the door itself gives is the shared stand-in's.
       const fait = ReadinessMessageV1Schema.safeParse(lu);
-      if (!fait.success) return repondre(400, { ok: false, reason: 'malformed' });
-      const orderId = fait.data.orderId;
-      if (Date.parse(fait.data.asOf) > Date.now() + 5 * MINUTE) return repondre(422, { ok: false, reason: 'as_of_in_future' }, orderId);
-      const prevu = seraToujours.get(orderId) ?? planSera.get(orderId)?.shift();
-      if (prevu === TENIR) {
+      const orderId = fait.success ? fait.data.orderId : undefined;
+      const prevu = orderId === undefined ? undefined : (seraToujours.get(orderId) ?? planSera.get(orderId)?.shift());
+      if (prevu === TENIR && orderId !== undefined) {
         recusSera.push({ orderId, status: TENIR, at: Date.now() });
         lachersSera.push(() => repondre(503, { ok: false }));
         return;
       }
-      if (prevu === 400) return repondre(400, { ok: false, reason: 'malformed' }, orderId);
+      if (prevu === 400) {
+        const r = refusPret();
+        return repondre(r.status, r.body, orderId);
+      }
       if (prevu === 503) return repondre(503, { ok: false }, orderId);
-      return repondre(200, { ok: true, orderId, applied: true }, orderId);
+      const r = porte(corps);
+      return repondre(r.status, r.body, orderId);
     });
   });
   await new Promise<void>((resolve) => seraServer.listen(0, '127.0.0.1', resolve));

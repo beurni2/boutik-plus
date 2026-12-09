@@ -8,6 +8,7 @@ import { deserialize } from 'node:v8';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
+import { portePret } from './sera-pret.js';
 import { PHOTOS } from './photos.js';
 
 /**
@@ -22,7 +23,8 @@ import { PHOTOS } from './photos.js';
  *
  * The real offer Worker under Miniflare; Séra's intake is a real local http
  * origin that answers the first try 503, holds the second until the test lets
- * it answer 503, and holds the third. The row is asked of the Worker's own
+ * it answer 503, and holds the third; its door's own answer is the shared
+ * « prêt » stand-in's (sera-pret.ts). The row is asked of the Worker's own
  * storage, read with it stopped — never of an answer.
  */
 
@@ -107,12 +109,16 @@ function rangees(dir: string): Map<string, unknown> {
 }
 
 beforeAll(async () => {
+  const porte = portePret();
   seraServer = createServer((req, res) => {
-    req.on('data', () => {});
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => chunks.push(c));
     req.on('end', () => {
+      // 200 here means « the door answers »: its answer is the shared stand-in's.
       const repondre = (status: number): void => {
-        res.writeHead(status, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify(status === 200 ? { ok: true, applied: true } : { ok: false }));
+        const r = status === 200 ? porte(Buffer.concat(chunks).toString('utf8')) : { status, body: { ok: false } };
+        res.writeHead(r.status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(r.body));
       };
       if (req.url !== '/intake/readiness' || req.headers['authorization'] !== `Bearer ${SERA}`) return repondre(404);
       essais.push(Date.now());

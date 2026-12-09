@@ -9,6 +9,8 @@ const runs = [
   ['Séra pickup-consumer mock (readiness domain)', 'services/fulfillment-service', 'test/sera-mock-certification.test.ts'],
   ['Shop+ projection-consumer mock (supply-projection domain)', 'services/offer-service', 'test/shop-mock-certification.test.ts'],
   ['Séra pickup-refusal emitter mock (readiness domain, WO-2.6)', 'services/fulfillment-service', 'test/refusal-mock-certification.test.ts'],
+  // The same « prêt » stand-in, its answers checked against Séra's recorded readiness door (this app carries the recordings).
+  ['Séra pickup-consumer mock — answers as Séra recorded them', 'apps/supplier-app', 'test/sera-pret-substitut.test.ts'],
 ];
 let failed = false;
 for (const [label, dir, file] of runs) {

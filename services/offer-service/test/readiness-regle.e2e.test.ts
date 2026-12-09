@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
+import { portePret } from './sera-pret.js';
 
 /**
  * ═══ READINESS-REGLE — « Produit prêt » ON THE OFFER WORKER THAT RUNS ═══
@@ -28,9 +29,9 @@ import { admettre } from './admettre.js';
  * Séra's dispatch rule, not this Worker's — this book records readiness per
  * order and tells Séra per order.
  *
- * THE SÉRA STAND-IN is the one sera-readiness.e2e already uses: a local
- * http origin that records every request verbatim and answers 200
- * `{ok:true, applied:true}`, the success answer of Séra's `/intake/readiness`.
+ * THE SÉRA STAND-IN is a local http origin that records every request
+ * verbatim and answers with the shared « prêt » stand-in (sera-pret.ts),
+ * which reads the body the way Séra's `/intake/readiness` does.
  * No Shop+ leg is wired: its rows wait unconfigured and never reach Séra's.
  *
  * TWO BOOKS, because one TTL cannot serve both proofs: the refusals below
@@ -128,13 +129,15 @@ async function ouvrir(tag: string, shortTtl: boolean): Promise<Livre> {
 }
 
 beforeAll(async () => {
+  const porte = portePret();
   seraServer = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', (c: Buffer) => chunks.push(c));
     req.on('end', () => {
       seraPosts.push({ auth: req.headers['authorization'] ?? null, path: req.url ?? '', body: Buffer.concat(chunks).toString('utf8') });
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, applied: true }));
+      const r = porte(Buffer.concat(chunks).toString('utf8'));
+      res.writeHead(r.status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(r.body));
     });
   });
   await new Promise<void>((resolve) => seraServer.listen(0, '127.0.0.1', resolve));

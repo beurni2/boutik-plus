@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
+import { portePret, refusPret } from './sera-pret.js';
 
 /**
  * ═══ SE-LIVE-2b — THE READINESS FACT REACHES SÉRA'S DOOR ═══
@@ -50,6 +51,7 @@ let seraBase = '';
 const storefrontPosts: { path: string; body: string }[] = [];
 
 beforeAll(async () => {
+  const porte = portePret();
   seraServer = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', (c: Buffer) => chunks.push(c));
@@ -61,10 +63,12 @@ beforeAll(async () => {
       });
       if (seraRespond === 'silent' && seraPosts[seraPosts.length - 1]!.body.includes(`"orderId":"${SILENCE}"`)) return;
       const tenu = [...tenus].find(([id]) => seraPosts[seraPosts.length - 1]!.body.includes(`"orderId":"${id}"`));
+      const corps = seraPosts[seraPosts.length - 1]!.body;
       if (tenu !== undefined) {
         void tenu[1].then(() => {
-          res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ ok: true, applied: true }));
+          const r = porte(corps);
+          res.writeHead(r.status, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(r.body));
         });
         return;
       }
@@ -74,8 +78,10 @@ beforeAll(async () => {
         : seraRespond === 'notfound' ? 404
         : seraRespond === 'malformed' ? 400
         : 200;
-      res.writeHead(code, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(code === 200 ? { ok: true, applied: true } : { ok: false }));
+      // The door's own answers are the shared stand-in's; the rest is a Séra down, a wrong key or address.
+      const r = code === 200 ? porte(corps) : code === 400 ? refusPret() : { status: code, body: { ok: false } };
+      res.writeHead(r.status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(r.body));
     });
   });
   await new Promise<void>((resolve) => seraServer.listen(0, '127.0.0.1', resolve));

@@ -7,6 +7,7 @@ import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PackageLostEventSchema } from '@platform/contracts';
 import { admettre } from './admettre.js';
+import { portePret } from './sera-pret.js';
 import { PHOTOS } from './photos.js';
 
 /**
@@ -108,6 +109,7 @@ async function sesTroisMarques(orderId: string): Promise<void> {
 }
 
 beforeAll(async () => {
+  const porte = portePret();
   seraServer = createServer((req, res) => {
     const morceaux: Buffer[] = [];
     req.on('data', (c: Buffer) => morceaux.push(c));
@@ -117,7 +119,10 @@ beforeAll(async () => {
         res.end(JSON.stringify(body));
       };
       if (req.headers['authorization'] !== `Bearer ${SERA}`) return repondre(401, { error: 'unauthorized' });
-      if (req.url === '/intake/readiness') return repondre(200, { ok: true, applied: true });
+      if (req.url === '/intake/readiness') {
+        const r = porte(Buffer.concat(morceaux).toString('utf8'));
+        return repondre(r.status, r.body);
+      }
       if (req.url !== '/intake/ramassage/verify') return repondre(404, { error: 'not_found' });
       let b: Record<string, unknown> | null = null;
       try { b = JSON.parse(Buffer.concat(morceaux).toString('utf8')) as Record<string, unknown>; } catch { /* malformed */ }
