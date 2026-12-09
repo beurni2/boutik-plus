@@ -3,7 +3,7 @@ import { Text } from 'react-native';
 import { P } from '../ui/v2/palette';
 import { role } from '../ui/v2/styles';
 import { t } from '../i18n';
-import { Banner, C07BtnPrimary, Card } from '../v2/components';
+import { Banner, BtnGhost, C07BtnPrimary, Card } from '../v2/components';
 import { rafraichirQuandVisible } from '../ui/rafraichir';
 import { quandOuaga } from '../sos/view';
 import { clearStoredCleCoursiers, readStoredCleCoursiers } from '../coursiers/service';
@@ -25,6 +25,9 @@ import { ligneCommande, phraseArgent, phraseDepuis, phraseGarde, phraseMessage, 
  * and Séra still holds it open. It re-reads once a minute while the page is
  * in front of him, and at once on his return (CROISSANCE-1).
  */
+
+/** The way home of a cancelled order's sealed parcel, loaded on his first press with the riders desk it belongs to — never with the console. */
+const actesRenvoi = (): Promise<typeof import('../coursiers/zone')> => import('../coursiers/zone');
 
 const TITRE = role({ f: 'BG', w: 800, s: 15 }, P.ink);
 const CORPS = role({ f: 'IS', w: 400, s: 13 }, P.sub);
@@ -161,7 +164,7 @@ export function SAlertesSera() {
         <Ligne texte={t('alertes.illisible')} />
       ) : null}
       {alertes.map((a) => (
-        <CarteAlerte key={a.id} a={a} maintenant={maintenant} envoi={envois[a.id]} onVu={() => void marquerVu(a.id)} />
+        <CarteAlerte key={a.id} a={a} maintenant={maintenant} envoi={envois[a.id]} onVu={() => void marquerVu(a.id)} onCleRefusee={cleRefusee} />
       ))}
     </>
   );
@@ -171,7 +174,13 @@ function Ligne({ texte }: { texte: string }) {
   return <Banner tone="warn" style={{ marginTop: 16 }}>{texte}</Banner>;
 }
 
-function CarteAlerte({ a, maintenant, envoi, onVu }: { a: AlerteOuverte; maintenant: Date; envoi: Envoi | undefined; onVu: () => void }) {
+function CarteAlerte({ a, maintenant, envoi, onVu, onCleRefusee }: {
+  a: AlerteOuverte;
+  maintenant: Date;
+  envoi: Envoi | undefined;
+  onVu: () => void;
+  onCleRefusee: (cle: string) => void;
+}) {
   const depuis = phraseDepuis(a, maintenant);
   const message = phraseMessage(a);
   const garde = phraseGarde(a.detail);
@@ -186,6 +195,8 @@ function CarteAlerte({ a, maintenant, envoi, onVu }: { a: AlerteOuverte; mainten
       {garde !== null ? <Text style={CORPS}>{garde}</Text> : null}
       {argent !== null ? <Text style={CORPS}>{argent}</Text> : null}
       {suite !== null ? <Text style={CORPS}>{suite}</Text> : null}
+      {/* A cancelled order's sealed parcel is on no desk of missed deliveries: its way home is offered here. */}
+      {a.scenario === 'order_cancelled_after_seal' ? <RenvoiSurAlerte orderId={a.orderId} onCleRefusee={onCleRefusee} /> : null}
       {envoi === 'echec' ? <Text style={CORPS}>{t('alertes.ack_echec')}</Text> : null}
       {envoi === 'sans_cle' ? <Text style={CORPS}>{t('alertes.sans_cle')}</Text> : null}
       <C07BtnPrimary
@@ -195,5 +206,24 @@ function CarteAlerte({ a, maintenant, envoi, onVu }: { a: AlerteOuverte; mainten
         onPress={onVu}
       />
     </Card>
+  );
+}
+
+/** « Renvoyer au vendeur » on the alert; the act itself is loaded on the first press and opens on its question. */
+function RenvoiSurAlerte({ orderId, onCleRefusee }: { orderId: string; onCleRefusee: (cle: string) => void }) {
+  const [m, setM] = useState<typeof import('../coursiers/zone') | null>(null);
+  const [echec, setEchec] = useState(false);
+  if (m !== null) return <m.RenvoiAnnulee orderId={orderId} onCleRefusee={onCleRefusee} />;
+  return (
+    <>
+      <BtnGhost
+        label={t('reprog.renvoyer')}
+        onPress={() => {
+          setEchec(false);
+          actesRenvoi().then((mod) => setM(() => mod), () => setEchec(true));
+        }}
+      />
+      {echec ? <Text style={CORPS}>{t('coursiers.acte_echoue')}</Text> : null}
+    </>
   );
 }

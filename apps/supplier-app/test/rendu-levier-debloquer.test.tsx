@@ -188,6 +188,35 @@ describe('« Débloquer le code » on the riders desk', () => {
     s.unmount();
   }, 20_000);
 
+  it('Séra\'s two custody answers — 409 custody_refused, 503 custody_non_relie — each read the lock\'s one sentence with what to do; nothing is unlocked, and the retry is the same act', async () => {
+    const b = brancher([{ assignmentId: 'asg-c', riderId: 'rider-awa', orderIds: ['ord-c'], depuis: iso(-5 * MINUTE) }]);
+    b.refuser('debloquer', 409, 'custody_refused', 'refused');
+    const s = await ouvrir();
+    await attendre(s, () => s.canPress(LEVIER_CLIENTE), 'the unlock lever');
+    await s.press(LEVIER_CLIENTE);
+    await s.press(OUI);
+    await attendre(s, () => s.shows(REFUS_CLIENTE), 'the custody refusal said');
+    expect(s.shows(REFUS_AIDE), 'and what to do').toBe(true);
+    expect(b.bloques(), 'ASK THE BOOK: still locked').toHaveLength(1);
+    expect(s.canPress(LEVIER_CLIENTE), 'the way to try again').toBe(true);
+
+    b.refuser('debloquer', 503, 'custody_non_relie');
+    await s.press(LEVIER_CLIENTE);
+    await s.press(OUI);
+    await attendre(s, () => b.appels.length === 2 && s.shows(REFUS_CLIENTE) && s.canPress(LEVIER_CLIENTE), 'custody not linked, said');
+    expect(s.shows(REFUS_AIDE)).toBe(true);
+    expect(s.shows(FAIT_CLIENTE)).toBe(false);
+    expect(b.bloques(), 'ASK THE BOOK: still locked').toHaveLength(1);
+
+    await s.press(LEVIER_CLIENTE);
+    await s.press(OUI);
+    await attendre(s, () => s.shows(FAIT_CLIENTE), 'the retry landing');
+    const ids = b.appels.map((a) => a.body['command_id']);
+    expect(ids, 'three presses, ONE act').toEqual([ids[0], ids[0], ids[0]]);
+    expect(b.bloques(), 'ASK THE BOOK: unlocked').toEqual([]);
+    s.unmount();
+  }, 20_000);
+
   it('a key Séra refuses sends him back to the key door, and the key leaves this device', async () => {
     const b = brancher([{ assignmentId: 'asg-c', riderId: 'rider-awa', orderIds: ['ord-c'], depuis: iso(-5 * MINUTE) }]);
     const cles = storage({ 'boutik.coursiers.cle': CLE });

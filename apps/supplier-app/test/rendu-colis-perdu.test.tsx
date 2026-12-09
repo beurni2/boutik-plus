@@ -568,3 +568,72 @@ describe('leaving the tab never drops a declaration in flight', () => {
     screen.unmount();
   }, 30_000);
 });
+
+const PAS_FINI = "Séra n'a pas pu finir la déclaration. Réessayez : ce qui est déjà fait ne sera pas refait.";
+const GARDE_REFUSE = 'Séra a refusé la déclaration. Une partie est peut-être déjà faite : regardez la course dans « Coursiers » avant de recommencer.';
+
+/**
+ * Séra's two custody answers on the declare door, on the harness's checked
+ * path: unlike the walks above, which script this door beside the harness,
+ * every answer here is judged against Séra's recorded forms, so a stand-in
+ * kinder than the door fails the walk. ⚠ Both answers are in Séra's batch-25
+ * recording, not yet in the canon as installed: until it is, these two walks
+ * fail AFTER their own checks.
+ */
+function brancherCertifie(premiere: { status: number; json: Record<string, unknown> }) {
+  const envois: Record<string, unknown>[] = [];
+  const declarer: Route = (path, body) => {
+    if (path !== '/ops/colis/perdu') return null;
+    envois.push(body ?? {});
+    return envois.length === 1 ? premiere : { status: 200, json: { ok: true, status: 'declare' } };
+  };
+  wire([unePlanche(), declarer]);
+  const viaWire = (globalThis as { fetch: (i: string, init?: RequestInit) => Promise<Response> }).fetch;
+  (globalThis as { fetch: unknown }).fetch = async (input: string, init?: RequestInit): Promise<Response> => {
+    const path = new URL(input).pathname;
+    if (path === '/ops/sos' || path === '/ops/alertes') throw new TypeError('Failed to fetch');
+    return viaWire(input, init);
+  };
+  return { envois };
+}
+
+describe('Séra\'s custody answers on the declaration, judged against its recorded forms', () => {
+  it('409 custody_refused: its sentence, no « Réessayer », nothing sent again, and « Fermer » gives the list back', async () => {
+    porteOuverte();
+    storage(CLES);
+    const w = brancherCertifie({ status: 409, json: { ok: false, reason: 'custody_refused', detail: 'refused' } });
+    const screen = await ouvrirOperations();
+    await jusquALaConfirmation(screen);
+    const avant = reessais(screen);
+    await screen.press(OUI);
+    await attendre(screen, () => screen.shows(GARDE_REFUSE));
+    expect(screen.shows(GARDE_REFUSE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(DECLARE)).toBe(false);
+    expect(reessais(screen), 'a refusal by name is not sent again').toBe(avant);
+    expect(w.envois).toHaveLength(1);
+    await screen.press('Fermer');
+    await attendre(screen, () => screen.canPress(DECLARER));
+    expect(screen.canPress(DECLARER)).toBe(true);
+    screen.unmount();
+  }, 20_000);
+
+  it('503 custody_non_relie: Séra could not finish; « Réessayer » sends the SAME declaration, and Séra\'s yes is said', async () => {
+    porteOuverte();
+    storage(CLES);
+    const w = brancherCertifie({ status: 503, json: { ok: false, reason: 'custody_non_relie' } });
+    const screen = await ouvrirOperations();
+    await jusquALaConfirmation(screen);
+    const avant = reessais(screen);
+    await screen.press(OUI);
+    await attendre(screen, () => screen.shows(PAS_FINI));
+    expect(screen.shows(PAS_FINI), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(DECLARE)).toBe(false);
+    expect(reessais(screen), 'its own « Réessayer »').toBe(avant + 1);
+    await screen.press('Réessayer', 0);
+    await attendre(screen, () => screen.shows(DECLARE));
+    expect(screen.shows(DECLARE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(w.envois).toHaveLength(2);
+    expect(w.envois[1], 'the same declaration, under the same id').toEqual(w.envois[0]);
+    screen.unmount();
+  }, 20_000);
+});
