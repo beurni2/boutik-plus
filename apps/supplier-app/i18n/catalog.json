@@ -6451,7 +6451,7 @@
   },
   {
     "key": "perdu.sans_course",
-    "fr": "Colis sous sa garde, sans course. Donnez-lui une suite : un retour au vendeur ou un autre coursier.",
+    "fr": "Colis sous sa garde, sans course. Donnez-lui une suite : la base Séra ou un autre coursier.",
     "register": "neutral",
     "screenClass": "instruction"
   },
@@ -6627,6 +6627,48 @@
     "key": "alertes.illisible",
     "fr": "Les alertes Séra n'ont pas pu être lues. La console réessaie toute seule.",
     "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "alertes.historique_ouvrir",
+    "fr": "Voir les alertes déjà vues",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "alertes.historique_titre",
+    "fr": "Alertes déjà vues",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "alertes.historique_vue",
+    "fr": "Vue {quand}, heure de Ouagadougou.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "alertes.historique_vide",
+    "fr": "Aucune alerte vue pour l'instant.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "alertes.historique_plus",
+    "fr": "Voir les plus anciennes",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "alertes.historique_illisible",
+    "fr": "L'historique n'a pas pu être lu. Réessayez.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "alertes.historique_lecture",
+    "fr": "Lecture chez Séra…",
+    "register": "neutral",
     "screenClass": "status"
   },
   {
