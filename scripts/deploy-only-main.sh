@@ -28,10 +28,23 @@
 # A refusal is not an outage: nothing was uploaded. Wait for ci to go green
 # on main (or merge the work first), then dispatch again.
 #
+# `--rewind` — the two rewind workflows only (the release-chain gate refuses
+# it anywhere else): checks 1 and 2, never 3. A rewind puts back what main
+# already shipped, and it is needed most when the board has gone red since,
+# which is exactly what check 3 refuses. Any other argument is refused.
+#
 # Needs: GITHUB_SHA, GITHUB_REPOSITORY, GH_TOKEN (the job's own token with
 # `actions: read`), `git` and `gh`. DEPLOY_REMOTE overrides the remote the
 # tip is read from (the gate board's fixtures use a local one).
 set -euo pipefail
+
+REWIND=false
+if [ "$#" -eq 1 ] && [ "$1" = --rewind ]; then
+  REWIND=true
+elif [ "$#" -ne 0 ]; then
+  echo "::error title=Deploy refused::unknown argument — only --rewind is understood."
+  exit 1
+fi
 
 : "${GITHUB_SHA:?GITHUB_SHA is unset}"
 : "${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is unset}"
@@ -58,6 +71,11 @@ esac
 if [ "$GREEN" -lt 1 ]; then
   echo "::error title=Deploy refused::ci has not passed on $GITHUB_SHA yet. Wait for its green run on main, then dispatch again."
   exit 1
+fi
+
+if [ "$REWIND" = true ]; then
+  echo "deploy allowed (rewind) — $GITHUB_SHA is main's newest commit and ci passed on it (main's push run); the newest finished run is not asked"
+  exit 0
 fi
 
 # GitHub lists runs newest-created first, so this reads the most recently

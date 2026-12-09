@@ -48,10 +48,12 @@ permissions:
   contents: read
   actions: read
 
-# Its own group, never a release's nor the offer book's: one run at a time,
-# never cut off.
+# One queue per Worker: the media release and this run share it, and the
+# rollback joins it for media-service, so no two ever act on the bin at once.
+# Never cut off. GitHub keeps one waiting run per queue: a waiting run
+# replaced by a newer one shows « cancelled » and is started again.
 concurrency:
-  group: restauration-photo
+  group: media-service
   cancel-in-progress: false
 
 jobs:
@@ -64,11 +66,13 @@ jobs:
     environment: production
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      # Only main's newest commit, with ci green on it, can touch the live bin.
+      # Only main's newest commit, with ci green on its push run, can touch
+      # the live bin. A rewind does not ask the newest run: it is needed most
+      # when the board has gone red since.
       - name: Only main's newest commit, green in ci, can touch the live bin
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/deploy-only-main.sh
+        run: bash scripts/deploy-only-main.sh --rewind
       # GitHub's « Re-run » replays the same inputs, so a re-run ramener is
       # refused here, before any key exists: a new run is a new decision.
       - name: A Re-run of ramener is refused before any key exists

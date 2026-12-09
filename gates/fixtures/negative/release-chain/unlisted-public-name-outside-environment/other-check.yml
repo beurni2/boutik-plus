@@ -1,0 +1,14 @@
+name: fixture
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Look at the page
+        env:
+          PAGE: ${{ secrets.EXPO_PUBLIC_EXTRA_BASE }}
+        run: curl -sS -m 20 -o page.json "$PAGE/health"

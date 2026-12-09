@@ -379,10 +379,10 @@ describe('RESTAURATION-1 — the rewind workflow, read as text', () => {
     expect(perms.sort()).toEqual(['actions: read', 'contents: read']);
   });
 
-  it('queues in its own group and never cancels a run in flight', () => {
+  it('queues with every other run that changes the offer Worker and never cancels a run in flight', () => {
     const conc = (blocDuHaut(lignes(), 'concurrency') ?? []).slice(1).map(sansCommentaire).map((l) => l.trim()).filter(Boolean);
-    // Never a release's group: a waiting release could be replaced by a rewind, or the other way round.
-    expect(conc.sort()).toEqual(['cancel-in-progress: false', 'group: restauration']);
+    // One queue per Worker: a release, a rollback and a rewind never act on it at once. A waiting run replaced by a newer one shows « cancelled » and is started again.
+    expect(conc.sort()).toEqual(['cancel-in-progress: false', 'group: offer-service']);
   });
 
   it('runs one job, on main only, behind the production environment, with the release guard as its first run step', () => {
@@ -392,7 +392,7 @@ describe('RESTAURATION-1 — the rewind workflow, read as text', () => {
     expect(propres.filter((l) => /^ {4}if:/.test(l)).map((l) => l.trimEnd())).toEqual(["    if: github.ref == 'refs/heads/main'"]);
     expect(propres.filter((l) => /^ {4}environment:/.test(l)).map((l) => l.trimEnd())).toEqual(['    environment: production']);
 
-    expect(scriptDe(pas[garde]!).trim()).toBe('bash scripts/deploy-only-main.sh');
+    expect(scriptDe(pas[garde]!).trim()).toBe('bash scripts/deploy-only-main.sh --rewind');
     expect(pas[garde]!.join('\n')).toMatch(/^\s+GH_TOKEN: \$\{\{ github\.token \}\}\s*$/m);
     // Only the step that fetches this commit may come before the guard: the same pinned action offer-deploy starts with.
     expect(garde).toBe(1);

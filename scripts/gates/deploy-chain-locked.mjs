@@ -19,15 +19,23 @@ import { basename, join } from 'node:path';
  *   3. a workflow with no top-level `permissions:` block;
  *   4. a `${{ secrets.… }}` written inside a `run:` script — a secret reaches
  *      a shell only through that step's `env:`, never pasted into its text;
- *   5. a workflow that holds CLOUDFLARE_API_TOKEN with a job whose first `run:`
- *      step is not `bash scripts/deploy-only-main.sh` — except an app publish (rule 7, which starts with
- *      its own decision) and the one rollback workflow (rule 8), by name;
- *      and an unnamed workflow that publishes an app (EXPO_TOKEN, a Pages
+ *   5. a service release, a rewind, or any workflow that holds
+ *      CLOUDFLARE_API_TOKEN, with a job whose steps do not start with the
+ *      checkout of this commit (actions/checkout, its `with:` holding only
+ *      fetch-depth or persist-credentials) and then the guard — an action
+ *      before it is refused as much as a run: step; the guard step itself
+ *      carries no `if:` (which could skip it) and no `continue-on-error:`
+ *      (which could ignore its refusal) — except an app publish
+ *      (rule 7, which starts with its own decision) and the one rollback
+ *      workflow (rule 8), by name. The rewinds (CONFIG.rewinds) run the guard
+ *      as `bash scripts/deploy-only-main.sh --rewind`, which skips the
+ *      newest-run question, and no other workflow may run it that way.
+ *      And an unnamed workflow that publishes an app (EXPO_TOKEN, a Pages
  *      upload): every publish is one of the files rule 7 names.
  * And the release rules on the files this repository names:
  *   6. SERVICE RELEASES (offer-deploy, media-deploy, web-deploy, fournisseur-web-deploy): the guard first in every job,
  *      `environment: production` on every job, `actions: read` in the
- *      permissions, never `cancel-in-progress: true`;
+ *      permissions, never `cancel-in-progress: true` (nor on a rewind);
  *   7. APP PUBLISHES (expo-preview): started by a finished `ci` run on
  *      main (`workflow_run`, types completed, branches main) or a dispatch,
  *      never by a push; the job runs only when that run concluded success
@@ -41,7 +49,15 @@ import { basename, join } from 'node:path';
  *   8. ROLLBACK (rollback.yml): dispatch only, on main only,
  *      `environment: production` on every job, and it never builds,
  *      bundles or uploads code — it only points the service back at a
- *      version Cloudflare already holds;
+ *      version Cloudflare already holds. What it may run is LISTED
+ *      (CONFIG.rollbackAllows): those actions, those pnpm and wrangler
+ *      commands, Cloudflare's API through `cf` with GET, or POST to a Worker's
+ *      deployments or a page's rollback, and curl outside `cf` only as a plain
+ *      GET. Anything else is refused. Its limit: commands are read as written;
+ *      a verb assembled at run time is beyond it;
+ *   9. ONE QUEUE PER SERVICE (CONFIG.queues): a service's release, its rewind
+ *      and the rollback (grouped by the service it is asked for) share one
+ *      concurrency group, so no two act on one service at once;
  *  10. ci.yml re-runs the board on a `schedule:` three times a day (05:00,
  *      11:00 and 17:00 UTC), not only on a push; and the live watch
  *      (CONFIG.watch) runs half an hour after each of those runs, its first
@@ -56,14 +72,18 @@ import { basename, join } from 'node:path';
  *      inside a block's own comments. An environment this gate does not name
  *      is refused, and so are `toJSON(secrets)`, `secrets[…]` and
  *      `secrets: inherit`, which hand keys over unnamed, a YAML anchor or
- *      alias, and a jobs block in any form but each job id bare at two spaces;
+ *      alias, and a jobs block in any form but each job id bare at two spaces.
+ *      CONFIG.keyBoxes.none names each key exactly, never by a wildcard;
  *  12. `pages: write`, `id-token: write` and `write-all` never in the
  *      top-level `permissions:` — only in the one job that uploads;
  *  13. a dispatch input named in CONFIG.hiddenInputs is never written inside
  *      `${{ }}`, by name or by index, nor — where the file declares it —
  *      inside the whole `inputs`, `github.event` or `github`: the runner
  *      prints a step's env in its log, so the step reads it from the event
- *      file and masks it first.
+ *      file and masks it first;
+ *  14. PUBLIC BUILDS (CONFIG.publicBuilds): a workflow that builds a page or
+ *      an app anyone can open reads only the keys its list names, and its build
+ *      step (expo export, eas update) only its public names and EXPO_TOKEN.
  * Scanning `.github/workflows` (the default), every file rules 6–10 name must
  * exist. A fixture folder or file is scanned for what it holds.
  *
@@ -71,6 +91,70 @@ import { basename, join } from 'node:path';
  */
 const CONFIG = {
   "guard": "bash scripts/deploy-only-main.sh",
+  "rewindGuard": "bash scripts/deploy-only-main.sh --rewind",
+  "rewinds": [
+    "restauration.yml",
+    "restauration-photo.yml"
+  ],
+  "checkoutWith": [
+    "fetch-depth",
+    "persist-credentials"
+  ],
+  "queues": {
+    "offer-deploy.yml": "offer-service",
+    "restauration.yml": "offer-service",
+    "media-deploy.yml": "media-service",
+    "restauration-photo.yml": "media-service",
+    "web-deploy.yml": "boutik-plus-web",
+    "fournisseur-web-deploy.yml": "boutik-plus-fournisseur",
+    "rollback.yml": "${{ inputs.service }}"
+  },
+  "rollbackAllows": {
+    "uses": [
+      "actions/checkout",
+      "pnpm/action-setup",
+      "actions/setup-node"
+    ],
+    "pnpm": [
+      "install --frozen-lockfile",
+      "exec wrangler"
+    ],
+    "wrangler": [
+      "versions list",
+      "deployments list",
+      "versions view",
+      "versions secret list"
+    ],
+    "cfPost": [
+      "^/accounts/\\$ACC/workers/scripts/\\$SERVICE/deployments(\\?force=true)?$",
+      "^/accounts/\\$ACC/pages/projects/\\$SERVICE/deployments/\\$TARGET/rollback$"
+    ]
+  },
+  "publicBuilds": {
+    "web-deploy.yml": [
+      "PLATFORM_CONTRACTS_READ_TOKEN",
+      "EXPO_PUBLIC_OFFER_BASE",
+      "EXPO_PUBLIC_MEDIA_BASE",
+      "EXPO_PUBLIC_MEDIA_WRITE_KEY",
+      "EXPO_PUBLIC_SHOP_CHECKOUT_BASE",
+      "EXPO_PUBLIC_PROTECTION_BASE",
+      "CLOUDFLARE_API_TOKEN"
+    ],
+    "fournisseur-web-deploy.yml": [
+      "PLATFORM_CONTRACTS_READ_TOKEN",
+      "EXPO_PUBLIC_OFFER_BASE",
+      "EXPO_PUBLIC_MEDIA_BASE",
+      "EXPO_PUBLIC_MEDIA_WRITE_KEY",
+      "CLOUDFLARE_API_TOKEN"
+    ],
+    "expo-preview.yml": [
+      "EXPO_TOKEN",
+      "PLATFORM_CONTRACTS_READ_TOKEN",
+      "EXPO_PUBLIC_OFFER_BASE",
+      "EXPO_PUBLIC_MEDIA_BASE",
+      "EXPO_PUBLIC_MEDIA_WRITE_KEY"
+    ]
+  },
   "services": [
     "offer-deploy.yml",
     "media-deploy.yml",
@@ -107,7 +191,9 @@ const CONFIG = {
     "none": [
       "PLATFORM_CONTRACTS_READ_TOKEN",
       "GITHUB_TOKEN",
-      "EXPO_PUBLIC_*"
+      "EXPO_PUBLIC_OFFER_BASE",
+      "EXPO_PUBLIC_MEDIA_BASE",
+      "EXPO_PUBLIC_MEDIA_WRITE_KEY"
     ],
     "publication": [
       "EXPO_TOKEN"
@@ -282,6 +368,85 @@ function stepKey(step, key) {
   }
   return null;
 }
+/** A step's keys at its own level (`uses`, `with`, `env`, …), never nested ones. */
+function stepKeys(step) {
+  const item = indentOf(step[0]);
+  const keys = [];
+  const first = step[0].match(/^\s*-\s+([\w-]+):/);
+  if (first) keys.push(first[1]);
+  for (const l of step.slice(1)) {
+    if (indentOf(l) !== item + 2) continue;
+    const m = l.match(/^\s*([\w-]+):/);
+    if (m) keys.push(m[1]);
+  }
+  return keys;
+}
+/** The keys under a step's `with:`. */
+function withKeys(step) {
+  const item = indentOf(step[0]);
+  const at = step.findIndex((l, i) => i > 0 && indentOf(l) === item + 2 && /^\s*with:\s*$/.test(l));
+  if (at < 0) return [];
+  const keys = [];
+  for (const l of step.slice(at + 1)) {
+    if (l.trim() === '') continue;
+    if (indentOf(l) <= item + 2) break;
+    const m = l.match(/^\s*([\w-]+):/);
+    if (m && indentOf(l) === item + 4) keys.push(m[1]);
+  }
+  return keys;
+}
+/** A step's whole `run:` script, one entry per line (a one-line run is one entry). */
+function runScriptOf(step) {
+  for (const [i, l] of step.entries()) {
+    const m = l.match(/^(\s*)(?:-\s+)?run:\s*(.*)$/);
+    if (!m) continue;
+    const v = m[2].trim();
+    if (!/^[|>][-+]?$/.test(v)) return [v];
+    const ind = indentOf(l);
+    const out = [];
+    for (const x of step.slice(i + 1)) {
+      if (x.trim() !== '' && indentOf(x) <= ind) break;
+      out.push(x);
+    }
+    return out;
+  }
+  return [];
+}
+
+/**
+ * THE GUARD COMES FIRST, read step by step: before it only the step that
+ * fetches this commit — the pinned actions/checkout, its `with:` holding
+ * nothing but fetch-depth or persist-credentials — because the guard script
+ * comes from that checkout. Any other step first (an action included, which
+ * the first-`run:` reading never saw) is refused. Returns the reason, or null.
+ */
+function guardNotFirst(job, want) {
+  const steps = stepsOf(job);
+  const at = steps.findIndex((st) => runScriptOf(st).length === 1 && runScriptOf(st)[0] === want);
+  if (at < 0) {
+    const first = firstRunOf(job);
+    if (want === CONFIG.guard && first === CONFIG.rewindGuard) return null; // said once, by the rewind-guard rule
+    return `its first run: step is not \`${want}\` (found: ${first ?? 'none'})`;
+  }
+  // An `if:` could skip the guard and a `continue-on-error:` could ignore its refusal: either lets the deploy run unguarded.
+  for (const key of ['if', 'continue-on-error']) {
+    if (stepKeys(steps[at]).includes(key)) return `the guard step carries ${key}: (it must always run, and its refusal must stop the job)`;
+  }
+  for (const [i, st] of steps.slice(0, at).entries()) {
+    const uses = stepKey(st, 'uses') ?? '';
+    const label = stepKey(st, 'name') ?? (uses || runScriptOf(st)[0] || st[0].trim());
+    // Its pin is rule 1's to judge; here it must be the checkout.
+    if (i > 0 || !/^actions\/checkout@\S+$/.test(uses.split(/\s/)[0])) {
+      return `a step comes before the guard other than the pinned checkout (« ${label} »): only the checkout of this commit may`;
+    }
+    const extra = stepKeys(st).filter((k) => !['uses', 'name', 'with'].includes(k));
+    if (extra.length > 0) return `the checkout before the guard carries ${extra.join(', ')}: (only uses, name and with:)`;
+    const withExtra = withKeys(st).filter((k) => !CONFIG.checkoutWith.includes(k));
+    if (withExtra.length > 0) return `the checkout before the guard carries with: ${withExtra.join(', ')} (only ${CONFIG.checkoutWith.join(', ')})`;
+  }
+  return null;
+}
+
 /** An `if:` expression without its optional `${{ }}`. */
 const bare = (expr) => (expr ?? '').trim().replace(/^\$\{\{\s*([\s\S]*?)\s*\}\}$/, '$1').trim();
 
@@ -331,6 +496,7 @@ for (const file of files) {
   if (!hasPermissions) refused.push(`${file} has no top-level permissions: block`);
 
   const isService = CONFIG.services.includes(name);
+  const isRewind = (CONFIG.rewinds ?? []).includes(name);
   const isPublish = CONFIG.publishes.includes(name);
   const isRollback = name === 'rollback.yml';
   const publishesApp = has(raw, /EXPO_TOKEN|actions\/deploy-pages@|pages deploy/);
@@ -339,24 +505,36 @@ for (const file of files) {
   const conc = topBlock(raw, 'concurrency');
   const jobs = jobsOf(raw);
 
-  if (holdsDeployToken && !isPublish && !isRollback && !isService) {
+  if ((holdsDeployToken || isService) && !isPublish && !isRollback) {
+    const want = isRewind ? CONFIG.rewindGuard : CONFIG.guard;
     for (const job of jobs) {
-      const first = firstRunOf(job);
-      if (first !== CONFIG.guard) refused.push(`${file} job ${job.name} deploys but its first run: step is not \`${CONFIG.guard}\` (found: ${first ?? 'none'})`);
+      const why = guardNotFirst(job, want);
+      if (why !== null) refused.push(`${file} job ${job.name} deploys but ${why}`);
     }
+  }
+  // The rewind's guard skips the newest-run question: only the rewinds may ask it that way.
+  if (CONFIG.rewindGuard && !isRewind) {
+    raw.forEach((line, i) => {
+      if (strip(line).includes(CONFIG.rewindGuard.replace(/^bash /, ''))) refused.push(`${file}:${i + 1} runs the guard with --rewind, which only the rewinds (${CONFIG.rewinds.join(', ')}) may do`);
+    });
+  }
+  // ONE QUEUE PER SERVICE: its release, its rewind and the rollback of it share
+  // one group, so no two act on it at once. GitHub keeps one waiting run per
+  // group: a waiting run replaced by a newer one shows « cancelled » and is
+  // started again (the runbooks say so).
+  const queue = CONFIG.queues?.[name];
+  if (queue !== undefined) {
+    const group = conc?.map((l) => l.match(/^\s+group:\s*(\S.*?)\s*$/)?.[1]).find(Boolean) ?? null;
+    if (group !== queue) refused.push(`${file} queues in « ${group ?? 'no group'} », not « ${queue} » (one queue per service: its release, its rewind and its rollback share it)`);
   }
   if (publishesApp && !isPublish && !isRollback && !isService) {
     refused.push(`${file} publishes an app but is not one of the app publishes this gate knows (${CONFIG.publishes.join(', ') || 'none'})`);
   }
-  if (has(raw, /cancel-in-progress:\s*true/) && (isService || isPublish || isRollback)) {
+  if (has(raw, /cancel-in-progress:\s*true/) && (isService || isRewind || isPublish || isRollback)) {
     refused.push(`${file} may cancel a release or publish in flight (cancel-in-progress: true)`);
   }
 
   if (isService) {
-    for (const job of jobs) {
-      const first = firstRunOf(job);
-      if (first !== CONFIG.guard) refused.push(`${file} job ${job.name} is a service release whose first run: step is not \`${CONFIG.guard}\` (found: ${first ?? 'none'})`);
-    }
     for (const need of CONFIG.servicePermissions) {
       if (!hasLine(perms, new RegExp(`^\\s+${need}:\\s*read\\s*$`))) refused.push(`${file} is a service release without \`${need}: read\` (its guard reads ci through the job's own token)`);
     }
@@ -448,6 +626,56 @@ for (const file of files) {
       if (CONFIG.requireEnvironment && !hasLine(job.lines, /^ {4}environment:\s*production\s*$/)) refused.push(`${file} job ${job.name} rolls back without \`environment: production\``);
     }
     if (has(raw, /pnpm build|bundle:worker|wrangler(\s+\S+)*\s+deploy\b|pages deploy|eas update|esbuild/)) refused.push(`${file} is the rollback but builds or uploads code (it may only point a service back at a version Cloudflare holds)`);
+    // WHAT IT MAY DO, listed: anything not on the list is refused, so a new
+    // way to change the live service cannot slip past a list of what not to do.
+    // ITS LIMIT: it reads commands as written; a verb assembled at run time
+    // (eval, a variable holding it, a script in another language) is beyond it.
+    const allow = CONFIG.rollbackAllows;
+    if (allow) {
+      for (const job of jobs) {
+        for (const st of stepsOf(job)) {
+          const uses = stepKey(st, 'uses');
+          if (uses !== null) {
+            const action = uses.split('@')[0];
+            if (!allow.uses.includes(action)) refused.push(`${file} is the rollback and uses an action this gate does not list (${action}); it may use only ${allow.uses.join(', ')}`);
+          }
+          const script = runScriptOf(st);
+          const vars = new Map();
+          for (const l of script) {
+            const a = l.match(/^\s*([A-Za-z_]\w*)="?([^"\s]*)"?\s*$/);
+            if (a) vars.set(a[1], a[2]);
+          }
+          let inCf = -1; // the indent of `cf() {` while inside its body
+          for (const l of script) {
+            if (inCf >= 0) {
+              if (/^\s*\}\s*$/.test(l) && indentOf(l) === inCf) inCf = -1;
+              continue; // cf's own curl is how cf calls; what cf may call is read at each call
+            }
+            if (/^\s*cf\(\)\s*\{\s*$/.test(l)) { inCf = indentOf(l); continue; }
+            for (const m of l.matchAll(/(?:^|[\s;|&(])pnpm\s+([^\s;|&)]+)(?:\s+([^\s;|&)]+))?/g)) {
+              const cmd = [m[1], m[2]].filter(Boolean).join(' ');
+              if (!allow.pnpm.some((ok) => cmd === ok)) refused.push(`${file} is the rollback and runs pnpm ${cmd} (only ${allow.pnpm.join(', ')})`);
+            }
+            for (const m of l.matchAll(/(?:^|[\s;|&("'/])wrangler["']?((?:\s+[a-z][a-z-]*){1,3})/g)) {
+              const words = m[1].trim().split(/\s+/);
+              const sub = [3, 2, 1].map((n) => words.slice(0, n).join(' ')).find((w) => allow.wrangler.includes(w));
+              if (sub === undefined) refused.push(`${file} is the rollback and runs wrangler ${words.join(' ')} (only ${allow.wrangler.join(', ')})`);
+            }
+            for (const m of l.matchAll(/(?:^|[\s;|&($])cf\s+(\S+)\s+("[^"]*"|'[^']*'|\S+)/g)) {
+              const method = m[1];
+              let path = m[2].replace(/^["']|["']$/g, '');
+              const lead = path.match(/^\$\{?([A-Za-z_]\w*)\}?/);
+              if (lead && vars.has(lead[1])) path = vars.get(lead[1]) + path.slice(lead[0].length);
+              const ok = method === 'GET' || (method === 'POST' && allow.cfPost.some((re) => new RegExp(re).test(path)));
+              if (!ok) refused.push(`${file} is the rollback and calls Cloudflare with ${method} ${path} (only GET, or POST to a Worker's deployments or a page's rollback)`);
+            }
+            for (const m of l.matchAll(/(?:^|[\s;|&($])curl\s([^|;&)]*)/g)) {
+              if (/(?:^|\s)(?:-X|--request|-d|--data[\w-]*|-F|--form[\w-]*|-T|--upload-file|--json)(?:\s|=|$)/.test(m[1])) refused.push(`${file} is the rollback and sends with curl outside cf (only a plain GET)`);
+            }
+          }
+        }
+      }
+    }
   }
 
   if (CONFIG.keyWrite && name === CONFIG.keyWrite.file) {
@@ -541,6 +769,30 @@ for (const file of files) {
         if (!allows(box, s)) refused.push(`${file} job ${jobName} reads ${s} ${env === null ? 'with no environment' : `in the « ${env} » environment`}, which does not hold it`);
       }
     });
+  }
+
+  // PUBLIC BUILDS: whatever the build step reads ends up in a page or an app
+  // anyone can open. The file reads only the keys its list names, and the step
+  // that builds (expo export, eas update) only its public names (and the Expo
+  // token that publishes).
+  const publicKeys = CONFIG.publicBuilds?.[name];
+  if (publicKeys !== undefined) {
+    const read = new Set();
+    for (const { body } of expressionsOf(ev, 0, raw.length)) keysIn(body).names.forEach((n) => read.add(n));
+    for (const k of read) {
+      if (!publicKeys.includes(k)) refused.push(`${file} is a public build and reads ${k}, which its list does not hold (${publicKeys.join(', ')})`);
+    }
+    for (const job of jobs) {
+      for (const st of stepsOf(job)) {
+        if (!runScriptOf(st).some((l) => /\bexpo\s+export\b|\beas\s+update\b/.test(l))) continue;
+        const label = stepKey(st, 'name') ?? st[0].trim();
+        const names = new Set();
+        for (const m of st.join('\n').matchAll(/\$\{\{([\s\S]*?)\}\}/g)) keysIn(m[1]).names.forEach((n) => names.add(n));
+        for (const k of names) {
+          if (!((k.startsWith('EXPO_PUBLIC_') || k === 'EXPO_TOKEN') && publicKeys.includes(k))) refused.push(`${file} step « ${label} » builds the public bundle and reads ${k} (a build step reads only its public names${publicKeys.includes('EXPO_TOKEN') ? ' and EXPO_TOKEN' : ''})`);
+        }
+      }
+    }
   }
 
   // 12. Page and identity rights belong to the one job that uploads.

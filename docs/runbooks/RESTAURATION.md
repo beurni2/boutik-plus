@@ -76,6 +76,10 @@ If you cut a supplier off after the moment, their product is on sale again: take
 
 All three acts are the same workflow: on GitHub, **Actions → restauration → Run workflow**, on the branch **main**. Pick the **classe** (`OFFER`, the only book on this road), paste the **nom**, then pick the **action**. You approve the run (it waits for you, like every release).
 
+The run starts only from main's newest commit, once ci passed on it. It does not wait for a red daily board to turn green again: a rewind is needed most then. The photo run (section 7) follows the same rule.
+
+One run per service at a time. A waiting run replaced by a newer one shows « cancelled »: start it again.
+
 **Never press « Re-run » on a restauration run: start a new one.** « Re-run » replays the same choices, so a `restaurer` run would rewind again to the same old bookmark. The run refuses a Re-run of `restaurer`.
 
 ### Step 1 — Look first (`regarder`). This changes no data.
