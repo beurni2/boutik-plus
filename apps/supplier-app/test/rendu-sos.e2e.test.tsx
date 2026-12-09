@@ -124,7 +124,7 @@ async function livre(): Promise<Livre> {
     appels,
     inattendus,
     incidents: async () => {
-      const r = (await mf.dispatchFetch(`${BASE}/ops/sos`, { headers: { Authorization: `Bearer ${OPS}` } })) as unknown as Response;
+      const r = (await mf.dispatchFetch(`${BASE}/ops/sos?tout=1`, { headers: { Authorization: `Bearer ${OPS}` } })) as unknown as Response;
       return ((await r.json()) as { incidents: Incident[] }).incidents;
     },
     lever: async (commandId, activeCourseId) => {
