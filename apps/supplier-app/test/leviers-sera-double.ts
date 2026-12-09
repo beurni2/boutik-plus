@@ -13,20 +13,13 @@ import type { Route } from './rendu';
  * changes it when a door says yes, so a walk asks the BOOK what happened,
  * never only the screen.
  *
- * Every answer is one of the forms Séra's own suite recorded (canon 3.39.0,
+ * Every answer is one of the forms Séra's own suite recorded (canon 3.40.0,
  * `@platform/recorded-answers`), and the walk's harness judges each one at
  * Séra's base: a stand-in kinder than the real door fails the walk. The
  * recording's bound stays: it proves no answer here is one Séra never gives,
  * not that Séra would pick the same answer for the same request.
  *
- * ⚠ FOUR FORMS HERE ARE NEWER THAN THE CANON AS INSTALLED, taken from Séra's
- * record run of batch 25 and refused by the harness until that recording is
- * in the canon: the send-home of a cancelled order's sealed parcel as 200
- * `outcome: null` alone, and the same with a bag's `renvoyes`/`termines`;
- * and the two custody answers `refuser` can give — 409 `custody_refused`
- * with its `detail`, 503 `custody_non_relie`. Séra takes that road only when the
- * course is not on the desk for a missed delivery: such a course keeps
- * today's road and its outcome, here as there.
+ * The stand-in is judged against the canon's recordings (3.40.0) by the harness.
  *
  * Bound: nothing here claims how anything LOOKS.
  */

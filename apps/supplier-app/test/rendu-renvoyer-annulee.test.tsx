@@ -19,11 +19,8 @@ import { livreLogistique, type LivreDouble } from './alertes-porte-double';
  * was decided until his « J'ai vu » closes it.
  *
  * The real alerts section is mounted and pressed; only `fetch` and the
- * browser storage are doubled, and every Séra answer is judged by the harness
- * against Séra's recorded forms. ⚠ The send-home answers with no outcome and
- * the two custody answers are in Séra's batch-25 recording, not yet in the
- * canon as installed: until it is, these walks fail AFTER their own checks,
- * on « a stand-in said what the real door never says ».
+ * browser storage are doubled.
+ * The stand-in is judged against the canon's recordings (3.40.0) by the harness.
  *
  * Bound: nothing here claims how anything LOOKS.
  */

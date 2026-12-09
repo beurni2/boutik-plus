@@ -575,10 +575,8 @@ const GARDE_REFUSE = 'Séra a refusé la déclaration. Une partie est peut-être
 /**
  * Séra's two custody answers on the declare door, on the harness's checked
  * path: unlike the walks above, which script this door beside the harness,
- * every answer here is judged against Séra's recorded forms, so a stand-in
- * kinder than the door fails the walk. ⚠ Both answers are in Séra's batch-25
- * recording, not yet in the canon as installed: until it is, these two walks
- * fail AFTER their own checks.
+ * a stand-in kinder than the door fails the walk.
+ * The stand-in is judged against the canon's recordings (3.40.0) by the harness.
  */
 function brancherCertifie(premiere: { status: number; json: Record<string, unknown> }) {
   const envois: Record<string, unknown>[] = [];

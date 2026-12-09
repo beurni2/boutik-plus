@@ -17,10 +17,7 @@ import { livreHistorique, ouverte, vue, type HistoriqueDouble } from './alertes-
  * at Séra's base meets a network fault, and Boutik+'s own services go to the
  * harness, unrouted.
  *
- * ⚠ UNTIL SÉRA'S PAGED READ IS RECORDED, the walks whose book answers a seen
- * line or a `suite` fail AFTER their own checks pass: the harness refuses a
- * stand-in answer no recording holds (« a stand-in said what the real door
- * never says »). That red is the certification waiting, by design.
+ * The stand-in is judged against the canon's recordings (3.40.0) by the harness.
  *
  * Bound: nothing here claims how anything LOOKS.
  */

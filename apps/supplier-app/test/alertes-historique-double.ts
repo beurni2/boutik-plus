@@ -6,10 +6,7 @@ import type { Route } from './rendu';
  * The history desk reads Séra's whole alert book — open and seen — at the
  * same door as the open alerts, `GET /ops/alertes`, in pages.
  *
- * ⚠ NOT YET CERTIFIED. The shape below is Séra's door as the coordinator read
- * it in Séra's own batch; the recording it is certified against is added at
- * integration, and until then every answer here carrying a seen line or a
- * `suite` is refused by the harness (`refusDuSubstitut`), by design:
+ * The stand-in is judged against the canon's recordings (3.40.0) by the harness; the door it answers:
  *   · the whole book is `?tout=1`; the next page `&apres=<the last suite>`;
  *   · 200 `{ ok: true, alertes, suite }`: `suite` a string while pages
  *     follow, `null` on the last page — always present;
