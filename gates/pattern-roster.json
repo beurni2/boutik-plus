@@ -429,6 +429,66 @@
     {
       "name": "import:@fal-ai",
       "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*@fal-ai/i"
+    },
+    {
+      "name": "import:sharp",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*sharp/i"
+    },
+    {
+      "name": "import:photon",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*photon/i"
+    },
+    {
+      "name": "import:jimp",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*jimp/i"
+    },
+    {
+      "name": "import:wasm-vips",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*wasm-vips/i"
+    },
+    {
+      "name": "import:@jsquash",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*@jsquash/i"
+    },
+    {
+      "name": "import:imagescript",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*imagescript/i"
+    },
+    {
+      "name": "import:@napi-rs/canvas",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*@napi-rs\\/canvas/i"
+    },
+    {
+      "name": "import:skia-canvas",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*skia-canvas/i"
+    },
+    {
+      "name": "import:@squoosh",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*@squoosh/i"
+    },
+    {
+      "name": "import:imagemagick",
+      "regex": "/(from\\s+|require\\(|import\\()\\s*['\"`][^'\"`]*imagemagick/i"
+    },
+    {
+      "name": "server:cf-image-option",
+      "regex": "/\\bcf\\s*:\\s*\\{[^}]*\\bimage\\b/"
+    },
+    {
+      "name": "server:cf-image-property",
+      "regex": "/\\bcf\\s*\\.\\s*image\\b/"
+    },
+    {
+      "name": "server:workers-ai-run",
+      "regex": "/\\.\\s*AI\\s*\\.\\s*run\\s*\\(/"
+    },
+    {
+      "name": "server:workers-ai-model",
+      "regex": "/['\"`]@cf\\//"
+    },
+    {
+      "name": "server:images-binding",
+      "regex": "/\\.\\s*IMAGES\\s*\\.\\s*(?:input|info)\\s*\\(/"
     }
   ],
   "no-consumer-storefront": [
