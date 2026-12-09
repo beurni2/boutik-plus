@@ -5,9 +5,10 @@
  * /media/thumb) each make this Worker read a body and store it in the bucket.
  * So the uploads one address may make in a minute are held to one count
  * shared by the three doors, asked HERE, before the write gate and before any
- * byte is read or stored. Never counted: the voice note (Shop+'s Worker sends
- * it over a service binding, with no caller address), the founder's revoke
- * and photo-bin doors, and every read.
+ * byte is read or stored. The founder's removal door has a count of its own
+ * at the same ceiling (`admisFondateur`). Never counted: the voice note
+ * (Shop+'s Worker sends it over a service binding, with no caller address),
+ * the photo-bin door, and every read.
  *
  * WHAT: Cloudflare's Rate Limiting binding (`[[ratelimits]]` in wrangler.toml,
  * LIMITE_TELEVERSEMENTS) — a per-colo count, no storage of ours, keyed by the
@@ -42,10 +43,11 @@ export function cleAppelant(request: Request): string {
 }
 
 /**
- * An IPv6 client owns a whole /64 (2^64 addresses), so keyed on the full
- * address one caller would never meet the ceiling; keyed on the /64 it is one
- * caller. IPv4 — every Burkina mobile network today, behind carrier NAT — is
- * the address itself, and so is an IPv4-mapped form.
+ * An IPv6 site is handed a whole /48 — 65 536 /64s, each 2^64 addresses — so
+ * keyed on the full address, or even on the /64, one caller would step to a
+ * fresh count whenever it liked; keyed on the /48 it is one caller. IPv4 —
+ * every Burkina mobile network today, behind carrier NAT — is the address
+ * itself, and so is an IPv4-mapped form.
  */
 export function cleAdresse(adresse: string): string {
   if (!adresse.includes(':') || adresse.includes('.')) return adresse;
@@ -54,19 +56,35 @@ export function cleAdresse(adresse: string): string {
   const droite = queue === '' ? [] : queue.split(':');
   const zeros = Array.from({ length: Math.max(8 - gauche.length - droite.length, 0) }, () => '0');
   return [...gauche, ...zeros, ...droite]
-    .slice(0, 4)
+    .slice(0, 3)
     .map((g) => g.toLowerCase().replace(/^0+(?=.)/, ''))
-    .join(':') + '::/64';
+    .join(':') + '::/48';
+}
+
+async function demander(limiteur: Limiteur | undefined, key: string): Promise<boolean> {
+  if (limiteur === undefined) return true;
+  try {
+    return (await limiteur.limit({ key })).success;
+  } catch {
+    return true;
+  }
 }
 
 /** Is this request within the ceiling? Open when no ceiling exists or it cannot be asked. */
 export async function admis(limiteur: Limiteur | undefined, request: Request): Promise<boolean> {
-  if (limiteur === undefined) return true;
-  try {
-    return (await limiteur.limit({ key: cleAppelant(request) })).success;
-  } catch {
-    return true;
-  }
+  return demander(limiteur, cleAppelant(request));
+}
+
+/**
+ * THE FOUNDER'S DOORS HAVE THEIR OWN COUNT, on the same binding and at the
+ * same ceiling: every ask on a door his own key opens — right key, wrong key
+ * or none — counts against the caller's address, before any key is
+ * compared. Kept apart from the count above so neither spends the other.
+ * Open like `admis`.
+ */
+export const PREFIXE_FONDATEUR = 'fondateur:';
+export async function admisFondateur(limiteur: Limiteur | undefined, request: Request): Promise<boolean> {
+  return demander(limiteur, PREFIXE_FONDATEUR + cleAppelant(request));
 }
 
 export const RETRY_AFTER_S = 60;

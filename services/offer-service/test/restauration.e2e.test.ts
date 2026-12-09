@@ -48,7 +48,7 @@ const COMPAT = ((): string => {
 /** The one key of one run, and the twin name that must open nothing. */
 const CLE = 'test-restauration-cle-b13-une-seule';
 const CLE_JUMELLE = 'test-restauration-cle-b13-jumelle-refusee';
-const OPS = 'test-ops-restauration-b13';
+const OPS = 'test-ops-restauration-b13-kkkkkk';
 const READ = 'test-lecture-restauration-b13';
 const INTAKE = 'test-intake-restauration-b13';
 const ZERO = '00000000-00000000-00000000-00000000000000000000000000000000';

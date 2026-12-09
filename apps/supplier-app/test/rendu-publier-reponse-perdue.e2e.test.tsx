@@ -54,7 +54,7 @@ const compat = (svc: string): string => {
 const Miniflare = miniflareDuDepot();
 type Porte = InstanceType<typeof Miniflare>;
 
-const OPS = 'seam-ops-secret-reponse-perdue';
+const OPS = 'seam-ops-secret-reponse-perdue-k';
 const OPS_SLOT = 'boutik.operateur.cle';
 const PHOTOS_SLOT = 'boutik.photos.cle';
 const RESTANTES = 'boutik.photos.restantes';

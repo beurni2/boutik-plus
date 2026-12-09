@@ -34,7 +34,7 @@ const COMPAT = ((): string => {
   return found[1]!;
 })();
 const WRITE = 'test-media-write-effacement';
-const REVOKE = 'test-media-revoke-effacement';
+const REVOKE = 'test-media-revoke-effacement-kkk';
 const LIMITE = 30_000;
 
 const INCONNUE = 'media/00000000-0000-4000-8000-000000000000';

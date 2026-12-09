@@ -19,7 +19,7 @@ import type { R2BucketLike, R2ObjectBodyLike } from '../src/media-store.js';
  */
 
 const SECRET = 'test-media-write-secret';
-const REVOKE = 'test-media-revoke-secret';
+const REVOKE = 'test-media-revoke-secret-kkkkkkk';
 const ORIGIN = 'https://media.boutik.test';
 
 /** A real PNG header — the service sniffs magic bytes and reads the IHDR. */

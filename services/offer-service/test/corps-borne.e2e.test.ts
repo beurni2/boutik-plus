@@ -28,7 +28,7 @@ import { admettre } from './admettre.js';
  */
 
 const SCRIPT = 'dist/worker/worker.mjs';
-const OPS = 'test-ops-corps-0030';
+const OPS = 'test-ops-corps-0030-kkkkkkkkkkkk';
 const INTAKE = 'test-intake-corps-0030';
 const T0 = '2026-12-06T08:00:00.000Z';
 const SUPPLIER = 'F-0001'; // the number the book gives at the first admission

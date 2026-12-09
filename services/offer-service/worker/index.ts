@@ -9,8 +9,9 @@ import { attestedTier, type AttestedSuppliersEnv } from '../src/attested-supplie
 import { stockHoldTtlMs } from '../src/stock-hold.js';
 import { resolveOfferStore } from '../src/offer-store.js';
 import { tientRestauration } from './restauration.js';
-import { admis, refusLimite, type Limiteur } from './limite.js';
+import { admis, admisFondateur, refusLimite, type Limiteur } from './limite.js';
 import {
+  founderKey,
   isWrite,
   rejectUnauthorizedBearer,
   rejectUnauthorizedSupplyRead,
@@ -466,8 +467,9 @@ interface Env extends SupplyReadAuthEnv, AttestedSuppliersEnv {
    *  expiry (`stockHoldTtlMs`) so the e2e can prove a stranded hold frees
    *  itself. Production never sets it. */
   STOCK_HOLD_TTL_MS?: string;
-  /** PLAFONDS-PORTES-1 — the ceiling on the supplier's own doors (wrangler.toml
-   *  `[[ratelimits]]`). UNSET ⇒ the doors stay open (worker/limite.ts). */
+  /** PLAFONDS-PORTES-1 — the ceiling on the supplier's own doors, and, on a
+   *  count of their own, on the founder's (wrangler.toml `[[ratelimits]]`).
+   *  UNSET ⇒ the doors stay open (worker/limite.ts). */
   LIMITE_FOURNISSEURS?: Limiteur;
 }
 
@@ -767,6 +769,18 @@ const PORTES_FOURNISSEUR = new Set([
   'POST /fulfillment/ramassage/verify', 'POST /fulfillment/retour/verify',
 ]);
 
+/**
+ * THE FOUNDER'S DOOR — every door his own key opens goes through here. His
+ * count first (worker/limite.ts): every ask from one address, right key,
+ * wrong key or none, and past the ceiling a 429 before any key is looked at.
+ * Then his key with its floor: a configured value under 32 characters is no
+ * key at all (`founderKey`), so the door answers exactly as when none is set.
+ */
+async function porteFondateur(request: Request, env: Env): Promise<Response | null> {
+  if (!(await admisFondateur(env.LIMITE_FOURNISSEURS, request))) return refusLimite();
+  return rejectUnauthorizedBearer(request, founderKey(env.FULFILLMENT_OPS_SECRET), founderKey(env.FULFILLMENT_OPS_SECRET_NEXT));
+}
+
 async function handle(request: Request, env: Env): Promise<Response> {
     // ═══ ORDER-PAID-WIRE-1c — THE PREPARATION INTAKE, gated by ITS OWN secret
     // BEFORE the write gate (the write key ships in the supplier app bundle;
@@ -884,7 +898,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     }
     // FOUNDER CHOICE 1 (batch 21) — his switch for « one open order at a time »: read and turned with his key only.
     if (fp === '/fulfillment/limite-provisoire' && (request.method === 'GET' || request.method === 'POST')) {
-      const refused = await rejectUnauthorizedBearer(request, env.FULFILLMENT_OPS_SECRET, env.FULFILLMENT_OPS_SECRET_NEXT);
+      const refused = await porteFondateur(request, env);
       if (refused) return refused;
       const book = env.FULFILLMENT.get(env.FULFILLMENT.idFromName(BOOK_NAME));
       return book.fetch(
@@ -895,7 +909,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     // the intake secret: the list carries `supplierId`, and the intake secret
     // is held by Shop+ to deliver. Two capabilities, two keys, structurally.
     if (request.method === 'GET' && fp === '/fulfillment/orders') {
-      const refused = await rejectUnauthorizedBearer(request, env.FULFILLMENT_OPS_SECRET, env.FULFILLMENT_OPS_SECRET_NEXT);
+      const refused = await porteFondateur(request, env);
       if (refused) return refused;
       // PHOTO-À-TRAITER — the board read now joins each row's product
       // photograph from the offer entry, so the store is composed here exactly
@@ -909,7 +923,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     // deliberately never carries it), and his own supplier contact card
     // (name + phone — founder decision 2026-08-08; no other book holds either).
     if (request.method === 'GET' && fp === '/fulfillment/order-evidence') {
-      const refused = await rejectUnauthorizedBearer(request, env.FULFILLMENT_OPS_SECRET, env.FULFILLMENT_OPS_SECRET_NEXT);
+      const refused = await porteFondateur(request, env);
       if (refused) return refused;
       return handleOrderEvidence(request, env);
     }
@@ -918,17 +932,17 @@ async function handle(request: Request, env: Env): Promise<Response> {
     // binding. Never cached: her voice says how to find her home. Any ref his
     // console holds came from Shop+'s dispatch view, so no book check here.
     if (request.method === 'GET' && fp === '/fulfillment/repere-audio') {
-      const refused = await rejectUnauthorizedBearer(request, env.FULFILLMENT_OPS_SECRET, env.FULFILLMENT_OPS_SECRET_NEXT);
+      const refused = await porteFondateur(request, env);
       if (refused) return refused;
       return handleRepereAudio(new URL(request.url).searchParams.get('ref') ?? '', env);
     }
     if (request.method === 'POST' && fp === '/fulfillment/supplier-contact') {
-      const refused = await rejectUnauthorizedBearer(request, env.FULFILLMENT_OPS_SECRET, env.FULFILLMENT_OPS_SECRET_NEXT);
+      const refused = await porteFondateur(request, env);
       if (refused) return refused;
       return handleSupplierContactSet(request, env);
     }
     if (request.method === 'GET' && fp === '/fulfillment/supplier-contacts') {
-      const refused = await rejectUnauthorizedBearer(request, env.FULFILLMENT_OPS_SECRET, env.FULFILLMENT_OPS_SECRET_NEXT);
+      const refused = await porteFondateur(request, env);
       if (refused) return refused;
       return handleSupplierContactsList(env);
     }
@@ -937,7 +951,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     // it is emphatically NOT readiness — canon readiness (B+I-06, photo +
     // sellerReadinessChallenge) gates custody and lives in fulfillment-service.
     if (request.method === 'POST' && fp === '/fulfillment/relance') {
-      const refused = await rejectUnauthorizedBearer(request, env.FULFILLMENT_OPS_SECRET, env.FULFILLMENT_OPS_SECRET_NEXT);
+      const refused = await porteFondateur(request, env);
       if (refused) return refused;
       return handleRelance(request, env);
     }
@@ -949,7 +963,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     // un-deliver what it delivered). The object bounds what a purge means;
     // this line bounds who may ask.
     if (request.method === 'POST' && fp === '/fulfillment/order/retirer') {
-      const refused = await rejectUnauthorizedBearer(request, env.FULFILLMENT_OPS_SECRET, env.FULFILLMENT_OPS_SECRET_NEXT);
+      const refused = await porteFondateur(request, env);
       if (refused) return refused;
       return handleOrderRetirer(request, env);
     }
@@ -957,14 +971,14 @@ async function handle(request: Request, env: Env): Promise<Response> {
     // credential alone, like the retire door above. The supplier's code opens
     // his own refusal, never this one; Shop+'s intake secret opens neither.
     if (request.method === 'POST' && fp === '/fulfillment/order/annuler') {
-      const refused = await rejectUnauthorizedBearer(request, env.FULFILLMENT_OPS_SECRET, env.FULFILLMENT_OPS_SECRET_NEXT);
+      const refused = await porteFondateur(request, env);
       if (refused) return refused;
       return handleOrderAnnuler(request, env);
     }
     // « Le coursier ne revient pas » — HIS credential alone, like the two
     // doors above: it clears what the supplier's own confirmed code wrote.
     if (request.method === 'POST' && fp === '/fulfillment/order/coursier-absent') {
-      const refused = await rejectUnauthorizedBearer(request, env.FULFILLMENT_OPS_SECRET, env.FULFILLMENT_OPS_SECRET_NEXT);
+      const refused = await porteFondateur(request, env);
       if (refused) return refused;
       return handleOrderCoursierAbsent(request, env);
     }
@@ -996,7 +1010,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     // the founder's read alone — the same credential and the same reasoning as
     // the paid-order book two routes above.
     if (request.method === 'GET' && fp === '/offers/inventaire') {
-      const refused = await rejectUnauthorizedBearer(request, env.FULFILLMENT_OPS_SECRET, env.FULFILLMENT_OPS_SECRET_NEXT);
+      const refused = await porteFondateur(request, env);
       if (refused) return refused;
       // CATALOGUE-PAGES-1 — `limit`/`cursor` ride through; none = the whole list, as before.
       return offerRouter.fetch(new Request(`https://do/offers/inventaire${new URL(request.url).search}`), env);
@@ -1009,7 +1023,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     // he watches, he edits nothing). The body is forwarded as-is: the router
     // owns `offerId`, the object owns `commandId`/`available`, one home each.
     if (request.method === 'POST' && fp === '/offers/stock') {
-      const refused = await rejectUnauthorizedBearer(request, env.FULFILLMENT_OPS_SECRET, env.FULFILLMENT_OPS_SECRET_NEXT);
+      const refused = await porteFondateur(request, env);
       if (refused) return refused;
       const raw = await request.text();
       const cmd = lireObjet(raw);
@@ -1036,7 +1050,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     // STOCK-VRAI-1 (F-03) — the count sheet's « N colis vendus attendent le
     // coursier », by the same join and the same rule the confirm act applies.
     if (request.method === 'GET' && fp === '/offers/stock/attente') {
-      const refused = await rejectUnauthorizedBearer(request, env.FULFILLMENT_OPS_SECRET, env.FULFILLMENT_OPS_SECRET_NEXT);
+      const refused = await porteFondateur(request, env);
       if (refused) return refused;
       const offerId = new URL(request.url).searchParams.get('offerId');
       if (offerId === null || offerId.trim() === '') return Response.json({ error: 'malformed', param: 'offerId' }, { status: 400 });
@@ -1054,7 +1068,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     // STOCK-VRAI-1 (F-12) — « Prolonger d'un an »: HIS key alone, like the
     // stock act (the audit's safest default: nobody else renews an offer).
     if (request.method === 'POST' && fp === '/offers/prolonger') {
-      const refused = await rejectUnauthorizedBearer(request, env.FULFILLMENT_OPS_SECRET, env.FULFILLMENT_OPS_SECRET_NEXT);
+      const refused = await porteFondateur(request, env);
       if (refused) return refused;
       return offerRouter.fetch(
         new Request('https://do/offers/prolonger', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: await request.text() }),
@@ -1062,17 +1076,17 @@ async function handle(request: Request, env: Env): Promise<Response> {
       );
     }
     if (request.method === 'GET' && fp === '/offers/journal') {
-      const refused = await rejectUnauthorizedBearer(request, env.FULFILLMENT_OPS_SECRET, env.FULFILLMENT_OPS_SECRET_NEXT);
+      const refused = await porteFondateur(request, env);
       if (refused) return refused;
       return offerRouter.fetch(new Request(`https://do/offers/journal${new URL(request.url).search}`), env);
     }
     if (request.method === 'GET' && fp === '/fulfillment/supplier-codes') {
-      const refused = await rejectUnauthorizedBearer(request, env.FULFILLMENT_OPS_SECRET, env.FULFILLMENT_OPS_SECRET_NEXT);
+      const refused = await porteFondateur(request, env);
       if (refused) return refused;
       return handleSupplierCodesList(env);
     }
     if (request.method === 'POST' && fp === '/fulfillment/supplier-code') {
-      const refused = await rejectUnauthorizedBearer(request, env.FULFILLMENT_OPS_SECRET, env.FULFILLMENT_OPS_SECRET_NEXT);
+      const refused = await porteFondateur(request, env);
       if (refused) return refused;
       return acteSurAcces(request, env, 'mint');
     }
@@ -1082,26 +1096,26 @@ async function handle(request: Request, env: Env): Promise<Response> {
      * credential like every other act on this screen.
      */
     if (request.method === 'POST' && fp === '/fulfillment/supplier/effacer') {
-      const refused = await rejectUnauthorizedBearer(request, env.FULFILLMENT_OPS_SECRET, env.FULFILLMENT_OPS_SECRET_NEXT);
+      const refused = await porteFondateur(request, env);
       if (refused) return refused;
       return effacerFournisseur(request, env);
     }
     if (request.method === 'POST' && fp === '/fulfillment/supplier-code/revoke') {
-      const refused = await rejectUnauthorizedBearer(request, env.FULFILLMENT_OPS_SECRET, env.FULFILLMENT_OPS_SECRET_NEXT);
+      const refused = await porteFondateur(request, env);
       if (refused) return refused;
       return acteSurAcces(request, env, 'revoke');
     }
     // CATALOGUE-PAGES-1 (F-05) — the rest of a cut's (or a re-mint's) product
     // walk, one page per call. HIS credential, like the act it continues.
     if (request.method === 'POST' && fp === '/fulfillment/supplier-acces/suite') {
-      const refused = await rejectUnauthorizedBearer(request, env.FULFILLMENT_OPS_SECRET, env.FULFILLMENT_OPS_SECRET_NEXT);
+      const refused = await porteFondateur(request, env);
       if (refused) return refused;
       return suiteAcces(request, env);
     }
     // CODE-REVU (founder ruling 2026-08-09): reread a code already given —
     // the same founder-only door as the mint it rereads.
     if (request.method === 'POST' && fp === '/fulfillment/supplier-code/reveal') {
-      const refused = await rejectUnauthorizedBearer(request, env.FULFILLMENT_OPS_SECRET, env.FULFILLMENT_OPS_SECRET_NEXT);
+      const refused = await porteFondateur(request, env);
       if (refused) return refused;
       return forwardOpsCodeAdmin(request, env, '/code/reveal');
     }
@@ -1175,7 +1189,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     // any dispatch or existence lookup, so the 401 is never an oracle; an unset
     // secret refuses every write.
     if (isWrite(request.method)) {
-      const refused = await rejectUnauthorizedBearer(request, env.FULFILLMENT_OPS_SECRET, env.FULFILLMENT_OPS_SECRET_NEXT);
+      const refused = await porteFondateur(request, env);
       if (refused) return refused;
     }
 
@@ -1243,7 +1257,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     // founder key before any dispatch (CLE-FONDATEUR-1: it used to open to the
     // retired shared key).
     if (request.method === 'GET' && pathname === '/offers') {
-      const refused = await rejectUnauthorizedBearer(request, env.FULFILLMENT_OPS_SECRET, env.FULFILLMENT_OPS_SECRET_NEXT);
+      const refused = await porteFondateur(request, env);
       if (refused) return refused;
       return offerRouter.fetch(request, env);
     }

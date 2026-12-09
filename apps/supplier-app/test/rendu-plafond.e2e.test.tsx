@@ -64,7 +64,7 @@ const NOM = bloc.name;
 const Miniflare = miniflareDuDepot();
 type Livre = InstanceType<typeof Miniflare>;
 
-const OPS = 'seam-ops-secret-plafond';
+const OPS = 'seam-ops-secret-plafond-kkkkkkkk';
 const FULFILL = 'seam-fulfillment-write-plafond';
 const SERA_INTAKE = 'seam-sera-intake-plafond';
 const T0 = '2026-12-02T08:00:00.000Z';

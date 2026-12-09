@@ -38,7 +38,7 @@ const COMPAT = ((): string => {
 })();
 
 // Every key is a sentinel too: none may ever reach a line.
-const OPS = 'sentinelle-cle-fondateur-7f3a';
+const OPS = 'sentinelle-cle-fondateur-7f3a-kk';
 const FULFILL = 'sentinelle-cle-intake-91c2';
 const SUPPLY_READ = 'sentinelle-cle-lecture-4b8e';
 const PROGRESS = 'sentinelle-cle-progres-2d6f';

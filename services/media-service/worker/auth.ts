@@ -1,4 +1,4 @@
-import { rejectUnauthorizedBearer, rejectUnauthorizedWriteAgainst } from '@boutik/service-auth';
+import { founderKey, rejectUnauthorizedBearer, rejectUnauthorizedWriteAgainst } from '@boutik/service-auth';
 
 /**
  * MEDIA-UPLOAD-ROUTE-1 — media-service's binding of THE shared write gate
@@ -54,12 +54,14 @@ export async function rejectUnauthorizedWrite(
 /** REVOKE gate — the founder-only secret. `null` iff authorised. The upload
  *  key answers the same identical 401 as no key at all: the compare is
  *  against MEDIA_REVOKE_SECRET (and its _NEXT) alone, so holding the upload credential
- *  reveals nothing about the revoke one. */
+ *  reveals nothing about the revoke one. Each value has the founder key's
+ *  floor (`founderKey`): one under 32 characters is no key at all, the same
+ *  401 as unset, and never reaches the compare. */
 export async function rejectUnauthorizedRevoke(
   request: Request,
   env: MediaWriteAuthEnv,
 ): Promise<Response | null> {
-  return rejectUnauthorizedWriteAgainst(request, env.MEDIA_REVOKE_SECRET, env.MEDIA_REVOKE_SECRET_NEXT);
+  return rejectUnauthorizedWriteAgainst(request, founderKey(env.MEDIA_REVOKE_SECRET), founderKey(env.MEDIA_REVOKE_SECRET_NEXT));
 }
 
 /** RESTAURATION gate — `Authorization: Bearer <RESTAURATION_CLE>`, constant-time,

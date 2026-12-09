@@ -84,7 +84,8 @@ export interface AlertesServicePort {
 }
 
 type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
-type Brut = { kind: 'ok'; body: unknown } | { kind: 'unreachable' } | { kind: 'bad_key' } | { kind: 'refused'; reason: string };
+/** One answer at Séra's alert door, before any reading of its body. */
+export type ReponseSera = { kind: 'ok'; body: unknown } | { kind: 'unreachable' } | { kind: 'bad_key' } | { kind: 'refused'; reason: string };
 
 const SCENARIOS: readonly string[] = [
   'ready_package_no_task',
@@ -107,34 +108,65 @@ function reasonOf(body: unknown): string {
   return texte((body as Record<string, unknown>)['reason']) ?? 'unknown';
 }
 
+/** One entry of Séra's list as this console reads it; null when it cannot be read. */
+export function alerteDe(brut: unknown): AlerteOuverte | null {
+  if (brut === null || typeof brut !== 'object') return null;
+  const a = brut as Record<string, unknown>;
+  const id = texte(a['id']);
+  const orderId = texte(a['orderId']);
+  const scenario = a['scenario'];
+  if (id === null || orderId === null || typeof scenario !== 'string' || !SCENARIOS.includes(scenario)) return null;
+  const ids = Array.isArray(a['orderIds']) ? a['orderIds'].filter((o): o is string => texte(o) !== null) : [];
+  const message = a['message'];
+  return {
+    id,
+    scenario: scenario as AlerteScenario,
+    orderId,
+    orderIds: ids.length > 1 ? ids : null,
+    depuis: texte(a['since']) ?? '',
+    detail: texte(a['detail']),
+    // Any other word keeps the alert, with no line about what it says.
+    ...(scenario === 'message_not_delivered' && typeof message === 'string' && MESSAGES.includes(message)
+      ? { message: message as AlerteMessage }
+      : {}),
+  };
+}
+
 /** The open alerts in Séra's order (oldest first), and whether any entry was skipped; null when the answer is not the list. */
 function alertesDe(body: unknown): { alertes: AlerteOuverte[]; entreesIllisibles: boolean } | null {
   const liste = body !== null && typeof body === 'object' ? (body as Record<string, unknown>)['alertes'] : undefined;
   if (!Array.isArray(liste)) return null;
   const alertes: AlerteOuverte[] = [];
   for (const brut of liste) {
-    if (brut === null || typeof brut !== 'object') continue;
-    const a = brut as Record<string, unknown>;
-    const id = texte(a['id']);
-    const orderId = texte(a['orderId']);
-    const scenario = a['scenario'];
-    if (id === null || orderId === null || typeof scenario !== 'string' || !SCENARIOS.includes(scenario)) continue;
-    const ids = Array.isArray(a['orderIds']) ? a['orderIds'].filter((o): o is string => texte(o) !== null) : [];
-    const message = a['message'];
-    alertes.push({
-      id,
-      scenario: scenario as AlerteScenario,
-      orderId,
-      orderIds: ids.length > 1 ? ids : null,
-      depuis: texte(a['since']) ?? '',
-      detail: texte(a['detail']),
-      // Any other word keeps the alert, with no line about what it says.
-      ...(scenario === 'message_not_delivered' && typeof message === 'string' && MESSAGES.includes(message)
-        ? { message: message as AlerteMessage }
-        : {}),
-    });
+    const a = alerteDe(brut);
+    if (a !== null) alertes.push(a);
   }
   return { alertes, entreesIllisibles: alertes.length < liste.length };
+}
+
+/**
+ * One ask at Séra's key-gated door: the key rides the Authorization header
+ * and nowhere else, within the Coursiers zone's time limit. 401/403 is a
+ * refused key; any other refusal keeps Séra's reason word.
+ */
+export async function appelSera(
+  base: string,
+  cle: string,
+  path: string,
+  init: RequestInit,
+  fetchFn: FetchFn = globalThis.fetch,
+  timeoutMs: number = COURSIERS_TIMEOUT_MS,
+): Promise<ReponseSera> {
+  let res: Response;
+  try {
+    res = await fetchBorne(`${base.replace(/\/+$/, '')}${path}`, { ...init, headers: { Authorization: `Bearer ${cle}`, 'Content-Type': 'application/json' } }, timeoutMs, fetchFn);
+  } catch {
+    return { kind: 'unreachable' };
+  }
+  if (res.status === 401 || res.status === 403) return { kind: 'bad_key' };
+  const body: unknown = await res.json().catch(() => null);
+  if (!res.ok) return { kind: 'refused', reason: reasonOf(body) };
+  return { kind: 'ok', body };
 }
 
 export function httpAlertesService(
@@ -143,21 +175,7 @@ export function httpAlertesService(
   fetchFn: FetchFn = globalThis.fetch,
   timeoutMs: number = COURSIERS_TIMEOUT_MS,
 ): AlertesServicePort {
-  const root = base.replace(/\/+$/, '');
-
-  async function call(path: string, init: RequestInit): Promise<Brut> {
-    let res: Response;
-    try {
-      // The key rides the Authorization header and nowhere else.
-      res = await fetchBorne(`${root}${path}`, { ...init, headers: { Authorization: `Bearer ${cle}`, 'Content-Type': 'application/json' } }, timeoutMs, fetchFn);
-    } catch {
-      return { kind: 'unreachable' };
-    }
-    if (res.status === 401 || res.status === 403) return { kind: 'bad_key' };
-    const body: unknown = await res.json().catch(() => null);
-    if (!res.ok) return { kind: 'refused', reason: reasonOf(body) };
-    return { kind: 'ok', body };
-  }
+  const call = (path: string, init: RequestInit): Promise<ReponseSera> => appelSera(base, cle, path, init, fetchFn, timeoutMs);
 
   return {
     async lire() {

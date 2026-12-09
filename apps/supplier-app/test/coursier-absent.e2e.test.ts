@@ -70,7 +70,7 @@ function compatDe(bundle: string, nom: string): { compatibilityDate: string; com
   return { compatibilityDate: date[1]!, compatibilityFlags: flags === null ? [] : [...flags[1]!.matchAll(/"([^"]+)"/g)].map((m) => m[1]!) };
 }
 
-const OPS = 'test-seam-ops-secret-absent';
+const OPS = 'test-seam-ops-secret-absent-kkkk';
 const INTAKE = 'test-seam-fulfillment-write-absent';
 const SERA_OPS = 'test-seam-sera-ops-absent';
 const SERA_INTAKE = 'test-seam-sera-intake-absent';

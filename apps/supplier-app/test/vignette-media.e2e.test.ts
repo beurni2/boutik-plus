@@ -241,7 +241,7 @@ describe('VIGNETTE-MEDIA — the 54 px row stops pulling the whole photograph', 
     it('a revoked photograph takes its vignette with it — no 320 px copy survives a takedown', async () => {
       const dir = mkdtempSync(join(tmpdir(), 'vignette-revoke-'));
       dirs.push(dir);
-      const REVOKE = 'test-media-revoke-vignette';
+      const REVOKE = 'test-media-revoke-vignette-kkkkk';
       const mf = new Miniflare!({
         modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(MEDIA_BUNDLE, 'utf8') }],
         compatibilityDate: MEDIA_COMPAT,

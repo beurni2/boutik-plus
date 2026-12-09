@@ -4,7 +4,7 @@ import { resolveMediaStore, type R2BucketLike, type R2RangeLike } from '../src/m
 import { CORBEILLE_PREFIX, ProductMediaService, THUMB_WRITE_WINDOW_MS, thumbKeyFor } from '../src/media.js';
 import { CORBEILLE_JOURS_MS, effacerLaCorbeille, lireBilan, noterBilan, ramenerDeLaCorbeille, regarderLaCorbeille } from '../src/corbeille.js';
 import { rejectUnauthorizedRestauration, rejectUnauthorizedRevoke, rejectUnauthorizedWrite, type MediaWriteAuthEnv } from './auth.js';
-import { admis, refusLimite, type Limiteur } from './limite.js';
+import { admis, admisFondateur, refusLimite, type Limiteur } from './limite.js';
 
 /**
  * BOUTIK-MEDIA-1 — THE MEDIA READ ROUTE, `GET /media/{token}`.
@@ -57,8 +57,9 @@ import { admis, refusLimite, type Limiteur } from './limite.js';
 
 export interface MediaWorkerEnv {
   BUCKET?: R2BucketLike;
-  /** PLAFONDS-PORTES-1 — the ceiling on the upload doors (wrangler.toml
-   *  `[[ratelimits]]`). UNSET ⇒ the doors stay open (worker/limite.ts). */
+  /** PLAFONDS-PORTES-1 — the ceiling on the upload doors, and, on a count of
+   *  its own, on the founder's removal door (wrangler.toml `[[ratelimits]]`).
+   *  UNSET ⇒ the doors stay open (worker/limite.ts). */
   LIMITE_TELEVERSEMENTS?: Limiteur;
 }
 
@@ -906,7 +907,10 @@ async function handle(request: Request, env: MediaWorkerEnv & MediaWriteAuthEnv,
     // MEDIA_REVOKE_SECRET, and the upload key (which ships in app bundles)
     // opens nothing here. Gate before any dispatch or storage touch, one
     // identical 401 — the standing laws, per capability now.
+    // His count first (worker/limite.ts): every removal ask from one address,
+    // right key, wrong key or none — past the ceiling, 429 before any compare.
     if (request.method === 'POST' && pathname === REVOKE_PATH) {
+      if (!(await admisFondateur(env.LIMITE_TELEVERSEMENTS, request))) return refusLimite();
       const denied = await rejectUnauthorizedRevoke(request, env);
       if (denied) return denied;
       return handleMediaRevoke(request, env);

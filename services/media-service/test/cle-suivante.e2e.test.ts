@@ -37,7 +37,7 @@ type NomCle = 'ecriture' | 'retrait';
 
 const CLES: Record<NomCle, { readonly env: string; readonly ancienne: string; readonly nouvelle: string }> = {
   ecriture: { env: 'MEDIA_WRITE_SECRET', ancienne: 'test-ecriture-ancienne-b11', nouvelle: 'test-ecriture-nouvelle-b11' },
-  retrait: { env: 'MEDIA_REVOKE_SECRET', ancienne: 'test-retrait-ancienne-b11', nouvelle: 'test-retrait-nouvelle-b11' },
+  retrait: { env: 'MEDIA_REVOKE_SECRET', ancienne: 'test-retrait-ancienne-b11-kkkkkk', nouvelle: 'test-retrait-nouvelle-b11-kkkkkk' },
 };
 
 interface Porte {

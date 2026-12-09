@@ -8,6 +8,7 @@ import { Miniflare } from 'miniflare';
 import { unstable_readConfig } from 'wrangler';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
+import { PORTES_FONDATEUR } from './portes-fondateur.js';
 import { portePret } from './sera-pret.js';
 
 /**
@@ -27,8 +28,12 @@ import { portePret } from './sera-pret.js';
  *     door never hears a pickup or return check — asked of the books, never
  *     of the answer alone;
  *   · another address is served in the same minute; an IPv6 caller is one
- *     caller per /64;
- *   · the founder's doors and the machine doors are never counted;
+ *     caller per /48;
+ *   · every ask on the founder's key doors — right key, wrong key or none —
+ *     is counted per address on HIS OWN count, at the same ceiling: past it
+ *     each of his doors answers 429 and the book hears nothing; her count and
+ *     his never spend each other;
+ *   · the machine doors are never counted;
  *   · with no binding at all, every door stays open (fail open, by law).
  *
  * MINIFLARE'S LIMITER IS A FIXED WINDOW aligned on the wall clock (its
@@ -45,7 +50,7 @@ import { portePret } from './sera-pret.js';
 
 const SCRIPT = 'dist/worker/worker.mjs';
 const TOML = fileURLToPath(new URL('../wrangler.toml', import.meta.url));
-const OPS = 'test-ops-plafond-0025';
+const OPS = 'test-ops-plafond-0025-kkkkkkkkkk';
 const INTAKE = 'test-intake-plafond-0025';
 const SUPPLY = 'test-supply-plafond-0025';
 const SERA = 'test-sera-plafond-0025';
@@ -73,7 +78,14 @@ const CONTROLE = '203.0.113.40';
 const TOUT = '203.0.113.70';
 const V6_A = '2001:db8:7:7::1';
 const V6_B = '2001:db8:7:7:ffff::2';
-const V6_AUTRE = '2001:db8:7:8::1';
+/** Another /64 of the same /48: the same caller. */
+const V6_AUTRE_64 = '2001:db8:7:8::1';
+/** The next /48: another caller. */
+const V6_AUTRE = '2001:db8:8:7::1';
+const FONDATEUR_FAUX = '203.0.113.80';
+const FONDATEUR_BON = '203.0.113.81';
+const FONDATEUR_AILLEURS = '198.51.100.81';
+const FAUSSE = 'test-ops-plafond-fausse-0025-b36-padding';
 
 const config = unstable_readConfig({ config: TOML });
 const bloc = (config.ratelimits ?? []).find((r) => r.namespace_id === '2001');
@@ -227,9 +239,13 @@ async function semer(m: Miniflare): Promise<string> {
   return admis.code;
 }
 
+/** An address of its own for each of the suite's own founder reads, so they never spend a walk's count. */
+let lecteurs = 0;
+const lecteur = (): string => `192.0.2.${String(100 + (lecteurs += 1))}`;
+
 /** The founder's board read: the ledger's own word on each order's marks. */
 async function marques(orderId: string): Promise<Record<string, unknown>> {
-  const b = await appel(mf, SEMIS, 'GET', '/fulfillment/orders', { bearer: OPS });
+  const b = await appel(mf, lecteur(), 'GET', '/fulfillment/orders', { bearer: OPS });
   const row = (b.json['orders'] as Record<string, unknown>[] | undefined)?.find((o) => o['orderId'] === orderId);
   if (row === undefined) throw new Error(`the board does not list ${orderId}: ${JSON.stringify(b)}`);
   return (row['fulfillment'] as Record<string, unknown> | undefined) ?? {};
@@ -337,17 +353,18 @@ describe('PLAFONDS-PORTES-1 — the supplier doors meet one ceiling per address,
     expect(statuts).toEqual([...Array<number>(PLAFOND).fill(401), ...Array<number>(6).fill(429)]);
   }, LIMITE);
 
-  it('an IPv6 caller is one caller per /64: a second address of the same /64 shares the count; the next /64 does not', async () => {
+  it('an IPv6 caller is one caller per /48: another address of the same /64, and another /64 of the same /48, share the count; the next /48 does not', async () => {
     const debut = await fenetreFraiche();
     const premier: number[] = [];
     for (let i = 0; i < PLAFOND; i += 1) premier.push((await appel(mf, V6_A, 'GET', '/fulfillment/mine', { bearer: code })).status);
     const memeBloc = (await appel(mf, V6_B, 'GET', '/fulfillment/mine', { bearer: code })).status;
+    const autre64 = (await appel(mf, V6_AUTRE_64, 'GET', '/fulfillment/mine', { bearer: code })).status;
     const autreBloc = (await appel(mf, V6_AUTRE, 'GET', '/fulfillment/mine', { bearer: code })).status;
     expect(fenetre(), 'the walk crossed a minute boundary').toBe(debut);
-    expect({ premier, memeBloc, autreBloc }).toEqual({ premier: Array<number>(PLAFOND).fill(200), memeBloc: 429, autreBloc: 200 });
+    expect({ premier, memeBloc, autre64, autreBloc }).toEqual({ premier: Array<number>(PLAFOND).fill(200), memeBloc: 429, autre64: 429, autreBloc: 200 });
   }, LIMITE);
 
-  it('from an address past the ceiling, the founder’s doors and the machine doors answer as before — never counted', async () => {
+  it('from an address past her ceiling, the founder’s doors and the machine doors answer as before — her count is not his, and the machine doors are never counted', async () => {
     const debut = await fenetreFraiche();
     for (let i = 0; i < PLAFOND; i += 1) await appel(mf, CONTROLE, 'GET', '/fulfillment/mine', { bearer: code });
     const epuise = (await appel(mf, CONTROLE, 'GET', '/fulfillment/mine', { bearer: code })).status;
@@ -391,18 +408,25 @@ describe('PLAFONDS-PORTES-1 — the supplier doors meet one ceiling per address,
     const epuise = (await appel(mf, TOUT, 'GET', '/fulfillment/mine', { bearer: code })).status;
 
     // No credential and no body: every door answers with its own first word.
-    // The fresh side asks from its own /64 each time, so nothing it asks is ever counted twice.
+    // The fresh side asks from its own /48 each time, so nothing it asks is ever counted twice.
+    // The spent side asks each route from an address of its own, spent on HER count first:
+    // the founder's doors keep their own count, which one address walking every route would spend.
     const depuisEpuisee: Record<string, number> = {};
     const depuisNeuve: Record<string, number> = {};
+    const depensees: number[] = [];
     let n = 0;
     for (const chemin of routes) {
       for (const methode of ['GET', 'POST']) {
         n += 1;
-        depuisEpuisee[`${methode} ${chemin}`] = (await appel(mf, TOUT, methode, chemin)).status;
-        depuisNeuve[`${methode} ${chemin}`] = (await appel(mf, `2001:db8:a:${n.toString(16)}::1`, methode, chemin)).status;
+        const epuisee = `2001:db8:${(0xb00 + n).toString(16)}::1`;
+        for (let i = 0; i < PLAFOND; i += 1) await appel(mf, epuisee, 'GET', '/fulfillment/mine', { bearer: code });
+        depensees.push((await appel(mf, epuisee, 'GET', '/fulfillment/mine', { bearer: code })).status);
+        depuisEpuisee[`${methode} ${chemin}`] = (await appel(mf, epuisee, methode, chemin)).status;
+        depuisNeuve[`${methode} ${chemin}`] = (await appel(mf, `2001:db8:${(0xa00 + n).toString(16)}::1`, methode, chemin)).status;
       }
     }
     expect(fenetre(), 'the walk crossed a minute boundary').toBe(debut);
+    expect(new Set(depensees), 'a spent-side address was not past her ceiling').toEqual(new Set([429]));
 
     const horsHuit = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).filter(([k]) => !HUIT_PORTES.includes(k)));
     expect(Object.values(horsHuit(depuisNeuve)), 'a fresh address was refused: the baseline would prove nothing').not.toContain(429);
@@ -414,6 +438,64 @@ describe('PLAFONDS-PORTES-1 — the supplier doors meet one ceiling per address,
       epuise: 429,
       refusees: [...HUIT_PORTES].sort(),
       autres: horsHuit(depuisNeuve),
+    });
+  }, LIMITE);
+
+  it('every ask on his key’s doors is counted per address, wrong key or right: past the ceiling his right key meets 429 too, and the book gives no number', async () => {
+    /** The book's own list of the numbers it has given. */
+    const numeros = async (): Promise<string[]> => {
+      const r = await appel(mf, lecteur(), 'GET', '/fulfillment/supplier-codes', { bearer: OPS });
+      if (r.status !== 200) throw new Error(`supplier codes: ${JSON.stringify(r)}`);
+      return ((r.json['codes'] ?? []) as { supplierId: string }[]).map((c) => c.supplierId).sort();
+    };
+    const avant = await numeros();
+    const debut = await fenetreFraiche();
+    const faux: number[] = [];
+    for (let i = 0; i < PLAFOND; i += 1) faux.push((await appel(mf, FONDATEUR_FAUX, 'GET', '/fulfillment/orders', { bearer: FAUSSE })).status);
+    const fauxPuisBon = vu(await appel(mf, FONDATEUR_FAUX, 'GET', '/fulfillment/orders', { bearer: OPS }));
+
+    const bon: number[] = [];
+    for (let i = 0; i < PLAFOND; i += 1) bon.push((await appel(mf, FONDATEUR_BON, 'GET', '/fulfillment/supplier-codes', { bearer: OPS })).status);
+    const admission = vu(await appel(mf, FONDATEUR_BON, 'POST', '/fulfillment/supplier-code', { bearer: OPS, body: { nom: 'Mariam Kaboré' } }));
+    const bonPuisFaux = vu(await appel(mf, FONDATEUR_BON, 'GET', '/fulfillment/orders', { bearer: FAUSSE }));
+    // Her count is not his: her doors still answer her from his spent address.
+    const sesPortes = (await appel(mf, FONDATEUR_BON, 'GET', '/fulfillment/mine', { bearer: code })).status;
+    const ailleurs = (await appel(mf, FONDATEUR_AILLEURS, 'GET', '/fulfillment/orders', { bearer: OPS })).status;
+    const apres = await numeros();
+
+    expect(fenetre(), 'the walk crossed a minute boundary').toBe(debut);
+    expect(avant.length, 'the book read before the walk is empty: it would prove nothing').toBeGreaterThan(0);
+    expect({ faux, fauxPuisBon, bon, admission, bonPuisFaux, sesPortes, ailleurs, apres }).toEqual({
+      faux: Array<number>(PLAFOND).fill(401),
+      fauxPuisBon: REFUS,
+      bon: Array<number>(PLAFOND).fill(200),
+      admission: REFUS,
+      bonPuisFaux: REFUS,
+      sesPortes: 200,
+      ailleurs: 200,
+      // the book's own word: the admission asked past the ceiling gave no number
+      apres: avant,
+    });
+  }, LIMITE);
+
+  it('past his count, EVERY door his key opens answers 429 with his right key; from a fresh address each answers its own word', async () => {
+    const debut = await fenetreFraiche();
+    const epuisee = '203.0.113.82';
+    for (let i = 0; i < PLAFOND; i += 1) await appel(mf, epuisee, 'GET', '/fulfillment/orders', { bearer: FAUSSE });
+    const depuisEpuisee: Record<string, unknown> = {};
+    const depuisNeuve: Record<string, number> = {};
+    let n = 0;
+    for (const porte of PORTES_FONDATEUR) {
+      const [methode, chemin] = porte.split(' ') as [string, string];
+      n += 1;
+      depuisEpuisee[porte] = vu(await appel(mf, epuisee, methode, chemin, { bearer: OPS }));
+      // A wrong key on the fresh side: each door's own refusal, and nothing in the book moves.
+      depuisNeuve[porte] = (await appel(mf, `2001:db8:${(0xc00 + n).toString(16)}::1`, methode, chemin, { bearer: FAUSSE })).status;
+    }
+    expect(fenetre(), 'the walk crossed a minute boundary').toBe(debut);
+    expect({ depuisEpuisee, depuisNeuve }).toEqual({
+      depuisEpuisee: Object.fromEntries(PORTES_FONDATEUR.map((p) => [p, REFUS])),
+      depuisNeuve: Object.fromEntries(PORTES_FONDATEUR.map((p) => [p, 401])),
     });
   }, LIMITE);
 });
