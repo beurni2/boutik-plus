@@ -24,8 +24,15 @@ import { basename, join } from 'node:path';
  *      checkout of this commit (actions/checkout, its `with:` holding only
  *      fetch-depth or persist-credentials) and then the guard — an action
  *      before it is refused as much as a run: step; the guard step itself
- *      carries no `if:` (which could skip it) and no `continue-on-error:`
- *      (which could ignore its refusal) — except an app publish
+ *      carries no `if:` (which could skip it), no `continue-on-error:`
+ *      (which could ignore its refusal), and nothing but its name, its run:
+ *      and an env: holding GH_TOKEN only (a `shell:` could run something in
+ *      its place, an env key like BASH_ENV runs a file before it); and no
+ *      step after it whose run: deploys or writes to Cloudflare carries
+ *      always(), failure() or cancelled() in its `if:`, which would run it
+ *      after the guard refused. Its limit: the guard step's own keys are
+ *      read, not env: or defaults: set for its whole job or workflow, and
+ *      an action's own work is not read — except an app publish
  *      (rule 7, which starts with its own decision) and the one rollback
  *      workflow (rule 8), by name. The rewinds (CONFIG.rewinds) run the guard
  *      as `bash scripts/deploy-only-main.sh --rewind`, which skips the
@@ -52,9 +59,12 @@ import { basename, join } from 'node:path';
  *      version Cloudflare already holds. What it may run is LISTED
  *      (CONFIG.rollbackAllows): those actions, those pnpm and wrangler
  *      commands, Cloudflare's API through `cf` with GET, or POST to a Worker's
- *      deployments or a page's rollback, and curl outside `cf` only as a plain
- *      GET. Anything else is refused. Its limit: commands are read as written;
- *      a verb assembled at run time is beyond it;
+ *      deployments or a page's rollback, curl outside `cf` only as a plain GET
+ *      (its options read as curl reads them, glued or bundled), and gh only
+ *      as a reading `gh api`. Its limit: it judges those actions and those
+ *      five programs, as written; any other program that can reach the
+ *      network (wget, node, python) is not read, and neither is a verb
+ *      assembled at run time;
  *   9. ONE QUEUE PER SERVICE (CONFIG.queues): a service's release, its rewind
  *      and the rollback (grouped by the service it is asked for) share one
  *      concurrency group, so no two act on one service at once; the
@@ -404,10 +414,10 @@ function stepKeys(step) {
   }
   return keys;
 }
-/** The keys under a step's `with:`. */
-function withKeys(step) {
+/** The keys under a step's own `with:` or `env:` block. */
+function keysUnder(step, key) {
   const item = indentOf(step[0]);
-  const at = step.findIndex((l, i) => i > 0 && indentOf(l) === item + 2 && /^\s*with:\s*$/.test(l));
+  const at = step.findIndex((l, i) => (i === 0 ? new RegExp(`^\\s*-\\s+${key}:\\s*$`) : new RegExp(`^\\s*${key}:\\s*$`)).test(l) && (i === 0 || indentOf(l) === item + 2));
   if (at < 0) return [];
   const keys = [];
   for (const l of step.slice(at + 1)) {
@@ -417,6 +427,23 @@ function withKeys(step) {
     if (m && indentOf(l) === item + 4) keys.push(m[1]);
   }
   return keys;
+}
+const withKeys = (step) => keysUnder(step, 'with');
+/** A step's own `if:`, with the lines that continue it (a block or a folded value). */
+function stepIf(step) {
+  const item = indentOf(step[0]);
+  for (const [i, l] of step.entries()) {
+    if (i > 0 && indentOf(l) !== item + 2) continue;
+    const m = l.match(i === 0 ? /^\s*-\s+if:(.*)$/ : /^\s*if:(.*)$/);
+    if (!m) continue;
+    const out = [m[1]];
+    for (const x of step.slice(i + 1)) {
+      if (x.trim() !== '' && indentOf(x) <= item + 2) break;
+      out.push(x);
+    }
+    return out.join(' ').replace(/\s+/g, ' ').trim();
+  }
+  return null;
 }
 /** A step's whole `run:` script, one entry per line (a one-line run is one entry). */
 function runScriptOf(step) {
@@ -455,6 +482,15 @@ function guardNotFirst(job, want) {
   for (const key of ['if', 'continue-on-error']) {
     if (stepKeys(steps[at]).includes(key)) return `the guard step carries ${key}: (it must always run, and its refusal must stop the job)`;
   }
+  // Nothing else on it: a `shell:` could run something in its place, and an
+  // env key such as BASH_ENV runs a file before it. Its env holds GH_TOKEN only.
+  for (const key of stepKeys(steps[at])) {
+    if (!['name', 'env', 'run'].includes(key)) return `the guard step carries ${key}: (only name, run and an env: holding GH_TOKEN)`;
+  }
+  if ((stepKey(steps[at], 'env') ?? '') !== '') return `the guard step's env: is written on one line (one key per line, GH_TOKEN only)`;
+  for (const key of keysUnder(steps[at], 'env')) {
+    if (key !== 'GH_TOKEN') return `the guard step's env: sets ${key} (GH_TOKEN only)`;
+  }
   for (const [i, st] of steps.slice(0, at).entries()) {
     const uses = stepKey(st, 'uses') ?? '';
     const label = stepKey(st, 'name') ?? (uses || runScriptOf(st)[0] || st[0].trim());
@@ -466,6 +502,84 @@ function guardNotFirst(job, want) {
     if (extra.length > 0) return `the checkout before the guard carries ${extra.join(', ')}: (only uses, name and with:)`;
     const withExtra = withKeys(st).filter((k) => !CONFIG.checkoutWith.includes(k));
     if (withExtra.length > 0) return `the checkout before the guard carries with: ${withExtra.join(', ')} (only ${CONFIG.checkoutWith.join(', ')})`;
+  }
+  return null;
+}
+
+/**
+ * A WRITE AFTER THE GUARD RUNS ONLY IF THE GUARD PASSED. A step's `if:` with
+ * always(), failure() or cancelled() runs it after a failed step — the guard's
+ * refusal included. So after the guard, no step whose run: deploys or writes
+ * to Cloudflare carries one: wrangler deploy, versions deploy, secret put or
+ * pages deploy (bare, through pnpm or npx), or a `cf` call other than GET. The
+ * steps that only read, or take the rewind key off, keep their always().
+ * ITS LIMIT: it reads run: lines as written; an action's own work, and a
+ * write any other way (curl, a script in another language), are not read.
+ */
+function writesPastGuard(job, want) {
+  const steps = stepsOf(job);
+  const at = steps.findIndex((st) => runScriptOf(st).length === 1 && runScriptOf(st)[0] === want);
+  if (at < 0) return [];
+  const out = [];
+  for (const st of steps.slice(at + 1)) {
+    const cond = stepIf(st);
+    if (cond === null || !/\b(?:always|failure|cancelled)\s*\(/i.test(cond)) continue;
+    const lines = runScriptOf(st).filter((l) => !/^\s*#/.test(l));
+    const writes = lines.some((l) => /\bwrangler(?:\s+\S+)*?\s+(?:deploy|secret\s+put)\b/.test(l) || /(?:^|[\s;|&($`])cf\s+["']?(?!GET\b)[A-Za-z]+/.test(l));
+    if (writes) out.push(`step « ${stepKey(st, 'name') ?? runScriptOf(st)[0] ?? st[0].trim()} » writes with if: ${cond} (a write after the guard runs only when the guard passed: no always(), failure() or cancelled())`);
+  }
+  return out;
+}
+
+/** Each word of a command line, its quotes taken off. */
+const words = (args) => (Array.isArray(args) ? args : args.trim().split(/\s+/)).map((w) => w.replace(/^["']|["']$/g, '')).filter(Boolean);
+
+/**
+ * The option by which a curl call sends — a verb, a body, a form, a file, or a
+ * file of options — or null for a plain GET. Short options are read the way
+ * curl reads them: glued to their value (-XDELETE) or bundled (-sSXDELETE),
+ * a bundle ending at the first option that takes a value.
+ */
+const CURL_SENDS = 'XdFTK';
+const CURL_TAKES_VALUE = 'AbcCDeEHmoPQrtuUwxyYz';
+function curlSends(args) {
+  for (const w of words(args)) {
+    if (/^--(?:request|data[\w-]*|form[\w-]*|upload-file|json|config)(?:=|$)/.test(w)) return w;
+    if (!/^-[^-]/.test(w)) continue;
+    for (const c of w.slice(1)) {
+      if (CURL_SENDS.includes(c)) return w;
+      if (CURL_TAKES_VALUE.includes(c)) break;
+    }
+  }
+  return null;
+}
+
+/**
+ * The option by which `gh api` writes — a verb other than GET (-X, --method,
+ * glued or not), or fields or a body (-f, -F, --field, --raw-field, --input),
+ * which make it POST — or null when it only reads.
+ */
+function ghApiWrites(args) {
+  const ws = words(args);
+  for (const [i, w] of ws.entries()) {
+    const long = w.match(/^--method(?:=(.*))?$/);
+    if (long) {
+      const verb = long[1] ?? ws[i + 1] ?? '';
+      if (verb.toUpperCase() !== 'GET') return long[1] === undefined ? `${w} ${verb}` : w;
+      continue;
+    }
+    if (/^--(?:field|raw-field|input)(?:=|$)/.test(w)) return w;
+    if (!/^-[^-]/.test(w)) continue;
+    for (const [j, c] of [...w.slice(1)].entries()) {
+      if (c === 'X') {
+        const glued = w.slice(j + 2);
+        const verb = glued || (ws[i + 1] ?? '');
+        if (verb.toUpperCase() !== 'GET') return glued ? w : `${w} ${verb}`;
+        break;
+      }
+      if (c === 'f' || c === 'F') return w;
+      if ('Hpqt'.includes(c)) break;
+    }
   }
   return null;
 }
@@ -533,6 +647,7 @@ for (const file of files) {
     for (const job of jobs) {
       const why = guardNotFirst(job, want);
       if (why !== null) refused.push(`${file} job ${job.name} deploys but ${why}`);
+      for (const w of writesPastGuard(job, want)) refused.push(`${file} job ${job.name} deploys but ${w}`);
     }
   }
   // The rewind's guard skips the newest-run question: only the rewinds may ask it that way.
@@ -657,10 +772,11 @@ for (const file of files) {
       for (const c of choices.filter((x) => !releases.includes(x))) refused.push(`${file} is the rollback and offers « ${c} », which no release queues in (the release queues: ${releases.join(', ')})`);
       for (const q of releases.filter((x) => !choices.includes(x))) refused.push(`${file} is the rollback and does not offer « ${q} », a release queue (its service choices are the release queues)`);
     }
-    // WHAT IT MAY DO, listed: anything not on the list is refused, so a new
-    // way to change the live service cannot slip past a list of what not to do.
-    // ITS LIMIT: it reads commands as written; a verb assembled at run time
-    // (eval, a variable holding it, a script in another language) is beyond it.
+    // WHAT IT MAY DO, listed for the actions, pnpm, wrangler, cf, curl and gh:
+    // for those, anything not on the list is refused.
+    // ITS LIMIT: it judges only those, as written. Another program that can
+    // reach the network (wget, node, python), and a verb assembled at run time
+    // (eval, a variable holding it), are beyond it.
     const allow = CONFIG.rollbackAllows;
     if (allow) {
       for (const job of jobs) {
@@ -700,8 +816,17 @@ for (const file of files) {
               const ok = method === 'GET' || (method === 'POST' && allow.cfPost.some((re) => new RegExp(re).test(path)));
               if (!ok) refused.push(`${file} is the rollback and calls Cloudflare with ${method} ${path} (only GET, or POST to a Worker's deployments or a page's rollback)`);
             }
-            for (const m of l.matchAll(/(?:^|[\s;|&($])curl\s([^|;&)]*)/g)) {
-              if (/(?:^|\s)(?:-X|--request|-d|--data[\w-]*|-F|--form[\w-]*|-T|--upload-file|--json)(?:\s|=|$)/.test(m[1])) refused.push(`${file} is the rollback and sends with curl outside cf (only a plain GET)`);
+            for (const m of l.matchAll(/(?:^|[\s;|&($`])curl\s([^|;&)]*)/g)) {
+              const opt = curlSends(m[1]);
+              if (opt !== null) refused.push(`${file} is the rollback and sends with curl outside cf (${opt}): only a plain GET`);
+            }
+            for (const m of l.matchAll(/(?:^|[\s;|&($`])gh\s+([^|;&)]*)/g)) {
+              const [sub, ...rest] = m[1].trim().split(/\s+/);
+              if (sub !== 'api') refused.push(`${file} is the rollback and runs gh ${sub} (only gh api, reading)`);
+              else {
+                const opt = ghApiWrites(rest);
+                if (opt !== null) refused.push(`${file} is the rollback and writes through gh api (${opt}): it may only read`);
+              }
             }
           }
         }
