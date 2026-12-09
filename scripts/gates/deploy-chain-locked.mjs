@@ -27,11 +27,16 @@ import { basename, join } from 'node:path';
  *      carries no `if:` (which could skip it), no `continue-on-error:`
  *      (which could ignore its refusal), and nothing but its name, its run:
  *      and an env: holding GH_TOKEN only (a `shell:` could run something in
- *      its place, an env key like BASH_ENV runs a file before it); neither
- *      the workflow nor the job sets `defaults:` (a default shell or folder
- *      would run the guard otherwise than as written); and a step after it
- *      that can run past a refusal (always(), failure() or cancelled()
- *      anywhere in it) may only list the keys or take one off — no action,
+ *      its place, an env key like BASH_ENV runs a file before it); its run:
+ *      is one inline line that nothing continues (a more-indented next line
+ *      would make it « guard || true »); neither the workflow nor the job
+ *      sets `defaults:`, and the job runs in no `container:` (a default
+ *      shell or folder, or an image's own shell and env, would run the guard
+ *      otherwise than as written); and a step after it that can run past a
+ *      refusal (always(), failure(), cancelled() or success() anywhere in it,
+ *      unless its own if: is success() alone, or success() && X where X
+ *      names no status function and holds no ||) may only list the keys or
+ *      take one off — no action,
  *      wrangler in any form only for secret list, versions secret list or
  *      secret delete, pnpm only as `exec wrangler`, no shell, interpreter,
  *      package runner or network tool, no ./… and no script file. Its limit:
@@ -476,6 +481,11 @@ function guardNotFirst(job, want) {
     if (!['name', 'env', 'run'].includes(key)) return `the guard step carries ${key}: (only name, run and an env: holding GH_TOKEN)`;
   }
   if ((stepKey(steps[at], 'env') ?? '') !== '') return `the guard step's env: is written on one line (one key per line, GH_TOKEN only)`;
+  // Read whole: a more-indented line after its run: continues the value (« guard || true » is what the runner runs).
+  const item = indentOf(steps[at][0]);
+  const runAt = steps[at].findIndex((l, i) => (i === 0 ? /^\s*-\s+run:/ : /^\s*run:/).test(l) && (i === 0 || indentOf(l) === item + 2));
+  const next = steps[at].slice(runAt + 1).find((l) => l.trim() !== '');
+  if (next !== undefined && indentOf(next) > item + 2) return `the guard step's run: goes on past its line (« ${next.trim()} »): the guard is read whole, on one line`;
   for (const key of keysUnder(steps[at], 'env')) {
     if (key !== 'GH_TOKEN') return `the guard step's env: sets ${key} (GH_TOKEN only)`;
   }
@@ -496,9 +506,11 @@ function guardNotFirst(job, want) {
 
 /**
  * A STEP THAT CAN RUN PAST A REFUSAL MAY ONLY LIST THE KEYS OR TAKE ONE OFF.
- * always(), failure() or cancelled() anywhere in a step after the guard — any
- * letter case, a quoted 'if', a folded or block if:, a one-line {…} step —
- * runs it after a failed step, the guard's refusal included. Such a step is
+ * always(), failure(), cancelled() or success() anywhere in a step after the
+ * guard — any letter case, a quoted 'if', a folded or block if:, a one-line
+ * {…} step — can run it after a failed step, the guard's refusal included
+ * (!success(), success() || true). The one exception is an own if: that is
+ * success() alone or success() && X (onlyOnSuccess). Such a step is
  * held to a LIST, not read for what it must not do: no action; wrangler, in
  * any form (bare, through pnpm or npx, by path, quoted or not), only for
  * secret list, versions secret list or secret delete; pnpm only as `exec
@@ -506,7 +518,36 @@ function guardNotFirst(job, want) {
  * ITS LIMIT: it reads the step as written; a program not named here, or a
  * verb assembled at run time, is beyond it.
  */
+const STATUS_FUNCTION = /\b(always|failure|cancelled|success)\s*\(/gi;
 const PAST_REFUSAL_WRANGLER = ['secret list', 'versions secret list', 'secret delete'];
+
+/** A step's own `if:` (its key at the step's level, with the lines that continue it), its `${{ }}` taken off. */
+function ownIf(step) {
+  const item = indentOf(step[0]);
+  for (const [i, l] of step.entries()) {
+    if (i > 0 && indentOf(l) !== item + 2) continue;
+    const m = l.match(i === 0 ? /^\s*-\s+if:(.*)$/ : /^\s*if:(.*)$/);
+    if (!m) continue;
+    let end = i + 1;
+    while (end < step.length && (step[end].trim() === '' || indentOf(step[end]) > item + 2)) end += 1;
+    return { value: bare([m[1], ...step.slice(i + 1, end)].join(' ').replace(/\s+/g, ' ')), from: i, to: end };
+  }
+  return null;
+}
+
+/**
+ * The one way a status function keeps a step behind the guard: its own if: is
+ * exactly success(), or success() && X where X names no status function and
+ * holds no ||, and nothing else in the step names one.
+ */
+function onlyOnSuccess(step) {
+  const own = ownIf(step);
+  if (own === null) return false;
+  const m = own.value.match(/^success\(\s*\)(?:\s*&&\s*([\s\S]+))?$/i);
+  if (m === null) return false;
+  if (m[1] !== undefined && (new RegExp(STATUS_FUNCTION.source, 'i').test(m[1]) || m[1].includes('||'))) return false;
+  return !new RegExp(STATUS_FUNCTION.source, 'i').test(step.filter((_, i) => i < own.from || i >= own.to).join('\n'));
+}
 const PAST_REFUSAL_BANNED = ['python3', 'python', 'bash', 'zsh', 'sh', 'node', 'npm', 'npx', 'yarn', 'cf', 'curl', 'wget', 'gh', 'source', 'eval'];
 function pastARefusal(job, want) {
   const steps = stepsOf(job);
@@ -515,9 +556,12 @@ function pastARefusal(job, want) {
   const out = new Set();
   for (const st of steps.slice(at + 1)) {
     const text = st.join('\n');
-    const status = text.match(/\b(always|failure|cancelled)\s*\(/i);
-    if (status === null) continue;
-    const said = `step « ${stepKey(st, 'name') ?? runScriptOf(st)[0] ?? st[0].trim()} » runs past a refusal (${status[1].toLowerCase()}())`;
+    const named = [...text.matchAll(STATUS_FUNCTION)].map((m) => m[1].toLowerCase());
+    if (named.length === 0 || onlyOnSuccess(st)) continue;
+    const other = named.find((f) => f !== 'success');
+    const own = ownIf(st);
+    const why = other !== undefined ? `${other}()` : own !== null ? `if: ${own.value}, not success() alone` : 'success() outside its if:';
+    const said = `step « ${stepKey(st, 'name') ?? runScriptOf(st)[0] ?? st[0].trim()} » runs past a refusal (${why})`;
     // The words that follow, up to where the shell ends the command (; | & ) < > `).
     const after = (i) => text.slice(i).split('\n')[0].split(/[;|&)<>`]/)[0].trim().split(/\s+/).map((w) => w.replace(/^["']|["']$/g, ''));
     if (/\buses["']?\s*:/.test(text)) out.add(`${said} and uses an action (it may only list the keys or take one off)`);
@@ -658,6 +702,7 @@ for (const file of files) {
       if (why !== null) refused.push(`${file} job ${job.name} deploys but ${why}`);
       for (const w of pastARefusal(job, want)) refused.push(`${file} job ${job.name} deploys but ${w}`);
       if (setsDefaults(job.lines, 4)) refused.push(`${file} job ${job.name} deploys but sets defaults: (a default shell or folder would run the guard otherwise than as written)`);
+      if (job.lines.some((l) => /^ {4}["']?container["']?\s*:/.test(l))) refused.push(`${file} job ${job.name} deploys but runs in a container: (its image, shell and env would run the guard otherwise than as written)`);
     }
     if (setsDefaults(raw, 0)) refused.push(`${file} sets defaults: for the whole workflow (a default shell or folder would run the guard otherwise than as written)`);
   }
