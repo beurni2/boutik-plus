@@ -48,25 +48,30 @@ const phraseIssue = (r: Issue, reste: boolean): string =>
     ? t('perdu.sans_cle')
     : t(phraseReponse(r, reste)).replace('{refs}', r.kind === 'pas_chez_le_livreur' ? (r.orderIds ?? []).join(' · ') : '');
 
-const phraseColis = (c: ColisEnMain): string =>
-  c.finies !== undefined
+/** An article whose custody is not read is never said to be with the rider: only the held ones are
+ *  counted as his, and with none read there is no heading (the « not read » lines say the rest). */
+const phraseColis = (c: ColisEnMain): string | null => {
+  const autres = (c.finies?.length ?? 0) + (c.inconnues?.length ?? 0);
+  if (c.inconnues !== undefined && c.commandes.length === 0) return null;
+  return autres > 0
     ? t('perdu.course_colis_reste')
-        .replace('{n}', String(c.commandes.length + c.finies.length))
+        .replace('{n}', String(c.commandes.length + autres))
         .replace('{k}', String(c.commandes.length))
         .replace('{nom}', c.nom)
     : c.commandes.length > 1
       ? t('perdu.course_colis').replace('{n}', String(c.commandes.length)).replace('{nom}', c.nom)
       : t('perdu.course').replace('{ref}', c.orderId).replace('{nom}', c.nom);
+};
 
-/** A package part of which already ended: each ended order by its road; with `tenues`, the held ones too. */
+/** A package part of which ended or is not read yet: each ended order by its road; with `tenues`, the held ones too. */
 function Articles({ colis, tenues }: { colis: ColisEnMain; tenues: boolean }) {
-  if (colis.finies === undefined) return null;
+  if (colis.finies === undefined && colis.inconnues === undefined) return null;
   return (
     <>
       {tenues
         ? colis.commandes.map((id) => <Text key={id} style={CORPS}>{t('perdu.article_tenu').replace('{ref}', id)}</Text>)
         : null}
-      {colis.finies.map((f) => <Text key={f.orderId} style={CORPS}>{t(phraseFin(f.fin)).replace('{ref}', f.orderId)}</Text>)}
+      {(colis.finies ?? []).map((f) => <Text key={f.orderId} style={CORPS}>{t(phraseFin(f.fin)).replace('{ref}', f.orderId)}</Text>)}
     </>
   );
 }
@@ -165,7 +170,7 @@ export function SColisPerdu() {
       {lecture.kind === 'ok'
         ? lecture.colis.map((c) => (
             <View key={c.orderId} style={{ gap: 8, borderTopWidth: 1, borderTopColor: P.divider, paddingTop: 12 }}>
-              <Text style={NOM}>{phraseColis(c)}</Text>
+              {phraseColis(c) !== null ? <Text style={NOM}>{phraseColis(c)}</Text> : null}
               <Articles colis={c} tenues />
               {c.sansCourse ? <Text style={CORPS}>{t('perdu.sans_course')}</Text> : null}
               {/* While one article's custody is not read, nothing is declared on

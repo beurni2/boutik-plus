@@ -108,6 +108,16 @@ describe('« Colis perdu en route » with a custody not read yet', () => {
     expect(s.shows(GARDE_PAS_LUE('ord-a'))).toBe(true);
     expect(s.shows(GARDE_PAS_LUE('ord-b'))).toBe(true);
     expect(s.shows(RELISEZ)).toBe(true);
+    expect(s.texts().filter((x) => x.includes('chez Awa')), 'an article not read was said to be with him').toEqual([]);
+    s.unmount();
+  });
+
+  it('one article not read, the other with the rider: the heading never says the unread one is with him, and the held one is named', async () => {
+    const s = await ouvrir({ 'ord-b': 'coursier' });
+    expect(s.texts().filter((x) => x.startsWith('Commande ord-a · chez')), `the unread order was said to be with him. On screen: ${JSON.stringify(s.texts())}`).toEqual([]);
+    expect(s.shows('Commande ord-b · encore chez le coursier'), 'the held article not named').toBe(true);
+    expect(s.shows(GARDE_PAS_LUE('ord-a'))).toBe(true);
+    expect(s.canPress(t('perdu.choisir')), 'a declaration was offered over a custody not read').toBe(false);
     s.unmount();
   });
 

@@ -201,8 +201,11 @@ function LivreCommandes({
   const [read, setRead] = useState<Read>({ kind: 'chargement' });
   const [segment, setSegment] = useState<SegmentCommandes>('a_traiter');
   const [ouvert, setOuvert] = useState<string | null>(null);
-  /** Claim-carrying orderIds; null = the fund key is not connected; `illisible` = the key is there and the claims could not be read. */
-  const [claims, setClaims] = useState<ReadonlySet<string> | null | 'illisible'>(null);
+  /** Claim-carrying orderIds; null = the fund key is not connected; `illisible` = the key is there and the claims could not be read;
+   *  `pas_lu` = the key is there and its first read has not answered yet. */
+  const [claims, setClaims] = useState<ReadonlySet<string> | null | 'illisible' | 'pas_lu'>(() =>
+    readStoredCleFonds() !== null ? 'pas_lu' : null,
+  );
   /** Only the newest read may write the screen: a slow minute's read never puts an older book back. */
   const lecture = useRef(0);
   /**
@@ -259,7 +262,13 @@ function LivreCommandes({
     if (perimee()) return;
     if (!orders.ok) {
       if (orders.reason === 'bad_key') onCleRefusee();
-      else setRead({ kind: 'echec' });
+      else {
+        // A minute that gets no answer never blanks a book already on screen:
+        // it stays, and the top line says a read did not answer. The wall is
+        // only for a book never read.
+        setRead((prev) => (prev.kind === 'ok' ? prev : { kind: 'echec' }));
+        setLectureEchouee(true);
+      }
       return;
     }
     // A contacts failure never blanks the BOOK — names degrade to supplier
@@ -401,10 +410,11 @@ function LivreCommandes({
       : [],
   );
   const incidentsIllisibles = claims === 'illisible';
-  const lus = segmenter(read.orders, claims === null || claims === 'illisible' ? new Set() : claims, enRoute, livrees, new Set(remboursements.keys()));
-  // While the incidents cannot be read, a delivered order may be contested:
-  // « Terminées » holds them back rather than file them as finished.
-  const segments = incidentsIllisibles ? { ...lus, terminees: [] } : lus;
+  const incidentsPasLus = claims === 'pas_lu';
+  const lus = segmenter(read.orders, claims === null || typeof claims === 'string' ? new Set() : claims, enRoute, livrees, new Set(remboursements.keys()));
+  // While the incidents cannot be read, or are not read yet, a delivered order
+  // may be contested: « Terminées » holds them back rather than file them as finished.
+  const segments = incidentsIllisibles || incidentsPasLus ? { ...lus, terminees: [] } : lus;
   const rows = segments[segment];
   const now = Date.now();
   // The banner points at « Incidents »: only orders in his book are ever there (an
@@ -508,8 +518,13 @@ function LivreCommandes({
           <Banner tone="warn">{t('commandes.incidents_illisibles')}</Banner>
         </View>
       ) : null}
+      {incidentsPasLus && (segment === 'incidents' || segment === 'terminees') ? (
+        <View style={{ marginTop: 12 }}>
+          <Banner tone="info">{t('commandes.chargement')}</Banner>
+        </View>
+      ) : null}
 
-      {rows.length === 0 && incidentsIllisibles && (segment === 'incidents' || segment === 'terminees') ? null : rows.length === 0 ? (
+      {rows.length === 0 && (incidentsIllisibles || incidentsPasLus) && (segment === 'incidents' || segment === 'terminees') ? null : rows.length === 0 ? (
         <Card variant="Llg" style={{ marginTop: 16 }}>
           <Text style={CORPS}>
             {t(

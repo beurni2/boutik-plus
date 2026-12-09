@@ -41,7 +41,7 @@ const RECLAMATION = {
   openedAt: '2026-11-02T12:00:00.000Z', refundRequired: true, advanced: [],
 };
 
-type Mode = 'ok' | '503' | 'net' | '401';
+type Mode = 'ok' | 'aucune' | '503' | 'net' | '401';
 let mode: Mode = 'ok';
 const ops: Route[] = [
   (p) => (p === '/fulfillment/orders' ? { status: 200, json: { ok: true, orders: [LIVREE] } } : null),
@@ -52,6 +52,7 @@ const fonds: Route = (p, _b, q) => {
   if (p !== '/claims') return null;
   if (mode === '503') return { status: 503, json: { error: 'unavailable' } };
   if (mode === '401') return { status: 401, json: { error: 'unauthorized' } };
+  if (mode === 'aucune') return { status: 200, json: { claims: [], nextBefore: null } };
   return q.get('part') === 'open' ? { status: 200, json: { claims: [RECLAMATION], nextBefore: null } } : { status: 200, json: { claims: [], nextBefore: null } };
 };
 
@@ -122,6 +123,49 @@ describe('the fund key is on this device, and the incidents cannot be read', () 
     expect(s.shows('Boubou brodé'), JSON.stringify(s.texts())).toBe(true);
     await s.press('Terminées');
     expect(s.shows('Boubou brodé')).toBe(false);
+    s.unmount();
+  });
+});
+
+describe('the fund key is on this device, and its read has not answered yet', () => {
+  it('« Terminées » holds the delivered order back and « Incidents » never asks for the key; once the read lands, both are as before', async () => {
+    mode = 'aucune';
+    storage({ [OPS]: 'cle-ops', [FONDS]: 'cle-fonds' });
+    const w = installer();
+    // The fund's first answer is held: computed when asked, given when let go.
+    const inner = (globalThis as { fetch: (i: string, n?: RequestInit) => Promise<Response> }).fetch;
+    let lacher: () => void = () => {};
+    const tenue = new Promise<void>((r) => {
+      lacher = r;
+    });
+    let tenues = 0;
+    (globalThis as { fetch: unknown }).fetch = async (i: string, n?: RequestInit) => {
+      const reponse = inner(i, n);
+      if (new URL(i, 'http://x').origin === 'http://fonds.test' && tenues === 0) {
+        tenues += 1;
+        await tenue;
+      }
+      return reponse;
+    };
+    const s = await mountEcran(<SCommandesReel />);
+    await s.settle();
+    await s.settle();
+    expect(w.calls.some((c) => c.path === '/claims'), 'the claims read never left').toBe(true);
+    await s.press('Terminées');
+    expect(s.shows('Boubou brodé'), `a delivered order filed as finished before its incidents were read. On screen: ${JSON.stringify(s.texts())}`).toBe(false);
+    expect(s.shows(t('commandes.vide_terminees')), 'said no order was delivered').toBe(false);
+    await s.press('Incidents');
+    expect(s.shows(t('commandes.incidents_pas_relie')), 'asked for the key already given').toBe(false);
+    expect(s.shows(t('commandes.vide_incidents')), 'said there is no incident').toBe(false);
+    expect(s.shows(t('commandes.chargement')), 'the read under way is not said').toBe(true);
+
+    lacher();
+    await s.settle();
+    await s.settle();
+    expect(s.shows(t('commandes.vide_incidents')), JSON.stringify(s.texts())).toBe(true);
+    expect(s.shows(t('commandes.chargement'))).toBe(false);
+    await s.press('Terminées');
+    expect(s.shows('Boubou brodé'), 'the delivered order never came back').toBe(true);
     s.unmount();
   });
 });

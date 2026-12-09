@@ -38,6 +38,7 @@ A rollback to the floor never breaks anything: if something broke, the floor wou
 ### What pauses at the media floor
 
 - **Voice notes from an older Shop+.** From batch 23 the media service takes voice notes only through the private door Shop+ uses since its batch 22 release. A Shop+ rolled back below its batch 22 release would send them to the old public door, which no longer answers: the sale still goes through, but the rider gets no spoken directions. So Shop+ is never rolled back below its batch 22 release while this media release is live.
+- **How the last bin sweep ended.** Below batch 24, the media service no longer writes or shows how the last daily bin sweep ended. The outcome already stored waits untouched, and the live watch says « no sweep outcome yet » until the service moves forward again.
 
 ### A change to stored records ships in two releases, the reader first
 

@@ -146,19 +146,41 @@ describe('each daily sweep leaves its outcome, and /health carries the last one'
     expect(lu.status, 'no route serves the outcome').toBe(404);
   });
 
-  it('a bucket that cannot be read: /health still answers 200 ok', async () => {
+  it('a bucket that cannot be read: /health still answers 200 ok, and says the outcome cannot be read', async () => {
     const s = seauEnMemoire();
     await balayer(s, T0);
     s.pannes.lecture = true;
     const r = await sante(s);
     expect(r.status).toBe(200);
     expect(r.json['status']).toBe('ok');
+    expect(r.json['corbeille']).toBe('illisible');
   });
 
-  it('no bucket bound: the sweep leaves nothing and /health is what it was', async () => {
+  it('an outcome stored as bytes that are not JSON: /health says « illisible »', async () => {
+    const s = seauEnMemoire();
+    await balayer(s, T0);
+    const [cle] = s.horsBacEtPhotos();
+    s.objets.set(cle!, { bytes: new TextEncoder().encode('pas du json'), contentType: 'application/json', uploaded: new Date() });
+    const r = await sante(s);
+    expect(r.status).toBe(200);
+    expect(r.json['corbeille']).toBe('illisible');
+  });
+
+  it('an outcome with an issue word this build does not know: /health says « illisible »', async () => {
+    const s = seauEnMemoire();
+    await balayer(s, T0);
+    const [cle] = s.horsBacEtPhotos();
+    s.objets.set(cle!, { bytes: new TextEncoder().encode(JSON.stringify({ issue: 'nouveau', balayage: iso(T0) })), contentType: 'application/json', uploaded: new Date() });
+    const r = await sante(s);
+    expect(r.status).toBe(200);
+    expect(r.json['corbeille']).toBe('illisible');
+  });
+
+  it('no bucket bound: the sweep leaves nothing, and /health says the outcome cannot be read', async () => {
     await balayer(null, T0);
     const r = await sante(null);
     expect(r.status).toBe(200);
-    expect(r.json).not.toHaveProperty('corbeille');
+    expect(r.json['status']).toBe('ok');
+    expect(r.json['corbeille']).toBe('illisible');
   });
 });

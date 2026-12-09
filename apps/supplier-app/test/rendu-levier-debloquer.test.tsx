@@ -202,4 +202,44 @@ describe('« Débloquer le code » on the riders desk', () => {
     expect(b.bloques(), 'ASK THE BOOK: still locked').toHaveLength(1);
     s.unmount();
   }, 20_000);
+
+  it('a « Relire » read that answers after the unlock\'s own read never puts the lock back nor takes « débloqué » away', async () => {
+    const b = brancher([{ assignmentId: 'asg-c', riderId: 'rider-awa', orderIds: ['ord-c'], depuis: iso(-5 * MINUTE) }]);
+    // Once armed, the next board read is held: computed when asked (the lock still on it), given when let go.
+    const inner = (globalThis as { fetch: (i: string, n?: RequestInit) => Promise<Response> }).fetch;
+    let armee = false;
+    let tenues = 0;
+    let lacher: () => void = () => {};
+    const tenue = new Promise<void>((r) => {
+      lacher = r;
+    });
+    (globalThis as { fetch: unknown }).fetch = async (i: string, n?: RequestInit) => {
+      const reponse = inner(i, n);
+      if (armee && tenues === 0 && new URL(i, 'http://x').pathname === '/ops/board') {
+        tenues += 1;
+        await tenue;
+      }
+      return reponse;
+    };
+    const s = await ouvrir();
+    await attendre(s, () => s.canPress(LEVIER_CLIENTE), 'the unlock lever');
+    const lectures = b.lectures();
+    armee = true;
+    await s.press(RELIRE, 0);
+    expect(b.lectures(), 'read A left and waits').toBe(lectures + 1);
+
+    await s.press(LEVIER_CLIENTE);
+    await s.press(OUI);
+    await attendre(s, () => s.shows(FAIT_CLIENTE), 'Séra\'s answer said');
+    expect(b.bloques(), 'ASK THE BOOK: unlocked').toEqual([]);
+    await attendre(s, () => b.lectures() === lectures + 2 && !s.canPress(LEVIER_CLIENTE), 'read B answered first');
+
+    lacher();
+    await s.settle();
+    await act(async () => { await new Promise((r) => setTimeout(r, 100)); });
+    await s.settle();
+    expect(s.canPress(LEVIER_CLIENTE), `the older read put the cleared lock back. On screen: ${JSON.stringify(s.texts())}`).toBe(false);
+    expect(s.shows(FAIT_CLIENTE), 'the older read took « débloqué » away').toBe(true);
+    s.unmount();
+  }, 20_000);
 });

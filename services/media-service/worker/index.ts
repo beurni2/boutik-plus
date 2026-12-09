@@ -959,14 +959,16 @@ async function handle(request: Request, env: MediaWorkerEnv & MediaWriteAuthEnv,
 
 /**
  * `/health`, plus the last bin sweep's outcome under `corbeille` once a run has
- * left one. The live check reads it with no key. A bucket that cannot be read
- * never turns this answer into a failure: the field is simply left out.
+ * left one. The live check reads it with no key. Only « no outcome yet » leaves
+ * the field out: an outcome that cannot be read (no bucket bound, a read that
+ * throws, an object that is not one) is the fixed word `illisible`, never a
+ * failure of this answer.
  */
 async function sante(request: Request, env: MediaWorkerEnv): Promise<Response> {
   const reponse = health(request);
   if (reponse.status !== 200 || request.method !== 'GET') return reponse;
   const store = resolveMediaStore(env);
-  const bilan = store === null ? null : await lireBilan(store).catch(() => null);
+  const bilan = store === null ? 'illisible' : await lireBilan(store).catch(() => 'illisible' as const);
   if (bilan === null) return reponse;
   const corps = (await reponse.json()) as Record<string, unknown>;
   return Response.json({ ...corps, corbeille: bilan }, { headers: reponse.headers });

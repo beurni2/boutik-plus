@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import { P } from '../ui/v2/palette';
 import { role } from '../ui/v2/styles';
@@ -78,12 +78,16 @@ export function useLeviers(cle: string, onCleRefusee: () => void): Leviers {
   /** What he typed, per course: kept across a refusal, cleared by Séra's yes. */
   const [saisies, setSaisies] = useState<Readonly<Record<string, FenetreSaisie>>>({});
   const [repreneur, setRepreneur] = useState('');
+  /** Only the newest board read writes the desk: an older one landing late never puts back a row Séra already cleared. */
+  const derniere = useRef(0);
 
   // A re-read keeps the rows on screen until Séra's new board lands.
   const recharger = useCallback(async (): Promise<void> => {
     const service = resolveCoursiersService(cle);
     if (service === null) return;
+    const n = ++derniere.current;
     const answer = await service.tableau();
+    if (n !== derniere.current) return;
     if (answer.kind === 'bad_key') {
       onCleRefusee();
       return;

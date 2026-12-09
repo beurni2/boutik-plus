@@ -83,21 +83,21 @@ export async function noterBilan(store: MediaStore, bilan: BilanBalayage): Promi
   await store.put(BILAN_BALAYAGE, new TextEncoder().encode(JSON.stringify(bilan)), 'application/json');
 }
 
-/** The last outcome, or `null` when no run has written one (or what is there is not one). */
-export async function lireBilan(store: MediaStore): Promise<BilanBalayage | null> {
+/** The last outcome; `null` only when no run has written one; `illisible` when an object is there but is not an outcome. */
+export async function lireBilan(store: MediaStore): Promise<BilanBalayage | 'illisible' | null> {
   const lu = await store.read(BILAN_BALAYAGE);
   if (lu === null) return null;
   let v: unknown;
   try {
     v = JSON.parse(new TextDecoder().decode(lu.bytes));
   } catch {
-    return null;
+    return 'illisible';
   }
-  if (typeof v !== 'object' || v === null) return null;
+  if (typeof v !== 'object' || v === null) return 'illisible';
   const { issue, balayage } = v as Record<string, unknown>;
   return typeof issue === 'string' && ISSUES.has(issue) && typeof balayage === 'string'
     ? { issue: issue as IssueBalayage, balayage }
-    : null;
+    : 'illisible';
 }
 
 /** Counts only: photographs and vignettes, the oldest and newest bin time. Never a key. */

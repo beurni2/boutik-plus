@@ -84,6 +84,54 @@ async function ouvrir() {
   return { seau, cles, balayer, get };
 }
 
+/** The real Worker with no bucket bound, or with one whose every call throws (a wrapped binding standing in for R2 at its boundary). */
+async function ouvrirSans(seau: 'aucun' | 'casse') {
+  const mf = new Miniflare({
+    workers: [
+      {
+        name: 'media-service',
+        modules: [{ type: 'ESModule', path: 'media.mjs', contents: bundle }],
+        compatibilityDate: COMPAT,
+        ...(seau === 'casse' ? { wrappedBindings: { BUCKET: { scriptName: 'seau-casse' } } } : {}),
+        bindings: { MEDIA_WRITE_SECRET: 'test-media-write-bilan', MEDIA_REVOKE_SECRET: 'test-media-revoke-bilan' },
+      },
+      ...(seau === 'casse'
+        ? [{
+            name: 'seau-casse',
+            modules: [{
+              type: 'ESModule' as const,
+              path: 'seau.mjs',
+              contents: [
+                'const casse = async () => { throw new Error("bucket unreachable"); };',
+                'export default function () { return { put: casse, get: casse, head: casse, list: casse, delete: casse }; }',
+              ].join('\n'),
+            }],
+          }]
+        : []),
+    ],
+  });
+  ouverts.push(mf);
+  await mf.ready;
+  const res = await mf.dispatchFetch('http://media/health');
+  return { status: res.status, json: (await res.json()) as Record<string, unknown> };
+}
+
+describe('the real Worker: an outcome that cannot be read is said, never left out', () => {
+  it('no bucket bound: /health answers 200 ok and says « illisible »', async () => {
+    const r = await ouvrirSans('aucun');
+    expect(r.status).toBe(200);
+    expect(r.json['status']).toBe('ok');
+    expect(r.json['corbeille']).toBe('illisible');
+  }, LIMITE);
+
+  it('a bucket whose read throws: /health answers 200 ok and says « illisible »', async () => {
+    const r = await ouvrirSans('casse');
+    expect(r.status).toBe(200);
+    expect(r.json['status']).toBe('ok');
+    expect(r.json['corbeille']).toBe('illisible');
+  }, LIMITE);
+});
+
 describe('the real Worker: each sweep leaves its outcome in R2, and /health reads it back', () => {
   it('nothing before a sweep; complet after one, with its time; one object outside the bin, never served, never erased', async () => {
     const b = await ouvrir();

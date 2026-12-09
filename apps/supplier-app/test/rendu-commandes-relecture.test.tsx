@@ -121,4 +121,37 @@ describe('the Commandes tab reads the book again', () => {
     expect(s.shows('Bazin riche'), 'the older list was put back over the newer one').toBe(true);
     s.unmount();
   });
+
+  it('a minute whose read gets no answer keeps the book and the opened card on screen, and says so; the next good read clears it', async () => {
+    storage({ [OPS]: 'cle-ops' });
+    let panne = false;
+    // No network for the book's read while `panne`: the fetch rejects, as a browser's does.
+    const fil = wire([
+      (path) => {
+        if (panne && path === '/fulfillment/orders') throw new TypeError('Failed to fetch');
+        return null;
+      },
+      ...routes({ nouvelle: true }),
+    ]);
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const s = await mountEcran(<SCommandesReel />);
+    await s.settle();
+    await s.press('Bazin riche');
+    expect(s.shows(t('commandes.attente_depuis')), 'the card opened').toBe(true);
+
+    panne = true;
+    await minute(s);
+    expect(lectures(fil.calls), 'the minute asked the book again').toBe(2);
+    expect(s.shows(t('commandes.echec')), `the book was blanked. On screen: ${JSON.stringify(s.texts())}`).toBe(false);
+    expect(s.shows('Bazin riche'), 'the order left the screen').toBe(true);
+    expect(s.shows(t('commandes.attente_depuis')), 'the opened card closed').toBe(true);
+    expect(s.shows(t('commandes.lecture_partielle')), 'the read that did not answer is not said').toBe(true);
+
+    panne = false;
+    await minute(s);
+    expect(lectures(fil.calls)).toBe(3);
+    expect(s.shows(t('commandes.lecture_partielle')), 'the line outlived a good read').toBe(false);
+    expect(s.shows(t('commandes.attente_depuis')), 'the card stays open').toBe(true);
+    s.unmount();
+  });
 });

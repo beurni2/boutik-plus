@@ -1166,11 +1166,15 @@ export class FulfillmentDO {
           ? await this.deliverToRayon(row.event)
           : await this.deliverToStorefront(row.event);
       // The book takes other calls while the message is out. An order retired
-      // meanwhile took this row with it: nothing is written back for it.
-      if ((await this.state.storage.get(key)) === undefined) {
+      // meanwhile took this row with it: nothing is written back for it. A row
+      // changed meanwhile (« prêt » pressed again makes it due now) is not the
+      // copy this try took out: it keeps what was written, and its own wake.
+      const ici = await this.state.storage.get<OutboxRow>(key);
+      if (ici === undefined) {
         perimes.push(pointeurDe(key));
         continue;
       }
+      if (ici.attempts !== row.attempts || ici.nextAttemptAt !== row.nextAttemptAt || ici.status !== row.status) continue;
       const res = sortie === NON_CONFIGURE ? undefined : sortie;
       if (res !== undefined) {
         delivered = res.ok;
