@@ -342,7 +342,7 @@ describe('end to end: the workflow’s driver erases every photo through the doo
       for (let i = 0; i < 1003; i += 1) await s.put(`media/remplissage-${String(i).padStart(4, '0')}`, 'x');
       const stand = await standIn();
       const url = (await b.mf.ready).toString().replace(/\/$/, '');
-      const env = { CLOUDFLARE_API_TOKEN: 'cf-token', CF_API_BASE: stand.url, WORKER_SCRIPT: 'media-service', CLASSES: '{}', PHOTOS: '1', BASE: url, CLE };
+      const env = { CLOUDFLARE_API_TOKEN: 'test-cf-token', CF_API_BASE: stand.url, WORKER_SCRIPT: 'media-service', CLASSES: '{}', PHOTOS: '1', BASE: url, CLE };
 
       const compter = await conduire('compter', env);
       expect(compter.code, compter.out).toBe(0);
@@ -374,7 +374,7 @@ describe('end to end: the workflow’s driver erases every photo through the doo
       await b.remplir();
       const stand = await standIn();
       const url = (await b.mf.ready).toString().replace(/\/$/, '');
-      const env = { CLOUDFLARE_API_TOKEN: 'cf-token', CF_API_BASE: stand.url, WORKER_SCRIPT: 'media-service', CLASSES: '{}', PHOTOS: '1', BASE: url };
+      const env = { CLOUDFLARE_API_TOKEN: 'test-cf-token', CF_API_BASE: stand.url, WORKER_SCRIPT: 'media-service', CLASSES: '{}', PHOTOS: '1', BASE: url };
       for (const action of ['compter', 'effacer']) {
         const mauvaise = await conduire(action, { ...env, CLE: RESTAURATION, ATTENTE_PORTE_MS: '0' });
         expect(mauvaise.code, action).toBe(1);

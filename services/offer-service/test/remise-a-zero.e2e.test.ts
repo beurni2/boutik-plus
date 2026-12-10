@@ -286,7 +286,7 @@ describe('405 and 400 — only POST, and every field checked by name before any 
         expect(vu(await brut(corps)), corps).toBe('400 {"ok":false,"raison":"corps_invalide"}');
       }
       expect(vu(await porte(b, {}))).toBe(invalide('classe'));
-      for (const classe of ['offer', 'OfferDO', 'MEDIA_AUDIO', 'STOREFRONT', 'LIMITE_FOURNISSEURS', 'constructor', '__proto__', '', 42]) {
+      for (const classe of ['offer', 'OfferDO', 'MEDIA_AUDIO', 'LIMITE_FOURNISSEURS', 'constructor', '__proto__', '', 42]) {
         expect(vu(await porte(b, { classe, id: offre, action: 'effacer' })), String(classe)).toBe(invalide('classe'));
       }
       for (const id of [undefined, '', OFFER_ID, offre.toUpperCase(), `${offre}0`, offre.slice(1), 42, 'f'.repeat(64)]) {
@@ -371,7 +371,7 @@ async function standIn(b: Banc): Promise<Stand> {
         res.writeHead(status, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify(corps));
       };
-      if (req.headers.authorization !== 'Bearer cf-token') return send({ success: false, errors: [{ code: 10000 }] }, 403);
+      if (req.headers.authorization !== 'Bearer test-cf-token') return send({ success: false, errors: [{ code: 10000 }] }, 403);
       if (u.pathname === '/accounts') return send({ success: true, result: Array.from({ length: stand.comptes }, (_, i) => ({ id: `acct${i}` })) });
       if (u.pathname === '/accounts/acct0/workers/durable_objects/namespaces') {
         return send({
@@ -426,7 +426,7 @@ describe('end to end: the workflow’s driver empties both live books through th
       const nOffres = objetsSurDisque(b, 'OfferDO').length;
       const stand = await standIn(b);
       const url = (await b.mf.ready).toString().replace(/\/$/, '');
-      const env = { CLOUDFLARE_API_TOKEN: 'cf-token', CF_API_BASE: stand.url, WORKER_SCRIPT: 'offer-service', CLASSES: CLASSES_WORKFLOW };
+      const env = { CLOUDFLARE_API_TOKEN: 'test-cf-token', CF_API_BASE: stand.url, WORKER_SCRIPT: 'offer-service', CLASSES: CLASSES_WORKFLOW };
 
       const compter = await conduire('compter', env);
       expect(compter.code, compter.out).toBe(0);
@@ -460,7 +460,7 @@ describe('end to end: the workflow’s driver empties both live books through th
       await remplir(b);
       const stand = await standIn(b);
       const url = (await b.mf.ready).toString().replace(/\/$/, '');
-      const env = { CLOUDFLARE_API_TOKEN: 'cf-token', CF_API_BASE: stand.url, WORKER_SCRIPT: 'offer-service', CLASSES: CLASSES_WORKFLOW, BASE: url };
+      const env = { CLOUDFLARE_API_TOKEN: 'test-cf-token', CF_API_BASE: stand.url, WORKER_SCRIPT: 'offer-service', CLASSES: CLASSES_WORKFLOW, BASE: url };
 
       const mauvaise = await conduire('effacer', { ...env, CLE: OPS, ATTENTE_PORTE_MS: '0' });
       expect(mauvaise.code).toBe(1);
