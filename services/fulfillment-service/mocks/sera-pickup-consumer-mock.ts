@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { PlatformEventSchema, type PlatformEvent } from '@platform/contracts';
+import { PlatformEventSchema, ReadinessMessageV1Schema, type PlatformEvent } from '@platform/contracts';
 import {
   DOMAIN_PAYLOAD_SCHEMAS,
   MockTimeoutError,
@@ -24,6 +24,24 @@ import {
 const AT = '2026-07-10T09:00:00.000Z';
 
 /**
+ * Séra's own bound, copied from its readiness door so the stand-in refuses
+ * what that door refuses: a fact dated more than 5 minutes ahead of Séra's
+ * clock is answered 422 `as_of_in_future`
+ * (sera/services/logistics-service/worker/logistics-do.ts, `AS_OF_MAX_AHEAD_MS`).
+ */
+const AS_OF_MAX_AHEAD_MS = 5 * 60_000;
+
+/** One answer of Séra's `POST /intake/readiness`, status and body. */
+export type ReadinessDoorAnswer = { status: number; body: Record<string, unknown> };
+
+const isStr = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0;
+const isIso = (v: unknown): v is string => typeof v === 'string' && Number.isFinite(Date.parse(v));
+const malformed = (field?: string): ReadinessDoorAnswer => ({
+  status: 400,
+  body: field === undefined ? { ok: false, reason: 'malformed' } : { ok: false, reason: 'malformed', field },
+});
+
+/**
  * MESSAGES-PARTAGES — three canon readiness facts (`ReadinessMessageV1`), one
  * per order, the drawing Boutik+ really sends. Acceptance and the challenge
  * never ride this wire, and no `supplierRef` here, as the canon reference.
@@ -36,10 +54,11 @@ function readinessSequence(seed: string) {
 
 export class SeraPickupConsumerMock implements MockAdapter {
   readonly domain = 'readiness' as const;
-  readonly producerSchema = DOMAIN_PAYLOAD_SCHEMAS.readiness;
+  // Typed by name: the supplier app's typecheck reads this file and cannot name zod's inner types.
+  readonly producerSchema: typeof DOMAIN_PAYLOAD_SCHEMAS.readiness = DOMAIN_PAYLOAD_SCHEMAS.readiness;
 
-  private readonly consumedCommandIds = new Set<string>();
-  private readonly readyOrders = new Set<string>();
+  /** Per order, the `asOf` of the newest fact applied. */
+  private readonly readyOrders = new Map<string, string>();
 
   async emit(seed: string, controls: EmissionControls): Promise<EmissionResult> {
     if (controls.timeout) {
@@ -95,24 +114,39 @@ export class SeraPickupConsumerMock implements MockAdapter {
   }
 
   /**
-   * Consumer side: Séra opens a pickup ONLY from a canon readiness fact —
-   * "no pickup task before readiness" seen from the consuming end. The canon
-   * shape carries `ready: true` and nothing else, so an unready or drifted
-   * fact fails the shape itself. Duplicates absorb.
+   * Consumer side, read the way Séra's readiness door reads it
+   * (`POST /intake/readiness`): the bare canon message, never an envelope.
+   * The same checks in the same order — a body that is not a message, then
+   * the canon shape (refused on its first wrong field), then a date too far
+   * ahead — and the same ordering law: an older fact never wins, the same
+   * fact again is applied again. Séra's closed-order record is not modelled.
    */
-  consumePickupSignal(raw: unknown): { accepted: boolean; duplicate?: boolean; reason?: string } {
-    const parsed = PlatformEventSchema.safeParse(raw);
-    if (!parsed.success) return { accepted: false, reason: 'not_a_platform_event' };
-    const event = parsed.data;
-    if (event.name !== 'fulfillment.ready.v1') return { accepted: false, reason: 'not_a_readiness_signal' };
-    const payload = this.producerSchema.safeParse(event.payload);
-    if (!payload.success) return { accepted: false, reason: 'payload_not_contract_shaped' };
-    if (this.consumedCommandIds.has(event.envelope.command_id)) {
-      return { accepted: true, duplicate: true };
+  consumePickupSignal(raw: unknown): ReadinessDoorAnswer {
+    if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return malformed();
+    const body = raw as Record<string, unknown>;
+    if (
+      !isStr(body['orderId']) ||
+      typeof body['ready'] !== 'boolean' ||
+      !isIso(body['asOf']) ||
+      (body['stale'] !== undefined && typeof body['stale'] !== 'boolean') ||
+      (body['supplierRef'] !== undefined && !isStr(body['supplierRef']))
+    ) {
+      return malformed();
     }
-    this.consumedCommandIds.add(event.envelope.command_id);
-    this.readyOrders.add(payload.data.orderId);
-    return { accepted: true, duplicate: false };
+    const parsed = ReadinessMessageV1Schema.safeParse(body);
+    if (!parsed.success) {
+      const first = parsed.error.issues[0]!;
+      const field = first.code === 'unrecognized_keys' ? first.keys[0] : first.path[0];
+      return malformed(field === undefined ? undefined : String(field));
+    }
+    const { orderId, asOf } = parsed.data;
+    if (Date.parse(asOf) > Date.now() + AS_OF_MAX_AHEAD_MS) return { status: 422, body: { ok: false, reason: 'as_of_in_future' } };
+    const stored = this.readyOrders.get(orderId);
+    if (stored !== undefined && Date.parse(asOf) < Date.parse(stored)) {
+      return { status: 200, body: { ok: true, orderId, applied: false, reason: 'older_fact_ignored' } };
+    }
+    this.readyOrders.set(orderId, asOf);
+    return { status: 200, body: { ok: true, orderId, applied: true } };
   }
 
   hasPickupFor(orderId: string): boolean {

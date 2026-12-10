@@ -44,7 +44,7 @@ const compat = (): string => {
 const Miniflare = miniflareDuDepot();
 type Livre = InstanceType<typeof Miniflare>;
 
-const OPS = 'seam-ops-secret-retrait';
+const OPS = 'seam-ops-secret-retrait-kkkkkkkk';
 const FULFILL = 'seam-fulfillment-write-retrait';
 const PROGRESS = 'seam-progress-write-retrait';
 const OPS_SLOT = 'boutik.operateur.cle';

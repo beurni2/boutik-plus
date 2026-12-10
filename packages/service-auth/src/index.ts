@@ -100,6 +100,21 @@ async function matchesKeyOrNext(provided: string, secret: string | undefined, ne
 }
 
 /**
+ * A FOUNDER KEY HAS A FLOOR. The founder's own keys — the offer service's
+ * operations key and the photo service's removal key — open every order and
+ * every photograph. A configured value shorter than this counts as NO KEY AT
+ * ALL: the door answers exactly as when the key is not set. The services
+ * apply it to the configured value before handing it to a gate, so a short
+ * value never reaches a compare with what a caller presents.
+ */
+export const FOUNDER_KEY_MIN_LENGTH = 32;
+
+/** The configured founder key, or `undefined` when it is unset or below the floor. */
+export function founderKey(configured: string | undefined): string | undefined {
+  return configured !== undefined && configured.length >= FOUNDER_KEY_MIN_LENGTH ? configured : undefined;
+}
+
+/**
  * The shared key check, FAIL CLOSED. True iff the request's `X-Write-Key` matches
  * a non-empty configured secret or a non-empty next value (constant-time, both
  * compared every time — see `matchesKeyOrNext`). A Worker with neither set is

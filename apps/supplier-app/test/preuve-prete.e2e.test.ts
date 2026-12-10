@@ -55,7 +55,7 @@ const Miniflare = ((): MiniflareCtor | null => {
   }
 })();
 
-const OPS = 'test-seam-ops-secret-preuve';
+const OPS = 'test-seam-ops-secret-preuve-kkkk';
 const INTAKE = 'test-seam-fulfillment-write-preuve';
 const MEDIA_WRITE = 'test-seam-media-write-preuve';
 const SUPPLIER = 'F-0001'; // the number the book gives at the first admission

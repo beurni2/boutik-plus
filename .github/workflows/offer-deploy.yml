@@ -17,7 +17,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: offer-deploy
+  group: offer-service
   cancel-in-progress: false
 
 jobs:

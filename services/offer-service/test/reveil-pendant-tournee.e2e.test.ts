@@ -9,6 +9,7 @@ import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
 import { ReadinessMessageV1Schema } from '@platform/contracts';
+import { portePret } from './sera-pret.js';
 
 /**
  * ═══ REVEIL-2 — A WAKE ASKED FOR DURING THE OUTBOX WALK KEEPS ITS TURN ═══
@@ -64,6 +65,7 @@ let mf: Miniflare | undefined;
 let code = '';
 
 beforeAll(async () => {
+  const porte = portePret();
   seraServer = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', (c: Buffer) => chunks.push(c));
@@ -76,12 +78,14 @@ beforeAll(async () => {
       };
       if (estPour(body, LONGUE)) return repondre(503, { ok: false });
       if (estPour(body, TENUE)) {
-        void tenue.then(() => repondre(200, { ok: true, applied: true }));
+        void tenue.then(() => {
+          const r = porte(body);
+          repondre(r.status, r.body);
+        });
         return;
       }
-      let lu: unknown = null;
-      try { lu = JSON.parse(body); } catch { /* not JSON */ }
-      return ReadinessMessageV1Schema.safeParse(lu).success ? repondre(200, { ok: true, applied: true }) : repondre(400, { ok: false });
+      const r = porte(body);
+      return repondre(r.status, r.body);
     });
   });
   await new Promise<void>((resolve) => seraServer.listen(0, '127.0.0.1', resolve));

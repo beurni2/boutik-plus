@@ -44,7 +44,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: web-deploy
+  group: boutik-plus-web
   cancel-in-progress: false
 
 jobs:

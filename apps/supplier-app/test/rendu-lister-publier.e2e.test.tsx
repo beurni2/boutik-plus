@@ -72,10 +72,10 @@ const Miniflare = ((): MiniflareCtor | null => {
   }
 })();
 
-const OPS = 'seam-ops-secret-lister';
+const OPS = 'seam-ops-secret-lister-kkkkkkkkk';
 const OPS_SLOT = 'boutik.operateur.cle';
 const MEDIA_WRITE = 'seam-media-write-lister';
-const REVOKE = 'seam-media-revoke-lister';
+const REVOKE = 'seam-media-revoke-lister-kkkkkkk';
 
 /**
  * A baseline JPEG the app's real strip accepts AND the media Worker stores:

@@ -1,0 +1,8 @@
+{
+  "name": "negative-imaging-server-fixture",
+  "private": true,
+  "description": "NEGATIVE FIXTURE: an image library for the server — the imaging-architecture gate MUST fail on this manifest.",
+  "dependencies": {
+    "wasm-vips": "0.0.10"
+  }
+}

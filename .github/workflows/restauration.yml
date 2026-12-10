@@ -64,10 +64,12 @@ permissions:
   contents: read
   actions: read
 
-# Its own group, never a release's: a waiting release must never be replaced
-# by a rewind, nor a rewind by a release. One rewind at a time, never cut off.
+# One queue per Worker: the offer release and this rewind share it, and the
+# rollback joins it for offer-service, so no two ever act on the book at once.
+# Never cut off. GitHub keeps one waiting run per queue: a waiting run
+# replaced by a newer one shows « cancelled » and is started again.
 concurrency:
-  group: restauration
+  group: offer-service
   cancel-in-progress: false
 
 jobs:
@@ -80,11 +82,13 @@ jobs:
     environment: production
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      # Only main's newest commit, with ci green on it, can touch a live book.
+      # Only main's newest commit, with ci green on its push run, can touch a
+      # live book. A rewind does not ask the newest run: it is needed most
+      # when the board has gone red since.
       - name: Only main's newest commit, green in ci, can touch a live book
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/deploy-only-main.sh
+        run: bash scripts/deploy-only-main.sh --rewind
       # Read from the event file and masked at once, so every later line of
       # this run shows *** in its place. A line break would end the mask early,
       # so it is refused, and so is a name the door would refuse anyway.

@@ -337,9 +337,9 @@ describe('CORBEILLE-PHOTO-1 — the photo bin workflow, read as text', () => {
     expect(perms.sort()).toEqual(['actions: read', 'contents: read']);
   });
 
-  it('queues in its own group and never cancels a run in flight', () => {
+  it('queues with every other run that changes the media Worker and never cancels a run in flight', () => {
     const conc = (blocDuHaut(lignes(), 'concurrency') ?? []).slice(1).map(sansCommentaire).map((l) => l.trim()).filter(Boolean);
-    expect(conc.sort()).toEqual(['cancel-in-progress: false', 'group: restauration-photo']);
+    expect(conc.sort()).toEqual(['cancel-in-progress: false', 'group: media-service']);
   });
 
   it('runs one job, on main only, behind the production environment, with the release guard as its first run step', () => {
@@ -349,7 +349,7 @@ describe('CORBEILLE-PHOTO-1 — the photo bin workflow, read as text', () => {
     expect(propres.filter((l) => /^ {4}if:/.test(l)).map((l) => l.trimEnd())).toEqual(["    if: github.ref == 'refs/heads/main'"]);
     expect(propres.filter((l) => /^ {4}environment:/.test(l)).map((l) => l.trimEnd())).toEqual(['    environment: production']);
 
-    expect(scriptDe(pas[garde]!).trim()).toBe('bash scripts/deploy-only-main.sh');
+    expect(scriptDe(pas[garde]!).trim()).toBe('bash scripts/deploy-only-main.sh --rewind');
     expect(pas[garde]!.join('\n')).toMatch(/^\s+GH_TOKEN: \$\{\{ github\.token \}\}\s*$/m);
     // Only the step that fetches this commit comes before the guard: the same pinned action media-deploy starts with.
     expect(garde).toBe(1);

@@ -1,0 +1,6 @@
+# NEGATIVE FIXTURE: a model binding under a quoted table name in a Worker's settings — the imaging-architecture gate MUST fail on this file.
+name = "fixture"
+main = "worker.ts"
+
+["ai"]
+binding = "MODEL"

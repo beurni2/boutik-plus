@@ -1,6 +1,7 @@
 import {
   BEARER_HEADER,
   BEARER_PREFIX,
+  founderKey,
   isWrite,
   rejectUnauthorizedBearer,
   unauthorized,
@@ -29,7 +30,7 @@ export interface SupplyReadAuthEnv {
   readonly SUPPLY_READ_SECRET_NEXT?: string;
 }
 
-export { BEARER_HEADER, BEARER_PREFIX, isWrite, unauthorized, rejectUnauthorizedBearer };
+export { BEARER_HEADER, BEARER_PREFIX, founderKey, isWrite, unauthorized, rejectUnauthorizedBearer };
 
 /**
  * SUPPLY READ gate for offer-service. `null` iff authorised; else the one

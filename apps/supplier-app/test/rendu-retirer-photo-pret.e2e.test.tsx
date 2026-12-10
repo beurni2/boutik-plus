@@ -42,11 +42,11 @@ const compat = (svc: string): string => {
 const Miniflare = miniflareDuDepot();
 type Porte = InstanceType<typeof Miniflare>;
 
-const OPS = 'seam-ops-secret-retirer-photo';
+const OPS = 'seam-ops-secret-retirer-photo-kk';
 const FULFILL = 'seam-fulfillment-write-retirer-photo';
 const PROGRESS = 'seam-progress-write-retirer-photo';
 const MEDIA_WRITE = 'seam-media-write-retirer-photo';
-const REVOKE = 'seam-media-revoke-retirer-photo';
+const REVOKE = 'seam-media-revoke-retirer-photo-';
 const OPS_SLOT = 'boutik.operateur.cle';
 const PHOTOS_SLOT = 'boutik.photos.cle';
 const RESTANTES = 'boutik.photos.restantes';

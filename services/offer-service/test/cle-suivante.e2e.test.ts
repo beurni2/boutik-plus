@@ -37,7 +37,7 @@ type NomCle = 'lecture' | 'intake' | 'fondateur';
 const CLES: Record<NomCle, { readonly env: string; readonly ancienne: string; readonly nouvelle: string }> = {
   lecture: { env: 'SUPPLY_READ_SECRET', ancienne: 'test-lecture-ancienne-b11', nouvelle: 'test-lecture-nouvelle-b11' },
   intake: { env: 'FULFILLMENT_WRITE_SECRET', ancienne: 'test-intake-ancienne-b11', nouvelle: 'test-intake-nouvelle-b11' },
-  fondateur: { env: 'FULFILLMENT_OPS_SECRET', ancienne: 'test-fondateur-ancienne-b11', nouvelle: 'test-fondateur-nouvelle-b11' },
+  fondateur: { env: 'FULFILLMENT_OPS_SECRET', ancienne: 'test-fondateur-ancienne-b11-kkkk', nouvelle: 'test-fondateur-nouvelle-b11-kkkk' },
 };
 
 interface Porte {

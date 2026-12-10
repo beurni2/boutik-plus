@@ -13,26 +13,41 @@ describe('Séra pickup-consumer mock — certified by the pinned §3 suite', () 
     }
   });
 
-  it('consumer law: only a canon readiness fact opens a pickup — one per order, a redelivery absorbed, anything else refused closed', async () => {
+  it('consumer law: reads the bare canon readiness message the way Séra\'s door does — applied, an older fact ignored, anything else refused by name', async () => {
     const mock = new SeraPickupConsumerMock();
     const { delivered } = await mock.emit('t1', {});
-    const facts = delivered.map((d) => d.event);
+    // What travels to Séra is the bare fact, never the harness's envelope.
+    const facts = delivered.map((d) => d.event.payload as { orderId: string; ready: true; asOf: string });
     expect(facts).toHaveLength(3);
     for (const [i, fact] of facts.entries()) {
-      expect(mock.consumePickupSignal(fact), `fact ${i + 1}`).toEqual({ accepted: true, duplicate: false });
+      expect(mock.consumePickupSignal(fact), `fact ${i + 1}`).toEqual({ status: 200, body: { ok: true, orderId: fact.orderId, applied: true } });
     }
     for (const n of [1, 2, 3]) expect(mock.hasPickupFor(`order_t1_${n}`), `order_t1_${n}`).toBe(true);
-    // The at-least-once wire: the same command delivered again opens nothing new.
-    expect(mock.consumePickupSignal(facts[0]!)).toEqual({ accepted: true, duplicate: true });
+    // A redelivery of the same fact is applied again: only an OLDER fact is ignored.
+    expect(mock.consumePickupSignal(facts[0]!)).toEqual({ status: 200, body: { ok: true, orderId: 'order_t1_1', applied: true } });
+    expect(mock.consumePickupSignal({ ...facts[0]!, asOf: '2026-07-10T08:00:00.000Z' })).toEqual({
+      status: 200,
+      body: { ok: true, orderId: 'order_t1_1', applied: false, reason: 'older_fact_ignored' },
+    });
 
     const fresh = new SeraPickupConsumerMock();
-    // Readiness is never taken back on this wire: `ready: false` is no readiness fact.
-    const unready = { ...facts[0]!, payload: { ...facts[0]!.payload, ready: false } };
-    expect(fresh.consumePickupSignal(unready)).toEqual({ accepted: false, reason: 'payload_not_contract_shaped' });
-    const drifted = { ...facts[0]!, payload: { ...facts[0]!.payload, buyerDropCode: '4242' } };
-    expect(fresh.consumePickupSignal(drifted)).toEqual({ accepted: false, reason: 'payload_not_contract_shaped' });
-    const otherName = { ...facts[0]!, name: 'fulfillment.accepted.v1' };
-    expect(fresh.consumePickupSignal(otherName)).toEqual({ accepted: false, reason: 'not_a_readiness_signal' });
+    // The envelope has no orderId of its own: the real door answers it 400, as it does a body that is not a message.
+    expect(fresh.consumePickupSignal(delivered[0]!.event)).toEqual({ status: 400, body: { ok: false, reason: 'malformed' } });
+    expect(fresh.consumePickupSignal(null)).toEqual({ status: 400, body: { ok: false, reason: 'malformed' } });
+    // Readiness is never taken back on this wire, and nothing rides beside the fact: refused on the field.
+    expect(fresh.consumePickupSignal({ ...facts[0]!, ready: false })).toEqual({ status: 400, body: { ok: false, reason: 'malformed', field: 'ready' } });
+    expect(fresh.consumePickupSignal({ ...facts[0]!, buyerDropCode: '4242' })).toEqual({
+      status: 400,
+      body: { ok: false, reason: 'malformed', field: 'buyerDropCode' },
+    });
+    // A fact stamped ahead of Séra's clock would outrank every true one after it: refused by name.
+    const ahead = new Date(Date.now() + 60 * 60_000).toISOString();
+    expect(fresh.consumePickupSignal({ ...facts[0]!, asOf: ahead })).toEqual({ status: 422, body: { ok: false, reason: 'as_of_in_future' } });
+    // Séra's bound is five minutes: six ahead is refused, four ahead is taken.
+    const sixAhead = new Date(Date.now() + 6 * 60_000).toISOString();
+    expect(fresh.consumePickupSignal({ ...facts[0]!, asOf: sixAhead })).toEqual({ status: 422, body: { ok: false, reason: 'as_of_in_future' } });
     expect(fresh.hasPickupFor('order_t1_1')).toBe(false);
+    const fourAhead = new Date(Date.now() + 4 * 60_000).toISOString();
+    expect(fresh.consumePickupSignal({ ...facts[0]!, asOf: fourAhead })).toEqual({ status: 200, body: { ok: true, orderId: 'order_t1_1', applied: true } });
   });
 });

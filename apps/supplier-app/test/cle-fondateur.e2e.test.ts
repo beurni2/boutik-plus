@@ -48,10 +48,10 @@ const Miniflare = ((): MiniflareCtor | null => {
   }
 })();
 
-const OPS = 'seam-ops-secret-cle-fondateur';
+const OPS = 'seam-ops-secret-cle-fondateur-kk';
 const OLD_WRITE = 'seam-old-offer-write-secret';
 const MEDIA_WRITE = 'seam-media-write-secret';
-const REVOKE = 'seam-media-revoke-secret';
+const REVOKE = 'seam-media-revoke-secret-kkkkkkk';
 
 /** His browser storage — the ONE place his keys live now. */
 const tiroir = new Map<string, string>();

@@ -69,6 +69,8 @@ import { mintCommandId } from '../offline/commandId';
 const sectionFonds = (): Promise<typeof import('../fonds/zone')> => import('../fonds/zone');
 const sectionColisPerdu = (): Promise<typeof import('../colis-perdu/section')> => import('../colis-perdu/section');
 const sectionCoursiers = (): Promise<typeof import('../coursiers/zone')> => import('../coursiers/zone');
+/** The alerts already seen come only when he asks for them. */
+const sectionAlertesVues = (): Promise<typeof import('../alertes/historique')> => import('../alertes/historique');
 
 /**
  * A section whose file comes after the console opens. A file that does not
@@ -111,6 +113,32 @@ function SectionPlusTard<M>({ charger, attente, titre, children }: {
     );
   }
   return <>{children(section.m)}</>;
+}
+
+/**
+ * « Voir les alertes déjà vues », under Séra's open alerts; the desk it opens
+ * closes with « Fermer ». Not linked to Séra, the line above already says so.
+ */
+function SAlertesVues() {
+  const [ouvert, setOuvert] = useState(false);
+  const base = process.env.EXPO_PUBLIC_SERA_LOGISTICS_BASE;
+  if (typeof base !== 'string' || base.trim() === '') return null;
+  if (!ouvert) {
+    return (
+      <View style={{ marginTop: 12, alignItems: 'flex-start' }}>
+        <BtnGhost label={t('alertes.historique_ouvrir')} onPress={() => setOuvert(true)} />
+      </View>
+    );
+  }
+  return (
+    <SectionPlusTard
+      charger={sectionAlertesVues}
+      attente={<Text style={[role({ f: 'IS', w: 400, s: 13 }, P.sub), { marginTop: 16 }]}>{t('alertes.historique_lecture')}</Text>}
+      titre={t('alertes.historique_titre')}
+    >
+      {(m) => <m.SHistoriqueAlertes onFermer={() => setOuvert(false)} />}
+    </SectionPlusTard>
+  );
 }
 
 /**
@@ -573,6 +601,7 @@ function SBoard({ service, opsKey, onBadKeyReset }: {
         <Text style={[role({ f: 'IS', w: 400, s: 12 }, P.sub), { marginTop: 4 }]}>{t('console.auto')}</Text>
 
         <SAlertesSera />
+        <SAlertesVues />
 
         {/* COLIS-PERDU — founder ruling 2026-11-27: next to the SOS alerts, in every zone,
             whatever the board's own read says (it answers on Séra's key, not this one). */}

@@ -36,12 +36,17 @@ const sous = (rel: string): string[] =>
   );
 const lire = (rel: string): string => readFileSync(join(racineApp, rel), 'utf8');
 
-/** Every folder the console (`AppV2`) and the supplier page (`FournisseurApp`)
- *  load, plus the two top-level modules they import. */
-const DOSSIERS = [
-  'src/v2', 'src/ui', 'src/fonds', 'src/accueil', 'src/commandes', 'src/coursiers', 'src/fournisseur',
-  'src/gains', 'src/offline', 'src/operations', 'src/sos', 'src/studio', 'src/supply',
-] as const;
+/** Folders under src/ the scan does not read, each with the reason it is not
+ *  copy. A folder in neither list fails the control below. Empty: every
+ *  folder under src/ is read today. */
+const SAUTES = new Map<string, string>([]);
+
+/** Every folder under src/, read by default — a folder added tomorrow is read
+ *  the day it lands — but the ones SAUTES names with a reason. */
+const sousSrc = readdirSync(join(racineApp, 'src'), { withFileTypes: true });
+const DOSSIERS = sousSrc.filter((e) => e.isDirectory()).map((e) => `src/${e.name}`).filter((d) => !SAUTES.has(d));
+/** The modules directly under src/ (today i18n.ts and reseau.ts). */
+const RACINE_SRC = sousSrc.filter((e) => e.isFile() && /\.tsx?$/.test(e.name)).map((e) => `src/${e.name}`);
 
 /**
  * EXCEPTION 1 — files inside those folders that the two web pages never load
@@ -80,7 +85,7 @@ const MACHINE_FIGEE = new Set([
   'Modération : approuvé — en ligne chez les revendeuses',
 ]);
 
-const FICHIERS = [...DOSSIERS.flatMap(sous), 'src/i18n.ts', 'src/reseau.ts'].filter(
+const FICHIERS = [...DOSSIERS.flatMap(sous), ...RACINE_SRC].filter(
   (f) => !(HORS_PAGES as readonly string[]).includes(f) && !(DONNEES as readonly string[]).includes(f),
 );
 
@@ -177,6 +182,28 @@ describe('Law 6 — user-facing French lives in the catalog, never inline', () =
       'src/v2/screens2.tsx', 'src/v2/screens1.tsx', 'src/v2/components.tsx', 'src/v2/machine.ts', 'src/v2/lister-real.tsx',
       'src/commandes/view.ts', 'src/supply/produits-view.ts', 'src/fournisseur/FournisseurApp.tsx', 'src/ui/limite-erreur.tsx',
     ]) expect(FICHIERS, `${f} is outside the scan`).toContain(f);
+  });
+
+  it('CONTROL: every folder under src is scanned, or skipped with its reason', () => {
+    const dossiers = readdirSync(join(racineApp, 'src'), { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => `src/${e.name}`);
+    expect(dossiers.length, 'no folder under src — the walk read nothing').toBeGreaterThan(0);
+    const oublies = dossiers.filter((d) => !DOSSIERS.includes(d) && !(SAUTES.get(d) ?? '').trim());
+    expect(oublies, 'a folder under src is read by no scan — scan it, or skip it with its reason').toEqual([]);
+  });
+
+  it('CONTROL: every module directly under src is scanned, or named as an exception', () => {
+    const modules = readdirSync(join(racineApp, 'src'), { withFileTypes: true })
+      .filter((e) => e.isFile() && /\.tsx?$/.test(e.name))
+      .map((e) => `src/${e.name}`);
+    expect(modules.length, 'no module directly under src — the walk read nothing').toBeGreaterThan(0);
+    const exceptions = [...HORS_PAGES, ...DONNEES] as readonly string[];
+    expect(modules.filter((f) => !FICHIERS.includes(f) && !exceptions.includes(f)), 'a module under src is read by no scan').toEqual([]);
+  });
+
+  it('CONTROL: the scan read more than zero files', () => {
+    expect(FICHIERS.length).toBeGreaterThan(0);
   });
 
   /** Exception 1 stays true: nothing the scan reads imports an excluded file. */

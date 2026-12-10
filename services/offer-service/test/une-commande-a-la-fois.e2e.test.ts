@@ -27,7 +27,7 @@ import { PHOTOS } from './photos.js';
  */
 
 const SCRIPT = 'dist/worker/worker.mjs';
-const OPS = 'test-fulfillment-ops-secret-une';
+const OPS = 'test-fulfillment-ops-secret-une-';
 const INTAKE = 'test-fulfillment-write-secret-une';
 const READ = 'test-supply-read-secret-une';
 const persist = mkdtempSync(join(tmpdir(), 'une-commande-'));

@@ -30,7 +30,7 @@ const COMPAT = ((): string => {
   return found[1]!;
 })();
 const WRITE = 'test-media-write-depot';
-const REVOKE = 'test-media-revoke-depot';
+const REVOKE = 'test-media-revoke-depot-kkkkkkkk';
 const LIMITE = 30_000;
 const INTROUVABLE = { error: 'not_found' };
 

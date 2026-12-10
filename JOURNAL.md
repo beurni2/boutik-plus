@@ -3,6 +3,64 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-09 · Batch 25 on Boutik+ — canon 3.40.0, IPv6 callers counted by their /48, founder keys of 32 characters or more and every founder-door ask counted, the history of alerts already seen, a cancelled order's sealed parcel sent home from its alert, the release chain read whole · lane B36 + coordinator · on the branch, NOT merged, NOT deployed
+
+**Founder.** His card « Yes, start batch 25 » (2026-12-09 16:21 UTC) = build batch 25, the last audit batch. His card « Yes, all of them » (18:02 UTC): the six batch 25 choices and nine lines of words. For Boutik+: (1) the supplier and photo doors count an IPv6 caller by its /48; (2) a founder key shorter than 32 characters counts as no key, and every ask on the founder's doors is counted, 300 a minute on the offer service and 100 a minute for photo removal (he checks the two live keys before release); (6) a parcel a rider holds with no course goes to the Séra base or another rider. Build only: nothing merges or deploys before his word on the batch report.
+
+**What changed (lane B36, integrated as `ec31533` `93e3544` `df2144b` `d0f9ebe` `d672db3` `70b90f7` `89e018d` `18448ac`, then after the verifier `63cc239` `9b96ac0` `0b2f9d0` `4bd44dd` `9f6a1a5`).**
+- *Supplier and photo doors.* An IPv6 caller is counted by its /48; IPv4 unchanged; no limit number changed.
+- *Founder keys.* On the offer and photo services a founder key under 32 characters (the current or the next key) counts as no key, before any compare. Every ask on the founder's doors is counted per address on the existing counters: 300 a minute on the offer service, 100 a minute for photo removal. Test keys lengthened to the floor.
+- *Opérations (console).* « Voir les alertes déjà vues » opens the history: it reads Séra's whole book page by page (`?tout=1`, then `&apres=` until Séra says there is no next page), keeps the closed alerts, shows them newest first, 200 at a time; a failed page is retried from where it stopped; an answer with no next-page field is said to be unreadable.
+- *A cancelled order's sealed parcel.* Its alert offers « Renvoyer au vendeur »: asked first with the money line, one command reused on retries, Séra's refusals in desk words; when Séra's answer names no outcome, the desk says Séra's decision (one parcel or a bag). On the cancelled alert, Séra's refusal to set a new course reads « Séra a refusé ».
+- *Séra's custody answers.* Walks for « custody refused » (409) and « custody not linked » (503) on the send-home, the unlock and the lost-parcel declaration, judged against Séra's recorded forms.
+- *Lost-parcel desk.* A parcel a rider holds with no course says its next step is the Séra base or another rider, never a return to the seller.
+- *Séra « prêt » stand-in.* Answers as Séra's readiness door does (400 malformed, 422, 200 applied or older fact ignored); the ten offer tests that ask it now use it; the other Séra doors in those tests answer a plain success, which the Worker read the same way.
+- *Release chain.* Rewinds open only on main's green push run and run the first two checks only; one queue per service, and the rollback offers exactly the services whose releases share its queue. The deploy-chain gate now holds: the guard is the first step after at most one pinned checkout; the guard step carries only its name, `GH_TOKEN` and an inline run that is read whole; no `shell:`, no `defaults:` and no `container:` on a guarded job or workflow; a step that can run past a refusal (its text names `always()`, `failure()`, `cancelled()` or `success()`, except an `if:` that is `success()` alone or `success() && X` with no status function and no `||` in X) may only list keys or take one off; the rollback's curl only reads and its gh is only a `gh api` read. The public builds and the rollback read only their lists. Every must-fail fixture fails for its own reason.
+- *Gates.* No server imaging or model binding; only the app's public names; every source folder scanned for inline words.
+- *After Séra's verifier (lane B37, `a09be05`).* Two gaps Séra's verifier found in Séra's gates were looked for here and closed the same way. The release-chain gate reads the workflow's `env:` and each guarded job's own `env:`: only `GH_TOKEN` and `EXPO_PUBLIC_` names, one key per line; any other key, a value written on the `env:` line itself, or a line that is not a plain key is refused. The settings scan reads each `wrangler.toml` key path by key path as TOML reads it (table headers, dotted, quoted and escaped keys, inline tables): a path with an `ai` or `images` part is a model or image binding. 19 new must-fail fixtures, each refused for its own reason; 13 mutations red, restored identical.
+
+**What changed (coordinator).** Words `afcee52` (the seven history lines and the lost-desk line, the founder's approved text; copy-lint OK). Settings notes `8380d5d` (founder doors counted per address on the same binding and ceiling; IPv6 by its /48). Canon pin 3.40.0, moved twice, additions only: `65dc443` (at `e40f3a9`: Séra's door answers this batch drives; the rule book's copies; the board's expected canon) and `07b8e44` (at `49b4d4b`, final: six more recorded answers of Séra's rider doors). Each time frozen install clean, installed version 3.40.0, drift check OK.
+
+**Sizes (measured the deploy way at `9f6a1a5`).** Console first load 547 906 B gzip, inside its signed 552 960 B (5 054 B left). Supplier page 465 254 B, inside 471 040 B (5 786 B left).
+
+**Evidence.**
+- *Lane B36.* Each rule red first, then green: on the real offer and media Workers under Miniflare with the store asked; in supplier-app walks with only `fetch` and native boundaries faked, every Séra stand-in giving only forms Séra recorded; the history and send-home walks proven on the pinned canon recording. Mutations on every load-bearing rule, each anchor matched once, each red, restored byte-identical.
+- *Re-runs by the coordinator.* Gate proofs at `9f6a1a5`: the repo's 11 real workflows OK, the legal fixtures OK, 87 must-fail fixtures each failing, 74 of 74 failing for their own reason, deploy-only-main OK; the six gate-gap probes each refused. At `a09be05`: real workflows and legal sets OK, 93 release-chain must-fail fixtures each failing, 93 of 93 for their own reason, the settings scan OK on the whole product with its 23 must-fail fixtures each failing, the two env probes refused, the pattern roster OK; one mutation of the job `env:` rule let its probe through, restored identical. The history service file 9 of 9.
+- *Board (coordinator, CI=true, nothing cached, build first, Séra and Shop+ beside the clone).* At `65dc443` and again at `4bd44dd` (23:05–23:11 UTC): every gate green, board exit 0; turbo 21 of 21 tasks; supplier app 200 files / 1 897 tests, offer 100 / 957, media 35 / 409, service-auth 197, fulfillment 45, catalog 16, inventory 8, supplier 6. The two commits after it (`9f6a1a5`, `a09be05`) touch only the gates and their fixtures; their gate parts were re-run green as above. An earlier board at the first pin was red for two reasons, both fixed before the green board: the board's expected canon still said 3.39.0, and Séra's bundles beside the clone were older than their source.
+
+**Verifier.** One fresh-context pass on the batch at `65dc443`: no blocker, no major, four minor, six notes. Handled once, nothing re-inspected (the 2026-08-08 law): minor 1 (Séra's refusal to set a new course on the cancelled alert now reads « Séra a refusé », walk red first) `9b96ac0`; minor 2 (the guard step and the steps after it) `63cc239`, `4bd44dd`, `9f6a1a5`; minor 3 (the rollback's curl and gh read as they run) `63cc239`; minor 4 (stand-ins' headers) `0b2f9d0`. While handling minor 2, the same kinds of gap were looked for in Séra and Shop+ and closed there too. The six notes are kept here or in the private batch record; two go to the founder in the batch report.
+
+**Kept for the record.**
+- The founder count is per address: callers behind one carrier address share the count.
+- Photo removal over 100 in a minute leaves the remaining photos named « photos restantes » for a retry.
+- The deploy-chain gate does not read commands it does not name, or the runner a job lands on and that runner's own environment; those limits are stated in the gate. The settings scan reads a JSON settings key by its quoted name, so a key written with an escape is not read.
+- The rollback's rule on its own reads is the one exception to « the guard is the first step »; the PR-head check does not apply to a rollback.
+- On the send-home, a reply that names no service cannot reach the screen: Séra's door always names it.
+- Size and mutations were not re-run by the verifier; the coordinator re-ran the decisive ones.
+- Word flags for the report, no change: « Le coursier le voit sur son téléphone » (Séra records the same send-home decision the rider reads); « Relisez le tableau » points at the Coursiers desk.
+- Séra refuses a history cursor only when its prefix is wrong, never because the key vanished; the console's retry from the failed page covers both.
+- The offer and media test files are type-checked nowhere (nine old errors); a follow-on.
+
+**What did not change.** No money rule, waterfall, contract shape or migration. No secret or setting; the two live founder keys are the founder's to check. No dependency added (the recorded-answers package is the canon's own, same pin). Fee rates stay at 0. No limit number changed.
+
+**Release order.** Séra first (custody, then logistics), then Boutik+ (offer, media, console, supplier page), then Shop+.
+
+**Still open.** Follow-ons are held in the private batch record until their fixes deploy.
+
+---
+
+## 2026-12-09 · Batch 24 on Boutik+ — MERGED, DEPLOYED, supplier app published
+
+**Founder.** His card « Yes, release batch 24 » (2026-12-09 13:49 UTC): release batch 24 in the report's order, Boutik+ after Séra (canon PR #18 merged as `7f344a7`; Séra PR #32 merged as `6689ae4`). Each deploy waited for his approval in the `production` environment. His card « Yes, narrow them in batch 25 » (13:49 UTC) is for batch 25's shop-text rules on Shop+.
+
+**Merge.** Main merged into the branch first (`4bfa460`, no file changes), PR ci green. PR #30 merged as `f2c2065` (merge commit) at 15:17 UTC, after Séra's batch 24 reached its main. On main: ci 458 green. expo-preview 300 green at 15:26 UTC: « publish allowed — f2c2065… is main's newest commit and ci is green on it », the supplier app update was published (preview branch).
+
+**Deployed from main.** offer-deploy 70 and media-deploy 29 green at 15:29 UTC, each « deploy allowed — f2c2065… » and « PROVENANCE OK … f2c2065… speaking canon 3.39.0 »; the offer run's « KEY OK — Séra accepts this key on Boutik+'s door, and only there ». web-deploy 110 green at 15:29 UTC: console first load 547 551 B gzip of the signed 552 960 B (5 409 B left). fournisseur-web-deploy 37 green at 15:29 UTC: supplier page first load 465 192 B gzip of the signed 471 040 B (5 848 B left).
+
+**Live check.** live-watch 14, dispatched on main after the deploys, green: offer, media, console page and supplier page each « canon=3.39.0 live=f2c2065 main=f2c2065 — OK: live runs main ». Batch 24 is fully released on Boutik+.
+
+---
+
 ## 2026-12-09 · Batch 24 on Boutik+ — canon 3.39.0, the founder's desks keep their place, Séra's four rescue buttons on the riders desk, locked codes and false alarms on Opérations, the supplier's list kept offline, reads that answer late keep what is true · lane B35 + coordinator · on the branch, NOT merged, NOT deployed
 
 **Founder.** « in the meantime you can start the next batch » (2026-12-08 18:11 UTC) = build batch 24. His card « Yes, refuse the hand-over » (18:31 UTC) and his card « Yes, all of them » (19:12 UTC): the batch 24 words and choices 1 to 4. Build only: nothing merges or deploys before his word on the batch report.

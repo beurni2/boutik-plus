@@ -1,0 +1,5 @@
+# NEGATIVE FIXTURE: a model binding under a key spelled with an escape in a Worker's settings — the imaging-architecture gate MUST fail on this file.
+name = "fixture"
+main = "worker.ts"
+
+"\u0061i" = { binding = "MODEL" }

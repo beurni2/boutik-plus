@@ -24,7 +24,13 @@
 // ALSO MEASURED HERE (F-86): `public/_headers` reaches the export root, carrying
 // the enforced anti-framing and no-sniff headers both Pages projects read.
 // And a SOURCE check: no app file and no workflow line (comments aside) names
-// either retired env var, so nothing can quietly wire one back in.
+// either retired env var, so nothing can quietly wire one back in; and the app
+// names no public build name (EXPO_PUBLIC_…) outside the seven it reads, since
+// whatever such a name holds is printed into a page anyone can open. The export
+// also sets one unlisted public name to a sentinel and requires it absent.
+//
+// `--sources <dir>`: the source half alone, over that folder (exit 2 when it
+// holds no source file) — how the board shows that half refusing.
 //
 // Exit 1 = violation. Exit 2 = unusable input (never a vacuous pass).
 import { execFileSync } from 'node:child_process';
@@ -37,19 +43,37 @@ import { verifierPageWeb } from './web-artifact-checks.mjs';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const APP = join(root, 'apps', 'supplier-app');
 const negatif = process.argv.includes('--negatif');
+const sourcesAt = process.argv.indexOf('--sources');
+const sourcesDir = sourcesAt >= 0 ? process.argv[sourcesAt + 1] : undefined;
+if (sourcesAt >= 0 && (sourcesDir === undefined || !existsSync(sourcesDir))) {
+  console.error('founder-keys-absent: --sources needs a folder that exists');
+  process.exit(2);
+}
 
 /** ASCII only — Hermes/minifiers keep ASCII literals byte-greppable (see bundle-absence.mjs). */
 const OFFER_KEY_SENTINEL = 'GATE-OFFER-WRITE-KEY-MUST-NOT-SHIP-7Q2K';
 const REVOKE_KEY_SENTINEL = 'GATE-MEDIA-REVOKE-KEY-MUST-NOT-SHIP-3M8P';
 const BASE_SENTINEL = 'offer-gate-base-inlined-9f4t';
 const RETIRED = ['EXPO_PUBLIC_OFFER_WRITE_KEY', 'EXPO_PUBLIC_MEDIA_REVOKE_KEY'];
+/** The public build names the app reads — every one is printed into the page. */
+const PUBLIC_NAMES = [
+  'EXPO_PUBLIC_ROOT',
+  'EXPO_PUBLIC_OFFER_BASE',
+  'EXPO_PUBLIC_MEDIA_BASE',
+  'EXPO_PUBLIC_MEDIA_WRITE_KEY',
+  'EXPO_PUBLIC_SHOP_CHECKOUT_BASE',
+  'EXPO_PUBLIC_PROTECTION_BASE',
+  'EXPO_PUBLIC_SERA_LOGISTICS_BASE',
+];
+const UNLISTED_NAME = 'EXPO_PUBLIC_GATE_UNLISTED';
+const UNLISTED_SENTINEL = 'GATE-UNLISTED-PUBLIC-NAME-MUST-NOT-SHIP-5R1W';
 
 const REQUIRED = [
   negatif ? OFFER_KEY_SENTINEL : BASE_SENTINEL, // an inlined env value IS visible
   'boutik.operateur.cle', // the typed operator key's own storage slot
   'boutik.photos.cle', // the typed photo key's own storage slot
 ];
-const FORBIDDEN = [OFFER_KEY_SENTINEL, REVOKE_KEY_SENTINEL];
+const FORBIDDEN = [OFFER_KEY_SENTINEL, REVOKE_KEY_SENTINEL, UNLISTED_SENTINEL];
 const HEADERS_REQUIRED = [
   'X-Frame-Options: DENY',
   "frame-ancestors 'none'",
@@ -68,9 +92,9 @@ const walkFiles = (dir, keep, acc = []) => {
   }
   return acc;
 };
-const sources = walkFiles(join(APP, 'src'), (n) => /\.(ts|tsx|js|mjs)$/.test(n));
-const workflows = walkFiles(join(root, '.github', 'workflows'), (n) => /\.ya?ml$/.test(n));
-if (sources.length === 0 || workflows.length === 0) {
+const sources = walkFiles(sourcesDir ?? join(APP, 'src'), (n) => /\.(ts|tsx|js|mjs)$/.test(n));
+const workflows = sourcesDir !== undefined ? [] : walkFiles(join(root, '.github', 'workflows'), (n) => /\.ya?ml$/.test(n));
+if (sources.length === 0 || (sourcesDir === undefined && workflows.length === 0)) {
   console.error('founder-keys-absent: no app sources or no workflows found — refusing to pass vacuously');
   process.exit(2);
 }
@@ -81,6 +105,11 @@ for (const p of sources) {
       failed = true;
       console.error(`  ✘ [SOURCE] ${name} named in ${p.replace(root, '')} — the app must never read a bundled founder key`);
     }
+  }
+  for (const name of new Set(text.match(/EXPO_PUBLIC_[A-Z0-9_]+/g) ?? [])) {
+    if (PUBLIC_NAMES.includes(name) || RETIRED.includes(name)) continue;
+    failed = true;
+    console.error(`  ✘ [SOURCE] ${name} named in ${p.replace(root, '')} — not one of the public names the app reads (${PUBLIC_NAMES.join(', ')}); what it holds would be printed into the page`);
   }
 }
 for (const p of workflows) {
@@ -94,7 +123,15 @@ for (const p of workflows) {
     }
   });
 }
-if (!failed) console.log(`  ✔ [SOURCE] neither ${RETIRED.join(' nor ')} is named in ${sources.length} app files or ${workflows.length} workflows`);
+if (!failed) console.log(`  ✔ [SOURCE] neither ${RETIRED.join(' nor ')} is named in ${sources.length} app files or ${workflows.length} workflows, and no public name outside the ${PUBLIC_NAMES.length} listed`);
+if (sourcesDir !== undefined) {
+  if (failed) {
+    console.error('founder-keys-absent (--sources): VIOLATION — see the ✘ lines above.');
+    process.exit(1);
+  }
+  console.log(`founder-keys-absent (--sources): OK — ${sources.length} file(s) under ${sourcesDir}`);
+  process.exit(0);
+}
 
 // ── the ARTIFACT half: export as a deploy would, with the old secrets still set ──
 const out = mkdtempSync(join(tmpdir(), `founder-keys-${negatif ? 'negatif' : 'positif'}-`));
@@ -110,6 +147,8 @@ try {
     // The retired names, still set — as in a repo whose old secrets linger.
     EXPO_PUBLIC_OFFER_WRITE_KEY: OFFER_KEY_SENTINEL,
     EXPO_PUBLIC_MEDIA_REVOKE_KEY: REVOKE_KEY_SENTINEL,
+    // A public name the app does not list, set: it must not reach the page.
+    [UNLISTED_NAME]: UNLISTED_SENTINEL,
   };
   // COLD, ALWAYS (--clear): Metro's transform cache is not keyed on
   // EXPO_PUBLIC_* values (measured, fournisseur-bundle-absence.mjs).

@@ -7,6 +7,7 @@ import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
+import { portePret } from './sera-pret.js';
 
 /**
  * « LE COURSIER NE REVIENT PAS » — the order book's half, on REAL workerd
@@ -28,7 +29,8 @@ import { PHOTOS } from './photos.js';
  * against Séra's actual `POST /intake/ramassage/verify`: Bearer must be the
  * intake secret, the answer is always `{ok:true, verdict}`. It holds each
  * course's CURRENT code, as Séra's book does; the annulment gives the course
- * a new one. Every other Séra door (the readiness outbox) answers a plain 200.
+ * a new one. Séra's readiness door answers as the shared « prêt » stand-in
+ * does (sera-pret.ts); any other door answers a plain 200.
  */
 
 const SCRIPT = 'dist/worker/worker.mjs';
@@ -138,14 +140,17 @@ async function sonTableau(orderId: string): Promise<Record<string, unknown>> {
 const attente = async (pv: string) => (await call('GET', `/offers/stock/attente?offerId=offer-${pv}`, OPS_SECRET)).json['enAttente'];
 
 beforeAll(async () => {
+  const porte = portePret();
   seraServer = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', (c: Buffer) => chunks.push(c));
     req.on('end', () => {
       res.setHeader('Content-Type', 'application/json');
       if (req.url !== '/intake/ramassage/verify') {
-        res.writeHead(200);
-        res.end(JSON.stringify({ ok: true, applied: true }));
+        // Séra's « prêt » door answers as the shared stand-in does; its other doors get a plain success.
+        const r = req.url === '/intake/readiness' ? porte(Buffer.concat(chunks).toString('utf8')) : { status: 200, body: { ok: true } };
+        res.writeHead(r.status);
+        res.end(JSON.stringify(r.body));
         return;
       }
       if (req.headers['authorization'] !== `Bearer ${SERA_SECRET}`) {

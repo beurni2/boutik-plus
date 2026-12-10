@@ -61,11 +61,11 @@ const Miniflare = ((): MiniflareCtor | null => {
   }
 })();
 
-const OPS = 'seam-ops-secret-ajout';
+const OPS = 'seam-ops-secret-ajout-kkkkkkkkkk';
 const OPS_SLOT = 'boutik.operateur.cle';
 const READ = 'seam-supply-read-ajout';
 const MEDIA_WRITE = 'seam-media-write-ajout';
-const REVOKE = 'seam-media-revoke-ajout';
+const REVOKE = 'seam-media-revoke-ajout-kkkkkkkk';
 
 /** 256 × 256: inside the media Worker's photograph AND vignette bounds (the lister seam's own). */
 const seg = (marker: number, body: readonly number[]): number[] => [0xff, marker, (body.length + 2) >> 8, (body.length + 2) & 0xff, ...body];

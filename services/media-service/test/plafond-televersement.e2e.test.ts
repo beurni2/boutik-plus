@@ -21,8 +21,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
  *   · past the ceiling NOTHING reaches the bucket — asked of the bucket's own
  *     listing, never of the answer alone;
  *   · another address still uploads in the same minute;
- *   · the voice note (a machine door), the founder's revoke and photo-bin
- *     doors, and every read are never counted;
+ *   · every ask on the founder's removal door — right key, wrong key or
+ *     none — is counted per address on HIS OWN count, at the same ceiling:
+ *     past it the removal answers 429 and the photograph stays in the bucket;
+ *     the uploads' count and his never spend each other;
+ *   · the voice note (a machine door), the photo-bin door and every read are
+ *     never counted;
  *   · with no binding at all, the doors stay open (fail open, by law).
  *
  * MINIFLARE'S LIMITER IS A FIXED WINDOW on the wall clock where the
@@ -33,7 +37,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 const BUNDLE = fileURLToPath(new URL('../dist/worker/worker.mjs', import.meta.url));
 const TOML = fileURLToPath(new URL('../wrangler.toml', import.meta.url));
 const WRITE = 'test-media-write-plafond-0025';
-const REVOKE = 'test-media-revoke-plafond-0025';
+const REVOKE = 'test-media-revoke-plafond-0025-b36-key';
 const CLE = 'test-restauration-plafond-0025';
 const PLAFOND = 3;
 const PERIODE_MS = 60_000;
@@ -44,6 +48,14 @@ const ELLE = '203.0.113.10';
 const AILLEURS = '198.51.100.20';
 const CONTROLE = '203.0.113.40';
 const OUVERT = '203.0.113.50';
+// One site's /48 hands out many /64s; the ceiling counts the site once.
+const V6_A = '2001:db8:9:9::1';
+const V6_AUTRE_64 = '2001:db8:9:a::1';
+const V6_AUTRE = '2001:db8:a:9::1';
+const DEPOT = '192.0.2.60';
+const RETRAIT = '203.0.113.60';
+const RETRAIT_AILLEURS = '198.51.100.60';
+const FAUSSE = 'test-media-revoke-fausse-0025-b36-key';
 
 const config = unstable_readConfig({ config: TOML });
 const bloc = (config.ratelimits ?? []).find((r) => r.namespace_id === '2002');
@@ -216,7 +228,25 @@ describe('PLAFONDS-PORTES-1 — the upload doors meet one ceiling per address, b
     });
   }, LIMITE);
 
-  it('from an address past the ceiling, the voice road, the revoke, the photo bin and the reads answer as before — never counted', async () => {
+  it('an IPv6 caller is counted by its /48: another /64 of the same site meets the same ceiling, and nothing enters the bucket; the next /48 still uploads', async () => {
+    const debut = await fenetreFraiche();
+    const avant = await cles(mf);
+    const dans: Reponse[] = [];
+    for (let i = 0; i < PLAFOND; i += 1) dans.push(await photo(mf, V6_A, 0x91 + i));
+    const autre64 = vu(await photo(mf, V6_AUTRE_64, 0x99));
+    const entres = (await cles(mf)).filter((k) => !avant.includes(k));
+    const autreBloc = (await photo(mf, V6_AUTRE, 0x9a)).status;
+
+    expect(fenetre(), 'the walk crossed a minute boundary').toBe(debut);
+    expect({ dans: dans.map((r) => r.status), autre64, entres: entres.sort(), autreBloc }).toEqual({
+      dans: Array<number>(PLAFOND).fill(201),
+      autre64: REFUS,
+      entres: dans.map((r) => String(r.json['ref'])).sort(),
+      autreBloc: 201,
+    });
+  }, LIMITE);
+
+  it('from an address past the upload ceiling, the voice road, the revoke, the photo bin and the reads answer as before — the uploads’ count is not his, and the rest is never counted', async () => {
     const debut = await fenetreFraiche();
     const dans: Reponse[] = [];
     for (let i = 0; i < PLAFOND; i += 1) dans.push(await photo(mf, CONTROLE, 0x61 + i));
@@ -245,6 +275,43 @@ describe('PLAFONDS-PORTES-1 — the upload doors meet one ceiling per address, b
       corbeille: 200,
       preflight: 204,
       sante: 200,
+    });
+  }, LIMITE);
+});
+
+describe('PLAFONDS-PORTES-1 — the founder’s removal door keeps its own count per address', () => {
+  it('every removal ask is counted, wrong key or right: past the ceiling his right key meets 429 and the photograph stays; uploads from that address still pass; another address removes', async () => {
+    const debut = await fenetreFraiche();
+    const a = String((await photo(mf, DEPOT, 0xa1)).json['ref']);
+    const b = String((await photo(mf, DEPOT, 0xa2)).json['ref']);
+    const retrait = (ip: string, cle: string, ref?: string) => appel(mf, ip, 'POST', '/media/revoke', {
+      headers: { 'X-Write-Key': cle, 'Content-Type': 'application/json' },
+      ...(ref === undefined ? {} : { body: JSON.stringify({ ref }) }),
+    });
+
+    // Within the count: two wrong keys and one right key with nothing to remove — each its own answer.
+    const dans = [
+      (await retrait(RETRAIT, FAUSSE, a)).status,
+      (await retrait(RETRAIT, FAUSSE, a)).status,
+      (await retrait(RETRAIT, REVOKE)).status,
+    ];
+    const auDela = vu(await retrait(RETRAIT, REVOKE, a));
+    const toujoursLa = (await cles(mf)).includes(a);
+    const lue = (await appel(mf, DEPOT, 'GET', `/${a}`)).status;
+    const televersement = (await photo(mf, RETRAIT, 0xa3)).status;
+    const ailleurs = vu(await retrait(RETRAIT_AILLEURS, REVOKE, b));
+    const partie = !(await cles(mf)).includes(b);
+
+    expect(fenetre(), 'the walk crossed a minute boundary').toBe(debut);
+    expect({ dans, auDela, toujoursLa, lue, televersement, ailleurs, partie }).toEqual({
+      dans: [401, 401, 400],
+      auDela: REFUS,
+      // the bucket's own word: the removal asked past the ceiling took nothing
+      toujoursLa: true,
+      lue: 200,
+      televersement: 201,
+      ailleurs: { status: 200, corps: { status: 'revoked', ref: b }, retryAfter: null, cors: '*' },
+      partie: true,
     });
   }, LIMITE);
 });

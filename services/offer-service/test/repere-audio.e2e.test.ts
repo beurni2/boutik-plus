@@ -25,7 +25,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const OFFER = 'dist/worker/worker.mjs';
 const MEDIA_DIR = fileURLToPath(new URL('../../media-service/', import.meta.url));
-const OPS = 'test-fulfillment-ops-secret-b7';
+const OPS = 'test-fulfillment-ops-secret-b7-k';
 const WRITE = 'test-media-write-secret-b7';
 const LIMITE = 30_000;
 /** Shop+'s side of the voice door: a bound caller, no URL and no key. */

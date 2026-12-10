@@ -48,7 +48,7 @@ async function ouvrir() {
         modules: [{ type: 'ESModule', path: 'media.mjs', contents: bundle }],
         compatibilityDate: COMPAT,
         r2Buckets: { BUCKET: 'corbeille-bilan-bucket' },
-        bindings: { MEDIA_WRITE_SECRET: 'test-media-write-bilan', MEDIA_REVOKE_SECRET: 'test-media-revoke-bilan' },
+        bindings: { MEDIA_WRITE_SECRET: 'test-media-write-bilan', MEDIA_REVOKE_SECRET: 'test-media-revoke-bilan-kkkkkkkk' },
       },
     ],
   });
@@ -93,7 +93,7 @@ async function ouvrirSans(seau: 'aucun' | 'casse') {
         modules: [{ type: 'ESModule', path: 'media.mjs', contents: bundle }],
         compatibilityDate: COMPAT,
         ...(seau === 'casse' ? { wrappedBindings: { BUCKET: { scriptName: 'seau-casse' } } } : {}),
-        bindings: { MEDIA_WRITE_SECRET: 'test-media-write-bilan', MEDIA_REVOKE_SECRET: 'test-media-revoke-bilan' },
+        bindings: { MEDIA_WRITE_SECRET: 'test-media-write-bilan', MEDIA_REVOKE_SECRET: 'test-media-revoke-bilan-kkkkkkkk' },
       },
       ...(seau === 'casse'
         ? [{

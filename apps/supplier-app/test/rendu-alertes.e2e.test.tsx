@@ -580,7 +580,8 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('ALERTES — Séra\'s alert
     await attendre(screen, () => lectures(l) === 1, 'the first read');
     await laisser(screen);
     expect(screen.texts().filter((t) => t.includes('alertes Séra') || t.includes(TITRE)), 'an empty read takes no words').toEqual([]);
-    expect(rang(screen, PERDU), 'nothing between the masthead and « Colis perdu en route »').toBe(rang(screen, MASTHEAD) + 1);
+    // The way to the alerts already seen is always there; the open alerts take nothing.
+    expect(screen.texts().slice(rang(screen, MASTHEAD) + 1, rang(screen, PERDU)), 'nothing between the masthead and « Colis perdu en route » but the way to the alerts already seen').toEqual(['Voir les alertes déjà vues']);
 
     // A ready parcel crosses its hour while he is looking at Opérations.
     await l.lever('ord-alertes-walk-7');

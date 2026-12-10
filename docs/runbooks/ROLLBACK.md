@@ -66,6 +66,8 @@ Cloudflare keeps the service's versions. A rollback points the service back at o
 
 **The run reaches only the newest ten versions Cloudflare lists, about three releases; an older one is refused.**
 
+One run per service at a time. A waiting run replaced by a newer one shows « cancelled »: start it again.
+
 ### The keys go back too
 
 Each version of a service carries its own keys (its secrets). Going back to an older version would put back the key values that version had.

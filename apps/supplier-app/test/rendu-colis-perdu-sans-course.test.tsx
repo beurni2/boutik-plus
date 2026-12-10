@@ -19,13 +19,18 @@ import { poserActe } from '../src/colis-perdu/acte';
  * forms Séra's suite recorded (canon 3.39.0), judged at Séra's base like every
  * other stand-in. Only `fetch` and the browser storage are doubled.
  *
+ * The line names the two next steps Séra can give such a parcel — the Séra
+ * base or another rider — for EVERY parcel held with no course, its order
+ * cancelled or not: Séra cannot send a no-course parcel back to the seller in
+ * this batch, so the desk never offers it.
+ *
  * Bound: nothing here claims how anything LOOKS.
  */
 
 const SERA_BASE = 'http://logistics.test';
 const T = '2026-12-08T09:00:00.000Z';
 const DECLARER = 'Déclarer ce colis perdu';
-const SANS_COURSE = 'Colis sous sa garde, sans course. Donnez-lui une suite : un retour au vendeur ou un autre coursier.';
+const SANS_COURSE = 'Colis sous sa garde, sans course. Donnez-lui une suite : la base Séra ou un autre coursier.';
 const DECLARE = "Séra a déclaré le colis perdu. L'acheteur sera remboursé en entier, et le coursier est libre.";
 const VIDE = "Aucun coursier n'a de colis en main en ce moment.";
 
@@ -68,6 +73,16 @@ function brancher(sansCourse: readonly SansCourse[] | undefined): { envois: Reco
     },
   ]);
   return { envois };
+}
+
+/** The label of every control on the desk, in order. */
+function controles(s: Screen): string[] {
+  const texte = (n: { children: readonly unknown[] }): string =>
+    n.children.map((c) => (typeof c === 'string' ? c : texte(c as { children: readonly unknown[] }))).join('');
+  return s.tree.root
+    .findAll((n) => typeof n.type === 'string' && typeof n.props['onPress'] === 'function')
+    .map((n) => texte(n))
+    .filter((t) => t !== '');
 }
 
 async function ouvrir(): Promise<Screen> {
@@ -127,6 +142,25 @@ describe('« Colis perdu en route » lists a parcel a rider holds with no course
     const s = await ouvrir();
     expect(s.shows('Commande ord-t · chez r-inconnu'), `On screen: ${JSON.stringify(s.texts())}`).toBe(true);
     expect(s.canPress(DECLARER)).toBe(true);
+    s.unmount();
+  });
+
+  it('two parcels held with no course — one for an order since cancelled, one not: each gets the line, and no choice anywhere sends a parcel back to the seller', async () => {
+    // The board says nothing of a cancellation (its recorded form has no such field): the line is the same for both.
+    brancher([
+      { orderId: 'ord-annulee', riderId: 'r-awa', packageId: 'pkg-a', asOf: T },
+      { orderId: 'ord-encore', riderId: 'r-awa', packageId: 'pkg-b', asOf: T },
+    ]);
+    const s = await ouvrir();
+    expect(s.shows('Commande ord-annulee · chez Awa'), `On screen: ${JSON.stringify(s.texts())}`).toBe(true);
+    expect(s.shows('Commande ord-encore · chez Awa')).toBe(true);
+    expect(s.texts().filter((t) => t === SANS_COURSE), 'the line, once per parcel').toHaveLength(2);
+    expect(s.texts().filter((t) => /vendeur/i.test(t)), 'no word of a return to the seller').toEqual([]);
+    expect(controles(s), 'the only choice on each parcel is to declare it lost').toEqual([DECLARER, DECLARER]);
+
+    // Opened, the declaration offers nothing else either.
+    await s.press(DECLARER, 0);
+    expect(controles(s).filter((c) => /vendeur|retour/i.test(c))).toEqual([]);
     s.unmount();
   });
 

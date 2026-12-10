@@ -9,6 +9,7 @@ import { deserialize, serialize } from 'node:v8';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
+import { portePret } from './sera-pret.js';
 import {
   CodeCheckAnswerV1Schema,
   CodeCheckAskV1Schema,
@@ -34,14 +35,13 @@ import { PHOTOS } from './photos.js';
  * Worker code stubbed. Shop+'s progress leg is left unbound: those rows wait.
  *
  * SÉRA HERE IS A STAND-IN, not Séra: a local http origin that records every
- * request verbatim, on the network. It checks exactly two things: its intake
- * key (else 401) and that the body fits the canon shape (else 400). It builds
- * its answer from the canon type, and its code-check verdict compares the
- * said code with one fixed code per door. It does NOT check what Séra's
- * real readiness door also refuses: an `asOf` that is not a date (400) or
- * lies in the future (422 `as_of_in_future`). And it is stricter than Séra's
- * real doors at the release this branch runs against, which still let an
- * unknown field through; Séra's own slice of this work changes that. The test
+ * request verbatim, on the network. It checks its intake key (else 401). Its
+ * readiness answers are the shared « prêt » stand-in's (sera-pret.ts), which
+ * reads the body the way Séra's readiness door does. Its code-check doors
+ * check that the body fits the canon shape (else 400), build their answer
+ * from the canon type, and compare the said code with one fixed code per
+ * door; they are stricter than Séra's real doors at the release this branch
+ * runs against, which still let an unknown field through. The test
  * against Séra's real service is
  * apps/supplier-app/test/pret-ramassage-retour.e2e.test.ts.
  *
@@ -92,6 +92,7 @@ let seraBase = '';
 const norm = (v: string): string => v.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 beforeAll(async () => {
+  const porte = portePret();
   seraServer = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', (c: Buffer) => chunks.push(c));
@@ -107,9 +108,8 @@ beforeAll(async () => {
       let lu: unknown = null;
       try { lu = JSON.parse(body); } catch { /* not JSON */ }
       if (path === '/intake/readiness') {
-        const fait = ReadinessMessageV1Schema.safeParse(lu);
-        if (!fait.success) return repondre(400, { ok: false, reason: 'malformed' });
-        return repondre(200, { ok: true, orderId: fait.data.orderId, applied: true });
+        const r = porte(body);
+        return repondre(r.status, r.body);
       }
       if (path === '/intake/ramassage/verify' || path === '/intake/retour/verify') {
         const ask = CodeCheckAskV1Schema.safeParse(lu);

@@ -18,6 +18,10 @@ import { join, resolve } from 'node:path';
  *   allowed  — main's newest commit, ci green (and the questions asked were
  *              about THIS commit, THIS workflow: main's own successful push
  *              run, and the newest finished run of any kind);
+ *   rewind   — `--rewind`: main's newest commit, green in main's push run,
+ *              allowed although the newest finished run is red, and that
+ *              question is never asked; refused off main's newest commit or
+ *              with no green push run; any other argument refused;
  *   refused  — a branch commit ahead of main; an older commit of main; ci
  *              not green; the newest finished run red although main's push
  *              run was green (the daily board went red since); ci's answer
@@ -70,7 +74,7 @@ printf '%s\\n' "$v"
 );
 chmodSync(join(bin, 'gh'), 0o755);
 
-const run = (sha, green, newest = 'success', remoteUrl = remote) => {
+const run = (sha, green, newest = 'success', remoteUrl = remote, args = []) => {
   rmSync(argsLog, { force: true });
   const env = {
     PATH: `${bin}:${process.env.PATH}`,
@@ -82,7 +86,7 @@ const run = (sha, green, newest = 'success', remoteUrl = remote) => {
     GH_STUB_GREEN: green,
   };
   if (newest !== null) env.GH_STUB_NEWEST = newest;
-  return spawnSync('bash', [script], { encoding: 'utf8', env });
+  return spawnSync('bash', [script, ...args], { encoding: 'utf8', env });
 };
 
 const failures = [];
@@ -113,10 +117,25 @@ expect("ci's answer unreadable → refused", run(tip, 'not-a-number'), 1, "could
 expect('the newest run unreadable → refused', run(tip, '1', null), 1, "could not read ci's newest");
 expect('main unreadable → refused', run(tip, '1', 'success', join(work, 'no-such-remote')), 1, "could not read main's newest commit");
 
+// A rewind puts back what main already shipped, often while the daily board
+// is red — so it asks checks 1 and 2 only, never the newest-run question.
+const rewind = run(tip, '1', 'failure', remote, ['--rewind']);
+expect("rewind: main's newest commit, push run green, newest finished run red → allowed", rewind, 0, 'deploy allowed');
+const rewindAsked = existsSync(argsLog) ? readFileSync(argsLog, 'utf8') : '';
+if (!rewindAsked.includes(wantUrl)) failures.push(`the rewind did not ask about this commit's successful push run on main — gh was asked: ${rewindAsked.trim() || '(nothing)'}`);
+else console.log("  ok — the rewind still asks for main's own successful push run on this commit");
+if (rewindAsked.includes('status=completed')) failures.push(`the rewind asked the newest-run question — gh was asked: ${rewindAsked.trim()}`);
+else console.log('  ok — the rewind never asks the newest-run question');
+expect('rewind: no green push run on main → refused', run(tip, '0', 'success', remote, ['--rewind']), 1, 'ci has not passed');
+expect('rewind: a branch commit ahead of main → refused', run(ahead, '1', 'success', remote, ['--rewind']), 1, "main's newest commit is");
+expect('rewind: an older commit of main → refused', run(older, '1', 'success', remote, ['--rewind']), 1, "main's newest commit is");
+expect('an unknown argument → refused', run(tip, '1', 'success', remote, ['--skip-ci']), 1, 'unknown argument');
+expect('a second argument after the rewind → refused', run(tip, '1', 'success', remote, ['--rewind', '--rewind']), 1, 'unknown argument');
+
 rmSync(work, { recursive: true, force: true });
 if (failures.length > 0) {
   console.error(`deploy-only-main-proof FAILED — ${failures.length} case(s):`);
   for (const f of failures) console.error(`  - ${f}`);
   process.exit(1);
 }
-console.log('deploy-only-main-proof OK — only main\'s newest commit, green in ci and with its newest finished run green, is allowed; every other case is refused');
+console.log('deploy-only-main-proof OK — only main\'s newest commit, green in ci and with its newest finished run green, is allowed (a rewind: green in main\'s push run, the newest run not asked); every other case is refused');

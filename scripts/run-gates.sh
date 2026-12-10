@@ -270,6 +270,41 @@ capture imaging-architecture-negative-root-manifest fail bash -c 'cd "$1" && nod
 cleanup_img
 trap - EXIT
 
+# Server-side imaging and inference: one plant per form (an image library, an
+# image option or binding call, a model call, a model or image binding in a
+# Worker's settings), each refused alone.
+for fx in gates/fixtures/negative/imaging-server/*/; do
+  n="$(basename "$fx")"
+  log "gate: imaging-architecture — NEGATIVE SERVER FIXTURE ALONE ($n, must fail)"
+  capture "imaging-server-negative-$n" fail node scripts/gates/imaging-architecture.mjs "$fx"
+done
+
+# A whole-product run that reads no Worker settings, or no manifest, could not
+# look: it must say so (exit 2), never pass.
+log "gate: imaging-architecture — a whole-product run with no Worker settings file (exit 2)"
+IMG_TMP="$(mktemp -d)"
+trap cleanup_img EXIT
+for dir in apps services packages; do
+  mkdir -p "$IMG_TMP/$dir"
+  printf 'export const stub = 0;\n' > "$IMG_TMP/$dir/stub.ts"
+done
+printf '{\n  "name": "no-settings-probe",\n  "private": true\n}\n' > "$IMG_TMP/package.json"
+capture imaging-architecture-no-settings 2 bash -c 'cd "$1" && node "$2/scripts/gates/imaging-architecture.mjs"' _ "$IMG_TMP" "$ROOT"
+cleanup_img
+trap - EXIT
+
+log "gate: imaging-architecture — a whole-product run with no manifest (exit 2)"
+IMG_TMP="$(mktemp -d)"
+trap cleanup_img EXIT
+for dir in apps services packages; do
+  mkdir -p "$IMG_TMP/$dir"
+  printf 'export const stub = 0;\n' > "$IMG_TMP/$dir/stub.ts"
+done
+printf 'name = "no-manifest-probe"\n' > "$IMG_TMP/services/wrangler.toml"
+capture imaging-architecture-no-manifests 2 bash -c 'cd "$1" && node "$2/scripts/gates/imaging-architecture.mjs"' _ "$IMG_TMP" "$ROOT"
+cleanup_img
+trap - EXIT
+
 log "gate: no-wallet-no-funds — repo source (must pass)"
 capture no-wallet-no-funds-positive pass node scripts/gates/no-wallet-no-funds.mjs
 
@@ -330,6 +365,9 @@ capture founder-keys-absent-positive pass node scripts/gates/founder-keys-absent
 
 log "gate: founder-keys-absent — NEGATIVE (a planted key that IS inlined must be caught; the same scan must FAIL)"
 capture founder-keys-absent-negative fail node scripts/gates/founder-keys-absent.mjs --negatif
+
+log "gate: founder-keys-absent — NEGATIVE (a public name outside the seven the app reads, source half only, must fail)"
+capture founder-keys-absent-sources-negative fail node scripts/gates/founder-keys-absent.mjs --sources gates/fixtures/negative/founder-keys/unlisted-public-name
 
 # ═══ POIDS-WEB-1 + COQUILLE-WEB-1 + DEMO-TRACE-1 (AUDIT-B+2 F-85, F-88) ═══
 # The REAL pages are measured, scanned for what never ships and given their
@@ -454,6 +492,11 @@ for fx in gates/fixtures/negative/release-chain/*/; do
   capture "release-chain-negative-$n" fail node scripts/gates/deploy-chain-locked.mjs "$fx"
 done
 
+# Exit 1 is not enough: each must-fail fixture above (and the server-imaging
+# and public-name ones) must be refused for the rule it was written to break.
+log "gate: fixture-reasons-proof — every must-fail fixture refused for its own reason (must pass)"
+capture fixture-reasons-proof pass node scripts/gates/fixture-reasons-proof.mjs
+
 # The guard, the publish decision and the watch run only on GitHub; each proof
 # drives the REAL script against a local repository and local stand-ins.
 
@@ -537,7 +580,7 @@ capture mint-path-entropy-negative fail bash scripts/gates/show-mint-path-entrop
 # no evidence artifact and nothing in CI ever proved it could fail — the exact
 # gap this file's own header legislates against ("Every gate has a negative
 # fixture and this script SHOWS each one failing once per run").
-EXPECTED_CANON="3.39.0"
+EXPECTED_CANON="3.40.0"
 CANON_VERSION="$(node -p "require('@platform/contracts/package.json').version")"
 log "canon declared: $EXPECTED_CANON · canon installed: $CANON_VERSION"
 

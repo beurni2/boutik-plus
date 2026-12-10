@@ -13,11 +13,13 @@ import type { Route } from './rendu';
  * changes it when a door says yes, so a walk asks the BOOK what happened,
  * never only the screen.
  *
- * Every answer is one of the forms Séra's own suite recorded (canon 3.39.0,
+ * Every answer is one of the forms Séra's own suite recorded (canon 3.40.0,
  * `@platform/recorded-answers`), and the walk's harness judges each one at
  * Séra's base: a stand-in kinder than the real door fails the walk. The
  * recording's bound stays: it proves no answer here is one Séra never gives,
  * not that Séra would pick the same answer for the same request.
+ *
+ * The stand-in is judged against the canon's recordings (3.40.0) by the harness.
  *
  * Bound: nothing here claims how anything LOOKS.
  */
@@ -56,6 +58,13 @@ type Json = Record<string, unknown>;
 type Reponse = { status: number; json: Json };
 export type Porte = 'debloquer' | 'reprogrammer' | 'renvoyer' | 'fin';
 
+/** A cancelled order whose sealed parcel a rider still carries: Séra sends it home on the founder's word, with no outcome. */
+export interface Annulee {
+  readonly orderId: string;
+  /** A bag: what goes home, and what had already ended. Absent: one parcel. */
+  readonly colis?: { readonly renvoyes: readonly string[]; readonly termines: readonly { readonly orderId: string; readonly fin: string }[] };
+}
+
 const CHEMINS: Readonly<Record<Porte, string>> = {
   debloquer: '/ops/remise/debloquer',
   reprogrammer: '/ops/reprogrammer',
@@ -89,8 +98,8 @@ export interface LivreLeviers {
   renvoyes(): readonly string[];
   /** The shift ends allowed, by rider. */
   finsAutorisees(): Readonly<Record<string, Json>>;
-  /** The next call to this door is refused with this recorded refusal, once (401: the refused key). */
-  refuser(porte: Porte, status: number, reason: string): void;
+  /** The next call to this door is refused with this recorded refusal, once (401: the refused key); `detail` rides when the form carries one. */
+  refuser(porte: Porte, status: number, reason: string, detail?: string): void;
   /** The next call to this door is lost on the way, before Séra's book sees it: the fetch rejects, as a lost network does. */
   couper(porte: Porte): void;
 }
@@ -102,12 +111,14 @@ export function livreLeviers(init: {
   readonly bloques?: readonly Bloque[];
   readonly aPasser?: readonly APasser[];
   readonly enDeuxieme?: readonly EnDeuxieme[];
+  readonly annulees?: readonly Annulee[];
   /** What custody places with each rider, by rider id. */
   readonly inventaires?: Readonly<Record<string, readonly string[]>>;
 }): LivreLeviers {
   let bloques = [...(init.bloques ?? [])];
   let aPasser = [...(init.aPasser ?? [])];
   let enDeuxieme = [...(init.enDeuxieme ?? [])];
+  let annulees = [...(init.annulees ?? [])];
   const inventaires = { ...(init.inventaires ?? {}) };
   const fins: Record<string, Json> = {};
   const renvoyes: string[] = [];
@@ -185,6 +196,21 @@ export function livreLeviers(init: {
     const orderId = body['orderId'] as string;
     const a = aPasser.find((x) => x.orderId === orderId);
     const d = enDeuxieme.find((x) => x.orderId === orderId);
+    const c = annulees.find((x) => x.orderId === orderId);
+    if (a === undefined && d === undefined && c !== undefined) {
+      annulees = annulees.filter((x) => x !== c);
+      renvoyes.push(orderId);
+      return {
+        status: 200,
+        json: {
+          ok: true,
+          status: 'retour_decide',
+          decideAt: init.at,
+          outcome: null,
+          ...(c.colis !== undefined ? { renvoyes: [...c.colis.renvoyes], termines: c.colis.termines.map((x) => ({ ...x })) } : {}),
+        },
+      };
+    }
     if (a === undefined && d === undefined) return { status: 409, json: { ok: false, reason: 'no_active_course' } };
     aPasser = aPasser.filter((x) => x.orderId !== orderId);
     enDeuxieme = enDeuxieme.filter((x) => x.orderId !== orderId);
@@ -267,8 +293,8 @@ export function livreLeviers(init: {
     enDeuxieme: () => enDeuxieme,
     renvoyes: () => renvoyes,
     finsAutorisees: () => fins,
-    refuser: (porte, status, reason) => {
-      refus.set(porte, { status, json: status === 401 ? { error: 'unauthorized' } : { ok: false, reason } });
+    refuser: (porte, status, reason, detail) => {
+      refus.set(porte, { status, json: status === 401 ? { error: 'unauthorized' } : { ok: false, reason, ...(detail !== undefined ? { detail } : {}) } });
     },
     couper: (porte) => {
       coupes.add(porte);

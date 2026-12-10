@@ -34,6 +34,7 @@ const FAIT = 'Retour décidé. Le coursier ramène le colis au vendeur.';
 const DEJA = 'Le colis est déjà en route vers le vendeur. Relisez le tableau.';
 const GARDE_MUETTE = "Le service de garde n'a pas répondu. Réessayez.";
 const NON_ACCEPTEE = "Le coursier n'a pas encore accepté la course.";
+const REFUSE = 'Séra a refusé ce retour. Relisez le tableau.';
 
 const iso = (offsetMs: number): string => new Date(Date.now() + offsetMs).toISOString();
 const AT = iso(-60 * MINUTE);
@@ -128,6 +129,32 @@ describe('« Renvoyer au vendeur » on the riders desk', () => {
     await s.press(RENVOYER, 0);
     await s.press(OUI);
     await attendre(s, () => s.shows(GARDE_MUETTE), 'the custody outage said');
+    expect(b.renvoyes()).toEqual([]);
+
+    await s.press(RENVOYER, 0);
+    await s.press(OUI);
+    await attendre(s, () => s.shows(FAIT), 'the retry landing');
+    const ids = b.appels.map((a) => a.body['command_id']);
+    expect(ids, 'three presses on one course, ONE act').toEqual([ids[0], ids[0], ids[0]]);
+    expect(b.renvoyes(), 'ASK THE BOOK').toEqual(['ord-a']);
+    s.unmount();
+  }, 20_000);
+
+  it('Séra\'s two custody answers — 409 custody_refused, 503 custody_non_relie — are said in the desk\'s words, nothing is decided, and the retry is the same act', async () => {
+    const b = brancher();
+    const s = await ouvrir();
+    b.refuser('renvoyer', 409, 'custody_refused', 'refused');
+    await s.press(RENVOYER, 0);
+    await s.press(OUI);
+    await attendre(s, () => s.shows(REFUSE), 'the custody refusal said');
+    expect(b.renvoyes(), 'ASK THE BOOK: nothing decided').toEqual([]);
+    expect(s.canPress(RENVOYER), 'the way to try again').toBe(true);
+
+    b.refuser('renvoyer', 503, 'custody_non_relie');
+    await s.press(RENVOYER, 0);
+    await s.press(OUI);
+    await attendre(s, () => s.shows(GARDE_MUETTE), 'custody not linked, said');
+    expect(s.shows(REFUSE), 'the earlier refusal is replaced, not stacked').toBe(false);
     expect(b.renvoyes()).toEqual([]);
 
     await s.press(RENVOYER, 0);

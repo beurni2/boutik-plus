@@ -15,7 +15,7 @@ import type { R2BucketLike, R2ObjectBodyLike } from '../src/media-store.js';
  */
 
 const SECRET = 'test-media-write-secret';
-const REVOKE_SECRET = 'test-media-revoke-secret';
+const REVOKE_SECRET = 'test-media-revoke-secret-kkkkkkk';
 const ORIGIN = 'https://media.boutik.test';
 
 function png(w = 800, h = 600): Uint8Array {

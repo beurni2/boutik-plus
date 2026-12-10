@@ -1,0 +1,5 @@
+# NEGATIVE FIXTURE: a model binding written as one dotted path through an environment in a Worker's settings — the imaging-architecture gate MUST fail on this file.
+name = "fixture"
+main = "worker.ts"
+
+env.production.ai.binding = "MODEL"

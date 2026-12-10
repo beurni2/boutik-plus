@@ -49,6 +49,11 @@ import {
   motifRefusRetrait,
 } from './view';
 
+// The send-home on a cancelled order's alert is one of this desk's acts, and it
+// rides in this file's lazy chunk: code shared by two lazy files is moved by the
+// bundler into one the console loads at once.
+export { RenvoiAnnulee } from '../alertes/renvoi';
+
 /**
  * SE-LIVE-4e-B+ — the « Coursiers » zone of the founder's console.
  *

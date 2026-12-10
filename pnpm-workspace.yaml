@@ -120,10 +120,14 @@ onlyBuiltDependencies:
 # the supplier, the never-carries list, one fault per doorstep, the floor goes
 # up with the release that writes), the widened « looks like a phone number »
 # check, and the answers Séra and Shop+ recorded for their new doors.
+# CANON 3.39.0 (batch 24) and 3.40.0 (batch 25) — the rule book's new lines
+# (the founder's rescue buttons, the send-home of a cancelled order's sealed
+# parcel, a parcel held with no course) and the answers Séra and Shop+
+# recorded for their doors; every package from the one commit 49b4d4b.
 overrides:
-  "@platform/kernel-types": "git+https://github.com/beurni2/platform-contracts.git#60881039f5f4b70fbcc015a0c04e1802c0d47334&path:packages/kernel-types"
-  "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#60881039f5f4b70fbcc015a0c04e1802c0d47334&path:packages/contracts"
-  "@platform/ui-tokens": "git+https://github.com/beurni2/platform-contracts.git#60881039f5f4b70fbcc015a0c04e1802c0d47334&path:packages/ui-tokens"
+  "@platform/kernel-types": "git+https://github.com/beurni2/platform-contracts.git#49b4d4b1344268c107d5b88694a40f9022d6d843&path:packages/kernel-types"
+  "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#49b4d4b1344268c107d5b88694a40f9022d6d843&path:packages/contracts"
+  "@platform/ui-tokens": "git+https://github.com/beurni2/platform-contracts.git#49b4d4b1344268c107d5b88694a40f9022d6d843&path:packages/ui-tokens"
 
 # AUDIT-B+1 F12 (2026-08-06) — @platform/i18n moved on its own wave to
 # 199bc2ab: the copy-lint's banned-register list gained administrative-process

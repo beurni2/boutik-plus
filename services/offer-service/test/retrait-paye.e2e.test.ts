@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
+import { portePret } from './sera-pret.js';
 import { FulfillmentProgressPayloadSchema, PlatformEventSchema } from '@platform/contracts';
 
 /**
@@ -53,6 +54,7 @@ let mf: Miniflare;
 let code = '';
 
 beforeAll(async () => {
+  const porte = portePret();
   seraServer = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', (c: Buffer) => chunks.push(c));
@@ -62,7 +64,10 @@ beforeAll(async () => {
         res.end(JSON.stringify(body));
       };
       if (req.headers['authorization'] !== `Bearer ${SERA_SECRET}`) return answer(401, { error: 'unauthorized' });
-      if (req.url === '/intake/readiness') return answer(200, { ok: true, applied: true });
+      if (req.url === '/intake/readiness') {
+        const r = porte(Buffer.concat(chunks).toString('utf8'));
+        return answer(r.status, r.body);
+      }
       let b: Record<string, unknown> | null = null;
       try { b = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>; } catch { /* malformed */ }
       const s = (v: unknown): v is string => typeof v === 'string' && v !== '';
