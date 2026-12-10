@@ -3,6 +3,18 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-10 · Batch 25 on Boutik+ — MERGED, DEPLOYED, supplier app published
+
+**Founder.** His card « Yes, release batch 25 » (2026-12-10 02:03 UTC), after he checked the two live founder keys (« yes keys are 32 characters or longer », 02:06 UTC): release batch 25 in the report's order, Boutik+ after Séra (canon PR #19 merged as `13c859d`; Séra PR #33 merged as `1f57de5`). Each deploy waited for his approval in the `production` environment.
+
+**Merge.** Main merged into the branch first (`7235709`, no file changes), PR ci green. PR #31 merged as `240f736` (merge commit) at 05:36 UTC, after Séra's batch 25 reached its main. On main: ci 461 green. expo-preview 302 green at 05:45 UTC: « publish allowed — 240f736… is main's newest commit and ci is green on it », the supplier app update was published (preview branch).
+
+**Deployed from main.** offer-deploy 71, media-deploy 30, web-deploy 111 and fournisseur-web-deploy 38 dispatched at 05:44 UTC, approved by the founder, green by 16:19 UTC; each « deploy allowed — 240f736… is main's newest commit and ci passed on it ». Offer and media: « PROVENANCE OK … 240f736… speaking canon 3.40.0 »; the offer run's « KEY OK — Séra accepts this key on Boutik+'s door, and only there ». Console first load 548 084 B gzip of the signed 552 960 B (4 876 B left). Supplier page first load 465 290 B gzip of the signed 471 040 B (5 750 B left).
+
+**Live check.** live-watch 16, dispatched on main after the deploys, green: offer, media, console page and supplier page each « canon=3.40.0 live=240f736 main=240f736 — OK: live runs main ». Batch 25 is fully released on Boutik+.
+
+---
+
 ## 2026-12-09 · Batch 25 on Boutik+ — canon 3.40.0, IPv6 callers counted by their /48, founder keys of 32 characters or more and every founder-door ask counted, the history of alerts already seen, a cancelled order's sealed parcel sent home from its alert, the release chain read whole · lane B36 + coordinator · on the branch, NOT merged, NOT deployed
 
 **Founder.** His card « Yes, start batch 25 » (2026-12-09 16:21 UTC) = build batch 25, the last audit batch. His card « Yes, all of them » (18:02 UTC): the six batch 25 choices and nine lines of words. For Boutik+: (1) the supplier and photo doors count an IPv6 caller by its /48; (2) a founder key shorter than 32 characters counts as no key, and every ask on the founder's doors is counted, 300 a minute on the offer service and 100 a minute for photo removal (he checks the two live keys before release); (6) a parcel a rider holds with no course goes to the Séra base or another rider. Build only: nothing merges or deploys before his word on the batch report.
