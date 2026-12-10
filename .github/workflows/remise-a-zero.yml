@@ -1,0 +1,223 @@
+name: remise-a-zero
+
+# THE FRESH START (founder's card, 2026-12-10 16:43 UTC: « All three apps and
+# the fund desk »). Empties every book of Boutik+ once, so the first real
+# order lands in an empty book: both books of offer-service (the offer book
+# and the paid-order book) and the whole photo store of media-service, its
+# hidden bin included. It changes no other app; each app has its own run.
+#
+#   · compter → counts each book's objects and those holding data, and the
+#               photos. Changes nothing.
+#   · effacer → counts, empties every object of each book through the
+#               Worker's door POST /ops/remise-a-zero and restarts it, erases
+#               every photo, then counts again. Needs « confirmation » to be
+#               EFFACER TOUT. There is no way back: the rewind and the photo
+#               bin are emptied too.
+#
+# Cloudflare says which objects exist (scripts/remise-a-zero.mjs asks its
+# API with the deploy key); each Worker empties its own. Each Worker's door
+# key is made for THIS run only: written in that Worker's step, and always
+# deleted by its last step, which goes red if it cannot prove the key is
+# gone. Emptying again is safe, so a run that stops half-way is finished by
+# another run.
+#
+# Only from main's newest commit with ci green on it, and only once the
+# founder approves the run (`production`). Each run that writes a key makes
+# two versions of that live Worker with the same code (the key put, the key
+# delete): right after it, « the version before the current one » in the
+# rollback workflow is this run's, not the previous release.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "compter changes nothing · effacer empties every Boutik+ book and every photo (no way back)"
+        required: true
+        type: choice
+        options:
+          - compter
+          - effacer
+      confirmation:
+        description: "For effacer only: type EFFACER TOUT"
+        required: false
+        type: string
+
+# `actions: read` is for the guard alone: it asks GitHub whether ci passed on
+# this commit.
+permissions:
+  contents: read
+  actions: read
+
+# Never cut off: a run cut half-way leaves a key on a Worker until its last step.
+concurrency:
+  group: remise-a-zero
+  cancel-in-progress: false
+
+jobs:
+  remise-a-zero:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # A run that hangs is stopped; the last steps still take the keys off.
+    timeout-minutes: 40
+    # Nothing is counted or emptied until the founder approves this run.
+    environment: production
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Only main's newest commit, green in ci, can touch a live book
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/deploy-only-main.sh
+      - name: effacer needs EFFACER TOUT
+        env:
+          ACTION: ${{ inputs.action }}
+          CONFIRMATION: ${{ inputs.confirmation }}
+        run: |
+          if [ "$ACTION" = "effacer" ] && [ "$CONFIRMATION" != "EFFACER TOUT" ]; then
+            echo "::error title=Not confirmed::effacer needs the confirmation EFFACER TOUT, typed exactly. Nothing was changed."
+            exit 1
+          fi
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0 (what the moving v4 resolves to)
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: pnpm
+      # The deploy tool comes from the lock file (wrangler 4.130.0); the
+      # platform-contracts grant is the scoped one ci.yml explains (a temp
+      # gitconfig only this step reads, deleted after; nothing written when
+      # the secret is unset).
+      - name: Install (frozen lockfile) with a scoped platform-contracts grant, discarded after
+        env:
+          GIT_CONFIG_GLOBAL: ${{ runner.temp }}/platform-contracts.gitconfig
+          PLATFORM_CONTRACTS_READ_TOKEN: ${{ secrets.PLATFORM_CONTRACTS_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -n "${PLATFORM_CONTRACTS_READ_TOKEN}" ]; then
+            B="https://x-access-token:${PLATFORM_CONTRACTS_READ_TOKEN}@github.com/beurni2/platform-contracts"
+            git config --global url."$B".insteadOf "https://github.com/beurni2/platform-contracts"
+            git config --global --add url."$B".insteadOf "git@github.com:beurni2/platform-contracts"
+            git config --global --add url."$B".insteadOf "ssh://git@github.com/beurni2/platform-contracts"
+          fi
+          trap 'rm -f "$GIT_CONFIG_GLOBAL"' EXIT
+          pnpm install --frozen-lockfile
+      # The key is a shell variable of this one step: made here, masked here,
+      # piped onto the Worker (never an argument, which `ps` would show), and
+      # handed to the driver through its environment, never to a later step.
+      # The address is the one offer-deploy and restauration use. compter needs
+      # no key here: Cloudflare's own list is read with the deploy key.
+      - name: offer-service — count, and for effacer write a key for this run and empty both books
+        id: offre
+        working-directory: services/offer-service
+        timeout-minutes: 15
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ACTION: ${{ inputs.action }}
+          OFFER_BASE: ${{ secrets.EXPO_PUBLIC_OFFER_BASE }}
+          WORKER_SCRIPT: offer-service
+          CLASSES: '{"OFFER":"OfferDO","FULFILLMENT":"FulfillmentDO"}'
+        run: |
+          set -euo pipefail
+          echo "### remise-a-zero: $ACTION on offer-service" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$ACTION" = "compter" ]; then
+            node ../../scripts/remise-a-zero.mjs compter
+            exit 0
+          fi
+          export BASE="${OFFER_BASE%/}"
+          [ -n "$BASE" ] || { echo "::error title=The Worker's address is not set::EXPO_PUBLIC_OFFER_BASE is empty. Nothing was changed."; exit 1; }
+          CLE="$(openssl rand -hex 32)"
+          echo "::add-mask::$CLE"
+          printf '%s' "$CLE" | pnpm exec wrangler secret put REMISE_A_ZERO_CLE || { echo "::error title=The key could not be put::Nothing was changed. While a rolled-back version is live Cloudflare refuses every key change (code 10215): release the fix from main first, then start a new run."; exit 1; }
+          CLE="$CLE" node ../../scripts/remise-a-zero.mjs effacer
+      # The photo store has no Durable Object: only the photo actions, which
+      # ask the Worker's door, so even compter needs this run's key here.
+      - name: media-service — write a key for this run, count, and for effacer erase every photo
+        id: photos
+        working-directory: services/media-service
+        timeout-minutes: 15
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACTION: ${{ inputs.action }}
+          MEDIA_BASE: ${{ secrets.EXPO_PUBLIC_MEDIA_BASE }}
+          WORKER_SCRIPT: media-service
+          CLASSES: '{}'
+          PHOTOS: '1'
+        run: |
+          set -euo pipefail
+          echo "### remise-a-zero: $ACTION on media-service" >> "$GITHUB_STEP_SUMMARY"
+          export BASE="${MEDIA_BASE%/}"
+          [ -n "$BASE" ] || { echo "::error title=The Worker's address is not set::EXPO_PUBLIC_MEDIA_BASE is empty. Nothing was changed."; exit 1; }
+          CLE="$(openssl rand -hex 32)"
+          echo "::add-mask::$CLE"
+          printf '%s' "$CLE" | pnpm exec wrangler secret put REMISE_A_ZERO_CLE || { echo "::error title=The key could not be put::Nothing was changed. While a rolled-back version is live Cloudflare refuses every key change (code 10215): release the fix from main first, then start a new run."; exit 1; }
+          CLE="$CLE" node ../../scripts/remise-a-zero.mjs "$ACTION"
+      # ALWAYS, whatever happened above. If the Worker's step never ran, no key
+      # was put. Otherwise the Worker's key list is read into a file (a list
+      # that cannot be read is red, never « absent »), the key is deleted if the
+      # list holds it, the list is read again, and the run is red if it cannot
+      # be read or still holds the key.
+      - name: offer-service — take the run's key off the Worker, whatever happened
+        if: always()
+        working-directory: services/offer-service
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLE_ETAPE: ${{ steps.offre.outcome }}
+        run: |
+          set -uo pipefail
+          if [ "$CLE_ETAPE" = "skipped" ]; then
+            echo "The offer-service step never ran, so this run put no key there: nothing to take off."
+            exit 0
+          fi
+          A_LA_MAIN="Remove it by hand now: Cloudflare dashboard, Workers & Pages, offer-service, Settings, Variables and Secrets, REMISE_A_ZERO_CLE, delete."
+          LISTE="$RUNNER_TEMP/remise-a-zero-offre-liste.json"
+          trap 'rm -f "$LISTE"' EXIT
+          if ! pnpm exec wrangler secret list > "$LISTE"; then
+            echo "::error title=The key list could not be read::so REMISE_A_ZERO_CLE may still be on offer-service. $A_LA_MAIN"
+            exit 1
+          fi
+          if grep -qw REMISE_A_ZERO_CLE "$LISTE"; then
+            printf 'y\n' | pnpm exec wrangler secret delete REMISE_A_ZERO_CLE || { echo "::error title=The key is still on the Worker::taking REMISE_A_ZERO_CLE off offer-service failed. $A_LA_MAIN"; exit 1; }
+            if ! pnpm exec wrangler secret list > "$LISTE"; then
+              echo "::error title=The key list could not be read::after the delete, so REMISE_A_ZERO_CLE may still be on offer-service. $A_LA_MAIN"
+              exit 1
+            fi
+            if grep -qw REMISE_A_ZERO_CLE "$LISTE"; then
+              echo "::error title=The key is still on the Worker::REMISE_A_ZERO_CLE is still listed on offer-service after the delete. $A_LA_MAIN"
+              exit 1
+            fi
+            echo "REMISE_A_ZERO_CLE: taken off offer-service (the list read after the delete says so)"
+          else
+            echo "REMISE_A_ZERO_CLE: not on offer-service, nothing to take off"
+          fi
+      - name: media-service — take the run's key off the Worker, whatever happened
+        if: always()
+        working-directory: services/media-service
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLE_ETAPE: ${{ steps.photos.outcome }}
+        run: |
+          set -uo pipefail
+          if [ "$CLE_ETAPE" = "skipped" ]; then
+            echo "The media-service step never ran, so this run put no key there: nothing to take off."
+            exit 0
+          fi
+          A_LA_MAIN="Remove it by hand now: Cloudflare dashboard, Workers & Pages, media-service, Settings, Variables and Secrets, REMISE_A_ZERO_CLE, delete."
+          LISTE="$RUNNER_TEMP/remise-a-zero-photos-liste.json"
+          trap 'rm -f "$LISTE"' EXIT
+          if ! pnpm exec wrangler secret list > "$LISTE"; then
+            echo "::error title=The key list could not be read::so REMISE_A_ZERO_CLE may still be on media-service. $A_LA_MAIN"
+            exit 1
+          fi
+          if grep -qw REMISE_A_ZERO_CLE "$LISTE"; then
+            printf 'y\n' | pnpm exec wrangler secret delete REMISE_A_ZERO_CLE || { echo "::error title=The key is still on the Worker::taking REMISE_A_ZERO_CLE off media-service failed. $A_LA_MAIN"; exit 1; }
+            if ! pnpm exec wrangler secret list > "$LISTE"; then
+              echo "::error title=The key list could not be read::after the delete, so REMISE_A_ZERO_CLE may still be on media-service. $A_LA_MAIN"
+              exit 1
+            fi
+            if grep -qw REMISE_A_ZERO_CLE "$LISTE"; then
+              echo "::error title=The key is still on the Worker::REMISE_A_ZERO_CLE is still listed on media-service after the delete. $A_LA_MAIN"
+              exit 1
+            fi
+            echo "REMISE_A_ZERO_CLE: taken off media-service (the list read after the delete says so)"
+          else
+            echo "REMISE_A_ZERO_CLE: not on media-service, nothing to take off"
+          fi

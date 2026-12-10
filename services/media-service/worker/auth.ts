@@ -41,6 +41,13 @@ export interface MediaWriteAuthEnv {
    * Unset or empty ⇒ every call is 401.
    */
   readonly RESTAURATION_CLE?: string;
+  /**
+   * REMISE-A-ZERO — the fresh-start door (`POST /ops/remise-a-zero`): counts or
+   * erases every object of the bucket, bin included. ONE key, NO `_NEXT`, for
+   * the same reason as RESTAURATION_CLE: the remise-a-zero workflow puts it on
+   * for one run and always deletes it. Unset or empty ⇒ every call is 401.
+   */
+  readonly REMISE_A_ZERO_CLE?: string;
 }
 
 /** WRITE gate for media-service. `null` iff authorised; else the one identical 401. */
@@ -71,4 +78,14 @@ export async function rejectUnauthorizedRestauration(
   env: MediaWriteAuthEnv,
 ): Promise<Response | null> {
   return rejectUnauthorizedBearer(request, request.method === 'POST' ? env.RESTAURATION_CLE : undefined, undefined);
+}
+
+/** REMISE-A-ZERO gate — `Authorization: Bearer <REMISE_A_ZERO_CLE>`, constant-time,
+ *  any method (the door answers 405 to all but POST once the key passed).
+ *  `null` iff authorised; anything else is the one identical 401. */
+export async function rejectUnauthorizedRemise(
+  request: Request,
+  env: MediaWriteAuthEnv,
+): Promise<Response | null> {
+  return rejectUnauthorizedBearer(request, env.REMISE_A_ZERO_CLE, undefined);
 }

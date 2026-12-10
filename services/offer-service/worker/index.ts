@@ -9,6 +9,7 @@ import { attestedTier, type AttestedSuppliersEnv } from '../src/attested-supplie
 import { stockHoldTtlMs } from '../src/stock-hold.js';
 import { resolveOfferStore } from '../src/offer-store.js';
 import { tientRestauration } from './restauration.js';
+import { REMISE_PREFIX, lireDemandeRemise, redemarrageRemiseConfirme, tientRemise } from './remise-a-zero.js';
 import { admis, admisFondateur, refusLimite, type Limiteur } from './limite.js';
 import {
   founderKey,
@@ -452,6 +453,13 @@ interface Env extends SupplyReadAuthEnv, AttestedSuppliersEnv {
    * off. UNSET or empty ⇒ the door is 401 to everyone.
    */
   RESTAURATION_CLE?: string;
+  /**
+   * REMISE-A-ZERO — the key of the fresh-start door (POST /ops/remise-a-zero).
+   * The remise-a-zero workflow puts a fresh value on for ONE run and always
+   * deletes it; like RESTAURATION_CLE it has NO `_NEXT` twin. UNSET or empty ⇒
+   * the door is 401 to everyone.
+   */
+  REMISE_A_ZERO_CLE?: string;
   /** AUDIO-READ — media-service's `AudioRead` entrypoint (service binding, no
    *  URL): the only road to a buyer's voice note. */
   MEDIA_AUDIO?: { fetch(request: Request): Promise<Response> };
@@ -587,7 +595,7 @@ const ROUTES = new Set([
   '/fulfillment/accept', '/fulfillment/refuse', '/fulfillment/ready/challenge', '/fulfillment/ready',
   '/fulfillment/ramassage/verify', '/fulfillment/retour/verify',
   '/offers', '/offers/assets', '/offers/delete',
-  '/ops/restauration',
+  '/ops/restauration', '/ops/remise-a-zero',
   '/health',
 ]);
 const ROUTE_PROJECTION = /^\/supply-projection\/[^/]+$/;
@@ -614,7 +622,7 @@ function journalRequete(request: Request, debut: number, issue: { reponse: Respo
   const route = routeDe(url.pathname);
   const orderId = request.method === 'GET' && route === '/fulfillment/order-evidence' ? url.searchParams.get('orderId') : null;
   const status = reponse?.status ?? 500;
-  const restauration = VUE_RESTAURATION.get(request);
+  const restauration = VUE_RESTAURATION.get(request) ?? VUE_REMISE.get(request);
   const fields = {
     route,
     method: METHODES.has(request.method) ? request.method : 'OTHER',
@@ -741,14 +749,64 @@ async function porteRestauration(request: Request, env: Env): Promise<Response> 
   }
 }
 
+/**
+ * ═══ REMISE-A-ZERO — THE FRESH-START DOOR: POST /ops/remise-a-zero ═══
+ *
+ * The founder's card (2026-12-10, « All three apps and the fund desk »): every
+ * book of this Worker is emptied once, the paid-order book included. Behind
+ * its own one-run key, it empties ONE object named by its Cloudflare id
+ * (`effacer`) or restarts it (`redemarrer`); the remise-a-zero workflow walks
+ * every object Cloudflare lists. The object side and the field checks are
+ * worker/remise-a-zero.ts. Its key is checked first; any method but POST then
+ * answers 405.
+ */
+const VUE_REMISE = new WeakMap<Request, { classe: string; action: string; empreinte: string }>();
+
+async function porteRemise(request: Request, env: Env): Promise<Response> {
+  const refus = await rejectUnauthorizedBearer(request, env.REMISE_A_ZERO_CLE, undefined);
+  if (refus) return refus;
+  if (request.method !== 'POST') {
+    return Response.json({ ok: false, raison: 'methode_refusee' }, { status: 405, headers: { Allow: 'POST' } });
+  }
+  const lu = lireDemandeRemise(await request.json().catch(() => undefined));
+  if ('refus' in lu) return Response.json({ ok: false, ...lu.refus }, { status: 400 });
+  const { classe, id, action } = lu.demande;
+  const ns = env[classe] as DurableObjectNamespace | undefined;
+  if (ns === undefined) return Response.json({ ok: false, raison: 'classe_indisponible' }, { status: 503 });
+  let objetId: DurableObjectId;
+  try {
+    objetId = ns.idFromString(id);
+  } catch {
+    // An id this namespace never made: refused before anything is reached.
+    return champRestauration('champ_invalide', 'id');
+  }
+  const empreinte = await empreinteRestauration(classe, id);
+  VUE_REMISE.set(request, { classe, action, empreinte });
+  try {
+    // A new request with no body and no header: never the caller's key.
+    const reponse = await ns.get(objetId).fetch(`https://do${REMISE_PREFIX}${action}`, { method: 'POST' });
+    if (reponse.status < 200 || reponse.status > 299) return reponse;
+    const objet = (await reponse.json()) as Record<string, unknown>;
+    return Response.json({ ...objet, empreinte }, { status: reponse.status });
+  } catch (e) {
+    if (action === 'redemarrer') {
+      return redemarrageRemiseConfirme(e)
+        ? Response.json({ ok: true, redemarre: true, empreinte }, { status: 202 })
+        : Response.json({ ok: false, raison: 'redemarrage_non_confirme' }, { status: 503 });
+    }
+    return Response.json({ ok: false, raison: 'objet_indisponible' }, { status: 503 });
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const debut = Date.now();
     let reponse: Response;
     try {
       // RESTAURATION-1 — before every key, route and preflight: no road from
-      // outside reaches an object's rewind, whatever a route forwards.
-      reponse = tientRestauration(request.url)
+      // outside reaches an object's rewind, whatever a route forwards. The
+      // same for its fresh-start side (REMISE-A-ZERO).
+      reponse = tientRestauration(request.url) || tientRemise(request.url)
         ? withCors(Response.json({ ok: false, raison: 'introuvable' }, { status: 404 }))
         : request.method === 'OPTIONS'
         ? new Response(null, { status: 204, headers: { ...CORS_HEADERS, 'Cache-Control': 'private, no-store' } })
@@ -791,6 +849,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     // emitter's outbox absorbs that as retry-hourly, by design).
     const { pathname: fp } = new URL(request.url);
     if (fp === '/ops/restauration') return porteRestauration(request, env);
+    if (fp === '/ops/remise-a-zero') return porteRemise(request, env);
     // PLAFONDS-PORTES-1 — the supplier's own doors meet one ceiling per caller
     // address BEFORE the order book reads a code or a body (worker/limite.ts).
     if (PORTES_FOURNISSEUR.has(`${request.method} ${fp}`) && !(await admis(env.LIMITE_FOURNISSEURS, request))) {

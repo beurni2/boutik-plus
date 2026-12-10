@@ -2,8 +2,8 @@ import { CORRELATION_HEADER, createLogger, makeHealthFetch, type LogSink } from 
 import { isOpaqueMediaKey, MEDIA_KEY_PREFIX } from '../src/media-key.js';
 import { resolveMediaStore, type R2BucketLike, type R2RangeLike } from '../src/media-store.js';
 import { CORBEILLE_PREFIX, ProductMediaService, THUMB_WRITE_WINDOW_MS, thumbKeyFor } from '../src/media.js';
-import { CORBEILLE_JOURS_MS, effacerLaCorbeille, lireBilan, noterBilan, ramenerDeLaCorbeille, regarderLaCorbeille } from '../src/corbeille.js';
-import { rejectUnauthorizedRestauration, rejectUnauthorizedRevoke, rejectUnauthorizedWrite, type MediaWriteAuthEnv } from './auth.js';
+import { CORBEILLE_JOURS_MS, PAGE_LISTE, effacerLaCorbeille, lireBilan, noterBilan, ramenerDeLaCorbeille, regarderLaCorbeille } from '../src/corbeille.js';
+import { rejectUnauthorizedRemise, rejectUnauthorizedRestauration, rejectUnauthorizedRevoke, rejectUnauthorizedWrite, type MediaWriteAuthEnv } from './auth.js';
 import { admis, admisFondateur, refusLimite, type Limiteur } from './limite.js';
 
 /**
@@ -794,6 +794,60 @@ async function handleRestauration(request: Request, env: MediaWorkerEnv & MediaW
 }
 
 /**
+ * REMISE-A-ZERO — `POST /ops/remise-a-zero`, the fresh start (founder's card,
+ * 2026-12-10, « All three apps and the fund desk »): every photograph, clip,
+ * vignette and voice note written while the apps were being tested is erased
+ * once, the hidden bin included. Behind its own one-run key (see auth.ts),
+ * checked first. Body `{ action, curseur? }`:
+ *   · `compter-photos` → one page of the WHOLE bucket counted (R2's most, 1000),
+ *     and `curseur` to go on while more remain. Never a key.
+ *   · `vider-photos` → one page of the whole bucket listed and deleted in one
+ *     call; `reste` says more remain, and the next call lists from the start.
+ * Every refusal is a 400 before the bucket is touched.
+ */
+export const REMISE_PATH = '/ops/remise-a-zero';
+const CHAMPS_REMISE: Readonly<Record<string, ReadonlySet<string>>> = {
+  'compter-photos': new Set(['action', 'curseur']),
+  'vider-photos': new Set(['action']),
+};
+/** The action of an accepted call, for its request line. */
+const ACTION_REMISE = new WeakMap<Request, string>();
+
+async function handleRemise(request: Request, env: MediaWorkerEnv & MediaWriteAuthEnv): Promise<Response> {
+  const denied = await rejectUnauthorizedRemise(request, env);
+  if (denied) return denied;
+  if (request.method !== 'POST') {
+    return Response.json({ ok: false, raison: 'methode_refusee' }, { status: 405, headers: { Allow: 'POST' } });
+  }
+  const corps = (await request.json().catch(() => null)) as unknown;
+  if (typeof corps !== 'object' || corps === null || Array.isArray(corps)) {
+    return Response.json({ ok: false, raison: 'corps_invalide' }, { status: 400 });
+  }
+  const champs = corps as Record<string, unknown>;
+  const action = champs['action'];
+  const permis = typeof action === 'string' && Object.hasOwn(CHAMPS_REMISE, action) ? CHAMPS_REMISE[action] : undefined;
+  if (permis === undefined) return refusRestauration('champ_invalide', 'action');
+  const inconnu = Object.keys(champs).find((k) => !permis.has(k));
+  if (inconnu !== undefined) return refusRestauration('champ_inconnu', inconnu);
+  const curseur = champs['curseur'];
+  if (curseur !== undefined && (typeof curseur !== 'string' || curseur.length === 0 || curseur.length > SUITE_MAX)) {
+    return refusRestauration('champ_invalide', 'curseur');
+  }
+  ACTION_REMISE.set(request, action as string);
+
+  const bucket = env.BUCKET;
+  if (bucket === undefined) return storageUnbound();
+  if (action === 'compter-photos') {
+    const page = await bucket.list({ limit: PAGE_LISTE, ...(curseur !== undefined ? { cursor: curseur } : {}) });
+    return Response.json({ ok: true, nombre: page.objects.length, ...(page.truncated && page.cursor !== undefined ? { curseur: page.cursor } : {}) });
+  }
+  const page = await bucket.list({ limit: PAGE_LISTE });
+  const cles = page.objects.map((o) => o.key);
+  if (cles.length > 0) await bucket.delete(cles);
+  return Response.json({ ok: true, nombre: cles.length, reste: page.truncated });
+}
+
+/**
  * The preflight answers before the write gate ON PURPOSE (mirrors offer-service):
  * browsers strip custom headers from OPTIONS, so it can never carry the key;
  * it grants nothing by itself, and must succeed for the authed POST behind it
@@ -822,7 +876,7 @@ function withCors(res: Response): Response {
 const CORRELATION_ID_MAX = 64;
 
 /** Every route this Worker answers, by its template: never a key, never the raw path. */
-const ROUTES = new Set([UPLOAD_PATH, VIDEO_UPLOAD_PATH, AUDIO_UPLOAD_PATH, THUMB_UPLOAD_PATH, REVOKE_PATH, RESTAURATION_PATH, '/health']);
+const ROUTES = new Set([UPLOAD_PATH, VIDEO_UPLOAD_PATH, AUDIO_UPLOAD_PATH, THUMB_UPLOAD_PATH, REVOKE_PATH, RESTAURATION_PATH, REMISE_PATH, '/health']);
 const ROUTE_CLE = /^\/media\/[^/]+$/;
 const routeDe = (pathname: string): string =>
   ROUTES.has(pathname) ? pathname : ROUTE_CLE.test(pathname) ? '/media/:key' : 'unmatched';
@@ -847,6 +901,7 @@ function journalRequete(request: Request, debut: number, issue: { reponse: Respo
     durationMs: Date.now() - debut,
     ...('erreur' in issue ? { error: issue.erreur instanceof Error ? issue.erreur.name : 'error' } : {}),
     ...(ACTION_RESTAURATION.has(request) ? { action: ACTION_RESTAURATION.get(request) } : {}),
+    ...(ACTION_REMISE.has(request) ? { action: ACTION_REMISE.get(request) } : {}),
   });
 }
 
@@ -901,6 +956,8 @@ async function handle(request: Request, env: MediaWorkerEnv & MediaWriteAuthEnv,
     // CORBEILLE-PHOTO-1 — the photo bin's door, before every gate: it answers
     // only to its own one-run key, whatever the method.
     if (pathname === RESTAURATION_PATH) return handleRestauration(request, env);
+    // REMISE-A-ZERO — the fresh-start door, likewise before every gate, on its own key.
+    if (pathname === REMISE_PATH) return handleRemise(request, env);
 
     // MEDIA-KEY-SPLIT — the REVOKE gate first, on its exact path, BEFORE the
     // write gate can ever see the request: revoke answers to the founder-only

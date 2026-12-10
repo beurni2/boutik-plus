@@ -159,10 +159,12 @@ export interface R2BucketLike {
   get(key: string, options?: { range?: R2RangeLike }): Promise<R2ObjectBodyLike | null>;
   /** One key, or up to 1000 in one call. */
   delete(key: string | string[]): Promise<void>;
-  /** CORBEILLE-PHOTO-1 — R2 lists in key order after `startAfter`, at most 1000 per call, each object with its `uploaded` time. */
-  list(options: { prefix?: string; limit?: number; startAfter?: string }): Promise<{
+  /** CORBEILLE-PHOTO-1 — R2 lists in key order after `startAfter`, at most 1000 per call, each object with its `uploaded` time.
+   *  REMISE-A-ZERO counts the whole bucket page by page with R2's `cursor`, answered while `truncated`. */
+  list(options: { prefix?: string; limit?: number; startAfter?: string; cursor?: string }): Promise<{
     objects: { key: string; uploaded: Date }[];
     truncated: boolean;
+    cursor?: string;
   }>;
   /** R2's metadata-only probe, carrying the object's `uploaded` time. OPTIONAL
    *  in this structural type on purpose: it is what `stat` prefers (no body, no
