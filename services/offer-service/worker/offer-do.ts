@@ -4,6 +4,7 @@ import { restaurerApresAcces, retirerPourAcces } from '../src/retrait-acces.js';
 import { stockDueMs } from '../src/stock-freeze.js';
 import { activeHolds, decideHold, decideHoldRelease, heldUnits, holdForOrder, stockHoldTtlMs, type StockHolds } from '../src/stock-hold.js';
 import { estRestauration, repondreRestauration } from './restauration.js';
+import { estRemise, repondreRemise } from './remise-a-zero.js';
 import { buildSupplyProjection } from '../src/projection.js';
 
 /**
@@ -110,6 +111,7 @@ export class OfferDO {
 
   async fetch(request: Request): Promise<Response> {
     if (estRestauration(request)) return repondreRestauration(request, this.state);
+    if (estRemise(request)) return repondreRemise(request, this.state);
     const { pathname } = new URL(request.url);
 
     // ── offer-instance ops (idFromName(offerId)) ─────────────────────────────
