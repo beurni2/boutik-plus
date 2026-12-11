@@ -3,6 +3,18 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-11 · The fresh start: the shared driver's count can ask each marked object what it holds (no Boutik+ change to run)
+
+**Why.** In the other three apps Cloudflare's object list kept marking emptied objects as holding data for many hours, so his card « Yes, check inside them » (2026-12-11 17:04 UTC) added a read-only count to their doors. The count run 16:00 UTC already showed Boutik+ clean: offer 49 objects with none marked, fulfilment 1 with none marked. The one file left in the photo store is the nightly bin sweep's report (written 03:17 UTC), not a photo.
+
+**What changed.** Only `scripts/remise-a-zero.mjs`, which is the same file in all four repos. With a run's key, `compter` now asks each marked object, through the door's `lire`, what it holds, and prints counts only. Here offer's count runs without a key and the photo step has no object class, so Boutik+ runs behave as before. No service, workflow or door changed; nothing to deploy.
+
+**Evidence.** Offer fresh-start e2e 9/9 and media 8/8 with the new driver. Gate board run before the push (see the PR). The ONE fresh-context verifier (four repos) found no blocker; its points were handled once (see the platform journal).
+
+**Still open.** Remove the door and workflow in a follow-up once the other apps count clean.
+
+---
+
 ## 2026-12-11 · The fresh start: a key that has not reached every Cloudflare place yet is asked again, not counted as a refusal
 
 **Why.** The Séra erase (2026-12-11 00:49 UTC) put its one-time key, saw the door accept it once, then listed the books and began. The first 5 custody objects, asked within 3 seconds of that, answered 401: Cloudflare places not yet told the new key. They changed nothing; the other 12 custody and 7 parcel objects were emptied. The 5 counted as refusals, the custody step went red, and the logistics step after it was skipped. (Shop+ and Boutik+ list far more before starting, which gave the key time to spread.)
