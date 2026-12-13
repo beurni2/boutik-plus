@@ -3,6 +3,34 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-13 · BOUTIK-R2 phase 1 — the supplier page in the R2 look, opening on « Accueil »
+
+**Why.** The founder (2026-12-13 21:07 UTC): « now i want to change the whole ui/ux of boutik+ and shop+ », with his design pack R2. His cards (21:10 UTC): « Yes: supplier page first, pack colours » and « Accueil, as in the pack ». The plan is five phases, each its own PR for his « go »; this is phase 1, the supplier page. **It replaces his 2026-08-15 ruling** (row « Mes produits · Commandes · En route · Livré », opening on « Mes produits »); both pins are inverted with the reason, never deleted: the walk `test/rendu-onglets.test.tsx` and the source pins in `test/suivi-fournisseur.test.ts`.
+
+**What changed.**
+- **Canon pin** 3.40.0 (`49b4d4b`) to 3.41.0 (`d144375`, written by the Shop+ lane on platform-contracts PR #20, not merged yet — **it merges first**). Design tokens only: `@platform/ui-tokens/boutik-r2` and `/shop-r4`. Checked: the contract surface snapshot is identical apart from its version. `EXPECTED_CANON` 3.41.0 in `scripts/run-gates.sh`.
+- **Token layer and kit:** `src/ui/r2/tokens.ts` derives colour, spacing, radius, type and layout from the canon (listed in `token-docket`); `src/ui/r2/kit.tsx` holds Btn, Panel, Chip, Notice, PageHead, SectionTitle, Meta, Field, StatTile.
+- **`src/fournisseur/FournisseurApp.tsx`:** four destinations (Accueil, Commandes, Produits, Historique) plus Aide and « Me déconnecter » in the header; a bottom bar under 768 px, a side menu and top bar from 768 px; the page opens on Accueil; Commandes holds « À traiter » and « En route »; « Livré » is Historique. New **Accueil** (four counts, the next parcels with their stage chip and « Ouvrir », the up-to-date state, the honest failure states) on the SAME `listMine` port Commandes reads; new **Aide** (five steps). Every existing screen restyled in place on the kit (no hex, spacing and radius on the scale). Every act, handler, read and refresh is unchanged.
+- `src/fournisseur/view.ts`: `accueilVue`, `revientCarte`, `ligneFinie`; `etapeDeCarte` exported. `src/v2/components.tsx`: icon `tab.clock`.
+- Catalog: 36 new keys (all `neutral`), 4 removed with the screens that used them (`onglet_produits`, `onglet_livrees`, `titre_en_route`, `titre_livrees`). copy-lint: 1274 entries, 0 violations.
+- Test double: `fenetre.largeur` lets a walk mount the wide layout; it is a number the screen branches on, never a claim about looks.
+
+**Evidence.** `tsc` exit 0 (forced). `run-gates.sh` with TURBO_FORCE: **ALL GATES GREEN**; supplier-app 201 files, **1 907 tests**; offer-service 959. Walks: `rendu-onglets` (bar order, each destination reaches its own screen, the two Commandes views, the landing, Aide's way back, the wide side menu down to sign-out), `rendu-fournisseur-accueil` (counts, named « Ouvrir » rows reaching the right view and act, up to date, a failed read with « Réessayer », an out-of-date moving row dropped); every supplier walk updated to the new destinations. Seam: `rendu-plafond.e2e` drives the page against the real offer Worker with the Accueil read on its path. **Mutations, anchor-verified, all red:** a tile counting the wrong stage (twice), a dead « Ouvrir », a return opening on the wrong view, the landing back on Produits, the Produits link sent elsewhere, an out-of-date row kept, Aide's way back without its view, a dead wide side menu, an « Ouvrir » without its name. One survived at first (one parcel per stage, so a wrong stage counted the same): the fixture now has 1, 2, 3, 1 per stage and it reddens.
+**Size, the deploy way** (scratch copy, frozen install, cold `expo export --clear`, placeholder bases, `web-artifact-checks.mjs`): supplier page **476 974 B** of 481 280 (4 306 left; +4 303 from 472 671); console **556 455 B** of 563 200 (6 745 left; +519).
+
+**The ONE fresh-context verifier** (spec quotes, the diff, the DoD): **no blocker**, 4 concerns and 5 nits, handled once:
+1. *(fixed)* raw spacing in the carried-over cards: 91 spacing and 10 radius values moved onto the scale.
+2. *(fixed)* the wide layout was never walked: settable width in the double, new wide walk.
+3. *(fixed)* « Ouvrir » named nothing for a screen reader: each row's button now says which parcel; the walk pins the names and the view it lands on. *(kept)* it opens the list the parcel sits in, not the card.
+4. *(kept, named)* pack points not followed: the count tiles are counts, not filters (Commandes has no per-stage filter today; adding one is new behaviour); the 216 px side menu from 768 px instead of a 72 px rail (a rail would part icons from their words); the kit draws no focus ring yet (RN gives Pressable no focus state in its types; left to the browser, to settle with the shared kit in phase 2); the bar has no safe-area space and stays during the code and photo steps. The declared deviations were judged acceptable: Aide and sign-out visible in the header with no confirm (sign-out was one tap before), code fields unmasked (spoken codes), no URL routing, « Bonjour. » without a name (none on this page), weight 650 drawn Bold (the only heading faces shipped).
+5. *(fixed)* Accueil had no in-flight guard and kept out-of-date moving rows in the shared memory: guard added; a remembered row still moving that a fresh first page no longer carries is dropped (the first page carries every moving order); walk added.
+6. *(fixed)* Aide's way back could land on « En route », also for the next person after sign-out: the way back opens « À traiter », sign-out resets the view.
+7. *(fixed)* words: the chip on the « En route » view says « En route »; « Pas pris par le coursier »; `aide_1` names the real buttons; the Accueil line is « Voici où en sont vos colis. ».
+8. *(fixed)* two changed test expectations now carry their reason.
+9. *(fixed)* stale comments; the workspace pin comment names 3.41.0.
+
+**Not changed:** money, rules, data shapes, services, migrations, dependencies. **Where it stands:** on `claude/project-thread-b2y2ww`, not merged, not deployed. Release order: canon PR #20, then this; the supplier page deploy is his tap.
+
 ## 2026-12-13 · The supplier app moves to Expo SDK 58; both web pages now sit over their signed size
 
 **Why.** His iPhone Expo Go is 58.0.8 and opens only SDK 58 projects. His card (2026-12-13 17:12 UTC): « Yes, move all three to 58 ».

@@ -269,7 +269,12 @@ function cartesDe(rows: readonly CommandeVue[]): CarteFournisseur[] {
   return cartes;
 }
 
-const etapeDeCarte = (c: CarteFournisseur): EtapeCommande => (c.kind === 'colis' ? c.etape : c.commande.etape);
+/** A finished order (« Historique »). The first page of her list carries every
+ *  order still moving, so a remembered moving row that a fresh first page no
+ *  longer carries is out of date; only finished ones are worth keeping. */
+export const ligneFinie = (row: CommandeRow): boolean => ZONE_DE[etapeOf(row)] === 'livrees';
+
+export const etapeDeCarte = (c: CarteFournisseur): EtapeCommande => (c.kind === 'colis' ? c.etape : c.commande.etape);
 const paidAtDeCarte = (c: CarteFournisseur): string =>
   c.kind === 'colis' ? c.articles.map((a) => a.paidAt).sort()[0] ?? '' : c.commande.paidAt;
 
@@ -303,6 +308,43 @@ export function fournisseurVue(read: FournisseurRead, zone: ZoneCommandes = 'com
     commandes,
     cartes,
     aFaire: cartes.filter((c) => !ARCHIVE.includes(etapeDeCarte(c))).length,
+  };
+}
+
+/**
+ * BOUTIK-R2 « Accueil » (founder card 2026-12-13: the supplier page opens on
+ * it) — the four counts and the next parcels, read from the SAME list the
+ * Commandes screen shows, so the two can never disagree. A parcel counts
+ * once. « Retours » are the parcels on the road that are coming back to her.
+ */
+export interface AccueilVue {
+  readonly aAccepter: number;
+  readonly aPreparer: number;
+  readonly aRemettre: number;
+  readonly retours: number;
+  /** Work first (in the Commandes order), then the returns. */
+  readonly prochaines: readonly { readonly carte: CarteFournisseur; readonly zone: 'commandes' | 'en_route' }[];
+}
+
+export const revientCarte = (c: CarteFournisseur): boolean =>
+  c.kind === 'colis' ? colisRevient(c.articles) : c.commande.fulfillment?.refuseePorteAt !== undefined;
+
+export function accueilVue(read: FournisseurRead): AccueilVue | null {
+  if (read.kind !== 'ok') return null;
+  const travail = fournisseurVue(read, 'commandes');
+  const route = fournisseurVue(read, 'en_route');
+  const cartes = travail.kind === 'liste' ? travail.cartes : [];
+  const retours = (route.kind === 'liste' ? route.cartes : []).filter(revientCarte);
+  const nb = (e: EtapeCommande): number => cartes.filter((c) => etapeDeCarte(c) === e).length;
+  return {
+    aAccepter: nb('a_accepter'),
+    aPreparer: nb('a_preparer'),
+    aRemettre: nb('prete'),
+    retours: retours.length,
+    prochaines: [
+      ...cartes.map((carte) => ({ carte, zone: 'commandes' as const })),
+      ...retours.map((carte) => ({ carte, zone: 'en_route' as const })),
+    ],
   };
 }
 

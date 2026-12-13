@@ -2,58 +2,37 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route } from './rendu';
 import { FournisseurApp } from '../src/fournisseur/FournisseurApp';
+import { fenetre } from './doubles/react-native';
 
 /**
- * ═══ RENDU-RÉEL — THE SUPPLIER CONSOLE'S TAB ROW, DRIVEN ═══
+ * ═══ RENDU-RÉEL — THE SUPPLIER PAGE'S DESTINATIONS, DRIVEN ═══
  *
- * FOUNDER, 2026-08-15: « on the suppliers console make the tabs order be
- * (Mes produits, Commandes, En route and Livré) ».
+ * FOUNDER, 2026-12-13 (redesign R2, his card « Accueil, as in the pack »):
+ * four destinations — Accueil, Commandes, Produits, Historique — and the page
+ * OPENS on Accueil. This replaces his 2026-08-15 ruling (row « Mes produits ·
+ * Commandes · En route · Livré », opening on Mes produits): « En route » is now
+ * a view inside Commandes, « Livré » is Historique.
  *
- * ⚠ THIS FILE IS THE FIRST TIME `FournisseurApp` HAS BEEN MOUNTED AT ALL, and
- * it exists because the standing order does not accept a source scan for a
- * screen. The order the supplier reads is the order the `onglets` array is
- * MAPPED in — a fact about the rendered tree, not about the text of a file —
- * and until now nothing in this repo pinned it in either form.
+ * The doubles this mount needs (expo-image-manipulator, expo-file-system) are
+ * described in vitest.config.ts; both THROW rather than fake.
  *
- * ⚠ WHAT IT COST TO MOUNT, recorded so the next person does not re-derive it.
- * The console's import graph reaches the Metro-only Expo runtime twice over:
- * `studio/pick-native.ts` imports `expo-image-manipulator` EAGERLY (its
- * sibling `expo-image-picker` is required lazily, and its docblock explains
- * exactly this hazard for the picker alone), and `supply/uri-bytes.ts` +
- * `offline/expoStore.ts` import `expo-file-system`, whose module scope calls
- * `requireNativeModule('FileSystem')`. Both are now doubled, per the growth
- * rule `vitest.config.ts` already stated for this case. Both doubles THROW
- * rather than fake, so this walk cannot wander into capture or a real byte
- * read and quietly look successful.
- *
- * ⚠ AND ORDER IS NOT APPEARANCE. The harness's bound forbids claiming layout,
- * spacing or size, and nothing here does: « which string the tree renders
- * before which » is the same kind of fact as « is this control pressable ».
- * Where the chips sit on the glass and how wide they are stay with his eyes.
+ * ⚠ ORDER IS NOT APPEARANCE. « which string the tree renders before which » is
+ * the same kind of fact as « is this control pressable ». Where the bar sits
+ * on the glass stays with his eyes.
  */
 
 const CODE = 'FOURN-TEST-1';
 
-/** The founder's order, verbatim, as the supplier reads it left to right. */
-const ORDRE = ['Mes produits', 'Commandes', 'En route', 'Livré'] as const;
+/** The four destinations, in the order she reads them. */
+const ORDRE = ['Accueil', 'Commandes', 'Produits', 'Historique'] as const;
 
-/**
- * His console's reads, answered EMPTY. A tab that reaches its screen and says
- * « nothing here yet » is exactly what proves the chip is wired; inventing
- * rows would only exercise the cards, which have their own tests.
- */
 const routes: Route[] = [
-  // CONTRACT-CERTIFIED to what `service.ts` actually reads: `listMine` refuses
-  // any body without `ok: true` AND an `orders` array, and `listProduits`
-  // refuses one without `items` — a friendlier fake would have shown me the
-  // « Impossible de joindre le service » screen and called it an empty state.
   (path) => (path === '/fulfillment/mine' ? { status: 200, json: { ok: true, orders: [] } } : null),
   (path) => (path === '/offers/mine' ? { status: 200, json: { items: [] } } : null),
 ];
 
 beforeEach(() => {
   wiredEnv();
-  // His door is already open — the code is on the device, as after one sign-in.
   storage({ 'boutik.fournisseur.code': CODE });
   wire(routes);
 });
@@ -62,112 +41,120 @@ afterEach(() => {
   delete (globalThis as { fetch?: unknown }).fetch;
 });
 
-describe('ONGLETS-FOURNISSEUR — the four tabs, in the founder’s order', () => {
-  it('the row reads « Mes produits · Commandes · En route · Livré », in that order', async () => {
+/** The destinations the tree marks as the current one (a prop, not a pixel). */
+const choisis = (screen: Awaited<ReturnType<typeof mountEcran>>): string[] =>
+  screen.tree.root
+    .findAll((n) => typeof n.type === 'string' && n.props['aria-selected'] === true && n.props['accessibilityRole'] === 'tab')
+    .map((n) => n.findAll((c) => typeof c.children[0] === 'string').map((c) => c.children[0]).join(''));
+
+describe('BOUTIK-R2 — the supplier page’s four destinations', () => {
+  it('the bar reads « Accueil · Commandes · Produits · Historique », in that order', async () => {
     const screen = await mountEcran(<FournisseurApp />);
-
-    // Every tab is on the row at all — an empty row would let the ordering
-    // assertion below pass over nothing.
     for (const label of ORDRE) {
-      expect(screen.shows(label), `« ${label} » is not on the row at all`).toBe(true);
+      expect(screen.canPress(label), `« ${label} » is not a pressable destination`).toBe(true);
     }
-
-    /**
-     * THE ORDER ITSELF, read off the tree. `texts()` is in render order, so the
-     * positions of the four labels within it are the positions he reads them
-     * in. Compared as a SEQUENCE so a failure prints the row he would actually
-     * see rather than one index.
-     */
     const textes = screen.texts();
     const lus = [...ORDRE]
-      .map((l) => ({ l, at: textes.findIndex((t) => t === l) }))
+      .map((l) => ({ l, at: textes.findIndex((x) => x === l) }))
       .sort((a, b) => a.at - b.at)
       .map((x) => x.l);
-    expect(lus, `the row reads ${JSON.stringify(lus)}`).toEqual([...ORDRE]);
-
+    expect(lus, `the bar reads ${JSON.stringify(lus)}`).toEqual([...ORDRE]);
     screen.unmount();
   });
 
-  it('every tab is pressable and reaches its OWN screen — the reorder moved nothing dead', async () => {
+  it('every destination is pressable and reaches its OWN screen, and the bar stays', async () => {
     /**
-     * A reorder that left a chip wired to the wrong pane keeps the order
-     * assertion above green. So each tab is PRESSED and asked for the sentence
-     * only its own screen says — the standing order's four questions, on the
-     * one screen this app had never mounted.
-     *
-     * ⚠ THE LANDING TAB IS PRESSED LAST, AND THAT ORDER IS THE WHOLE POINT.
-     * The console opens on « Mes produits », so pressing it FIRST would prove
-     * nothing — « it reached its own screen » is satisfied by the screen that
-     * was already there, and a chip whose `onPress` did nothing at all would
-     * sail through. Starting on a different tab makes every press below a real
-     * TRANSITION, including the one back onto the landing tab.
+     * The landing destination is pressed LAST: it is already on screen at
+     * mount, so pressing it first would prove nothing about its onPress.
      */
     const screen = await mountEcran(<FournisseurApp />);
-
     const attendu: readonly (readonly [string, string])[] = [
       ['Commandes', "Aucune commande pour l'instant"],
-      ['En route', 'Aucun colis en route'],
-      ['Livré', "Aucune livraison terminée pour l'instant"],
-      ['Mes produits', 'C’est l’équipe Boutik+ qui ajoute vos produits'],
+      ['Produits', 'C’est l’équipe Boutik+ qui ajoute vos produits'],
+      ['Historique', "Aucune livraison terminée pour l'instant"],
+      ['Accueil', 'Vous êtes à jour. Aucun colis ne demande votre action.'],
     ];
-
     for (const [label, sien] of attendu) {
-      expect(screen.canPress(label), `« ${label} » is on the row but not pressable`).toBe(true);
       await screen.press(label);
       await screen.settle();
-      // 1. the tree survived the tap — a throw here blanks his whole console
       expect(screen.texts().length, `the tree died on « ${label} »`).toBeGreaterThan(0);
-      // 2. the tap REACHED that tab's own screen, not merely any screen
-      expect(screen.shows(sien), `« ${label} » did not open its own screen`).toBe(true);
-      // 3. …and the row survives, so he can leave the tab he just opened
-      for (const autre of ORDRE) {
-        expect(screen.shows(autre), `« ${autre} » left the row on « ${label} »`).toBe(true);
-      }
+      expect(screen.shows(sien), `« ${label} » did not open its own screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+      expect(choisis(screen), `the bar does not say « ${label} » is the one open`).toContain(label);
+      for (const autre of ORDRE) expect(screen.canPress(autre), `« ${autre} » left the bar on « ${label} »`).toBe(true);
     }
-
     screen.unmount();
   });
 
-  it('the console OPENS on « Mes produits » — the first chip is the one he lands on', async () => {
-    /**
-     * ⚠ INVERTED ON THE FOUNDER'S WORD (2026-08-15): « i want the console to be
-     * opening on Mes produits ». This test previously pinned the opposite.
-     *
-     * I had kept the landing on « Commandes » deliberately — he had asked for
-     * an order, not a landing screen, and moving his work off the opening
-     * screen was not mine to decide. He has now decided it, so the pin flips
-     * rather than being deleted: which tab the console opens on is a real
-     * product choice, and the next reorder must not be able to move it by
-     * accident either way.
-     *
-     * Driven rather than read, because the landing is what the FIRST RENDER
-     * shows — not what a `useState` line says.
-     */
+  it('Commandes holds its two views: « À traiter » and « En route », each its own sentence', async () => {
     const screen = await mountEcran(<FournisseurApp />);
-    expect(
-      screen.shows('C’est l’équipe Boutik+ qui ajoute vos produits'),
-      `the console did not open on Mes produits — on screen: ${JSON.stringify(screen.texts())}`,
-    ).toBe(true);
-    // …and it must NOT be showing the commandes pane underneath.
-    expect(screen.shows("Aucune commande pour l'instant"), 'both panes rendered at once').toBe(false);
+    await screen.press('Commandes');
+    expect(choisis(screen)).toEqual(['À traiter', 'Commandes']);
+    await screen.press('En route');
+    expect(screen.shows('Aucun colis en route.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(choisis(screen)).toEqual(['En route', 'Commandes']);
+    // The destination always opens on its first view again.
+    await screen.press('Produits');
+    await screen.press('Commandes');
+    expect(choisis(screen)).toEqual(['À traiter', 'Commandes']);
+    screen.unmount();
+  });
 
-    /**
-     * AND THE ROW AGREES WITH THE PANE. A console that opens on his products
-     * while the row highlights « Commandes » would tell him two different
-     * things at once — the exact mismatch the old landing left behind, and the
-     * reason he asked for this. `active` is a PROP the app computed, not a
-     * rendered pixel: no appearance is claimed.
-     */
-    const { ChipCategory } = await import('../src/v2/components');
-    const chips = screen.tree.root.findAllByType(ChipCategory);
-    // The ACTIVE chip only — the row's ORDER is the first test's job, and
-    // asserting it again here would make a test named for the landing go red
-    // on a pure reorder.
-    expect(
-      chips.filter((c) => c.props['active'] === true).map((c) => c.props['label']),
-      'exactly one chip is active on open, and it is the one he lands on',
-    ).toEqual(['Mes produits']);
+  it('the page OPENS on Accueil, and only Accueil is marked as the one open', async () => {
+    const screen = await mountEcran(<FournisseurApp />);
+    expect(screen.shows('Vos prochaines actions'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows("Aucune commande pour l'instant"), 'two screens rendered at once').toBe(false);
+    expect(choisis(screen)).toEqual(['Accueil']);
+    screen.unmount();
+  });
 
+  it('Aide opens from the header, and its way back reaches Commandes on « À traiter », even after « En route »', async () => {
+    const screen = await mountEcran(<FournisseurApp />);
+    await screen.press('Commandes');
+    await screen.press('En route');
+    await screen.press('Aide');
+    expect(screen.shows("Besoin d'aide ?")).toBe(true);
+    await screen.press('Revenir à mes commandes');
+    expect(screen.shows("Aucune commande pour l'instant"), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(choisis(screen), 'the way back promised « mes commandes », not the road').toEqual(['À traiter', 'Commandes']);
+    screen.unmount();
+  });
+});
+
+/**
+ * THE SAME PAGE AT A LAPTOP'S WIDTH. From 768 px the destinations move to a
+ * side menu and Aide / « Me déconnecter » to a top bar — a different branch of
+ * the same screen, so it is driven too. The width is a number the screen
+ * branches on, never a claim about how the menu looks.
+ */
+describe('BOUTIK-R2 — the same destinations on a wide screen (side menu)', () => {
+  beforeEach(() => { fenetre.largeur = 1024; });
+  afterEach(() => { fenetre.largeur = 360; });
+
+  it('the side menu reads the four destinations in order, each reaches its own screen, and Aide and « Me déconnecter » stay at hand', async () => {
+    const screen = await mountEcran(<FournisseurApp />);
+    const textes = screen.texts();
+    const lus = [...ORDRE]
+      .map((l) => ({ l, at: textes.findIndex((x) => x === l) }))
+      .sort((a, b) => a.at - b.at)
+      .map((x) => x.l);
+    expect(lus, `the side menu reads ${JSON.stringify(lus)}`).toEqual([...ORDRE]);
+    expect(choisis(screen)).toEqual(['Accueil']);
+    const attendu: readonly (readonly [string, string])[] = [
+      ['Commandes', "Aucune commande pour l'instant"],
+      ['Produits', 'C’est l’équipe Boutik+ qui ajoute vos produits'],
+      ['Historique', "Aucune livraison terminée pour l'instant"],
+      ['Accueil', 'Vous êtes à jour. Aucun colis ne demande votre action.'],
+    ];
+    for (const [label, sien] of attendu) {
+      await screen.press(label);
+      await screen.settle();
+      expect(screen.shows(sien), `« ${label} » did not open its own screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+      expect(choisis(screen), `the side menu does not say « ${label} » is the one open`).toContain(label);
+      for (const autre of [...ORDRE, 'Aide', 'Me déconnecter']) expect(screen.canPress(autre), `« ${autre} » left the screen on « ${label} »`).toBe(true);
+    }
+    await screen.press('Me déconnecter');
+    await screen.settle();
+    expect(screen.shows('Votre espace Boutik+'), `sign-out did not reach the door: ${JSON.stringify(screen.texts())}`).toBe(true);
     screen.unmount();
   });
 });

@@ -35,6 +35,7 @@ const TOKEN_LAYER: Record<string, string> = {
   'src/ui/v2/palette.ts': 'the V2 palette: derived from @platform/ui-tokens or docketed (HANDOFF V2 §1.1)',
   'src/ui/v2/tokens.ts': 'the V2 geometry and shadow tokens (their rgba shadows)',
   'src/ui/v2/styles.ts': 'the V2 type roles and shared styles built on the tokens',
+  'src/ui/r2/tokens.ts': 'the R2 redesign tokens: derived from @platform/ui-tokens/boutik-r2 (the founder\'s design pack R2)',
 };
 const tousLesFichiers = (dir: string): string[] =>
   readdirSync(join(appDir, dir), { withFileTypes: true }).flatMap((e) =>

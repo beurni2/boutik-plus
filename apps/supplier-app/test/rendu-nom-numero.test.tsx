@@ -165,6 +165,7 @@ describe('the supplier\'s own page says why the product is not in the shops', ()
     storage({ 'boutik.fournisseur.code': CODE });
     wire(page);
     const screen = await mountEcran(<FournisseurApp />);
+    await screen.press('Produits');
     expect(screen.shows('Calendrier 2026-2027'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows(PHRASE_PAGE), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.texts().filter((x) => x === PHRASE_PAGE)).toHaveLength(1);

@@ -72,6 +72,7 @@ describe('RETOUR-VIVANT — the return check on the « En route » card', () => 
     const livre: Livre = { fulfillment: { acceptedAt: '2026-09-17T08:00:00.000Z', readyAt: '2026-09-17T09:00:00.000Z', handedOverAt: '2026-09-17T10:00:00.000Z' }, verdict: 'confirme' };
     const w = wire(routes(livre));
     const screen = await mountEcran(<FournisseurApp />);
+    await screen.press('Commandes');
     await screen.press('En route');
     await screen.settle();
 
@@ -105,10 +106,11 @@ describe('RETOUR-VIVANT — the return check on the « En route » card', () => 
     // and sits in the archive with its own sentence.
     await screen.press('Actualiser la liste');
     await screen.settle();
-    await screen.press('Livré');
+    await screen.press('Historique');
     await screen.settle();
     expect(screen.shows('Vous avez confirmé le code de retour.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows('Livré au client.'), 'a return must never read as a delivery').toBe(false);
+    await screen.press('Commandes');
     await screen.press('En route');
     await screen.settle();
     expect(screen.shows('Bazin'), 'the returned row must have left « En route »').toBe(false);
@@ -119,6 +121,7 @@ describe('RETOUR-VIVANT — the return check on the « En route » card', () => 
     const livre: Livre = { fulfillment: { acceptedAt: '2026-09-17T08:00:00.000Z', readyAt: '2026-09-17T09:00:00.000Z', handedOverAt: '2026-09-17T10:00:00.000Z' }, verdict: 'non_confirme' };
     const w = wire(routes(livre));
     const screen = await mountEcran(<FournisseurApp />);
+    await screen.press('Commandes');
     await screen.press('En route');
     await screen.settle();
     await screen.type('AAA-AAA', 'Code de retour du coursier');

@@ -46,7 +46,7 @@ describe('« ne vous coûte rien », where he starts', () => {
     await screen.type(CODE, 'Votre code');
     await screen.press('Ouvrir');
     await screen.settle();
-    expect(screen.shows('Mes produits'), `the door did not open. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows('Voici où en sont vos colis.'), `the door did not open. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     screen.unmount();
   });
 
@@ -54,6 +54,7 @@ describe('« ne vous coûte rien », where he starts', () => {
     storage({ 'boutik.fournisseur.code': CODE });
     wire(lectures);
     const screen = await mountEcran(<FournisseurApp />);
+    await screen.press('Produits');
     await screen.settle();
     expect(screen.shows('Pagne wax'), `his products did not load. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows('C’est l’équipe Boutik+ qui ajoute vos produits.'), `the page's own lines. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);

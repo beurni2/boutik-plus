@@ -186,6 +186,7 @@ describe('F-06 · F-25 · F-80 — the code door: plain words, a keyboard that t
     expect(screen.canPress('Ouvrir')).toBe(true);
     await screen.press('Ouvrir');
     await screen.settle();
+    await screen.press('Produits');
     expect(screen.shows('Mes produits'), `the door did not open. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows('Pagne wax'), 'his products did not load behind the door').toBe(true);
     expect(store.get('boutik.fournisseur.code')).toBe('Bf-qzhg-xaup-b7ql-ucrk');
@@ -200,6 +201,7 @@ describe('F-06 · F-25 · F-80 — the code door: plain words, a keyboard that t
     await screen.type('BF–QZHG–XAUP–B7QL–UCRK', 'Votre code');
     await screen.press('Ouvrir');
     await screen.settle();
+    await screen.press('Produits');
     const envoye = w.calls.find((c) => c.path === '/offers/mine')?.headers['authorization'] ?? '';
     expect([...envoye].every((ch) => ch.charCodeAt(0) <= 0x7e), `« ${envoye} » cannot travel in a header`).toBe(true);
     expect(screen.shows('Pagne wax'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
@@ -222,6 +224,7 @@ describe('F-06 · F-25 · F-80 — the code door: plain words, a keyboard that t
     const m = monde({ panne: true, produits: [produit('o1')] });
     const w = wire(lectures(m));
     const screen = await mountEcran(<FournisseurApp />);
+    await screen.press('Produits');
     expect(screen.shows('Impossible de joindre le service.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     const avant = w.calls.filter((c) => c.path === '/offers/mine').length;
     m.panne = false;
@@ -242,6 +245,7 @@ describe('F-50 (LISTER-VRAI-1) — every photo he can tap has a name, and the sc
       commandes: [commande('c1', { productName: 'Pagne wax', productVersionId: 'pv-o1' })],
     })));
     const screen = await mountEcran(<FournisseurApp />);
+    await screen.press('Produits');
     const nomme = (nom: string) =>
       screen.tree.root.findAll((n) => typeof n.type === 'string' && typeof n.props['onPress'] === 'function' && n.props['accessibilityLabel'] === nom).length;
     const choisi = () =>
@@ -257,10 +261,12 @@ describe('F-50 (LISTER-VRAI-1) — every photo he can tap has a name, and the sc
     const voir = (nom: string) => t('produits.voir_photo').replace('{nom}', nom);
     expect(nomme(voir(t('publier.role_hero'))), 'the thumbnail and the strip both open « Héro »').toBe(2);
     expect(nomme(voir(t('produits.photo_detail_n').replace('{n}', '1')))).toBe(1);
-    expect(choisi(), 'the screen he is on').toEqual([t('fournisseur.onglet_produits')]);
+    expect(choisi(), 'the screen he is on').toEqual([t('fournisseur.nav_produits')]);
 
     await screen.press(t('fournisseur.onglet_commandes'));
-    expect(choisi(), 'the chosen screen moved with his tap').toEqual([t('fournisseur.onglet_commandes')]);
+    // R2 (2026-12-13): Commandes now holds two views, so its first view
+    // « À traiter » is marked as chosen beside the destination itself.
+    expect(choisi(), 'the chosen screen moved with his tap').toEqual([t('fournisseur.segment_a_traiter'), t('fournisseur.onglet_commandes')]);
     expect(screen.shows('Pagne wax')).toBe(true);
     expect(screen.sansNom(), 'a nameless control on the order card').toEqual([]);
     expect(nomme(voir(t('publier.role_hero'))), 'the order card names its photos the same way').toBeGreaterThan(0);
@@ -278,6 +284,7 @@ describe('F-07 · F-80 — « Mes produits » shows every product, frozen ones m
       ],
     })));
     const screen = await mountEcran(<FournisseurApp />);
+    await screen.press('Produits');
     expect(screen.shows('Pagne wax')).toBe(true);
     expect(screen.shows('Sac en cuir'), `the frozen product vanished. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows("Plus en vente pour le moment : l'équipe Boutik+ doit confirmer votre stock.")).toBe(true);
@@ -296,6 +303,7 @@ describe('F-07 · F-80 — « Mes produits » shows every product, frozen ones m
       produits: [produit('o2', { name: 'Sac en cuir', hiddenReason: 'stock_unconfirmed' })],
     })));
     const screen = await mountEcran(<FournisseurApp />);
+    await screen.press('Produits');
     expect(screen.shows('Sac en cuir'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows('Pas encore de produit pour vous')).toBe(false);
     expect(screen.shows('0 en ligne chez les revendeuses')).toBe(true);
@@ -315,6 +323,7 @@ describe('PAS DE PHOTO — « Mes produits »: a product with no photo stays on 
       ],
     })));
     const screen = await mountEcran(<FournisseurApp />);
+    await screen.press('Produits');
     expect(screen.shows('Sac en cuir'), `the no-photo product vanished. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows("Pas en vente pour le moment : l'équipe Boutik+ doit ajouter une photo de l'article.")).toBe(true);
     expect(screen.shows('Panier tressé'), 'a product with an unknown reason vanished from his list').toBe(true);
@@ -349,6 +358,7 @@ describe('STOCK-VRAI-1 (F-12) — « Mes produits » says until when each produc
       ],
     })));
     const screen = await mountEcran(<FournisseurApp />);
+    await screen.press('Produits');
     expect(screen.shows('Pagne wax'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows(`En ligne jusqu’au ${court(finVivante)}`)).toBe(true);
     expect(screen.shows(`Plus en vente depuis le ${court(finPassee)} : son année de vente est finie. L’équipe Boutik+ peut la prolonger.`)).toBe(true);
@@ -363,6 +373,7 @@ describe('STOCK-VRAI-1 (F-12) — « Mes produits » says until when each produc
     storage({ 'boutik.fournisseur.code': CODE });
     wire(lectures(monde({ produits: [produit('o2', { name: 'Sac en cuir', hiddenReason: 'offer_not_effective' }), produit('o1')] })));
     const screen = await mountEcran(<FournisseurApp />);
+    await screen.press('Produits');
     expect(screen.shows('Pas encore en vente — la date d’ouverture n’est pas arrivée.')).toBe(true);
     expect(screen.shows('En ligne jusqu’au')).toBe(false);
     screen.unmount();
@@ -398,7 +409,7 @@ describe('F-09 — his price on its own line; the payment way alone, and only wh
       ],
     })));
     const screen = await mountEcran(<FournisseurApp />);
-    await screen.press('Livré');
+    await screen.press('Historique');
     expect(screen.shows('Livré-porte'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows('Refusé-payé')).toBe(true);
     expect(screen.shows('Colis-un')).toBe(true);
@@ -446,9 +457,10 @@ describe('F-23 — the finished count counts what it says', () => {
       ],
     })));
     const screen = await mountEcran(<FournisseurApp />);
-    await screen.press('Livré');
+    await screen.press('Historique');
     expect(screen.shows('Terminées : 3'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.texts().some((t) => t.startsWith('Livrés :'))).toBe(false);
+    await screen.press('Commandes');
     await screen.press('En route');
     expect(screen.shows('En route : 1'), 'one parcel on the road reads as two').toBe(true);
     screen.unmount();
@@ -522,6 +534,7 @@ describe('F-19 — one failed refresh never wipes his list or what he was typing
     const m = monde({ produits: [produit('o1')] });
     wire(lectures(m));
     const screen = await mountEcran(<FournisseurApp />);
+    await screen.press('Produits');
     expect(screen.shows('Pagne wax')).toBe(true);
     m.panne = true;
     await minute(screen);
@@ -557,6 +570,7 @@ describe('F-20 — the code verdict stays in front of him while he hands the par
     expect(screen.shows(verdict), `the verdict was torn away. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.texts().some((t) => t.includes('Bazin') && t.includes(verdict)), 'the held verdict does not name the product').toBe(true);
 
+    await screen.press('Commandes');
     await screen.press('En route');
     await screen.press('Commandes');
     expect(screen.shows(verdict), 'the held verdict outlived a tab change').toBe(false);
@@ -647,6 +661,7 @@ describe('F-20 — the code verdict stays in front of him while he hands the par
       },
     ]);
     const screen = await mountEcran(<FournisseurApp />);
+    await screen.press('Commandes');
     await screen.press('En route');
     await screen.type('RT-9', 'Code de retour du coursier');
     await screen.press('Vérifier le code de retour');

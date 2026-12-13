@@ -57,6 +57,7 @@ describe('his lost parcel, on his own page', () => {
     wire(lectures);
     const screen = await mountEcran(<FournisseurApp />);
     await screen.settle();
+    await screen.press('Commandes');
     await screen.press('En route');
     await screen.settle();
     expect(screen.shows('Pagne wax'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
@@ -68,7 +69,7 @@ describe('his lost parcel, on his own page', () => {
     wire(lectures);
     const screen = await mountEcran(<FournisseurApp />);
     await screen.settle();
-    await screen.press('Livré');
+    await screen.press('Historique');
     await screen.settle();
     expect(screen.shows('Bazin riche'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows(PERDU), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);

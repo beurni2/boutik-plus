@@ -64,6 +64,7 @@ interface Article {
 
 /** Her book as the real doors answer it, the cancellation landing after her first read. */
 function livre(articles: Article[]): Route[] {
+  // The first two reads are Accueil's (the page opens there) and Commandes': both see it live.
   let lectures = 0;
   let n = 0;
   let photos = 0;
@@ -80,7 +81,7 @@ function livre(articles: Article[]): Route[] {
           orders: articles.map((a) => ({
             orderId: a.orderId, productName: a.productName, productVersionId: a.productVersionId, offerVersion: 'ov-1',
             paymentMode: 'FULL_PREPAY', paidAt: T, sellerBasePrice: 8_000,
-            fulfillment: { ...a.fulfillment, ...(a.annulee && lectures > 1 ? ANNULE : {}) },
+            fulfillment: { ...a.fulfillment, ...(a.annulee && lectures > 2 ? ANNULE : {}) },
             ...(a.colis !== undefined ? { colis: a.colis } : {}),
           })),
         },
@@ -161,7 +162,7 @@ describe('« Envoyer la preuve » on an order cancelled after her list was read'
     expect(actes(w)).toEqual(['/fulfillment/ready/challenge:ord-a1']);
     expect(screen.shows('Réessayez'), `told to retry a cancelled order. On screen: ${JSON.stringify(screen.texts())}`).toBe(false);
     expect(screen.canPress('Envoyer la preuve')).toBe(false);
-    await screen.press('Livré');
+    await screen.press('Historique');
     await screen.settle();
     expect(screen.texts()).toContain(t('fournisseur.etape_annulee'));
     screen.unmount();

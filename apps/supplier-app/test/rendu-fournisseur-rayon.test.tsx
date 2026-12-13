@@ -86,6 +86,7 @@ describe('RETOUR-RAYON-1 — refused at the door: his return code is what puts i
     }];
     const w = wire(routes(lignes, { verdict: 'confirme' }));
     const screen = await mountEcran(<FournisseurApp />);
+    await screen.press('Commandes');
     await screen.press('En route');
     await screen.settle();
 
@@ -108,7 +109,7 @@ describe('RETOUR-RAYON-1 — refused at the door: his return code is what puts i
 
     await screen.press('Actualiser la liste');
     await screen.settle();
-    await screen.press('Livré');
+    await screen.press('Historique');
     await screen.settle();
     expect(screen.shows('Vous avez confirmé le code de retour.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows(EN_COURS)).toBe(true);
@@ -129,6 +130,7 @@ describe('RETOUR-RAYON-1 — refused at the door: his return code is what puts i
     }];
     wire(routes(lignes, { verdict: 'confirme' }));
     const screen = await mountEcran(<FournisseurApp />);
+    await screen.press('Commandes');
     await screen.press('En route');
     await screen.settle();
     expect(screen.shows("Le client l'a refusé à la porte. Le coursier vous le ramène."), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
@@ -138,7 +140,7 @@ describe('RETOUR-RAYON-1 — refused at the door: his return code is what puts i
     await screen.settle();
     await screen.press('Actualiser la liste');
     await screen.settle();
-    await screen.press('Livré');
+    await screen.press('Historique');
     await screen.settle();
     expect(screen.shows('Vous avez confirmé le code de retour.')).toBe(true);
     expect(screen.shows('remis en vente')).toBe(false);
@@ -153,6 +155,7 @@ describe('RETOUR-RAYON-1 — refused at the door: his return code is what puts i
     ];
     const w = wire(routes(lignes, { verdict: 'confirme' }));
     const screen = await mountEcran(<FournisseurApp />);
+    await screen.press('Commandes');
     await screen.press('En route');
     await screen.settle();
     expect(screen.shows('Refusé à la porte. Le coursier le ramène.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
@@ -166,7 +169,7 @@ describe('RETOUR-RAYON-1 — refused at the door: his return code is what puts i
     await screen.settle();
     // the act names the article still on the road, never the delivered one
     expect(w.calls.find((c) => c.path === '/fulfillment/retour/verify')?.body).toEqual({ orderId: 'ord-c-2', codeRetour: CODE_RETOUR });
-    await screen.press('Livré');
+    await screen.press('Historique');
     await screen.settle();
     expect(screen.texts().filter((x) => x === EN_COURS), `on screen: ${JSON.stringify(screen.texts())}`).toHaveLength(1);
     lignes[1]!.fulfillment['remiseEnVente'] = 'faite'; // the book's ladder ran

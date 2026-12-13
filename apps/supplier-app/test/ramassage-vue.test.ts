@@ -29,7 +29,10 @@ describe('the check stands where the SUPPLIER stands — on his ready (à ramass
   const catalog = JSON.parse(read('i18n/catalog.json')) as { key: string; fr: string }[];
 
   it('the prete card MOUNTS the check (call site, not the component existing)', () => {
-    const branch = app.slice(app.indexOf("etape === 'prete'"), app.indexOf("etape === 'a_accepter'"));
+    // Anchored on `commande.etape`, not a bare `etape === 'prete'`: the R2
+    // redesign (2026-12-13) added the stage chip, whose own `etape === 'prete'`
+    // sits earlier in the file and would cut the slice in the wrong place.
+    const branch = app.slice(app.indexOf("commande.etape === 'prete'"), app.indexOf("commande.etape === 'a_accepter'"));
     expect(branch).toContain('<VerifierRamassage onVerifier={onVerifierRamassage} />');
   });
 
@@ -38,12 +41,12 @@ describe('the check stands where the SUPPLIER stands — on his ready (à ramass
     const non = catalog.find((e) => e.key === 'ramassage.non_confirme');
     expect(confirme?.fr).toContain('remettre le colis');
     expect(non?.fr).toContain('Ne remettez pas le colis');
-    expect(app).toMatch(/verdict === 'confirme' \? \(\s*<Banner tone="success" check>\{t\('ramassage\.confirme'\)\}<\/Banner>/);
-    expect(app).toMatch(/verdict === 'non_confirme' \? \(\s*<Banner tone="warn">\{t\('ramassage\.non_confirme'\)\}<\/Banner>/);
+    expect(app).toMatch(/verdict === 'confirme' \? \(\s*<Notice tone="success" check>\{t\('ramassage\.confirme'\)\}<\/Notice>/);
+    expect(app).toMatch(/verdict === 'non_confirme' \? \(\s*<Notice tone="warning">\{t\('ramassage\.non_confirme'\)\}<\/Notice>/);
   });
 
   it('an unreachable road is its own honest sentence — never a fake verdict', () => {
-    expect(app).toMatch(/verdict === 'echec' \? \(\s*<Banner tone="warn">\{t\('ramassage\.echec_reseau'\)\}<\/Banner>/);
+    expect(app).toMatch(/verdict === 'echec' \? \(\s*<Notice tone="warning">\{t\('ramassage\.echec_reseau'\)\}<\/Notice>/);
     expect(catalog.some((e) => e.key === 'ramassage.echec_reseau')).toBe(true);
   });
 

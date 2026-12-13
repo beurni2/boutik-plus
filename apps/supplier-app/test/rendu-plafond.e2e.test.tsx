@@ -297,7 +297,8 @@ describe('PLAFONDS-PORTES-1 — past the ceiling, his screen keeps him in and gi
     const screen = await mountEcran(<FournisseurApp />);
     await screen.press(t('fournisseur.onglet_commandes'));
     await attendre(screen, () => statutsDe('/fulfillment/mine').length > 0 && screen.shows(t('fournisseur.echec')), 'the refused orders read');
-    expect(statutsDe('/fulfillment/mine'), 'his orders read met the ceiling').toEqual([429]);
+    // Two reads: Accueil's (the page opens there), then Commandes'. Both meet the ceiling.
+    expect(statutsDe('/fulfillment/mine'), 'his orders read met the ceiling').toEqual([429, 429]);
     expect(screen.shows(t('fournisseur.code_refuse')), 'a ceiling is not a wrong code').toBe(false);
     expect(screen.shows(t('fournisseur.porte_titre')), 'he stays off the code door').toBe(false);
     expect(screen.canPress(t('fournisseur.code_ressaisir')), 'he is not asked to type his code again').toBe(false);
@@ -309,7 +310,7 @@ describe('PLAFONDS-PORTES-1 — past the ceiling, his screen keeps him in and gi
     const w2 = await minuteSuivante();
     await screen.press(t('fournisseur.reessayer'));
     await attendre(screen, () => screen.canPress(t('ramassage.verifier')), 'his ready order, after « Réessayer »');
-    expect(statutsDe('/fulfillment/mine'), 'the retry read the book').toEqual([429, 200]);
+    expect(statutsDe('/fulfillment/mine'), 'the retry read the book').toEqual([429, 429, 200]);
     expect(screen.shows(t('fournisseur.echec'))).toBe(false);
     expect(screen.shows(t('fournisseur.etape_prete')), 'his order is on screen, ready').toBe(true);
 

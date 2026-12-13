@@ -57,7 +57,7 @@ describe('F-02 — an order the founder cancelled', () => {
     await screen.settle();
     expect(screen.shows('Bazin riche'), 'a cancelled order still asks for his hands').toBe(false);
     expect(screen.canPress('Accepter la commande')).toBe(false);
-    await screen.press('Livré');
+    await screen.press('Historique');
     await screen.settle();
     expect(screen.shows('Bazin riche'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.texts()).toContain('Boutik+ a annulé cette commande. Le client sera remboursé. Ne la préparez pas.');
@@ -93,11 +93,12 @@ describe('F-02 — « Accepter » on an order the founder has just cancelled', (
   const annule = { refusedAt: '2026-09-26T09:00:00.000Z', refusPar: 'fondateur' };
 
   it('lands on the cancelled order, says why, and asks nothing more of him', async () => {
+    // Two reads see it live: Accueil's (the page opens there) and Commandes'.
     let lu = 0;
     const fil = wire([
       (path) =>
         path === '/fulfillment/mine'
-          ? ((lu += 1), { status: 200, json: { ok: true, orders: [lu === 1 ? { ...ligne('ord-1', 'Bazin riche', {}), fulfillment: undefined } : ligne('ord-1', 'Bazin riche', annule)] as never } })
+          ? ((lu += 1), { status: 200, json: { ok: true, orders: [lu <= 2 ? { ...ligne('ord-1', 'Bazin riche', {}), fulfillment: undefined } : ligne('ord-1', 'Bazin riche', annule)] as never } })
           : null,
       (path) => (path === '/fulfillment/accept' ? { status: 409, json: { ok: false, reason: 'refusee' } } : null),
       (path) => (path === '/offers/mine' ? { status: 200, json: { items: [] } } : null),
@@ -110,7 +111,7 @@ describe('F-02 — « Accepter » on an order the founder has just cancelled', (
     expect(fil.calls.filter((c) => c.path === '/fulfillment/accept')).toHaveLength(1);
     expect(screen.shows('Réessayez'), `told to retry a cancelled order. On screen: ${JSON.stringify(screen.texts())}`).toBe(false);
     expect(screen.canPress('Accepter la commande')).toBe(false);
-    await screen.press('Livré');
+    await screen.press('Historique');
     await screen.settle();
     expect(screen.texts()).toContain('Boutik+ a annulé cette commande. Le client sera remboursé. Ne la préparez pas.');
     screen.unmount();
@@ -163,11 +164,12 @@ describe('F-08 — the rider refused the colis at pickup', () => {
   it('leaves « En route » for the archive, says the colis stays with him, and asks for no return code', async () => {
     wire(mine([ligne('ord-ramassage', 'Panier tressé', { ...REMIS, pickupRefusedAt: '2026-09-26T08:05:00.000Z' })]));
     const screen = await mountEcran(<FournisseurApp />);
+    await screen.press('Commandes');
     await screen.press('En route');
     await screen.settle();
     expect(screen.shows('Panier tressé'), 'a refused colis still reads as on the road').toBe(false);
     expect(screen.shows('Remis au coursier')).toBe(false);
-    await screen.press('Livré');
+    await screen.press('Historique');
     await screen.settle();
     expect(screen.shows('Panier tressé'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.texts()).toContain(
@@ -186,7 +188,7 @@ describe('F-08 — the rider refused the colis at pickup', () => {
       ]),
     );
     const screen = await mountEcran(<FournisseurApp />);
-    await screen.press('Livré');
+    await screen.press('Historique');
     await screen.settle();
     expect(screen.shows('Pagne wax'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.texts().filter((t) => t.startsWith("Le coursier n'a pas pris le colis."))).toHaveLength(1);

@@ -214,6 +214,7 @@ describe('COLIS-FOURNISSEUR-1 — one card for one colis', () => {
     await screen.press('Actualiser la liste');
     await screen.settle();
     expect(screen.shows('Pagne wax'), 'the colis did not leave « Commandes »').toBe(false);
+    await screen.press('Commandes');
     await screen.press('En route');
     await screen.settle();
     expect(screen.shows('Colis · 2 articles'), `the colis is not en route. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
