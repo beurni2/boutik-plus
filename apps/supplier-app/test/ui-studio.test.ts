@@ -185,11 +185,11 @@ describe('WYSIWYG — the previewed derivative IS the stored derivative (one tra
 });
 
 describe('scope + dependency law', () => {
-  it('exactly the two ordered deps at the SDK-57 bundled versions', () => {
-    // EXPO-57-2: values from `expo@57.0.20/bundledNativeModules.json`, read, never guessed.
+  it('exactly the two ordered deps at the SDK-58 bundled versions', () => {
+    // EXPO-58 (was EXPO-57-2): values from `expo@58.1.2/bundledNativeModules.json`, read, never guessed.
     const pkg = JSON.parse(read('package.json')) as { dependencies: Record<string, string> };
-    expect(pkg.dependencies['expo-camera']).toBe('~57.0.4');
-    expect(pkg.dependencies['expo-image-manipulator']).toBe('~57.0.16');
+    expect(pkg.dependencies['expo-camera']).toBe('~58.0.14');
+    expect(pkg.dependencies['expo-image-manipulator']).toBe('~58.0.16');
   });
   it('the studio imports stay inside the authorized world', () => {
     const BANNED = /@platform\/certification|@platform\/contracts|@platform\/i18n|^node:|expo-av|expo-audio|expo-file-system/;
