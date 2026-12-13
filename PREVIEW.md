@@ -27,8 +27,8 @@ aucun paiement, aucune commande, aucune donnée de production. Le bandeau
 
 ## Version du SDK
 
-Cette application est sur **Expo SDK 57** (EXPO-57-2, 2026-09-05 : l'Expo Go des
-stores a quitté le SDK 54 avec sa mise à jour — le re-ciblage WO-4.0d de juillet est levé). **L'Expo Go du Play Store est la voie normale** :
+Cette application est sur **Expo SDK 58** (mise à niveau du 2026-12-13 : l'Expo Go
+de l'iPhone du fondateur est en 58 et n'ouvre que le SDK 58). **L'Expo Go du Play Store est la voie normale** :
 installez-le, scannez le QR, l'aperçu s'ouvre directement.
 
 ## Aperçu sur iPhone (Expo Go iOS)

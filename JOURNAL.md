@@ -3,6 +3,16 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-13 · The supplier app moves to Expo SDK 58; both web pages now sit over their signed size
+
+**Why.** His iPhone Expo Go is 58.0.8 and opens only SDK 58 projects. His card (2026-12-13 17:12 UTC): « Yes, move all three to 58 ».
+
+**What changed.** `apps/supplier-app/package.json`: every Expo module, `@expo/metro-runtime`, React and React DOM 19.3.0, React Native 0.88.2, react-native-web ~0.21.4 and react-native-svg 15.16.0 at the pins `expo@58.1.2/bundledNativeModules.json` names. No dependency added or removed. `src/v2/studio-shoot.web.tsx`: RN 0.88 types a View ref as its host instance, so the pane ref is `useRef<HostInstance | null>` (type only; it is still read through the existing DOM cast). Lockfile: the stale optional peer `@expo/dom-webview` 57 dropped so pnpm resolves 58.0.2. The allow-list tests (`grand-teint`, `ui-studio`) pin SDK 58; PREVIEW.md says SDK 58.
+
+**Size, measured the deploy way** (fresh clone, frozen install, cold `expo export --platform web --clear`, placeholder bases, `web-artifact-checks.mjs`): main 56e2fb8 console 547 948 B, supplier page 465 262 B; this change console 555 936 B (2 976 over the signed 552 960) and supplier page 472 671 B (1 631 over 471 040). SDK 58 alone adds 7 988 B and 7 409 B. Only he signs a new number: card sent 2026-12-13 (raise to 550 KB / 470 KB recommended, or just enough, or keep 57 for Boutik+).
+
+**Evidence.** Typecheck clean. Gate board (TURBO_FORCE, CI=true): 20/21 test tasks; supplier-app 198/200 files, the 2 red files (fund book stand-in and the Fonds walk) failed only because the platform sibling bundle was not built beside this clone, then 13/13 once built on platform main 857c971 with platform-ancien at ae0b76e. Gates: every one green except the supplier-page size step (the board build reads 472 670 B, over 471 040), which waits on his signature. The ONE fresh-context verifier (three repos): no blocker; its Boutik+ point (PREVIEW.md still said SDK 57) fixed once.
+
 ## 2026-12-11 · The fresh start: the shared driver's count can ask each marked object what it holds (no Boutik+ change to run)
 
 **Why.** In the other three apps Cloudflare's object list kept marking emptied objects as holding data for many hours, so his card « Yes, check inside them » (2026-12-11 17:04 UTC) added a read-only count to their doors. The count run 16:00 UTC already showed Boutik+ clean: offer 49 objects with none marked, fulfilment 1 with none marked. The one file left in the photo store is the nightly bin sweep's report (written 03:17 UTC), not a photo.
