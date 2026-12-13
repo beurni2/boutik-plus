@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View, type HostInstance } from 'react-native';
 import { P } from '../ui/v2/palette';
 import { GEO, SHADOW } from '../ui/v2/tokens';
 import { C21, role } from '../ui/v2/styles';
@@ -64,7 +64,7 @@ declare const window: { matchMedia?: (query: string) => { matches: boolean } } |
 declare const URL: { createObjectURL(file: DomFile): string };
 
 export function StudioShoot({ banner, subtitle, onPick, onDropAssets, onBack, children, assezDePhotos }: StudioShootProps) {
-  const paneRef = useRef<View | null>(null);
+  const paneRef = useRef<HostInstance | null>(null);
   const [hover, setHover] = useState(false);
 
   // The hint invites a DRAG, so it shows only where the pointer can hover.

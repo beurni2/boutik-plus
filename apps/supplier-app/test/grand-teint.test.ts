@@ -39,13 +39,16 @@ describe('the approved dependencies — every one traceable to a founder ruling'
   // packed tarball, never guessed. The founder's Expo Go moved off SDK 54 with
   // its store update, so the WO-4.0d re-target (57 → 54) is reversed; the
   // rulings that admitted each dependency stand unchanged.
+  // EXPO-58 (founder 2026-12-13: « Yes, move all three to 58 ») — his iPhone
+  // Expo Go is 58 and opens only SDK 58, so every pin below is now what
+  // `expo@58.1.2/bundledNativeModules.json` pins, read from the packed tarball.
   it('the approved set, and NO other runtime dep', () => {
     const pkg = JSON.parse(read('package.json')) as { dependencies: Record<string, string> };
-    expect(pkg.dependencies['react-native-svg']).toBe('15.15.4');
-    expect(pkg.dependencies['expo-haptics']).toBe('~57.0.2');
-    expect(pkg.dependencies['expo-font']).toBe('~57.0.3');
-    expect(pkg.dependencies['expo-file-system']).toBe('~57.0.6');
-    expect(pkg.dependencies['expo-crypto']).toBe('~57.0.2');
+    expect(pkg.dependencies['react-native-svg']).toBe('15.16.0');
+    expect(pkg.dependencies['expo-haptics']).toBe('~58.0.8');
+    expect(pkg.dependencies['expo-font']).toBe('~58.0.12');
+    expect(pkg.dependencies['expo-file-system']).toBe('~58.0.17');
+    expect(pkg.dependencies['expo-crypto']).toBe('~58.0.9');
     // STUDIO-GALLERY-1 (founder ruling 2026-07-25): « HE WANTS TO UPLOAD FROM HIS
     // DEVICE, not only capture » — gallery for hero and details, camera-only for
     // the PROOF role on native. The picker is the only way to obtain a library URI.
@@ -56,8 +59,8 @@ describe('the approved dependencies — every one traceable to a founder ruling'
     // ~17.0.11). The web target exploded at require (`createPermissionHook is
     // not a function`); the next NATIVE build would have paired mismatched
     // native code with the SDK 54 runtime. A gate that only checks presence
-    // cannot catch a wrong generation. (SDK 57 now: ~57.0.16, same source.)
-    expect(pkg.dependencies['expo-image-picker']).toBe('~57.0.16');
+    // cannot catch a wrong generation. (SDK 58 now: ~58.0.10, same source.)
+    expect(pkg.dependencies['expo-image-picker']).toBe('~58.0.10');
     const before = new Set([
       '@platform/i18n', '@platform/ui-tokens', 'expo', 'expo-camera',
       'expo-image-manipulator', 'expo-status-bar', 'expo-updates', 'react', 'react-native',
