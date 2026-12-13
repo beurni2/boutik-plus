@@ -269,7 +269,7 @@ describe('his page: the supplier whose ready order was cancelled', () => {
     const screen = await mountEcran(<FournisseurApp />);
     await screen.press('Commandes');
     await screen.settle();
-    await screen.press('Livré');
+    await screen.press('Historique');
     await screen.settle();
     expect(screen.texts(), `On screen: ${JSON.stringify(screen.texts())}`).toContain(LIGNE_PRETE_ANNULEE);
     expect(screen.shows('Ne la préparez pas'), 'he is told not to prepare a parcel he already prepared').toBe(false);
@@ -317,7 +317,7 @@ describe('his page: the supplier whose ready order was cancelled', () => {
     expect(fil.calls.filter((c) => c.path === '/fulfillment/ramassage/verify')).toHaveLength(1);
     expect(screen.shows('Code confirmé'), 'a cancelled order\'s parcel was released to a rider').toBe(false);
     expect(fil.calls.filter((c) => c.path === '/fulfillment/mine').length, 'his page never re-read the book').toBeGreaterThan(1);
-    await screen.press('Livré');
+    await screen.press('Historique');
     await screen.settle();
     expect(screen.texts(), `On screen: ${JSON.stringify(screen.texts())}`).toContain(LIGNE_PRETE_ANNULEE);
     screen.unmount();

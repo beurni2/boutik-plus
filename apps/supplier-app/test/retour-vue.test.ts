@@ -167,8 +167,8 @@ describe('the check stands on the EN ROUTE card, and the verdict names the act (
   it('the verdict names the ACT: reprenez only after the coursier validates / ne reprenez pas', () => {
     expect(catalog.find((e) => e.key === 'retour.confirme')?.fr).toContain('vous reprenez le colis');
     expect(catalog.find((e) => e.key === 'retour.non_confirme')?.fr).toContain('Ne reprenez pas le colis');
-    expect(app).toMatch(/verdict === 'confirme' \? \(\s*<Banner tone="success" check>\{t\('retour\.confirme'\)\}<\/Banner>/);
-    expect(app).toMatch(/verdict === 'non_confirme' \? \(\s*<Banner tone="warn">\{t\('retour\.non_confirme'\)\}<\/Banner>/);
+    expect(app).toMatch(/verdict === 'confirme' \? \(\s*<Notice tone="success" check>\{t\('retour\.confirme'\)\}<\/Notice>/);
+    expect(app).toMatch(/verdict === 'non_confirme' \? \(\s*<Notice tone="warning">\{t\('retour\.non_confirme'\)\}<\/Notice>/);
   });
 
   it('a dead session code escalates the whole screen to the door — and a confirmed code does NOT re-read the book under his eyes', () => {

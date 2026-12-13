@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { rafraichirQuandVisible } from '../ui/rafraichir';
-import { Image, Pressable, ScrollView, Text, View } from 'react-native';
-import { P } from '../ui/v2/palette';
-import { SCROLL, role } from '../ui/v2/styles';
+import { Image, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { LAYOUT, R, RAD, SP, TY, ty, type Tone } from '../ui/r2/tokens';
+import { Btn, Chip, Field, Meta, Notice, PageHead, Panel, SectionTitle, StatTile } from '../ui/r2/kit';
 import { t } from '../i18n';
-import { Banner, BtnGhost, BtnSoft, C07BtnPrimary, Card, ChipCategory, Input, Overline, PageTitle, PhotoViewer } from '../v2/components';
+import { Icon, PhotoViewer, type IconName } from '../v2/components';
 import { formatF } from '../v2/money';
 import { ouvrirFeuillePhoto } from './feuille-photo';
 import {
@@ -19,11 +19,15 @@ import {
   HORS_ROUTE,
   PRET_REPOS,
   aAccepterDuColis,
+  accueilVue,
+  etapeDeCarte,
+  revientCarte,
   fournisseurVue,
   colisRevient,
   modeVisible,
   phraseRemise,
   pretChoisir,
+  ligneFinie,
   pretEnvoyer,
   pretIssue,
   pretPhotoEnMain,
@@ -31,6 +35,7 @@ import {
   produitsVue,
   type CarteFournisseur,
   type CommandeVue,
+  type EtapeCommande,
   type FournisseurRead,
   type PretUi,
   type ProduitsRead,
@@ -71,6 +76,8 @@ const fluxPret = (): Promise<typeof import('./pret-flux')> => import('./pret-flu
 /** How many good reads a confirmed code's verdict outlives its card by (F-20). */
 const TENU_LECTURES = 2;
 
+type Onglet = 'accueil' | 'commandes' | 'produits' | 'historique' | 'aide';
+
 export function FournisseurApp() {
   // FOURNISSEUR-VRAI-1 (AUDIT-B+2 F-28) — the Faso Premium faces on his web
   // page too. Every text style here names them; without the loader every
@@ -78,95 +85,326 @@ export function FournisseurApp() {
   useWebFonts();
   const [code, setCode] = useState<string | null>(() => readStoredCode());
   /**
-   * Her order list as last read, kept ABOVE the three order tabs: each tab
-   * remounts its screen, and a tab change with no network must not throw away
-   * what she last saw. Tied to the code it was read with, and forgotten when
-   * she signs out, so the next person on a shared phone never sees it.
+   * Her order list as last read, kept ABOVE the tabs: each tab remounts its
+   * screen, and a tab change with no network must not throw away what she
+   * last saw. Tied to the code it was read with, and forgotten when she signs
+   * out, so the next person on a shared phone never sees it.
    */
   const derniereListe = useRef<ListeLue | null>(null);
+  /**
+   * BOUTIK-R2 (founder card 2026-12-13, « Accueil, as in the pack ») — four
+   * destinations: Accueil, Commandes, Produits, Historique; Aide sits in the
+   * header. This REPLACES the 2026-08-15 ruling (« opening on Mes produits »,
+   * row Mes produits · Commandes · En route · Livré): « En route » is now a
+   * view inside Commandes, « Livré » is Historique. Pinned in
+   * test/rendu-onglets.test.tsx.
+   */
+  const [onglet, setOnglet] = useState<Onglet>('accueil');
+  const [zone, setZone] = useState<'commandes' | 'en_route'>('commandes');
+  const { width } = useWindowDimensions();
+  const large = width >= LAYOUT.breakpointTablet;
   const oublier = (): void => {
     derniereListe.current = null;
     setCode(null);
+    setOnglet('accueil');
+    setZone('commandes');
   };
-  // LISTER-POUR-1c — two views, ONE door: Commandes (his hands) and Mes
-  // produits (his eyes). Both read through the same stored code; clearing it
-  // from either returns to the door for both.
-  /**
-   * BOUTIK-SUIVI (founder, 2026-08-09) — the road, as three screens: what
-   * needs his hands, what a coursier is carrying, what is finished. « Mes
-   * produits » is his eyes-only shelf. One door, four views.
-   *
-   * ⚠ THE ROW'S ORDER AND THE LANDING TAB ARE THE FOUNDER'S, and they were
-   * two separate rulings. « make the tabs orders be (Mes produits, Commandes ,
-   * En route and Livre) » set the row; « i want the console to be opening on
-   * Mes produits » then moved the landing to match it (both 2026-08-15).
-   *
-   * I had kept the landing on « Commandes » between the two, on the reasoning
-   * that a supplier should open on the work waiting for him rather than on a
-   * shelf. That was mine to raise and his to settle, and he settled it: the
-   * console opens on what his shop IS, before what it owes.
-   *
-   * Both are walked in `test/rendu-onglets.test.tsx` — which MOUNTS this
-   * console, the first test in this app to do so — and pinned SEPARATELY, so a
-   * future reorder cannot move the landing by accident in either direction.
-   */
-  const [onglet, setOnglet] = useState<'commandes' | 'en_route' | 'livrees' | 'produits'>('produits');
-  const onglets: readonly { readonly cle: typeof onglet; readonly label: string }[] = [
-    { cle: 'produits', label: t('fournisseur.onglet_produits') },
-    { cle: 'commandes', label: t('fournisseur.onglet_commandes') },
-    { cle: 'en_route', label: t('fournisseur.onglet_en_route') },
-    { cle: 'livrees', label: t('fournisseur.onglet_livrees') },
+  const aller = (o: Onglet, z?: 'commandes' | 'en_route'): void => {
+    if (z !== undefined) setZone(z);
+    setOnglet(o);
+  };
+  if (code === null) {
+    return (
+      <View style={{ flex: 1, backgroundColor: R.canvas }}>
+        <SPorteCode onCodeSaved={setCode} large={large} />
+      </View>
+    );
+  }
+  const nav: readonly { readonly cle: Onglet; readonly label: string; readonly icon: IconName }[] = [
+    { cle: 'accueil', label: t('fournisseur.nav_accueil'), icon: 'tab.home' },
+    { cle: 'commandes', label: t('fournisseur.onglet_commandes'), icon: 'tab.box' },
+    { cle: 'produits', label: t('fournisseur.nav_produits'), icon: 'tab.tag' },
+    { cle: 'historique', label: t('fournisseur.nav_historique'), icon: 'tab.clock' },
   ];
+  const deconnexion = (): void => {
+    clearStoredCode();
+    oublier();
+  };
+  const gutter = large ? LAYOUT.gutterDesktop : LAYOUT.gutterPhone;
+  const ecran =
+    onglet === 'accueil' ? <SAccueil code={code} memoire={derniereListe} onCodeCleared={oublier} large={large} onAller={aller} />
+    : onglet === 'produits' ? <SMesProduits code={code} onCodeCleared={oublier} large={large} />
+    : onglet === 'aide' ? <SAide large={large} onRetour={() => aller('commandes', 'commandes')} />
+    : (
+      // ONE screen, three zones: the same `/fulfillment/mine` answer feeds all
+      // of them, so a row can never be in two places at once. `key` remounts
+      // it per zone — each view starts on its own read.
+      <SMesCommandes
+        key={onglet === 'historique' ? 'livrees' : zone}
+        zone={onglet === 'historique' ? 'livrees' : zone}
+        code={code}
+        memoire={derniereListe}
+        onCodeCleared={oublier}
+        large={large}
+        onZone={onglet === 'historique' ? undefined : setZone}
+      />
+    );
+  const liens = (
+    <View style={{ flexDirection: 'row', gap: SP.x1, alignItems: 'center' }}>
+      <Btn kind="quiet" label={t('fournisseur.nav_aide')} onPress={() => aller('aide')} />
+      {/* A shared phone: whoever holds it takes her code off it here, on
+          every screen, and the next person starts at the door. */}
+      <Btn kind="quiet" label={t('fournisseur.deconnexion')} onPress={deconnexion} />
+    </View>
+  );
+  const marque = <Text style={ty(TY.section, R.brand)}>{t('fournisseur.marque')}</Text>;
+  if (large) {
+    return (
+      <View style={{ flex: 1, flexDirection: 'row', backgroundColor: R.canvas }}>
+        <View style={{ width: LAYOUT.supplierSidebar, backgroundColor: R.surface, borderRightWidth: 1, borderRightColor: R.border, padding: SP.x3, gap: SP.x1 }}>
+          <View style={{ paddingHorizontal: SP.x2, paddingVertical: SP.x3 }}>{marque}</View>
+          {nav.map((n) => <LienNav key={n.cle} label={n.label} icon={n.icon} actif={onglet === n.cle} onPress={() => aller(n.cle, 'commandes')} large />)}
+        </View>
+        <View style={{ flex: 1 }}>
+          <View style={{ height: LAYOUT.headerDesktop, borderBottomWidth: 1, borderBottomColor: R.border, backgroundColor: R.surface, paddingHorizontal: gutter, justifyContent: 'center', alignItems: 'flex-end' }}>
+            {liens}
+          </View>
+          {ecran}
+        </View>
+      </View>
+    );
+  }
   return (
-    <View style={{ flex: 1, backgroundColor: P.bg }}>
-      {code === null ? (
-        <SPorteCode onCodeSaved={setCode} />
+    <View style={{ flex: 1, backgroundColor: R.canvas }}>
+      <View style={{ minHeight: LAYOUT.headerPhone, borderBottomWidth: 1, borderBottomColor: R.border, backgroundColor: R.surface, paddingHorizontal: SP.x3, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        {marque}
+        {liens}
+      </View>
+      <View style={{ flex: 1 }}>{ecran}</View>
+      <View style={{ height: LAYOUT.mobileNav, borderTopWidth: 1, borderTopColor: R.border, backgroundColor: R.surface, flexDirection: 'row' }}>
+        {nav.map((n) => <LienNav key={n.cle} label={n.label} icon={n.icon} actif={onglet === n.cle} onPress={() => aller(n.cle, 'commandes')} large={false} />)}
+      </View>
+    </View>
+  );
+}
+
+/** One destination: an icon always paired with its word; the current one is STATED (selected state), not implied. */
+function LienNav({ label, icon, actif, onPress, large }: { label: string; icon: IconName; actif: boolean; onPress: () => void; large: boolean }) {
+  const fg = actif ? R.brand : R.muted;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="tab"
+      aria-selected={actif}
+      style={large
+        ? { minHeight: LAYOUT.minTarget, flexDirection: 'row', alignItems: 'center', gap: SP.x3, paddingHorizontal: SP.x3, borderRadius: RAD.control, backgroundColor: actif ? R.brandSoft : R.surface }
+        : { flex: 1, alignItems: 'center', justifyContent: 'center', gap: SP.x1 / 2 }}
+    >
+      <Icon name={icon} size={22} stroke={fg} />
+      <Text style={ty(actif ? TY.metaStrong : TY.meta, actif ? R.ink : R.muted)}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** One of two views of the same list: the current one is STATED (selected), not implied. */
+function Segment({ label, actif, onPress }: { label: string; actif: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="tab"
+      aria-selected={actif}
+      style={{ minHeight: LAYOUT.minTarget, paddingHorizontal: SP.x4, justifyContent: 'center', borderRadius: RAD.control, borderWidth: 1, borderColor: actif ? R.brand : R.border, backgroundColor: actif ? R.brandSoft : R.surface }}
+    >
+      <Text style={ty(actif ? TY.denseStrong : TY.dense, actif ? R.brand : R.muted)}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** The scrolling body every page shares: the pack's gutters, a readable width. */
+function Page({ large, children, gap = 0 }: { large: boolean; children: ReactNode; gap?: number }) {
+  const gutter = large ? LAYOUT.gutterDesktop : LAYOUT.gutterPhone;
+  return (
+    <ScrollView contentContainerStyle={{ padding: gutter, paddingBottom: SP.x12, gap, width: '100%', maxWidth: large ? LAYOUT.maxReading + 2 * gutter : undefined }} showsVerticalScrollIndicator={false}>
+      {children}
+    </ScrollView>
+  );
+}
+
+/* ───────────────────────────── accueil ──────────────────────────────────── */
+
+/**
+ * BOUTIK-R2 S-03/S-04 — « Which parcel do I act on next? ». The four counts
+ * and the next parcels come from the SAME `/fulfillment/mine` read the
+ * Commandes screen uses (`accueilVue`), kept in the shared memory so a tab
+ * change offline keeps what she last saw. Nothing is done here: each parcel
+ * opens Commandes, where its one act lives.
+ */
+function SAccueil({ code, memoire, onCodeCleared, large, onAller }: {
+  code: string;
+  memoire: { current: ListeLue | null };
+  onCodeCleared: () => void;
+  large: boolean;
+  onAller: (o: Onglet, z?: 'commandes' | 'en_route') => void;
+}) {
+  const service = useMemo<FournisseurServicePort | null>(() => resolveFournisseurService(), []);
+  const [read, setRead] = useState<FournisseurRead>(() =>
+    service === null ? { kind: 'not_configured' }
+    : memoire.current?.code === code ? { kind: 'ok', rows: memoire.current.rows }
+    : { kind: 'loading' },
+  );
+  const [perimee, setPerimee] = useState<false | 'service' | 'reseau'>(false);
+  const readSeq = useRef(0);
+  // One read at a time, as on Commandes: a « Réessayer » or a refresh while a
+  // read is out waits for that read instead of sending a second one.
+  const inFlight = useRef(false);
+  const charger = async (): Promise<void> => {
+    if (service === null || inFlight.current) return;
+    inFlight.current = true;
+    readSeq.current += 1;
+    const seq = readSeq.current;
+    try {
+      const res = await service.listMine(code);
+      if (seq !== readSeq.current) return; // a newer read owns the screen
+      if (res.ok) {
+        // The first page only: older finished orders never need her hands.
+        // Finished rows Historique already read stay in the shared memory; a
+        // remembered row still moving that this page no longer carries is
+        // out of date and is dropped.
+        const anciennes = memoire.current?.code === code
+          ? memoire.current.rows.filter((a) => ligneFinie(a) && !res.orders.some((r) => r.orderId === a.orderId))
+          : [];
+        const rows = [...res.orders, ...anciennes];
+        memoire.current = { code, rows };
+        setRead({ kind: 'ok', rows });
+        setPerimee(false);
+      } else if (res.reason === 'bad_code') {
+        setRead({ kind: 'bad_code' });
+      } else {
+        const horsLigne = res.reason === 'hors_ligne';
+        setRead((prev) => (prev.kind === 'ok' ? prev : horsLigne ? { kind: 'failed', horsLigne } : { kind: 'failed' }));
+        setPerimee(horsLigne ? 'reseau' : 'service');
+      }
+    } finally {
+      inFlight.current = false;
+    }
+  };
+  useEffect(() => {
+    void charger();
+    const arreter = rafraichirQuandVisible(() => { void charger(); }, REFRESH_EVERY_MS);
+    // Leaving (a tab change, or « Me déconnecter » on a shared phone): an
+    // answer still on its way is dropped, never written into the shared memory.
+    return () => { readSeq.current += 1; arreter(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const vue = fournisseurVue(read, 'commandes');
+  const accueil = accueilVue(read);
+  return (
+    <Page large={large} gap={SP.x4}>
+      <PageHead title={t('fournisseur.accueil_titre')} sub={t('fournisseur.accueil_sous_titre')} wide={large} />
+      {perimee !== false && accueil !== null && (
+        <Notice tone="warning">{t(perimee === 'reseau' ? 'fournisseur.hors_ligne_liste' : 'fournisseur.liste_pas_a_jour')}</Notice>
+      )}
+      {accueil === null ? (
+        <EtatLecture vue={vue} onReessayer={() => { void charger(); }} onCodeCleared={onCodeCleared} />
       ) : (
         <>
-          {/*
-            ONE ROW, AS ON THE OPS CONSOLE (founder, 2026-08-10). The four tabs
-            are chips in a horizontally scrolling row — the same component and
-            the same geometry his own board uses, so the two surfaces read as
-            one product. Scrolling rather than wrapping keeps every label
-            whole: « Livré » squeezed to « Livr… » fails the 5-second test on
-            the 320px phones this app targets. `flexGrow: 0` keeps the row
-            content-height inside this flex column.
-          */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={{ flexGrow: 0, flexShrink: 0, paddingTop: 12 }}
-            contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingBottom: 4 }}
-          >
-            {/* The active tab is STATED, not implied — the chip's own active
-                treatment, not an opacity trick. */}
-            {onglets.map((o) => (
-              <ChipCategory key={o.cle} label={o.label} active={onglet === o.cle} onPress={() => setOnglet(o.cle)} />
-            ))}
-          </ScrollView>
-          {/* A shared phone: whoever holds it takes her code off it here, on
-              every screen, and the next person starts at the door. */}
-          <View style={{ alignItems: 'flex-end', paddingHorizontal: 16 }}>
-            <BtnGhost
-              label={t('fournisseur.deconnexion')}
-              onPress={() => {
-                clearStoredCode();
-                oublier();
-                setOnglet('produits');
-              }}
-            />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x3 }}>
+            <StatTile label={t('fournisseur.stat_a_accepter')} value={accueil.aAccepter} />
+            <StatTile label={t('fournisseur.stat_a_preparer')} value={accueil.aPreparer} />
+            <StatTile label={t('fournisseur.stat_a_remettre')} value={accueil.aRemettre} />
+            <StatTile label={t('fournisseur.stat_retours')} value={accueil.retours} />
           </View>
-          {onglet === 'produits' ? (
-            <SMesProduits code={code} onCodeCleared={oublier} />
-          ) : (
-            // ONE screen, three zones: the same `/fulfillment/mine` answer
-            // feeds all of them, so a row can never be in two places at once.
-            // `key` remounts it per zone — each screen starts on its own read.
-            <SMesCommandes key={onglet} zone={onglet} code={code} memoire={derniereListe} onCodeCleared={oublier} />
-          )}
+          <Panel style={{ gap: SP.x4 }}>
+            <SectionTitle>{t('fournisseur.prochaines_actions')}</SectionTitle>
+            {accueil.prochaines.length === 0 ? (
+              <>
+                <Notice tone="success" check>{t('fournisseur.a_jour')}</Notice>
+                <Btn kind="secondary" label={t('fournisseur.voir_commandes')} onPress={() => onAller('commandes', 'commandes')} />
+              </>
+            ) : (
+              accueil.prochaines.map(({ carte, zone }) => (
+                <LigneProchaine key={carte.kind === 'colis' ? carte.packageId : carte.commande.orderId} carte={carte} onOuvrir={() => onAller('commandes', zone)} />
+              ))
+            )}
+          </Panel>
         </>
       )}
+    </Page>
+  );
+}
+
+function LigneProchaine({ carte, onOuvrir }: { carte: CarteFournisseur; onOuvrir: () => void }) {
+  const articles = carte.kind === 'colis' ? carte.articles : [carte.commande];
+  const noms = articles.map((a) => (a.productName !== '' ? a.productName : a.productVersionId)).join(' · ');
+  const etape = etapeDeCarte(carte);
+  return (
+    <View style={{ gap: SP.x2, paddingBottom: SP.x3, borderBottomWidth: 1, borderBottomColor: R.border }}>
+      <Text style={ty(TY.bodyStrong, R.ink)} numberOfLines={2}>{noms}</Text>
+      <ChipEtape etape={etape} revient={revientCarte(carte)} />
+      {/* The visible word stays short; a screen reader hears which parcel it opens. */}
+      <Btn kind="secondary" label={t('fournisseur.ouvrir_colis')} a11y={t('fournisseur.ouvrir_de').replace('{nom}', noms)} onPress={onOuvrir} />
     </View>
+  );
+}
+
+/** The stage, in words, on its tone — never colour alone. */
+function ChipEtape({ etape, revient }: { etape: EtapeCommande; revient: boolean }) {
+  const [cle, tone]: [string, Tone] =
+    etape === 'a_accepter' ? ['fournisseur.chip_a_accepter', 'warning']
+    : etape === 'a_preparer' ? ['fournisseur.chip_a_preparer', 'warning']
+    : etape === 'prete' ? ['fournisseur.chip_prete', 'success']
+    : etape === 'en_route' ? (revient ? ['fournisseur.chip_en_retour', 'info'] : ['fournisseur.chip_en_route', 'info'])
+    : etape === 'livree' ? ['fournisseur.chip_livree', 'success']
+    : etape === 'retournee' ? ['fournisseur.chip_retournee', 'neutral']
+    : etape === 'refusee' ? ['fournisseur.chip_refusee', 'neutral']
+    : etape === 'annulee' ? ['fournisseur.chip_annulee', 'neutral']
+    : etape === 'ramassage_refuse' ? ['fournisseur.chip_ramassage_refuse', 'neutral']
+    : ['fournisseur.chip_perdue', 'neutral'];
+  return <Chip tone={tone} label={t(cle)} />;
+}
+
+/** The states before a list exists: loading, not wired, a refused code, a read that never landed. */
+function EtatLecture({ vue, onReessayer, onCodeCleared }: { vue: { kind: string; message?: string }; onReessayer: () => void; onCodeCleared: () => void }) {
+  if (vue.message === undefined) return null;
+  if (vue.kind === 'loading') return <Meta>{t(vue.message)}</Meta>;
+  if (vue.kind === 'not_configured' || vue.kind === 'empty') return <Notice tone="info">{t(vue.message)}</Notice>;
+  if (vue.kind === 'bad_code') {
+    return (
+      <View style={{ gap: SP.x3 }}>
+        <Notice tone="warning">{t(vue.message)}</Notice>
+        <Btn label={t('fournisseur.code_ressaisir')} icon="retry" onPress={() => { clearStoredCode(); onCodeCleared(); }} />
+      </View>
+    );
+  }
+  if (vue.kind === 'failed') {
+    return (
+      <View style={{ gap: SP.x3 }}>
+        <Notice tone="warning">{t(vue.message)}</Notice>
+        <Btn label={t('fournisseur.reessayer')} icon="retry" onPress={onReessayer} />
+      </View>
+    );
+  }
+  return null;
+}
+
+/* ───────────────────────────── aide ─────────────────────────────────────── */
+
+/** BOUTIK-R2 S-29 — short local instructions; no contact is shown that the platform has not verified. */
+function SAide({ large, onRetour }: { large: boolean; onRetour: () => void }) {
+  return (
+    <Page large={large} gap={SP.x4}>
+      <PageHead title={t('fournisseur.aide_titre')} wide={large} />
+      <Panel style={{ gap: SP.x3 }}>
+        {(['fournisseur.aide_1', 'fournisseur.aide_2', 'fournisseur.aide_3', 'fournisseur.aide_4', 'fournisseur.aide_5'] as const).map((k, i) => (
+          <View key={k} style={{ flexDirection: 'row', gap: SP.x3 }}>
+            <Text style={ty(TY.bodyStrong, R.brand)}>{`${i + 1}.`}</Text>
+            <Text style={[ty(TY.body, R.ink), { flex: 1 }]}>{t(k)}</Text>
+          </View>
+        ))}
+      </Panel>
+      <Btn kind="secondary" label={t('fournisseur.aide_retour')} onPress={onRetour} />
+    </Page>
   );
 }
 
@@ -180,7 +418,7 @@ export function FournisseurApp() {
  * — not hidden, ABSENT: the port has no write, and the service refuses his
  * code on every offer write besides.
  */
-function SMesProduits({ code, onCodeCleared }: { code: string; onCodeCleared: () => void }) {
+function SMesProduits({ code, onCodeCleared, large }: { code: string; onCodeCleared: () => void; large: boolean }) {
   const service = useMemo<FournisseurServicePort | null>(() => resolveFournisseurService(), []);
   const [read, setRead] = useState<ProduitsRead>(() =>
     service === null ? { kind: 'not_configured' } : { kind: 'loading' },
@@ -229,42 +467,42 @@ function SMesProduits({ code, onCodeCleared }: { code: string; onCodeCleared: ()
   const vue = produitsVue(read);
 
   return (
-    <ScrollView contentContainerStyle={SCROLL.tabs} showsVerticalScrollIndicator={false}>
-      <PageTitle>{t('fournisseur.produits_titre')}</PageTitle>
-      <View style={{ marginTop: 8 }}>
-        <Text style={role({ f: 'IS', w: 400, s: 12.5, lh: 1.55 }, P.sub)}>{t('fournisseur.produits_intro')}</Text>
+    <Page large={large}>
+      <PageHead title={t('fournisseur.produits_titre')} wide={large} />
+      <View style={{ marginTop: SP.x2 }}>
+        <Text style={ty(TY.meta, R.muted)}>{t('fournisseur.produits_intro')}</Text>
         {/* Founder choice 5: said where he starts, in his exact words, with no amount. */}
-        <Text style={[role({ f: 'IS', w: 400, s: 12.5, lh: 1.55 }, P.sub), { marginTop: 6 }]}>{t('fournisseur.gratuit')}</Text>
+        <Text style={[ty(TY.meta, R.muted), { marginTop: SP.x2 }]}>{t('fournisseur.gratuit')}</Text>
       </View>
 
       {perimee && (vue.kind === 'liste' || vue.kind === 'empty') && (
-        <View style={{ marginTop: 14 }}>
-          <Banner tone="warn">{t('fournisseur.liste_pas_a_jour')}</Banner>
+        <View style={{ marginTop: SP.x4 }}>
+          <Notice tone="warning">{t('fournisseur.liste_pas_a_jour')}</Notice>
         </View>
       )}
       {partielle && vue.kind === 'liste' && (
-        <View style={{ marginTop: 14 }}>
-          <Banner tone="warn">{t('fournisseur.produits_partiels')}</Banner>
+        <View style={{ marginTop: SP.x4 }}>
+          <Notice tone="warning">{t('fournisseur.produits_partiels')}</Notice>
         </View>
       )}
 
       {vue.kind === 'loading' && (
-        <View style={{ marginTop: 14 }}>
-          <Text style={role({ f: 'IS', w: 400, s: 13 }, P.sub)}>{t(vue.message)}</Text>
+        <View style={{ marginTop: SP.x4 }}>
+          <Text style={ty(TY.dense, R.muted)}>{t(vue.message)}</Text>
         </View>
       )}
 
       {(vue.kind === 'not_configured' || vue.kind === 'empty') && (
-        <View style={{ marginTop: 14 }}>
-          <Banner tone="info">{t(vue.message)}</Banner>
+        <View style={{ marginTop: SP.x4 }}>
+          <Notice tone="info">{t(vue.message)}</Notice>
         </View>
       )}
 
       {vue.kind === 'bad_code' && (
-        <View style={{ marginTop: 14 }}>
-          <Banner tone="warn">{t(vue.message)}</Banner>
-          <View style={{ marginTop: 14 }}>
-            <C07BtnPrimary
+        <View style={{ marginTop: SP.x4 }}>
+          <Notice tone="warning">{t(vue.message)}</Notice>
+          <View style={{ marginTop: SP.x4 }}>
+            <Btn
               label={t('fournisseur.code_ressaisir')}
               icon="retry"
               onPress={() => {
@@ -277,30 +515,30 @@ function SMesProduits({ code, onCodeCleared }: { code: string; onCodeCleared: ()
       )}
 
       {vue.kind === 'failed' && (
-        <View style={{ marginTop: 14 }}>
-          <Banner tone="warn">{t(vue.message)}</Banner>
-          <View style={{ marginTop: 14 }}>
-            <C07BtnPrimary label={t('fournisseur.reessayer')} icon="retry" onPress={() => { void charger(); }} />
+        <View style={{ marginTop: SP.x4 }}>
+          <Notice tone="warning">{t(vue.message)}</Notice>
+          <View style={{ marginTop: SP.x4 }}>
+            <Btn label={t('fournisseur.reessayer')} icon="retry" onPress={() => { void charger(); }} />
           </View>
         </View>
       )}
 
       {vue.kind === 'liste' && (
         <>
-          <View style={{ marginTop: 8 }}>
-            <Text style={role({ f: 'BG', w: 700, s: 14 }, P.ink)}>
+          <View style={{ marginTop: SP.x2 }}>
+            <Text style={ty(TY.denseStrong, R.ink)}>
               {t('fournisseur.produits_en_ligne').replace('{n}', String(vue.enLigne))}
             </Text>
           </View>
           {vue.produits.map((prod) => (
             <CarteProduit key={prod.offerId} produit={prod} mediaBase={mediaBase} />
           ))}
-          <View style={{ marginTop: 14 }}>
-            <BtnSoft label={t('fournisseur.produits_actualiser')} onPress={() => { void charger(true); }} />
+          <View style={{ marginTop: SP.x4 }}>
+            <Btn kind="secondary" label={t('fournisseur.produits_actualiser')} onPress={() => { void charger(true); }} />
           </View>
         </>
       )}
-    </ScrollView>
+    </Page>
   );
 }
 
@@ -321,11 +559,11 @@ function CarteProduit({ produit, mediaBase }: { produit: ProduitVue; mediaBase: 
   const [viewing, setViewing] = useState<GalleryPhoto | null>(null);
   const photos = galleryPhotos(produit.assetRefs, mediaBase);
   return (
-    <Card style={{ marginTop: 12, padding: 14 }}>
+    <Panel style={{ marginTop: SP.x3 }}>
       {/* VIDEO-PARTOUT — his own clip, on his own surface. Under the row so the
           photo/name/price line he already reads keeps its shape; the poster is
           the same photograph the thumbnail shows, so nothing flashes. */}
-      <View style={{ flexDirection: 'row', gap: 12 }}>
+      <View style={{ flexDirection: 'row', gap: SP.x3 }}>
         {slot.kind === 'photo' ? (
           // The identity thumbnail is now the tap target onto the first photo.
           <Pressable
@@ -334,25 +572,25 @@ function CarteProduit({ produit, mediaBase }: { produit: ProduitVue; mediaBase: 
             accessibilityLabel={t('produits.voir_photo').replace('{nom}', photos[0]?.label ?? '')}
             disabled={photos.length === 0}
           >
-            <Image source={{ uri: slot.uri }} style={{ width: 74, height: 74, borderRadius: 10 }} resizeMode="cover" />
+            <Image source={{ uri: slot.uri }} style={{ width: 74, height: 74, borderRadius: RAD.control }} resizeMode="cover" />
           </Pressable>
         ) : (
-          <View style={{ width: 74, height: 74, borderRadius: 10, backgroundColor: P.borderCard, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={role({ f: 'IS', w: 400, s: 10 }, P.sub)}>{t(slot.message)}</Text>
+          <View style={{ width: 74, height: 74, borderRadius: RAD.control, backgroundColor: R.border, alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={ty(TY.meta, R.muted)}>{t(slot.message)}</Text>
           </View>
         )}
         <View style={{ flex: 1 }}>
-          <Text style={role({ f: 'BG', w: 700, s: 15 }, P.ink)} numberOfLines={2}>{produit.name}</Text>
-          <Text style={[role({ f: 'IS', w: 700, s: 14 }, P.ink), { marginTop: 3 }]}>{formatF(produit.basePrice)}</Text>
-          <Text style={[role({ f: 'IS', w: 400, s: 12.5 }, P.sub), { marginTop: 3 }]}>
+          <Text style={ty(TY.bodyStrong, R.ink)} numberOfLines={2}>{produit.name}</Text>
+          <Text style={[ty(TY.denseStrong, R.ink), { marginTop: SP.x1 }]}>{formatF(produit.basePrice)}</Text>
+          <Text style={[ty(TY.meta, R.muted), { marginTop: SP.x1 }]}>
             {t('fournisseur.produit_stock').replace('{n}', String(produit.available))}
           </Text>
-          <Text style={[role({ f: 'IS', w: 700, s: 12.5 }, enLigne ? P.greenDeep : P.sub), { marginTop: 5 }]}>
+          <Text style={[ty(TY.metaStrong, enLigne ? R.brand : R.muted), { marginTop: SP.x1 }]}>
             {t(produit.etatKey).replace('{date}', produit.etatDate)}
           </Text>
           {/* STOCK-VRAI-1 (F-12) — the end of its year, said while it sells. */}
           {produit.jusqu !== null && (
-            <Text style={[role({ f: 'IS', w: 400, s: 12 }, P.sub), { marginTop: 2 }]}>
+            <Text style={[ty(TY.meta, R.muted), { marginTop: SP.x1 / 2 }]}>
               {t('fournisseur.produit_jusqu').replace('{date}', produit.jusqu)}
             </Text>
           )}
@@ -362,10 +600,10 @@ function CarteProduit({ produit, mediaBase }: { produit: ProduitVue; mediaBase: 
           identity thumbnail alone cannot keep. Only when there is more than
           one: a strip repeating the single photo above it would be noise. */}
       {photos.length > 1 && (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x2, marginTop: SP.x3 }}>
           {photos.map((ph) => (
             <Pressable key={ph.uri} onPress={() => setViewing(ph)} accessibilityRole="button" accessibilityLabel={t('produits.voir_photo').replace('{nom}', ph.label)}>
-              <Image source={{ uri: ph.uri }} style={{ width: 56, height: 56, borderRadius: 8 }} resizeMode="cover" />
+              <Image source={{ uri: ph.uri }} style={{ width: 56, height: 56, borderRadius: RAD.control }} resizeMode="cover" />
             </Pressable>
           ))}
         </View>
@@ -375,38 +613,31 @@ function CarteProduit({ produit, mediaBase }: { produit: ProduitVue; mediaBase: 
         poster={slot.kind === 'photo' ? slot.uri : undefined}
       />
       <PhotoViewer photo={viewing} onClose={() => setViewing(null)} />
-    </Card>
+    </Panel>
   );
 }
 
 /* ───────────────────────────── the code door ─────────────────────────────── */
 
-function SPorteCode({ onCodeSaved }: { onCodeSaved: (code: string) => void }) {
+function SPorteCode({ onCodeSaved, large }: { onCodeSaved: (code: string) => void; large: boolean }) {
   const [draft, setDraft] = useState('');
   const trimmed = draft.trim();
   return (
-    <ScrollView contentContainerStyle={SCROLL.tabs} showsVerticalScrollIndicator={false}>
+    <Page large={large}>
       {/* FOURNISSEUR-VRAI-1 (AUDIT-B+2 F-25) — the door has its own title: it
-          opens on « Mes produits », so « Mes commandes » promised a screen he
+          opens on « Accueil », so « Mes commandes » promised a screen he
           would not land on. */}
-      <PageTitle>{t('fournisseur.porte_titre')}</PageTitle>
-      <View style={{ marginTop: 14 }}>
-        <Banner tone="info">{t('fournisseur.code_explication')}</Banner>
-        <Text style={[role({ f: 'IS', w: 400, s: 12.5, lh: 1.55 }, P.sub), { marginTop: 8 }]}>{t('fournisseur.gratuit')}</Text>
+      <PageHead title={t('fournisseur.porte_titre')} wide={large} />
+      <View style={{ marginTop: SP.x4 }}>
+        <Notice tone="info">{t('fournisseur.code_explication')}</Notice>
+        <Text style={[ty(TY.meta, R.muted), { marginTop: SP.x2 }]}>{t('fournisseur.gratuit')}</Text>
       </View>
-      <View style={{ marginTop: 16 }}>
+      <View style={{ marginTop: SP.x4 }}>
         {/* F-06 — the phone is told this is a code: capitals, no correction. */}
-        <Input
-          label={t('fournisseur.code_libelle')}
-          value={draft}
-          onChangeText={setDraft}
-          autoCapitalize="characters"
-          autoCorrect={false}
-          spellCheck={false}
-        />
+        <Field label={t('fournisseur.code_libelle')} value={draft} onChangeText={setDraft} code />
       </View>
-      <View style={{ marginTop: 16 }}>
-        <C07BtnPrimary
+      <View style={{ marginTop: SP.x4 }}>
+        <Btn
           label={t('fournisseur.code_ouvrir')}
           icon="check"
           onPress={() => {
@@ -416,10 +647,10 @@ function SPorteCode({ onCodeSaved }: { onCodeSaved: (code: string) => void }) {
           }}
         />
       </View>
-      <View style={{ marginTop: 10 }}>
-        <Text style={role({ f: 'IS', w: 400, s: 12 }, P.sub)}>{t('fournisseur.code_reste_ici')}</Text>
+      <View style={{ marginTop: SP.x3 }}>
+        <Text style={ty(TY.meta, R.muted)}>{t('fournisseur.code_reste_ici')}</Text>
       </View>
-    </ScrollView>
+    </Page>
   );
 }
 
@@ -428,11 +659,14 @@ function SPorteCode({ onCodeSaved }: { onCodeSaved: (code: string) => void }) {
 /** Her last good list, and the code it was read with. */
 interface ListeLue { readonly code: string; readonly rows: readonly CommandeRow[] }
 
-function SMesCommandes({ code, zone, memoire, onCodeCleared }: {
+function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
   code: string;
   zone: ZoneCommandes;
   memoire: { current: ListeLue | null };
   onCodeCleared: () => void;
+  large: boolean;
+  /** BOUTIK-R2 — Commandes shows its two views (« À traiter », « En route ») as a switch; Historique has none. */
+  onZone?: ((z: 'commandes' | 'en_route') => void) | undefined;
 }) {
   const service = useMemo<FournisseurServicePort | null>(() => resolveFournisseurService(), []);
   const [read, setRead] = useState<FournisseurRead>(() =>
@@ -819,13 +1053,10 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared }: {
   };
 
   const vue = fournisseurVue(read, zone);
-  // Older finished orders are still unread: « Livré » must reach them, and its
+  // Older finished orders are still unread: « Historique » must reach them, and its
   // count would be a false number until they are in.
   const resteAnciennes = zone === 'livrees' && suite !== null;
-  const titreKey =
-    zone === 'en_route' ? 'fournisseur.titre_en_route'
-    : zone === 'livrees' ? 'fournisseur.titre_livrees'
-    : 'fournisseur.titre';
+  const titreKey = zone === 'livrees' ? 'fournisseur.historique_titre' : 'fournisseur.titre';
   const compteKey =
     zone === 'en_route' ? 'fournisseur.compte_en_route'
     : zone === 'livrees' ? 'fournisseur.compte_livrees'
@@ -838,38 +1069,44 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared }: {
   const verdictsTenus = vue.kind === 'liste' || vue.kind === 'empty' ? tenus.filter((v) => !surEcran.has(v.cle)) : [];
 
   return (
-    <ScrollView contentContainerStyle={SCROLL.tabs} showsVerticalScrollIndicator={false}>
-      <PageTitle>{t(titreKey)}</PageTitle>
+    <Page large={large}>
+      <PageHead title={t(titreKey)} wide={large} />
+      {onZone !== undefined && (
+        <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: SP.x2, marginTop: SP.x4 }}>
+          <Segment label={t('fournisseur.segment_a_traiter')} actif={zone === 'commandes'} onPress={() => onZone('commandes')} />
+          <Segment label={t('fournisseur.onglet_en_route')} actif={zone === 'en_route'} onPress={() => onZone('en_route')} />
+        </View>
+      )}
 
       {perimee !== false && (vue.kind === 'liste' || vue.kind === 'empty') && (
-        <View style={{ marginTop: 14 }}>
-          <Banner tone="warn">{t(perimee === 'reseau' ? 'fournisseur.hors_ligne_liste' : 'fournisseur.liste_pas_a_jour')}</Banner>
+        <View style={{ marginTop: SP.x4 }}>
+          <Notice tone="warning">{t(perimee === 'reseau' ? 'fournisseur.hors_ligne_liste' : 'fournisseur.liste_pas_a_jour')}</Notice>
         </View>
       )}
 
       {verdictsTenus.map((v) => (
-        <View key={`tenu-${v.cle}`} style={{ marginTop: 14 }}>
-          <Banner tone="success" check>{`${v.nom} : ${t(v.phrase)}`}</Banner>
+        <View key={`tenu-${v.cle}`} style={{ marginTop: SP.x4 }}>
+          <Notice tone="success" check>{`${v.nom} : ${t(v.phrase)}`}</Notice>
         </View>
       ))}
 
       {vue.kind === 'loading' && (
-        <View style={{ marginTop: 14 }}>
-          <Text style={role({ f: 'IS', w: 400, s: 13 }, P.sub)}>{t(vue.message)}</Text>
+        <View style={{ marginTop: SP.x4 }}>
+          <Text style={ty(TY.dense, R.muted)}>{t(vue.message)}</Text>
         </View>
       )}
 
       {(vue.kind === 'not_configured' || vue.kind === 'empty') && (
-        <View style={{ marginTop: 14 }}>
-          <Banner tone="info">{t(vue.message)}</Banner>
+        <View style={{ marginTop: SP.x4 }}>
+          <Notice tone="info">{t(vue.message)}</Notice>
         </View>
       )}
 
       {vue.kind === 'bad_code' && (
-        <View style={{ marginTop: 14 }}>
-          <Banner tone="warn">{t(vue.message)}</Banner>
-          <View style={{ marginTop: 14 }}>
-            <C07BtnPrimary
+        <View style={{ marginTop: SP.x4 }}>
+          <Notice tone="warning">{t(vue.message)}</Notice>
+          <View style={{ marginTop: SP.x4 }}>
+            <Btn
               label={t('fournisseur.code_ressaisir')}
               icon="retry"
               onPress={() => {
@@ -882,10 +1119,10 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared }: {
       )}
 
       {vue.kind === 'failed' && (
-        <View style={{ marginTop: 14 }}>
-          <Banner tone="warn">{t(vue.message)}</Banner>
-          <View style={{ marginTop: 14 }}>
-            <C07BtnPrimary label={t('fournisseur.reessayer')} icon="retry" onPress={() => { void load(); }} />
+        <View style={{ marginTop: SP.x4 }}>
+          <Notice tone="warning">{t(vue.message)}</Notice>
+          <View style={{ marginTop: SP.x4 }}>
+            <Btn label={t('fournisseur.reessayer')} icon="retry" onPress={() => { void load(); }} />
           </View>
         </View>
       )}
@@ -893,8 +1130,8 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared }: {
       {vue.kind === 'liste' && (
         <>
           {!resteAnciennes && (
-            <View style={{ marginTop: 8 }}>
-              <Text style={role({ f: 'BG', w: 700, s: 14 }, P.ink)}>
+            <View style={{ marginTop: SP.x2 }}>
+              <Text style={ty(TY.denseStrong, R.ink)}>
                 {/* F-23 — a parcel counts once, on every screen: cards, not articles. */}
                 {t(compteKey).replace('{n}', String(zone === 'commandes' ? vue.aFaire : vue.cartes.length))}
               </Text>
@@ -947,17 +1184,17 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared }: {
             );
           })}
           {resteAnciennes && (
-            <View style={{ marginTop: 16 }}>
-              <BtnSoft label={t('fournisseur.voir_plus_anciennes')} onPress={() => { void plusAnciennes(); }} />
+            <View style={{ marginTop: SP.x4 }}>
+              <Btn kind="secondary" label={t('fournisseur.voir_plus_anciennes')} onPress={() => { void plusAnciennes(); }} />
             </View>
           )}
-          <View style={{ marginTop: 22 }}>
+          <View style={{ marginTop: SP.x6 }}>
             {/* A refresh by hand is also « I have seen it »: the held verdicts go. */}
-            <BtnSoft label={t('operations.actualiser')} icon="retry" onPress={() => { setTenus([]); void load(); }} />
+            <Btn kind="secondary" label={t('operations.actualiser')} icon="retry" onPress={() => { setTenus([]); void load(); }} />
           </View>
         </>
       )}
-    </ScrollView>
+    </Page>
   );
 }
 
@@ -981,17 +1218,17 @@ function VerifierRamassage({ onVerifier }: { onVerifier: (dit: string) => Promis
     setBusy(false);
   };
   return (
-    <View style={{ marginTop: 10, gap: 8 }}>
-      <Overline level="card">{t('ramassage.titre')}</Overline>
-      <Text style={role({ f: 'IS', w: 400, s: 12 }, P.sub)}>{t('ramassage.aide')}</Text>
-      <Input label={t('ramassage.placeholder')} value={dit} onChangeText={(v) => { setDit(v); setVerdict(null); }} />
-      <BtnSoft label={busy ? t('ramassage.encours') : t('ramassage.verifier')} onPress={() => { void verifier(); }} />
+    <View style={{ marginTop: SP.x3, gap: SP.x2 }}>
+      <Text style={ty(TY.denseStrong, R.ink)}>{t('ramassage.titre')}</Text>
+      <Text style={ty(TY.meta, R.muted)}>{t('ramassage.aide')}</Text>
+      <Field label={t('ramassage.placeholder')} value={dit} onChangeText={(v) => { setDit(v); setVerdict(null); }} code />
+      <Btn kind="secondary" label={busy ? t('ramassage.encours') : t('ramassage.verifier')} onPress={() => { void verifier(); }} />
       {verdict === 'confirme' ? (
-        <Banner tone="success" check>{t('ramassage.confirme')}</Banner>
+        <Notice tone="success" check>{t('ramassage.confirme')}</Notice>
       ) : verdict === 'non_confirme' ? (
-        <Banner tone="warn">{t('ramassage.non_confirme')}</Banner>
+        <Notice tone="warning">{t('ramassage.non_confirme')}</Notice>
       ) : verdict === 'echec' ? (
-        <Banner tone="warn">{t('ramassage.echec_reseau')}</Banner>
+        <Notice tone="warning">{t('ramassage.echec_reseau')}</Notice>
       ) : null}
     </View>
   );
@@ -1020,17 +1257,17 @@ function VerifierRetour({ onVerifier }: { onVerifier: (dit: string) => Promise<'
     setBusy(false);
   };
   return (
-    <View style={{ marginTop: 10, gap: 8 }}>
-      <Overline level="card">{t('retour.titre')}</Overline>
-      <Text style={role({ f: 'IS', w: 400, s: 12 }, P.sub)}>{t('retour.aide')}</Text>
-      <Input label={t('retour.placeholder')} value={dit} onChangeText={(v) => { setDit(v); setVerdict(null); }} />
-      <BtnSoft label={busy ? t('retour.encours') : t('retour.verifier')} onPress={() => { void verifier(); }} />
+    <View style={{ marginTop: SP.x3, gap: SP.x2 }}>
+      <Text style={ty(TY.denseStrong, R.ink)}>{t('retour.titre')}</Text>
+      <Text style={ty(TY.meta, R.muted)}>{t('retour.aide')}</Text>
+      <Field label={t('retour.placeholder')} value={dit} onChangeText={(v) => { setDit(v); setVerdict(null); }} code />
+      <Btn kind="secondary" label={busy ? t('retour.encours') : t('retour.verifier')} onPress={() => { void verifier(); }} />
       {verdict === 'confirme' ? (
-        <Banner tone="success" check>{t('retour.confirme')}</Banner>
+        <Notice tone="success" check>{t('retour.confirme')}</Notice>
       ) : verdict === 'non_confirme' ? (
-        <Banner tone="warn">{t('retour.non_confirme')}</Banner>
+        <Notice tone="warning">{t('retour.non_confirme')}</Notice>
       ) : verdict === 'echec' ? (
-        <Banner tone="warn">{t('retour.echec_reseau')}</Banner>
+        <Notice tone="warning">{t('retour.echec_reseau')}</Notice>
       ) : null}
     </View>
   );
@@ -1042,7 +1279,7 @@ function VerifierRetour({ onVerifier }: { onVerifier: (dit: string) => Promise<'
 function LigneRemise({ commande }: { commande: CommandeVue }) {
   const cle = phraseRemise(commande);
   if (cle === null) return null;
-  return <Text style={[role({ f: 'IS', w: 600, s: 12 }, commande.fulfillment?.remiseEnVente === 'faite' ? P.successFg : P.sub), { marginTop: 4 }]}>{t(cle)}</Text>;
+  return <Text style={[ty(TY.metaStrong, commande.fulfillment?.remiseEnVente === 'faite' ? R.successText : R.muted), { marginTop: SP.x1 }]}>{t(cle)}</Text>;
 }
 
 function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, mediaBase, onAccepter, onChoisirPhoto, onEnvoyer, onVerifierRamassage, onVerifierRetour, onRefuser, refusTropTard }: {
@@ -1076,22 +1313,25 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
   const enMain = mine(pret) ? pretPhotoEnMain(pret) : null;
 
   return (
-    <Card variant="Llist" style={{ marginTop: 10 }}>
+    <Panel style={{ marginTop: SP.x3 }}>
       {/* PHOTOS SUR LES COMMANDES — the product he is being asked about, shown
           beside its name. The thumbnail opens the first photograph; the strip
           below carries the rest, exactly as his produits card does. */}
-      <View style={{ flexDirection: 'row', gap: 12 }}>
+      <View style={{ flexDirection: 'row', gap: SP.x3 }}>
         {slot.kind === 'photo' ? (
           <Pressable onPress={() => setViewing(galerie[0] ?? null)} accessibilityRole="button" accessibilityLabel={t('produits.voir_photo').replace('{nom}', galerie[0]?.label ?? '')} disabled={galerie.length === 0}>
-            <Image source={{ uri: slot.uri }} style={{ width: 64, height: 64, borderRadius: 10 }} resizeMode="cover" />
+            <Image source={{ uri: slot.uri }} style={{ width: 64, height: 64, borderRadius: RAD.control }} resizeMode="cover" />
           </Pressable>
         ) : (
-          <View style={{ width: 64, height: 64, borderRadius: 10, backgroundColor: P.borderCard, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={role({ f: 'IS', w: 400, s: 10 }, P.sub)} numberOfLines={2}>{t(slot.message)}</Text>
+          <View style={{ width: 64, height: 64, borderRadius: RAD.control, backgroundColor: R.border, alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={ty(TY.meta, R.muted)} numberOfLines={2}>{t(slot.message)}</Text>
           </View>
         )}
         <View style={{ flex: 1 }}>
-          <Text style={role({ f: 'BG', w: 700, s: 15 }, P.ink)} numberOfLines={2}>{nom}</Text>
+          <Text style={ty(TY.bodyStrong, R.ink)} numberOfLines={2}>{nom}</Text>
+          <View style={{ marginTop: SP.x1 }}>
+            <ChipEtape etape={commande.etape} revient={commande.fulfillment?.refuseePorteAt !== undefined} />
+          </View>
           {/* FOURNISSEUR-PRIX (founder, 2026-09-02): the buyer's zone is NOT
               his to see — her whereabouts ride to the delivery organiser and
               nowhere else, the same law as her number. What he reads is the
@@ -1101,21 +1341,21 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
               named: paired with the payment way it read as the amount the
               buyer owes at the door, which it is not. The payment way stands
               alone, and only while the order is moving. */}
-          <Text style={[role({ f: 'IS', w: 700, s: 13 }, P.ink), { marginTop: 2 }]} numberOfLines={2}>
+          <Text style={[ty(TY.denseStrong, R.ink), { marginTop: SP.x1 / 2 }]} numberOfLines={2}>
             {t('fournisseur.votre_prix').replace('{prix}', formatF(commande.sellerBasePrice))}
           </Text>
           {modeVisible(commande.etape) && (
-            <Text style={[role({ f: 'IS', w: 400, s: 12 }, P.sub), { marginTop: 2 }]} numberOfLines={2}>
+            <Text style={[ty(TY.meta, R.muted), { marginTop: SP.x1 / 2 }]} numberOfLines={2}>
               {modeLabel}
             </Text>
           )}
         </View>
       </View>
       {galerie.length > 1 && (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x2, marginTop: SP.x3 }}>
           {galerie.map((ph) => (
             <Pressable key={ph.uri} onPress={() => setViewing(ph)} accessibilityRole="button" accessibilityLabel={t('produits.voir_photo').replace('{nom}', ph.label)}>
-              <Image source={{ uri: ph.uri }} style={{ width: 48, height: 48, borderRadius: 8 }} resizeMode="cover" />
+              <Image source={{ uri: ph.uri }} style={{ width: 48, height: 48, borderRadius: RAD.control }} resizeMode="cover" />
             </Pressable>
           ))}
         </View>
@@ -1125,12 +1365,12 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
       {/* BOUTIK-SUIVI — the two screens after his hands: nothing to do on
           either card, and each says plainly who holds the colis now. */}
       {commande.etape === 'en_route' && (
-        <View style={{ marginTop: 10 }}>
+        <View style={{ marginTop: SP.x3 }}>
           {/* RETOUR-RAYON-1 — refused at the buyer's door, it is coming BACK:
               « Séra s'occupe de la livraison » would be untrue. */}
-          <Banner tone="info">
+          <Notice tone="info">
             {t(commande.fulfillment?.refuseePorteAt !== undefined ? 'fournisseur.etape_refusee_porte' : 'fournisseur.etape_en_route')}
-          </Banner>
+          </Notice>
           <LigneRemise commande={commande} />
           {/* RETOUR-VIVANT-1 — a colis on the road can come BACK refused; the
               return check lives on the card that holds it, behind HIS code. */}
@@ -1139,24 +1379,24 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
       )}
 
       {commande.etape === 'livree' && (
-        <View style={{ marginTop: 10 }}>
-          <Banner tone="success" check>{t('fournisseur.etape_livree')}</Banner>
-          <View style={{ marginTop: 8 }}>
-            <Text style={role({ f: 'IS', w: 400, s: 12 }, P.sub)}>{t('fournisseur.livree_paiement')}</Text>
+        <View style={{ marginTop: SP.x3 }}>
+          <Notice tone="success" check>{t('fournisseur.etape_livree')}</Notice>
+          <View style={{ marginTop: SP.x2 }}>
+            <Text style={ty(TY.meta, R.muted)}>{t('fournisseur.livree_paiement')}</Text>
           </View>
         </View>
       )}
 
       {commande.etape === 'retournee' && (
-        <View style={{ marginTop: 10 }}>
-          <Banner tone="info">{t('fournisseur.etape_retournee')}</Banner>
+        <View style={{ marginTop: SP.x3 }}>
+          <Notice tone="info">{t('fournisseur.etape_retournee')}</Notice>
           <LigneRemise commande={commande} />
         </View>
       )}
 
       {commande.etape === 'refusee' && (
-        <View style={{ marginTop: 10 }}>
-          <Banner tone="info">{t('fournisseur.etape_refusee')}</Banner>
+        <View style={{ marginTop: SP.x3 }}>
+          <Notice tone="info">{t('fournisseur.etape_refusee')}</Notice>
         </View>
       )}
 
@@ -1164,33 +1404,33 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
           words: the founder's cancel, and the rider's refusal at pickup (the
           colis never left, so no return code is asked for). */}
       {commande.etape === 'annulee' && (
-        <View style={{ marginTop: 10 }}>
+        <View style={{ marginTop: SP.x3 }}>
           {/* Founder choice 3 (batch 21): cancelled after he made it ready — he keeps the parcel. */}
-          <Banner tone="info">{t(commande.fulfillment?.readyAt !== undefined ? 'fournisseur.etape_annulee_prete' : 'fournisseur.etape_annulee')}</Banner>
+          <Notice tone="info">{t(commande.fulfillment?.readyAt !== undefined ? 'fournisseur.etape_annulee_prete' : 'fournisseur.etape_annulee')}</Notice>
         </View>
       )}
 
       {commande.etape === 'ramassage_refuse' && (
-        <View style={{ marginTop: 10 }}>
-          <Banner tone="info">{t('fournisseur.etape_ramassage_refuse')}</Banner>
+        <View style={{ marginTop: SP.x3 }}>
+          <Notice tone="info">{t('fournisseur.etape_ramassage_refuse')}</Notice>
         </View>
       )}
 
       {/* Founder choice 4 — Séra declared it lost: what happened, that she is
           refunded, and that he has nothing to do. No act is offered. */}
       {commande.etape === 'perdue' && (
-        <View style={{ marginTop: 10 }}>
-          <Banner tone="info">{t('fournisseur.etape_perdue')}</Banner>
+        <View style={{ marginTop: SP.x3 }}>
+          <Notice tone="info">{t('fournisseur.etape_perdue')}</Notice>
         </View>
       )}
 
       {refusTropTard && (
-        <Text style={[role({ f: 'IS', w: 600, s: 12 }, P.warnFg), { marginTop: 10 }]}>{t('fournisseur.refus_trop_tard')}</Text>
+        <Text style={[ty(TY.metaStrong, R.warningText), { marginTop: SP.x3 }]}>{t('fournisseur.refus_trop_tard')}</Text>
       )}
 
       {commande.etape === 'prete' && (
-        <View style={{ marginTop: 10 }}>
-          <Banner tone="success" check>{t('fournisseur.etape_prete')}</Banner>
+        <View style={{ marginTop: SP.x3 }}>
+          <Notice tone="success" check>{t('fournisseur.etape_prete')}</Notice>
           {/* RAMASSAGE (founder, 2026-08-09) — a ready colis is a colis a
               coursier is coming for; the two-party check lives on HIS card,
               behind HIS code, on HIS console. */}
@@ -1199,15 +1439,15 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
       )}
 
       {commande.etape === 'a_accepter' && (
-        <View style={{ marginTop: 10 }}>
+        <View style={{ marginTop: SP.x3 }}>
           {accepting ? (
-            <Text style={role({ f: 'IS', w: 600, s: 13 }, P.sub)}>{t('fournisseur.accepter_encours')}</Text>
+            <Text style={ty(TY.denseStrong, R.muted)}>{t('fournisseur.accepter_encours')}</Text>
           ) : (
-            <C07BtnPrimary label={t('fournisseur.etape_accepter')} icon="check" onPress={onAccepter} />
+            <Btn label={t('fournisseur.etape_accepter')} icon="check" onPress={onAccepter} />
           )}
           {acceptEchec && (
-            <View style={{ marginTop: 6 }}>
-              <Text style={role({ f: 'IS', w: 600, s: 12 }, P.warnFg)}>{t('fournisseur.accepter_echec')}</Text>
+            <View style={{ marginTop: SP.x2 }}>
+              <Text style={ty(TY.metaStrong, R.warningText)}>{t('fournisseur.accepter_echec')}</Text>
             </View>
           )}
           {!accepting && <RefuserCommande onRefuser={onRefuser} />}
@@ -1215,9 +1455,9 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
       )}
 
       {commande.etape === 'a_preparer' && (
-        <View style={{ marginTop: 10 }}>
+        <View style={{ marginTop: SP.x3 }}>
           {enEnvoi ? (
-            <Text style={role({ f: 'IS', w: 600, s: 13 }, P.sub)}>{t('fournisseur.pret_envoi')}</Text>
+            <Text style={ty(TY.denseStrong, R.muted)}>{t('fournisseur.pret_envoi')}</Text>
           ) : enMain !== null ? (
             <>
               <Image
@@ -1225,31 +1465,31 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
                 // FOUNDER REPORT (2026-08-08): « the proof photos are too big in
                 // the screen » — on the webapp '100%' is the whole browser width.
                 // Same cap as the Terminées photo (commandes/screen.tsx).
-                style={{ width: '100%', maxWidth: 340, height: 180, borderRadius: 12, backgroundColor: P.bg }}
+                style={{ width: '100%', maxWidth: 340, height: 180, borderRadius: RAD.card, backgroundColor: R.canvas }}
                 resizeMode="cover"
               />
-              <View style={{ marginTop: 8 }}>
-                <Text style={role({ f: 'IS', w: 400, s: 12 }, P.sub)}>{t('fournisseur.pret_attestation')}</Text>
+              <View style={{ marginTop: SP.x2 }}>
+                <Text style={ty(TY.meta, R.muted)}>{t('fournisseur.pret_attestation')}</Text>
               </View>
-              <View style={{ marginTop: 8 }}>
-                <C07BtnPrimary label={t('fournisseur.pret_envoyer')} icon="check" onPress={onEnvoyer} />
+              <View style={{ marginTop: SP.x2 }}>
+                <Btn label={t('fournisseur.pret_envoyer')} icon="check" onPress={onEnvoyer} />
               </View>
               {/* Verifier MAJOR 2 — a photo the service refuses for good must
                   never trap him in « Réessayez »: another photo is always one tap. */}
-              <BtnGhost label={t('fournisseur.pret_autre_photo')} onPress={onChoisirPhoto} />
+              <Btn kind="quiet" label={t('fournisseur.pret_autre_photo')} onPress={onChoisirPhoto} />
             </>
           ) : (
-            <BtnSoft label={t('fournisseur.pret_photo')} icon="camera" onPress={onChoisirPhoto} />
+            <Btn kind="secondary" label={t('fournisseur.pret_photo')} icon="camera" onPress={onChoisirPhoto} />
           )}
           {mine(pret) && pret.etat === 'refus' && (
-            <View style={{ marginTop: 6 }}>
-              <Text style={role({ f: 'IS', w: 600, s: 12 }, P.warnFg)}>{t(pret.messageKey)}</Text>
+            <View style={{ marginTop: SP.x2 }}>
+              <Text style={ty(TY.metaStrong, R.warningText)}>{t(pret.messageKey)}</Text>
             </View>
           )}
           {!enEnvoi && <RefuserCommande onRefuser={onRefuser} />}
         </View>
       )}
-    </Card>
+    </Panel>
   );
 }
 
@@ -1288,49 +1528,52 @@ function CarteColis({ carte, pret, accepting, acceptEchec, photos, mediaBase, on
   const enMain = mine ? pretPhotoEnMain(pret) : null;
   const aFaire = carte.etape === 'a_accepter' || carte.etape === 'a_preparer';
   return (
-    <Card variant="Llist" style={{ marginTop: 10 }}>
-      <Overline level="card">{`${t('fournisseur.colis_titre')} · ${carte.articles.length} ${t('fournisseur.colis_articles')}`}</Overline>
+    <Panel style={{ marginTop: SP.x3 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: SP.x2 }}>
+        <Text style={ty(TY.denseStrong, R.ink)}>{`${t('fournisseur.colis_titre')} · ${carte.articles.length} ${t('fournisseur.colis_articles')}`}</Text>
+        <ChipEtape etape={carte.etape} revient={colisRevient(carte.articles)} />
+      </View>
       {modeVisible(carte.etape) && (
-        <Text style={[role({ f: 'IS', w: 400, s: 12 }, P.sub), { marginTop: 2 }]}>{modeLabel}</Text>
+        <Text style={[ty(TY.meta, R.muted), { marginTop: SP.x1 / 2 }]}>{modeLabel}</Text>
       )}
       {carte.articles.map((a) => {
         const slot = photoSlot(photos.get(a.productVersionId) ?? [], mediaBase);
         const nom = a.productName !== '' ? a.productName : a.productVersionId;
         return (
-          <View key={a.orderId} style={{ marginTop: 10 }}>
-            <View style={{ flexDirection: 'row', gap: 12 }}>
+          <View key={a.orderId} style={{ marginTop: SP.x3 }}>
+            <View style={{ flexDirection: 'row', gap: SP.x3 }}>
               {slot.kind === 'photo' ? (
-                <Image source={{ uri: slot.uri }} style={{ width: 48, height: 48, borderRadius: 8 }} resizeMode="cover" />
+                <Image source={{ uri: slot.uri }} style={{ width: 48, height: 48, borderRadius: RAD.control }} resizeMode="cover" />
               ) : (
-                <View style={{ width: 48, height: 48, borderRadius: 8, backgroundColor: P.borderCard }} />
+                <View style={{ width: 48, height: 48, borderRadius: RAD.control, backgroundColor: R.border }} />
               )}
               <View style={{ flex: 1 }}>
-                <Text style={role({ f: 'BG', w: 700, s: 14 }, P.ink)} numberOfLines={2}>{nom}</Text>
-                <Text style={[role({ f: 'IS', w: 700, s: 12 }, P.ink), { marginTop: 2 }]}>
+                <Text style={ty(TY.bodyStrong, R.ink)} numberOfLines={2}>{nom}</Text>
+                <Text style={[ty(TY.metaStrong, R.ink), { marginTop: SP.x1 / 2 }]}>
                   {t('fournisseur.votre_prix').replace('{prix}', formatF(a.sellerBasePrice))}
                 </Text>
                 {a.etape === 'refusee' ? (
-                  <Text style={[role({ f: 'IS', w: 600, s: 12 }, P.sub), { marginTop: 2 }]}>{t('fournisseur.colis_article_refuse')}</Text>
+                  <Text style={[ty(TY.metaStrong, R.muted), { marginTop: SP.x1 / 2 }]}>{t('fournisseur.colis_article_refuse')}</Text>
                 ) : a.etape === 'annulee' ? (
-                  <Text style={[role({ f: 'IS', w: 600, s: 12 }, P.sub), { marginTop: 2 }]}>
+                  <Text style={[ty(TY.metaStrong, R.muted), { marginTop: SP.x1 / 2 }]}>
                     {t(a.fulfillment?.readyAt !== undefined ? 'fournisseur.colis_article_annule_pret' : 'fournisseur.colis_article_annule')}
                   </Text>
                 ) : a.etape === 'ramassage_refuse' && carte.etape !== 'ramassage_refuse' ? (
-                  <Text style={[role({ f: 'IS', w: 600, s: 12 }, P.sub), { marginTop: 2 }]}>{t('fournisseur.colis_article_ramassage')}</Text>
+                  <Text style={[ty(TY.metaStrong, R.muted), { marginTop: SP.x1 / 2 }]}>{t('fournisseur.colis_article_ramassage')}</Text>
                 ) : a.etape === 'livree' && carte.etape !== 'livree' ? (
-                  <Text style={[role({ f: 'IS', w: 600, s: 12 }, P.sub), { marginTop: 2 }]}>{t('fournisseur.colis_article_livre')}</Text>
+                  <Text style={[ty(TY.metaStrong, R.muted), { marginTop: SP.x1 / 2 }]}>{t('fournisseur.colis_article_livre')}</Text>
                 ) : a.etape === 'retournee' ? (
-                  <Text style={[role({ f: 'IS', w: 600, s: 12 }, P.sub), { marginTop: 2 }]}>{t('fournisseur.colis_article_revenu')}</Text>
+                  <Text style={[ty(TY.metaStrong, R.muted), { marginTop: SP.x1 / 2 }]}>{t('fournisseur.colis_article_revenu')}</Text>
                 ) : a.etape === 'en_route' && a.fulfillment?.refuseePorteAt !== undefined ? (
-                  <Text style={[role({ f: 'IS', w: 600, s: 12 }, P.sub), { marginTop: 2 }]}>{t('fournisseur.colis_article_refuse_porte')}</Text>
+                  <Text style={[ty(TY.metaStrong, R.muted), { marginTop: SP.x1 / 2 }]}>{t('fournisseur.colis_article_refuse_porte')}</Text>
                 ) : a.etape === 'perdue' && carte.etape !== 'perdue' ? (
-                  <Text style={[role({ f: 'IS', w: 600, s: 12 }, P.sub), { marginTop: 2 }]}>{t('fournisseur.etape_perdue')}</Text>
+                  <Text style={[ty(TY.metaStrong, R.muted), { marginTop: SP.x1 / 2 }]}>{t('fournisseur.etape_perdue')}</Text>
                 ) : null}
                 <LigneRemise commande={a} />
               </View>
             </View>
             {refusTropTard.has(a.orderId) && (
-              <Text style={[role({ f: 'IS', w: 600, s: 12 }, P.warnFg), { marginTop: 6 }]}>{t('fournisseur.refus_trop_tard')}</Text>
+              <Text style={[ty(TY.metaStrong, R.warningText), { marginTop: SP.x2 }]}>{t('fournisseur.refus_trop_tard')}</Text>
             )}
             {aFaire && (a.etape === 'a_accepter' || a.etape === 'a_preparer') && !enEnvoi && !accepting && (
               <RefuserCommande onRefuser={() => onRefuser(a.orderId)} />
@@ -1340,110 +1583,110 @@ function CarteColis({ carte, pret, accepting, acceptEchec, photos, mediaBase, on
       })}
 
       {carte.etape === 'a_accepter' && (
-        <View style={{ marginTop: 12 }}>
-          <Text style={role({ f: 'IS', w: 400, s: 12 }, P.sub)}>{t('fournisseur.colis_aide')}</Text>
-          <View style={{ marginTop: 8 }}>
+        <View style={{ marginTop: SP.x3 }}>
+          <Text style={ty(TY.meta, R.muted)}>{t('fournisseur.colis_aide')}</Text>
+          <View style={{ marginTop: SP.x2 }}>
             {accepting ? (
-              <Text style={role({ f: 'IS', w: 600, s: 13 }, P.sub)}>{t('fournisseur.accepter_encours')}</Text>
+              <Text style={ty(TY.denseStrong, R.muted)}>{t('fournisseur.accepter_encours')}</Text>
             ) : (
-              <C07BtnPrimary label={t('fournisseur.colis_accepter')} icon="check" onPress={onAccepter} />
+              <Btn label={t('fournisseur.colis_accepter')} icon="check" onPress={onAccepter} />
             )}
           </View>
           {acceptEchec && (
-            <View style={{ marginTop: 6 }}>
-              <Text style={role({ f: 'IS', w: 600, s: 12 }, P.warnFg)}>{t('fournisseur.accepter_echec')}</Text>
+            <View style={{ marginTop: SP.x2 }}>
+              <Text style={ty(TY.metaStrong, R.warningText)}>{t('fournisseur.accepter_echec')}</Text>
             </View>
           )}
         </View>
       )}
 
       {carte.etape === 'a_preparer' && (
-        <View style={{ marginTop: 12 }}>
+        <View style={{ marginTop: SP.x3 }}>
           {enEnvoi ? (
-            <Text style={role({ f: 'IS', w: 600, s: 13 }, P.sub)}>{t('fournisseur.pret_envoi')}</Text>
+            <Text style={ty(TY.denseStrong, R.muted)}>{t('fournisseur.pret_envoi')}</Text>
           ) : enMain !== null ? (
             <>
               <Image
                 source={{ uri: enMain }}
-                style={{ width: '100%', maxWidth: 340, height: 180, borderRadius: 12, backgroundColor: P.bg }}
+                style={{ width: '100%', maxWidth: 340, height: 180, borderRadius: RAD.card, backgroundColor: R.canvas }}
                 resizeMode="cover"
               />
-              <View style={{ marginTop: 8 }}>
-                <Text style={role({ f: 'IS', w: 400, s: 12 }, P.sub)}>{t('fournisseur.colis_attestation')}</Text>
+              <View style={{ marginTop: SP.x2 }}>
+                <Text style={ty(TY.meta, R.muted)}>{t('fournisseur.colis_attestation')}</Text>
               </View>
-              <View style={{ marginTop: 8 }}>
-                <C07BtnPrimary label={t('fournisseur.pret_envoyer')} icon="check" onPress={onEnvoyer} />
+              <View style={{ marginTop: SP.x2 }}>
+                <Btn label={t('fournisseur.pret_envoyer')} icon="check" onPress={onEnvoyer} />
               </View>
               {/* Verifier MAJOR 2 — a photo the service refuses for good must
                   never trap him in « Réessayez »: another photo is always one tap. */}
-              <BtnGhost label={t('fournisseur.pret_autre_photo')} onPress={onChoisirPhoto} />
+              <Btn kind="quiet" label={t('fournisseur.pret_autre_photo')} onPress={onChoisirPhoto} />
             </>
           ) : (
-            <BtnSoft label={t('fournisseur.colis_photo')} icon="camera" onPress={onChoisirPhoto} />
+            <Btn kind="secondary" label={t('fournisseur.colis_photo')} icon="camera" onPress={onChoisirPhoto} />
           )}
           {mine && pret.etat === 'refus' && (
-            <View style={{ marginTop: 6 }}>
-              <Text style={role({ f: 'IS', w: 600, s: 12 }, P.warnFg)}>{t(pret.messageKey)}</Text>
+            <View style={{ marginTop: SP.x2 }}>
+              <Text style={ty(TY.metaStrong, R.warningText)}>{t(pret.messageKey)}</Text>
             </View>
           )}
         </View>
       )}
 
       {carte.etape === 'prete' && (
-        <View style={{ marginTop: 12 }}>
-          <Banner tone="success" check>{t('fournisseur.etape_prete')}</Banner>
+        <View style={{ marginTop: SP.x3 }}>
+          <Notice tone="success" check>{t('fournisseur.etape_prete')}</Notice>
           <VerifierRamassage onVerifier={onVerifierRamassage} />
         </View>
       )}
 
       {carte.etape === 'en_route' && (
-        <View style={{ marginTop: 12 }}>
-          <Banner tone="info">{t(colisRevient(carte.articles) ? 'fournisseur.etape_refusee_porte' : 'fournisseur.etape_en_route')}</Banner>
+        <View style={{ marginTop: SP.x3 }}>
+          <Notice tone="info">{t(colisRevient(carte.articles) ? 'fournisseur.etape_refusee_porte' : 'fournisseur.etape_en_route')}</Notice>
           <VerifierRetour onVerifier={onVerifierRetour} />
         </View>
       )}
 
       {carte.etape === 'livree' && (
-        <View style={{ marginTop: 12 }}>
-          <Banner tone="success" check>{t('fournisseur.etape_livree')}</Banner>
-          <View style={{ marginTop: 8 }}>
-            <Text style={role({ f: 'IS', w: 400, s: 12 }, P.sub)}>{t('fournisseur.livree_paiement')}</Text>
+        <View style={{ marginTop: SP.x3 }}>
+          <Notice tone="success" check>{t('fournisseur.etape_livree')}</Notice>
+          <View style={{ marginTop: SP.x2 }}>
+            <Text style={ty(TY.meta, R.muted)}>{t('fournisseur.livree_paiement')}</Text>
           </View>
         </View>
       )}
 
       {carte.etape === 'retournee' && (
-        <View style={{ marginTop: 12 }}>
-          <Banner tone="info">{t('fournisseur.etape_retournee')}</Banner>
+        <View style={{ marginTop: SP.x3 }}>
+          <Notice tone="info">{t('fournisseur.etape_retournee')}</Notice>
         </View>
       )}
 
       {carte.etape === 'refusee' && (
-        <View style={{ marginTop: 12 }}>
-          <Banner tone="info">{t('fournisseur.etape_refusee')}</Banner>
+        <View style={{ marginTop: SP.x3 }}>
+          <Notice tone="info">{t('fournisseur.etape_refusee')}</Notice>
         </View>
       )}
 
       {carte.etape === 'annulee' && (
-        <View style={{ marginTop: 12 }}>
-          <Banner tone="info">
+        <View style={{ marginTop: SP.x3 }}>
+          <Notice tone="info">
             {t(carte.articles.some((a) => a.fulfillment?.readyAt !== undefined) ? 'fournisseur.etape_annulee_prete' : 'fournisseur.etape_annulee')}
-          </Banner>
+          </Notice>
         </View>
       )}
 
       {carte.etape === 'ramassage_refuse' && (
-        <View style={{ marginTop: 12 }}>
-          <Banner tone="info">{t('fournisseur.etape_ramassage_refuse')}</Banner>
+        <View style={{ marginTop: SP.x3 }}>
+          <Notice tone="info">{t('fournisseur.etape_ramassage_refuse')}</Notice>
         </View>
       )}
 
       {carte.etape === 'perdue' && (
-        <View style={{ marginTop: 12 }}>
-          <Banner tone="info">{t('fournisseur.etape_perdue')}</Banner>
+        <View style={{ marginTop: SP.x3 }}>
+          <Notice tone="info">{t('fournisseur.etape_perdue')}</Notice>
         </View>
       )}
-    </Card>
+    </Panel>
   );
 }
 
@@ -1468,20 +1711,20 @@ function RefuserCommande({ onRefuser }: { onRefuser: () => Promise<'fait' | 'tro
     if (r === 'echec') setIssue('echec');
   };
   return (
-    <View style={{ marginTop: 10, gap: 8 }}>
+    <View style={{ marginTop: SP.x3, gap: SP.x2 }}>
       {busy ? (
-        <Text style={role({ f: 'IS', w: 600, s: 13 }, P.sub)}>{t('fournisseur.refus_encours')}</Text>
+        <Text style={ty(TY.denseStrong, R.muted)}>{t('fournisseur.refus_encours')}</Text>
       ) : confirmer ? (
         <>
-          <Banner tone="warn">{t('fournisseur.refus_confirmer')}</Banner>
-          <BtnSoft label={t('fournisseur.refus_oui')} onPress={() => { void refuser(); }} />
-          <BtnGhost label={t('fournisseur.refus_non')} onPress={() => setConfirmer(false)} />
+          <Notice tone="warning">{t('fournisseur.refus_confirmer')}</Notice>
+          <Btn kind="secondary" label={t('fournisseur.refus_oui')} onPress={() => { void refuser(); }} />
+          <Btn kind="quiet" label={t('fournisseur.refus_non')} onPress={() => setConfirmer(false)} />
         </>
       ) : (
-        <BtnGhost label={t('fournisseur.refus_action')} onPress={() => { setIssue(null); setConfirmer(true); }} />
+        <Btn kind="quiet" label={t('fournisseur.refus_action')} onPress={() => { setIssue(null); setConfirmer(true); }} />
       )}
       {issue !== null && (
-        <Text style={role({ f: 'IS', w: 600, s: 12 }, P.warnFg)}>{t('fournisseur.refus_echec')}</Text>
+        <Text style={ty(TY.metaStrong, R.warningText)}>{t('fournisseur.refus_echec')}</Text>
       )}
     </View>
   );

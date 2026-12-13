@@ -59,6 +59,7 @@ describe('« Me déconnecter » — the next person on the same phone starts at 
     const store = storage({ [CLE]: AWA });
     const w = wire(lectures);
     const avant = await mountEcran(<FournisseurApp />);
+    await avant.press('Produits');
     expect(avant.shows('Pagne de Awa'), `on screen: ${JSON.stringify(avant.texts())}`).toBe(true);
 
     // The way out is on her page, pressable, and wired.
@@ -80,6 +81,7 @@ describe('« Me déconnecter » — the next person on the same phone starts at 
     await recharge.type(ISSA, 'Votre code');
     await recharge.press('Ouvrir');
     await recharge.settle();
+    await recharge.press('Produits');
     expect(recharge.shows('Sac de Issa'), `on screen: ${JSON.stringify(recharge.texts())}`).toBe(true);
     expect(recharge.shows('Pagne de Awa'), 'her product is on his page').toBe(false);
     expect(store.get(CLE)).toBe(ISSA);
@@ -124,11 +126,13 @@ describe('« Me déconnecter » — the next person on the same phone starts at 
     };
 
     const page = await mountEcran(<FournisseurApp />);
+    await page.press('Produits');
     expect(page.shows('Pagne de Awa'), `on screen: ${JSON.stringify(page.texts())}`).toBe(true);
     await page.press('Commandes');
     await page.settle();
     expect(page.shows('Bogolan de Awa'), `her order. On screen: ${JSON.stringify(page.texts())}`).toBe(true);
     tenir = true;
+    await page.press('Commandes');
     await page.press('En route');
     await page.settle();
     expect(tenue.lacher, 'her « En route » read is on its way').not.toBeNull();
@@ -143,6 +147,7 @@ describe('« Me déconnecter » — the next person on the same phone starts at 
     await page.type(ISSA, 'Votre code');
     await page.press('Ouvrir');
     await page.settle();
+    await page.press('Produits');
     expect(page.shows('Sac de Issa'), `he lands on his products. On screen: ${JSON.stringify(page.texts())}`).toBe(true);
     tenue.lacher?.(); // her late answer arrives now
     await page.settle();

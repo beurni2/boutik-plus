@@ -131,6 +131,7 @@ describe('F-05 — « Mes produits » reads a page at a time and shows them all'
       },
     ]);
     const screen = await mountEcran(<FournisseurApp />);
+    await screen.press('Produits');
     expect(w.calls.filter((c) => c.path === '/offers/mine')).toHaveLength(2);
     expect(screen.shows('Produit numéro 45'), `page two reached his screen. On screen: ${JSON.stringify(screen.texts().slice(0, 12))}`).toBe(true);
     expect(screen.shows('Produit numéro 1')).toBe(true);
@@ -149,6 +150,7 @@ describe('F-05 — « Mes produits » reads a page at a time and shows them all'
       },
     ]);
     const screen = await mountEcran(<FournisseurApp />);
+    await screen.press('Produits');
     expect(screen.shows('Une partie seulement de vos produits est affichée.'), `on screen: ${JSON.stringify(screen.texts().slice(0, 8))}`).toBe(true);
     expect(screen.shows('Produit numéro 1')).toBe(true);
     screen.unmount();

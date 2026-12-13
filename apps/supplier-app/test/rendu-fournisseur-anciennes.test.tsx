@@ -6,7 +6,7 @@ import { FournisseurApp } from '../src/fournisseur/FournisseurApp';
  * ═══ RENDU-RÉEL — HIS FINISHED ORDERS, A PAGE AT A TIME ═══
  *
  * His list now comes a page at a time: every order still on the road, the
- * newest finished ones, and a cursor for the older ones. On « Livré » he must
+ * newest finished ones, and a cursor for the older ones. On « Historique » (once « Livré ») he must
  * be able to reach the older ones — « Voir les commandes plus anciennes » is
  * there, pressable, and brings them in UNDER the ones he already sees; when
  * the book has none left, the button goes. A count of the finished orders is
@@ -61,11 +61,11 @@ afterEach(() => {
   delete (globalThis as { fetch?: unknown }).fetch;
 });
 
-describe('« Livré » reaches his older finished orders', () => {
+describe('« Historique » (once « Livré ») reaches his older finished orders', () => {
   it('the newest are there, the button brings the older in under them with the cursor the book gave, and goes when none are left', async () => {
     wire(pages);
     const screen = await mountEcran(<FournisseurApp />);
-    await screen.press('Livré');
+    await screen.press('Historique');
     await screen.settle();
     expect(screen.shows('Bazin riche'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows('Pagne ancien')).toBe(false);
@@ -103,7 +103,7 @@ describe('« Livré » reaches his older finished orders', () => {
       (path) => (path === '/offers/mine' ? { status: 200, json: { items: [] } } : null),
     ]);
     const screen = await mountEcran(<FournisseurApp />);
-    await screen.press('Livré');
+    await screen.press('Historique');
     await screen.settle();
     await screen.press(PLUS);
     await screen.settle();
@@ -120,7 +120,7 @@ describe('« Livré » reaches his older finished orders', () => {
   /**
    * The book moves while he looks: an order finishes, the first page's edge
    * moves up, and the newest of the old first page now belongs to the pages
-   * behind it. Nothing may fall in the gap — no order missing from « Livré »
+   * behind it. Nothing may fall in the gap — no order missing from « Historique »
    * and no count that leaves one out.
    */
   const NOUVELLE = [ligne('o-nouvelle', 'Wax royal', '2026-09-27T08:00:00.000Z')];
@@ -148,11 +148,11 @@ describe('« Livré » reaches his older finished orders', () => {
     }
   };
 
-  it('a refresh that moves the edge after he read every page: no order falls out of « Livré », and the count is never short', async () => {
+  it('a refresh that moves the edge after he read every page: no order falls out of « Historique », and the count is never short', async () => {
     livre = 'avant';
     wire(livreQuiBouge);
     const screen = await mountEcran(<FournisseurApp />);
-    await screen.press('Livré');
+    await screen.press('Historique');
     await screen.settle();
     await jusquAuBout(screen);
     expect(screen.shows('Terminées : 2'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
@@ -185,7 +185,7 @@ describe('« Livré » reaches his older finished orders', () => {
       return faux(input, init);
     }) as typeof fetch;
     const screen = await mountEcran(<FournisseurApp />);
-    await screen.press('Livré');
+    await screen.press('Historique');
     await screen.settle();
     livre = 'apres';
     await screen.press(PLUS);

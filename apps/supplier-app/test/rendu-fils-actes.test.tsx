@@ -247,7 +247,7 @@ describe('the supplier: an act whose messages were not saved is said, and the ne
     expect(articles[0]!.fulfillment.refusedAt, 'the book took the second refusal').toBeDefined();
     expect(screen.canPress('Accepter la commande')).toBe(false);
     expect(screen.shows('Rien à préparer')).toBe(true);
-    await screen.press('Livré');
+    await screen.press('Historique');
     await screen.settle();
     expect(screen.shows('Vous avez refusé cette commande'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     screen.unmount();

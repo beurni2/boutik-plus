@@ -147,62 +147,48 @@ describe('the wire’s new marks are read as strictly as the old ones', () => {
 describe('the screens exist, and the photos ride each commande (call sites)', () => {
   const app = read('src/fournisseur/FournisseurApp.tsx');
 
-  it('the four tabs sit on ONE row, as chips, the way the ops console builds its own (founder 2026-08-10)', () => {
-    const barre = bloc(app, 'const onglets:', 'return (');
-    for (const k of ['fournisseur.onglet_commandes', 'fournisseur.onglet_en_route', 'fournisseur.onglet_livrees', 'fournisseur.onglet_produits']) {
+  it('the four destinations sit in ONE bar, each icon with its word — the same list on phone and on a wide screen (founder 2026-12-13)', () => {
+    /**
+     * FOUNDER, 2026-12-13 (his design pack R2, card « Accueil, as in the
+     * pack »): the supplier page has four destinations — Accueil, Commandes,
+     * Produits, Historique. « En route » is now a view INSIDE Commandes and
+     * « Livré » is Historique. This replaces the 2026-08-10 chip row and the
+     * 2026-08-15 order (« Mes produits · Commandes · En route · Livré »).
+     *
+     * The bottom bar (phone) and the side menu (wide screen) are built from
+     * the SAME list, so they can never disagree on what exists or its order.
+     */
+    const barre = bloc(app, 'const nav:', 'const deconnexion');
+    for (const k of ['fournisseur.nav_accueil', 'fournisseur.onglet_commandes', 'fournisseur.nav_produits', 'fournisseur.nav_historique']) {
       expect(barre).toContain(k);
     }
-    // ONE horizontally scrolling row of the SAME chip component the ops
-    // console uses — never a wrapping grid, and never squeezed labels.
-    const rangee = bloc(app, '<ScrollView', '{onglet === \'produits\' ?');
-    expect(rangee).toContain('horizontal');
-    expect(rangee).toContain('<ChipCategory');
-    expect(rangee).toContain('active={onglet === o.cle}');
-    expect(rangee).not.toContain('flexWrap');
-    // ⚠ AND THE ONE PROPERTY THE LAYOUT TURNS ON (verifier, 2026-08-10):
-    // react-native-web gives a horizontal ScrollView `flexGrow: 1`, so
-    // without this override the 44 px row EATS the free height of the flex
-    // column and starves the list below it. Deleting it used to keep this
-    // test green.
-    expect(rangee).toContain('flexGrow: 0');
-    expect(rangee).toContain('flexShrink: 0');
+    expect(app.match(/nav\.map\(\(n\) => <LienNav /g)?.length, 'the side menu and the bottom bar read the same list').toBe(2);
     // ONE screen serves the three zones — a second reader could drift from it
-    expect(app).toContain('<SMesCommandes key={onglet} zone={onglet}');
+    expect(app).toContain("zone={onglet === 'historique' ? 'livrees' : zone}");
+    expect(app.match(/<SMesCommandes\b/g)?.length).toBe(1);
   });
 
-  it('ONGLETS-FOURNISSEUR — the row reads « Mes produits · Commandes · En route · Livré », in THAT order', () => {
+  it('the bar reads « Accueil · Commandes · Produits · Historique », in THAT order (founder 2026-12-13)', () => {
     /**
-     * FOUNDER, 2026-08-15: « on the suppliers console make the tabs order be
-     * (Mes produits, Commandes, En route and Livré) ».
-     *
-     * ⚠ NOTHING PINNED THE ORDER BEFORE THIS. The test above asserts only that
-     * the four keys are all PRESENT in the block, which is true of any of the
-     * twenty-four permutations — so his order could be undone tomorrow with
-     * every test in this repo still green. It is the ORDER he asked for, so it
-     * is the order that gets asserted.
+     * ⚠ The test above asserts only that the four keys are PRESENT, which is
+     * true of any of the twenty-four permutations. It is the ORDER of his
+     * design pack he chose, so it is the order that gets asserted.
      */
-    const barre = bloc(app, 'const onglets:', 'return (');
+    const barre = bloc(app, 'const nav:', 'const deconnexion');
     const ordre = [...barre.matchAll(/cle: '([a-z_]+)'/g)].map((m) => m[1]);
-    expect(ordre, `the row reads ${JSON.stringify(ordre)}`)
-      .toEqual(['produits', 'commandes', 'en_route', 'livrees']);
+    expect(ordre, `the bar reads ${JSON.stringify(ordre)}`)
+      .toEqual(['accueil', 'commandes', 'produits', 'historique']);
   });
 
-  it('…and « Mes produits » is the tab the console OPENS on (founder, 2026-08-15)', () => {
+  it('…and « Accueil » is where the page OPENS (founder 2026-12-13, replacing his 2026-08-15 « Mes produits »)', () => {
     /**
-     * ⚠ INVERTED ON HIS WORD: « i want the console to be opening on Mes
-     * produits ». I had kept the landing on « Commandes » when the row was
-     * reordered — he had asked for an order, not a landing screen, and moving
-     * his work off the opening screen was not mine to decide. He decided it.
-     *
-     * Still pinned APART from the row's order above, because the two remain
-     * separable: a future reorder must not be able to move the landing by
-     * accident, in either direction.
+     * His card on the R2 pack: « Accueil, as in the pack ». It overrides the
+     * 2026-08-15 landing on « Mes produits » in words, so the pin moves with
+     * it. Still pinned APART from the order above: a future reorder must not
+     * be able to move the landing by accident. The VALUE only — the walk in
+     * rendu-onglets drives the real thing.
      */
-    // The VALUE only. Asserting the whole `useState<…union…>('commandes')`
-    // string made this red on a pure type-member reorder with no runtime
-    // effect — a test named for the landing tab failing on a type edit is a
-    // confusing red someone else pays for. The walk drives the real thing.
-    expect(app).toContain(">('produits')");
+    expect(app).toContain("useState<Onglet>('accueil')");
   });
 
   it('the zone reaches the pure view — the filter is not re-derived in the screen', () => {

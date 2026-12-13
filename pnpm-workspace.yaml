@@ -123,11 +123,15 @@ onlyBuiltDependencies:
 # CANON 3.39.0 (batch 24) and 3.40.0 (batch 25) — the rule book's new lines
 # (the founder's rescue buttons, the send-home of a cancelled order's sealed
 # parcel, a parcel held with no course) and the answers Séra and Shop+
-# recorded for their doors; every package from the one commit 49b4d4b.
+# recorded for their doors.
+# CANON 3.41.0 (redesign R2/R4) — design tokens only: the Boutik+ R2 and Shop+
+# R4 packs as `@platform/ui-tokens/boutik-r2` and `/shop-r4`; the contract
+# surface is unchanged apart from its version. Every package from the one
+# commit d144375.
 overrides:
-  "@platform/kernel-types": "git+https://github.com/beurni2/platform-contracts.git#49b4d4b1344268c107d5b88694a40f9022d6d843&path:packages/kernel-types"
-  "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#49b4d4b1344268c107d5b88694a40f9022d6d843&path:packages/contracts"
-  "@platform/ui-tokens": "git+https://github.com/beurni2/platform-contracts.git#49b4d4b1344268c107d5b88694a40f9022d6d843&path:packages/ui-tokens"
+  "@platform/kernel-types": "git+https://github.com/beurni2/platform-contracts.git#d14437542bb4bc3a77f34c2ff9af67fe69d3424f&path:packages/kernel-types"
+  "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#d14437542bb4bc3a77f34c2ff9af67fe69d3424f&path:packages/contracts"
+  "@platform/ui-tokens": "git+https://github.com/beurni2/platform-contracts.git#d14437542bb4bc3a77f34c2ff9af67fe69d3424f&path:packages/ui-tokens"
 
 # AUDIT-B+1 F12 (2026-08-06) — @platform/i18n moved on its own wave to
 # 199bc2ab: the copy-lint's banned-register list gained administrative-process

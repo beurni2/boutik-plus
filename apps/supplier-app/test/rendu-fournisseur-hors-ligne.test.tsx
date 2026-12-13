@@ -58,6 +58,7 @@ describe('her order list with no network', () => {
     await s.settle();
     expect(s.shows('Bazin')).toBe(true);
     couper();
+    await s.press('Commandes');
     await s.press('En route');
     await s.settle();
     await s.press('Commandes');

@@ -213,9 +213,13 @@ export const Linking = {
 export const Platform = { OS: 'android' as const, select: <T,>(o: { android?: T; default?: T }): T | undefined => o.android ?? o.default };
 export const Dimensions = { get: () => ({ width: 360, height: 640, scale: 2, fontScale: 1 }) };
 /** A 1GB Android in portrait — the device the whole app is designed for. It is
- *  a NUMBER a component may branch on, never a claim about how anything looks. */
+ *  a NUMBER a component may branch on, never a claim about how anything looks.
+ *  `fenetre.largeur` lets a walk mount the SAME screen at a laptop's width, so
+ *  a layout branch on width (the supplier page's side menu) is driven too; a
+ *  walk that changes it puts it back to 360 when it ends. */
+export const fenetre = { largeur: 360 };
 export const useWindowDimensions = (): { width: number; height: number; scale: number; fontScale: number } => ({
-  width: 360,
+  width: fenetre.largeur,
   height: 640,
   scale: 2,
   fontScale: 1,

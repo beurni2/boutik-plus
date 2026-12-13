@@ -28,7 +28,7 @@ const press = (scale: number, base: StyleProp<ViewStyle>) =>
   ({ pressed }: { pressed: boolean }) => [base, pressed && { transform: [{ scale }] }];
 
 // ── C42 IconSet ───────────────────────────────────────────────────────────────
-export type IconName = 'check' | 'plus' | 'chevronLeft' | 'camera' | 'retry' | 'alertTriangle' | 'tab.home' | 'tab.tag' | 'tab.box' | 'tab.franc';
+export type IconName = 'check' | 'plus' | 'chevronLeft' | 'camera' | 'retry' | 'alertTriangle' | 'tab.home' | 'tab.tag' | 'tab.box' | 'tab.franc' | 'tab.clock';
 export function Icon({ name, size, stroke, strokeWidth = 1.9 }: { name: IconName; size: number; stroke: string; strokeWidth?: number }) {
   const p = { fill: 'none' as const, stroke, strokeWidth, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
   return (
@@ -42,6 +42,7 @@ export function Icon({ name, size, stroke, strokeWidth = 1.9 }: { name: IconName
       {name === 'tab.home' && (<><Path d="M4 11l8-7 8 7" {...p} /><Path d="M6 9.5V20h12V9.5" {...p} /><Path d="M10 20v-6h4v6" {...p} /></>)}
       {name === 'tab.tag' && (<><Path d="M4 4h6.8l9.2 9.2-6.8 6.8L4 10.8V4z" {...p} /><Circle cx={8.6} cy={8.6} r={1.5} {...p} /></>)}
       {name === 'tab.box' && (<><Path d="M12 3l7.5 4.2v9.6L12 21l-7.5-4.2V7.2L12 3z" {...p} /><Path d="M4.5 7.2L12 11.5l7.5-4.3" {...p} /><Path d="M12 11.5V21" {...p} /></>)}
+      {name === 'tab.clock' && (<><Circle cx={12} cy={12} r={8.5} {...p} /><Path d="M12 7.5V12l3 2" {...p} /></>)}
       {name === 'tab.franc' && (<><Circle cx={12} cy={12} r={8.5} {...p} /><Path d="M10 16V8.5h4.5" {...p} /><Path d="M10 12.2h3.5" {...p} /></>)}
     </Svg>
   );

@@ -2106,12 +2106,6 @@
     "screenClass": "label"
   },
   {
-    "key": "fournisseur.onglet_produits",
-    "fr": "Mes produits",
-    "register": "neutral",
-    "screenClass": "label"
-  },
-  {
     "key": "fournisseur.produits_titre",
     "fr": "Mes produits",
     "register": "neutral",
@@ -2214,26 +2208,8 @@
     "screenClass": "label"
   },
   {
-    "key": "fournisseur.onglet_livrees",
-    "fr": "Livré",
-    "register": "neutral",
-    "screenClass": "label"
-  },
-  {
     "key": "fournisseur.deconnexion",
     "fr": "Me déconnecter",
-    "register": "neutral",
-    "screenClass": "label"
-  },
-  {
-    "key": "fournisseur.titre_en_route",
-    "fr": "En route",
-    "register": "neutral",
-    "screenClass": "label"
-  },
-  {
-    "key": "fournisseur.titre_livrees",
-    "fr": "Livré et terminé",
     "register": "neutral",
     "screenClass": "label"
   },
@@ -7450,5 +7426,221 @@
     "fr": "La remise n'a pas pu être débloquée.",
     "register": "neutral",
     "screenClass": "status"
+  },
+  {
+    "key": "fournisseur.nav_accueil",
+    "fr": "Accueil",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.nav_produits",
+    "fr": "Produits",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.nav_historique",
+    "fr": "Historique",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.nav_aide",
+    "fr": "Aide",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.accueil_titre",
+    "fr": "Bonjour.",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.accueil_sous_titre",
+    "fr": "Voici où en sont vos colis.",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "fournisseur.stat_a_accepter",
+    "fr": "À accepter",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.stat_a_preparer",
+    "fr": "À préparer",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.stat_a_remettre",
+    "fr": "À remettre",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.stat_retours",
+    "fr": "Retours",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.prochaines_actions",
+    "fr": "Vos prochaines actions",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.a_jour",
+    "fr": "Vous êtes à jour. Aucun colis ne demande votre action.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "fournisseur.voir_commandes",
+    "fr": "Voir mes commandes",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.ouvrir_colis",
+    "fr": "Ouvrir",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.segment_a_traiter",
+    "fr": "À traiter",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.historique_titre",
+    "fr": "Historique",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.chip_a_accepter",
+    "fr": "À accepter",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.chip_a_preparer",
+    "fr": "À préparer",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.chip_prete",
+    "fr": "Prêt",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.chip_en_route",
+    "fr": "En route",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.chip_en_retour",
+    "fr": "En retour",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.chip_livree",
+    "fr": "Livré",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.chip_retournee",
+    "fr": "Revenu",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.chip_refusee",
+    "fr": "Refusé",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.chip_annulee",
+    "fr": "Annulé",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.chip_ramassage_refuse",
+    "fr": "Pas pris par le coursier",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.chip_perdue",
+    "fr": "Perdu",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.aide_titre",
+    "fr": "Besoin d'aide ?",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.aide_1",
+    "fr": "Un client a payé ? Touchez « Accepter la commande ». Si vous ne pouvez pas la fournir, touchez « Je ne peux pas fournir ».",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "fournisseur.aide_2",
+    "fr": "Préparez le colis dans un emballage simple. Puis envoyez une photo du colis prêt.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "fournisseur.aide_3",
+    "fr": "Le coursier arrive : tapez son code. Remettez le colis seulement si le code est confirmé.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "fournisseur.aide_4",
+    "fr": "Un colis revient : tapez le code de retour du coursier avant de le reprendre.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "fournisseur.aide_5",
+    "fr": "Une question ? Parlez à l'équipe Boutik+ qui vous a donné votre code.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "fournisseur.aide_retour",
+    "fr": "Revenir à mes commandes",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.marque",
+    "fr": "Boutik+",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.ouvrir_de",
+    "fr": "Ouvrir : {nom}",
+    "register": "neutral",
+    "screenClass": "label"
   }
 ]

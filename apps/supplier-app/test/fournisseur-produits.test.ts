@@ -71,7 +71,7 @@ describe('every state is a NAMED honest state, and its key exists in the catalog
     for (const k of [
       'fournisseur.produits_titre', 'fournisseur.produits_intro', 'fournisseur.produits_en_ligne',
       'fournisseur.produits_actualiser', 'fournisseur.produit_stock',
-      'fournisseur.onglet_commandes', 'fournisseur.onglet_produits',
+      'fournisseur.onglet_commandes', 'fournisseur.nav_produits',
     ]) {
       expect(keys.has(k), `missing key: ${k}`).toBe(true);
     }

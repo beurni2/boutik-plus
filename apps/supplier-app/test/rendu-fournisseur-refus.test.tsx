@@ -104,7 +104,7 @@ describe('REMBOURSEMENT-2 — the supplier refuses a paid order he cannot supply
     expect(screen.canPress('Accepter la commande'), 'the refused order still asks to be accepted').toBe(false);
     expect(screen.shows('Rien à préparer')).toBe(true);
     // …and the archive tells him what he did.
-    await screen.press('Livré');
+    await screen.press('Historique');
     await screen.settle();
     expect(screen.shows('Vous avez refusé cette commande'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.canPress('Je ne peux pas fournir')).toBe(false);
