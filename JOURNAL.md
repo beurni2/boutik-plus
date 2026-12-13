@@ -3,6 +3,35 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-13 · The fresh start is over: the erase door, its run and its driver are removed
+
+**Why.** The fresh start ended 2026-12-13 00:14 UTC. Boutik+ was clean at the 2026-12-11 count: 50 offer objects and 1 paid-order book held nothing. The one file left in the photo bucket is the nightly bin report, not a photo. His card « Yes, remove them » (2026-12-13 16:25 UTC): take the door and its run out of all four apps, then merge and release with his taps.
+
+**What changed.**
+- Removed:
+  - the offer Worker's door `POST /ops/remise-a-zero` and the internal path in the offer and paid-order books;
+  - `offer-service/worker/remise-a-zero.ts`;
+  - the photo Worker's door (empty and count photos) and its key check;
+  - the `cursor` field the door added to the photo store's list shape;
+  - both tests, the workflow and the driver.
+- Every reverted file is byte for byte what it was at 240f736, before the door.
+- New tests `test/remise-a-zero-retiree.e2e.test.ts` in offer-service and media-service, against the real bundles. The old one-run key is still set.
+  - Offer: every action at the old address answers exactly what an address that never existed answers. This holds with every key the Worker knows: founder, supplier write, supply read and restore. Both books, asked directly at the path the door used inside them, answer like a path that never existed. The offer and the supplier stay.
+  - Photos: empty, count, and count with a page mark all answer like an address that never existed, with every key (write, removal, restore). The photo stays.
+  - The workflow and driver are gone.
+
+**Evidence.**
+- Red first: on the door code the old key opened both doors. After the removal the tests pass, 2/2 each.
+- Suites: offer-service 101 files, 959 tests, and media-service 36 files, 411 tests, all green (run fresh). Typecheck and gate board green.
+- The ONE fresh-context verifier (four repos, read only) found no blocker and nothing of the door left. Its points were handled once and never re-inspected:
+  - keys were missing from the sweep;
+  - a photo check sent a shape the old door never took, now « count with a page mark »;
+  - a check of an inside path the photo service never had was removed as always true.
+
+**Still open.** Merge, then the offer and photo deploys from main (his taps). The one-run key was taken off both Workers at the end of every run.
+
+---
+
 ## 2026-12-11 · The fresh start: the shared driver's count can ask each marked object what it holds (no Boutik+ change to run)
 
 **Why.** In the other three apps Cloudflare's object list kept marking emptied objects as holding data for many hours, so his card « Yes, check inside them » (2026-12-11 17:04 UTC) added a read-only count to their doors. The count run 16:00 UTC already showed Boutik+ clean: offer 49 objects with none marked, fulfilment 1 with none marked. The one file left in the photo store is the nightly bin sweep's report (written 03:17 UTC), not a photo.
