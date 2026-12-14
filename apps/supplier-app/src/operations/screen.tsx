@@ -6,10 +6,11 @@ import { P } from '../ui/v2/palette';
 import { role } from '../ui/v2/styles';
 import { t } from '../i18n';
 import { BtnGhost, Card } from '../v2/components';
-import { Btn, Chip, Field, Meta, Notice, PageHead, Panel, SectionTitle } from '../ui/r2/kit';
-import { LAYOUT, R, SP, TY, ty } from '../ui/r2/tokens';
+import { Btn, Field, Meta, Notice, PageHead, Panel, SectionTitle } from '../ui/r2/kit';
+import { LAYOUT, SP } from '../ui/r2/tokens';
 import { ZoneFournisseurs, type PageFournisseurs, type RaisonEffacer } from './fournisseurs';
 import type { PageRevendeuses, RecupUi } from './revendeuses';
+import type { Lectures, OngletParametres, ServiceLu, Verdict } from './parametres';
 import {
   clearStoredClePhotos,
   clearStoredOpsKey,
@@ -65,8 +66,9 @@ import { mintCommandId } from '../offline/commandId';
 const sectionFonds = (): Promise<typeof import('../fonds/zone')> => import('../fonds/zone');
 const sectionColisPerdu = (): Promise<typeof import('../colis-perdu/section')> => import('../colis-perdu/section');
 const sectionCoursiers = (): Promise<typeof import('../coursiers/zone')> => import('../coursiers/zone');
-/** BOUTIK-R2 phase 4b — the Revendeuses desk is drawn only once he opens it. */
-const sectionRevendeuses = (): Promise<typeof import('./revendeuses')> => import('./revendeuses');
+/** BOUTIK-R2 phases 4b and 4c — Revendeuses and Paramètres are drawn only once
+ *  he opens one of them, both from ONE file (`bureau-shop.ts` says why). */
+const sectionBureauShop = (): Promise<typeof import('./bureau-shop')> => import('./bureau-shop');
 /** The alerts already seen come only when he asks for them. */
 const sectionAlertesVues = (): Promise<typeof import('../alertes/historique')> => import('../alertes/historique');
 
@@ -177,9 +179,9 @@ const REFRESH_EVERY_MS = 60_000;
  */
 
 /** BOUTIK-R2 phase 2 — the zone is chosen by the console's menu now (the
- *  frame maps Fournisseurs, Revendeuses, Livraisons, Finances › Fonds and
- *  Incidents here). « incidents » shows the alerts block alone. */
-export type ZoneConsole = 'revendeuses' | 'fournisseurs' | 'fonds' | 'coursiers' | 'incidents';
+ *  frame maps Fournisseurs, Revendeuses, Livraisons, Finances › Fonds,
+ *  Incidents and Paramètres here). « incidents » shows the alerts block alone. */
+export type ZoneConsole = 'revendeuses' | 'fournisseurs' | 'fonds' | 'coursiers' | 'incidents' | 'parametres';
 
 /** The page's own name is the destination he chose in the menu. */
 const TITRE_ZONE: Readonly<Record<ZoneConsole, string>> = {
@@ -188,6 +190,7 @@ const TITRE_ZONE: Readonly<Record<ZoneConsole, string>> = {
   fonds: 'console.zone_fonds',
   coursiers: 'console.zone_livraisons',
   incidents: 'console.nav_incidents',
+  parametres: 'console.nav_parametres',
 };
 
 /** COMPTE-CLIENTE-2 — « Aider une cliente », nothing on its way. */
@@ -195,6 +198,9 @@ const RECUP_IDLE: RecupUi = { busy: false, echec: null, nouveau: null };
 
 /** BOUTIK-R2 phase 4b — he lands on the accounts, the pack's root page. */
 const PAGE_REV_DEPART: PageRevendeuses = { onglet: 'comptes', compte: null };
+
+/** BOUTIK-R2 phase 4c — no service read yet, on any key. */
+const LECTURES_VIDES: Lectures = {};
 
 export function SOperations({ zone, opsKey, onKeySaved, onKeyCleared }: {
   zone: ZoneConsole;
@@ -409,7 +415,7 @@ function SBoard({ zone, service, opsKey, onBadKeyReset }: {
   const [aEffacer, setAEffacer] = useState<string | null>(null);
   /** CATALOGUE-PAGES-1 (verifier MAJOR 2) — the unfinished product walks, kept by the device. */
   const [inacheves, setInacheves] = useState<readonly Inacheve[]>(() => produitsInacheves());
-  /** CLE-FONDATEUR-1 — the photo key, typed here; the erase needs it to arm. */
+  /** CLE-FONDATEUR-1 — the photo key (typed in Paramètres); the erase needs it to arm. */
   const [clePhotos, setClePhotos] = useState<string | null>(() => readStoredClePhotos());
   /** F-68 — photographs an erase could not destroy: counted, kept by the
    *  device (`supply/media.ts`), retried — shared with Produits' deletes. */
@@ -597,7 +603,8 @@ function SBoard({ zone, service, opsKey, onBadKeyReset }: {
   return (
     <PageBureau
       titre={t(TITRE_ZONE[zone])}
-      outil={view.kind === 'board' || view.kind === 'empty'
+      // Paramètres has no list to refresh; its tab « État des services » has its own act.
+      outil={zone !== 'parametres' && (view.kind === 'board' || view.kind === 'empty')
         ? <Btn kind="quiet" icon="retry" label={t('operations.actualiser')} onPress={() => { void load(); }} />
         : undefined}
     >
@@ -696,18 +703,6 @@ function SBoard({ zone, service, opsKey, onBadKeyReset }: {
             onReessayerPhotos={() => { void reessayerPhotos(); }}
           />
         )}
-        {/* His switch and his photo key stay under the list until Paramètres
-            has its own page (phase 4b). */}
-        {zone === 'fournisseurs' && pageF === null && service !== null && (
-          <SLimiteProvisoire service={service} opsKey={opsKey} onCleRefusee={() => setRead({ kind: 'bad_key' })} />
-        )}
-        {zone === 'fournisseurs' && pageF === null && (
-          <SClePhotos
-            cle={clePhotos}
-            onEnregistree={(k) => { storeClePhotos(k); setClePhotos(k); }}
-            onOubliee={() => { clearStoredClePhotos(); setClePhotos(null); }}
-          />
-        )}
 
         {/* ── BC-1c — Livraisons: buyer contact from the Shop+ side, behind its
                OWN key (value C — one console, two doors, two Workers).
@@ -747,16 +742,34 @@ function SBoard({ zone, service, opsKey, onBadKeyReset }: {
           </SectionPlusTard>
         )}
 
-        <SLivraisons zone={zone} />
+        {/* BOUTIK-R2 phase 4c — Paramètres is drawn there too: it shares key C
+            and the live codes with Revendeuses, and borrows from the board
+            its service, the operator key and the photo key. */}
+        <SLivraisons
+          zone={zone}
+          service={service}
+          opsKey={opsKey}
+          clePhotos={clePhotos}
+          onClePhotos={(k) => {
+            if (k === null) clearStoredClePhotos();
+            else storeClePhotos(k);
+            setClePhotos(k);
+          }}
+          onOpsRefusee={() => setRead({ kind: 'bad_key' })}
+          onOublierOps={onBadKeyReset}
+        />
 
         {/* F-70 — HIS OPERATOR KEY, SAID AND REMOVABLE, at the foot of every
             zone: what it is, where it is kept, and the one act that removes it
-            from this device (a borrowed or shared browser must not keep it). */}
-        <View style={{ marginTop: SP.x8, gap: SP.x2, alignItems: 'flex-start' }}>
-          <SectionTitle>{t('operations.cle_libelle')}</SectionTitle>
-          <Meta>{t('operations.cle_reste_ici')}</Meta>
-          <Btn kind="quiet" label={t('console.oublier_cle')} onPress={onBadKeyReset} />
-        </View>
+            from this device (a borrowed or shared browser must not keep it).
+            Paramètres says it on its own row, with the four others. */}
+        {zone !== 'parametres' && (
+          <View style={{ marginTop: SP.x8, gap: SP.x2, alignItems: 'flex-start' }}>
+            <SectionTitle>{t('operations.cle_libelle')}</SectionTitle>
+            <Meta>{t('operations.cle_reste_ici')}</Meta>
+            <Btn kind="quiet" label={t('console.oublier_cle')} onPress={onBadKeyReset} />
+          </View>
+        )}
       </View>
     </PageBureau>
   );
@@ -772,7 +785,15 @@ function SBoard({ zone, service, opsKey, onBadKeyReset }: {
  * and its own re-entry — never an escalation of the BOARD's door, because the
  * two keys are different credentials on different Workers.
  */
-function SLivraisons({ zone }: { zone: ZoneConsole }) {
+function SLivraisons({ zone, service, opsKey, clePhotos, onClePhotos, onOpsRefusee, onOublierOps }: {
+  zone: ZoneConsole;
+  service: OperationsServicePort | null;
+  opsKey: string;
+  clePhotos: string | null;
+  onClePhotos: (cle: string | null) => void;
+  onOpsRefusee: () => void;
+  onOublierOps: () => void;
+}) {
   const [cleC, setCleC] = useState<string | null>(() => readStoredCleC());
   // What he has typed at key C's door: kept here, so a room change hides
   // the field, never what is in it.
@@ -793,6 +814,22 @@ function SLivraisons({ zone }: { zone: ZoneConsole }) {
         the component that survives a room change, so walking to Livraisons
         and back returns him where he was. ── */
   const [pageRev, setPageRev] = useState<PageRevendeuses>(PAGE_REV_DEPART);
+  /** BOUTIK-R2 phase 4c — Paramètres' open tab, and each service's last
+   *  read on this device: kept here, so a room change keeps them too. */
+  const [ongletParam, setOngletParam] = useState<OngletParametres>('acces');
+  const [lectures, setLectures] = useState<Lectures>(LECTURES_VIDES);
+  /** Only the newest read of a service writes its line. */
+  const lectureSeq = useRef<Record<ServiceLu, number>>({ boutik: 0, shop: 0, sera: 0, fonds: 0 });
+  const lire = (s: ServiceLu, cle: string, lecteur: () => Promise<Verdict>): void => {
+    lectureSeq.current[s] += 1;
+    const mine = lectureSeq.current[s];
+    setLectures((l) => ({ ...l, [s]: { kind: 'encours', cle } }));
+    void lecteur()
+      .catch((): Verdict => 'rien')
+      .then((v) => {
+        if (mine === lectureSeq.current[s]) setLectures((l) => ({ ...l, [s]: { kind: v, cle, at: Date.now() } }));
+      });
+  };
 
   /* ── RESELLER-ACCOUNTS-1c — the roster + the suivi, same key C ── */
   const comptes = useMemo<ComptesServicePort | null>(() => resolveComptesService(), []);
@@ -893,7 +930,7 @@ function SLivraisons({ zone }: { zone: ZoneConsole }) {
   // the component itself STAYS MOUNTED (returning null keeps hooks and state):
   // key C, the four reads, and above all a live one-time access code must
   // survive the founder walking to another zone and back.
-  if (zone !== 'revendeuses') return null;
+  if (zone !== 'revendeuses' && zone !== 'parametres') return null;
 
   const oublierCleC = (): void => {
     clearStoredCleC();
@@ -908,29 +945,72 @@ function SLivraisons({ zone }: { zone: ZoneConsole }) {
     setCleC(null);
   };
 
+  const porteC = {
+    cleC,
+    cleRefusee,
+    cleDraft,
+    onCleDraft: setCleDraft,
+    onCle: (v: string) => {
+      storeCleC(v);
+      setCleRefusee(false);
+      setCleC(v);
+      // every read is asked for HERE, not inferred from a state change
+      void loadComptes(v);
+      void loadSuivi(v);
+    },
+    onOublierCle: oublierCleC,
+  };
+
+  // BOUTIK-R2 phase 4c — Paramètres. Its drawing comes with the room (the same
+  // file as Revendeuses'); key C, the codes, her number, the tab and the last
+  // reads stay here.
+  if (zone === 'parametres') {
+    return (
+      <SectionPlusTard
+        charger={sectionBureauShop}
+        attente={<View style={{ marginTop: SP.x4 }}><Meta>{t('coursiers.chargement')}</Meta></View>}
+        titre={t('console.nav_parametres')}
+      >
+        {(m) => (
+          <m.ZoneParametres
+            {...porteC}
+            onglet={ongletParam}
+            onOnglet={setOngletParam}
+            service={service}
+            opsKey={opsKey}
+            onOpsRefusee={onOpsRefusee}
+            onOublierOps={onOublierOps}
+            clePhotos={clePhotos}
+            onClePhotos={onClePhotos}
+            comptes={comptes}
+            onCleRefusee={(k) => { if (readStoredCleC() === k) setCleRefusee(true); }}
+            comptesRead={comptesRead}
+            comptesUi={comptesUi}
+            onVu={() => setComptesUi(COMPTES_IDLE)}
+            recupUi={recupUi}
+            recupDraft={recupDraft}
+            onRecupDraft={setRecupDraft}
+            onCreerRecup={() => { if (cleC !== null) void creerRecup(recupDraft.trim(), cleC); }}
+            onRecupVu={() => setRecupUi(RECUP_IDLE)}
+            lectures={lectures}
+            onLire={lire}
+          />
+        )}
+      </SectionPlusTard>
+    );
+  }
+
   // BOUTIK-R2 phase 4b — the desk's drawing comes with the room; everything
   // it shows and every act it sends stays above, in this component.
   return (
     <SectionPlusTard
-      charger={sectionRevendeuses}
+      charger={sectionBureauShop}
       attente={<View style={{ marginTop: SP.x4 }}><Meta>{t('coursiers.chargement')}</Meta></View>}
       titre={t('console.zone_revendeuses')}
     >
       {(m) => (
         <m.ZoneRevendeuses
-          cleC={cleC}
-          cleRefusee={cleRefusee}
-          cleDraft={cleDraft}
-          onCleDraft={setCleDraft}
-          onCle={(v) => {
-            storeCleC(v);
-            setCleRefusee(false);
-            setCleC(v);
-            // every read is asked for HERE, not inferred from a state change
-            void loadComptes(v);
-            void loadSuivi(v);
-          }}
-          onOublierCle={oublierCleC}
+          {...porteC}
           page={pageRev}
           onPage={(pg) => {
             setPageRev(pg);
@@ -953,114 +1033,10 @@ function SLivraisons({ zone }: { zone: ZoneConsole }) {
             void loadSuivi(cleC);
           }}
           recupUi={recupUi}
-          recupDraft={recupDraft}
-          onRecupDraft={setRecupDraft}
-          onCreerRecup={() => { if (cleC !== null) void creerRecup(recupDraft.trim(), cleC); }}
           onRecupVu={() => setRecupUi(RECUP_IDLE)}
         />
       )}
     </SectionPlusTard>
-  );
-}
-
-/**
- * CLE-FONDATEUR-1 — « Clé des photos »: the media service's revoke credential,
- * typed once on this device — it is no longer built into the page (AUDIT-B+2
- * F-01). Same
- * shape as every other door on this console: what it is for, where it is kept,
- * one act — and, once kept, the way to forget it (F-70).
- */
-function SClePhotos({ cle, onEnregistree, onOubliee }: {
-  cle: string | null;
-  onEnregistree: (cle: string) => void;
-  onOubliee: () => void;
-}) {
-  const [draft, setDraft] = useState('');
-  return (
-    <Panel style={{ marginTop: SP.x4, gap: SP.x3 }}>
-      <SectionTitle>{t('operations.photos_titre')}</SectionTitle>
-      <Meta>{t('operations.photos_sens')}</Meta>
-      {cle === null ? (
-        <>
-          <Field label={t('operations.photos_titre')} value={draft} onChangeText={setDraft} />
-          <View style={{ alignItems: 'flex-start' }}>
-            <Btn
-              kind="secondary"
-              label={t('operations.photos_enregistrer')}
-              icon="check"
-              onPress={() => {
-                const v = draft.trim();
-                if (v === '') return;
-                setDraft('');
-                onEnregistree(v);
-              }}
-            />
-          </View>
-        </>
-      ) : (
-        <View style={{ gap: SP.x2, alignItems: 'flex-start' }}>
-          <Chip tone="success" label={t('operations.photos_enregistree')} />
-          <Btn kind="quiet" label={t('console.oublier_cle')} onPress={onOubliee} />
-        </View>
-      )}
-    </Panel>
-  );
-}
-
-/**
- * Founder choice 1 (batch 21) — HIS SWITCH: one open order at a time for the
- * suppliers he has not checked yet. The card says what the BOOK says (on or
- * off) with the one act that turns it the other way; a turn is shown only once
- * the book confirms it. A book that could not be read claims neither state and
- * offers no turn — only « Réessayer ».
- */
-function SLimiteProvisoire({ service, opsKey, onCleRefusee }: {
-  service: OperationsServicePort;
-  opsKey: string;
-  onCleRefusee: () => void;
-}) {
-  const [etat, setEtat] = useState<{ kind: 'lecture' } | { kind: 'echec' } | { kind: 'ok'; actif: boolean }>({ kind: 'lecture' });
-  const [envoi, setEnvoi] = useState(false);
-  const [rate, setRate] = useState(false);
-  const lire = async (): Promise<void> => {
-    setEtat({ kind: 'lecture' });
-    const r = await service.lireLimiteProvisoire(opsKey).catch(() => ({ ok: false, reason: 'unreachable' } as const));
-    if (!r.ok && r.reason === 'bad_key') return onCleRefusee();
-    setEtat(r.ok ? { kind: 'ok', actif: r.actif } : { kind: 'echec' });
-  };
-  useEffect(() => {
-    void lire();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  if (etat.kind === 'lecture') return null;
-  if (etat.kind === 'echec') {
-    return (
-      <View style={{ marginTop: SP.x4, gap: SP.x2, alignItems: 'flex-start' }}>
-        <Notice tone="warning">{t('operations.limite_lecture_echec')}</Notice>
-        <Btn kind="secondary" icon="retry" label={t('operations.reessayer')} onPress={() => { void lire(); }} />
-      </View>
-    );
-  }
-  const tourner = async (): Promise<void> => {
-    if (envoi) return;
-    setEnvoi(true);
-    setRate(false);
-    const r = await service.tournerLimiteProvisoire(opsKey, !etat.actif).catch(() => ({ ok: false, reason: 'unreachable' } as const));
-    setEnvoi(false);
-    if (!r.ok && r.reason === 'bad_key') return onCleRefusee();
-    if (r.ok) setEtat({ kind: 'ok', actif: r.actif });
-    else setRate(true);
-  };
-  return (
-    <Panel style={{ marginTop: SP.x4, gap: SP.x3 }}>
-      <Text style={ty(TY.denseStrong, R.ink)}>
-        {t('operations.limite_ligne').replace('{etat}', t(etat.actif ? 'operations.limite_actif' : 'operations.limite_inactif'))}
-      </Text>
-      <View style={{ alignItems: 'flex-start' }}>
-        <Btn kind="secondary" label={t(etat.actif ? 'operations.limite_desactiver' : 'operations.limite_activer')} onPress={() => { void tourner(); }} />
-      </View>
-      {rate ? <Text style={ty(TY.denseStrong, R.warningText)}>{t('operations.limite_echec')}</Text> : null}
-    </Panel>
   );
 }
 

@@ -22,10 +22,6 @@ export async function ongletVentes(screen: Screen): Promise<void> {
   await screen.press('Ventes');
 }
 
-export async function ongletClientes(screen: Screen): Promise<void> {
-  await screen.press('Aider une cliente');
-}
-
 /** Her row (on « Comptes » or « Ventes »), then her page. */
 export async function pageRevendeuse(screen: Screen, nom: string): Promise<void> {
   await screen.press(nom);

@@ -130,7 +130,7 @@ describe('BOUTIK-R2 phase 2 — on a phone: « Menu », then the destination', (
     await screen.press(CLE);
     expect(screen.canPress('Ouvrir avec cette clé'), 'he stands at the key door').toBe(true);
     await screen.press('Menu');
-    for (const d of ['Fournisseurs', 'Revendeuses', 'Livraisons', 'Incidents']) {
+    for (const d of ['Fournisseurs', 'Revendeuses', 'Livraisons', 'Incidents', 'Paramètres']) {
       expect(screen.canPress(d), `the operator room « ${d} » is in the menu now`).toBe(true);
     }
     expect(ouverts(screen), 'the key door stands in Fournisseurs').toEqual(['Fournisseurs']);
@@ -263,12 +263,16 @@ describe('BOUTIK-R2 phase 2 — wider screens: the destinations are always in vi
     wire([]);
     const screen = await demarrer();
     expect(screen.canPress('Menu')).toBe(false);
-    for (const d of ["Vue d'ensemble", 'Commandes', 'Catalogue', 'Fournisseurs', 'Revendeuses', 'Livraisons', 'Finances', 'Incidents']) {
+    for (const d of ["Vue d'ensemble", 'Commandes', 'Catalogue', 'Fournisseurs', 'Revendeuses', 'Livraisons', 'Finances', 'Incidents', 'Paramètres']) {
       expect(screen.canPress(d), `the rail carries « ${d} »`).toBe(true);
     }
     await screen.press('Incidents', 0);
     await attendre(screen, () => screen.shows('Colis perdu en route'), 'Incidents reached');
     expect(ouverts(screen)).toEqual(['Incidents']);
+    // BOUTIK-R2 phase 4c — the last room of Gestion, loaded when he opens it.
+    await screen.press('Paramètres', 0);
+    await attendre(screen, () => screen.shows('Accès et sécurité'), 'Paramètres reached');
+    expect(ouverts(screen)).toEqual(['Paramètres', 'Accès et sécurité']);
     screen.unmount();
   });
 });

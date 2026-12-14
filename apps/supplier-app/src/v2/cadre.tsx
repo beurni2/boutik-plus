@@ -12,11 +12,9 @@ import type { ZoneConsole } from '../operations/screen';
  * « go » on the redesign 2026-12-13). The pack groups the console in three:
  * Commerce (Vue d'ensemble, Commandes, Catalogue), Réseau (Fournisseurs,
  * Revendeuses, Livraisons) and Gestion (Finances, Incidents, Paramètres).
- * « Paramètres » arrives with its own page in phase 4; until then the key
- * lives where it lives today.
  *
- * Réseau and Incidents open the operator's desk, so they show only once its
- * door is open — the rule the old « Opérations » tab followed.
+ * Réseau, Incidents and Paramètres open the operator's desk, so they show
+ * only once its door is open — the rule the old « Opérations » tab followed.
  *
  * A laptop (1200 px and more) gets the side menu; a tablet (768 to 1199) a
  * narrow rail, each icon still with its word; a phone a header with « Menu ».
@@ -33,7 +31,7 @@ const BARRE_SYSTEME = Platform.OS === 'web' ? 0 : 54;
 export type Destination =
   | 'ensemble' | 'commandes' | 'catalogue'
   | 'fournisseurs' | 'revendeuses' | 'livraisons'
-  | 'finances' | 'incidents';
+  | 'finances' | 'incidents' | 'parametres';
 
 /**
  * The menu speaks in destinations; the app underneath still runs on its five
@@ -83,7 +81,12 @@ export function groupesConsole(operateur: boolean): readonly Groupe[] {
     titre: t('console.groupe_gestion'),
     liens: [
       { cle: 'finances', label: t('console.nav_finances'), icon: 'tab.franc' },
-      ...(operateur ? [{ cle: 'incidents' as const, label: t('console.nav_incidents'), icon: 'alertTriangle' as const }] : []),
+      ...(operateur
+        ? [
+            { cle: 'incidents' as const, label: t('console.nav_incidents'), icon: 'alertTriangle' as const },
+            { cle: 'parametres' as const, label: t('console.nav_parametres'), icon: 'key' as const },
+          ]
+        : []),
     ],
   };
   return operateur ? [commerce, reseau, gestion] : [commerce, gestion];

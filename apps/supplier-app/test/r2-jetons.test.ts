@@ -37,6 +37,10 @@ import { describe, expect, it } from 'vitest';
  *     parts they replace (section heads, state pills, the code card) were
  *     drawn inside the console screen itself, never in the old kit, so no old
  *     check retires.
+ *   · phase 4c (Paramètres): its four tabs — his five keys, « Aider une
+ *     cliente » (moved from Revendeuses), the provisional limit and the
+ *     services' last reads. The photo key and the limit left the console
+ *     screen, already on the tokens there; no old check retires.
  *
  * Bound: it says which tokens a file draws with. It does not say the page
  * looks right — that is his eyes on a real phone.
@@ -71,6 +75,7 @@ export const PARTIES_R2: readonly string[] = [
   'src/coursiers/coursier-absent.tsx',
   'src/operations/fournisseurs.tsx',
   'src/operations/revendeuses.tsx',
+  'src/operations/parametres.tsx',
 ];
 
 /** The old look's style modules: a moved part imports none of them. */

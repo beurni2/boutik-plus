@@ -16,9 +16,10 @@ import { comptesVue, suiviVue, type ActeCompte, type ComptesRead, type ComptesUi
  *
  * What used to be a chooser of three doors, then one long card per account
  * with every act on its row, is now:
- *   · three tabs — « Comptes », « Ventes », « Aider une cliente » — the same
- *     three choices, one shown at a time (CONSOLE-REV-1), landing on the
- *     accounts as the pack's root page;
+ *   · two tabs — « Comptes » and « Ventes », one shown at a time
+ *     (CONSOLE-REV-1), landing on the accounts as the pack's root page; the
+ *     third door, « Aider une cliente », lives in Paramètres since phase 4c
+ *     (pack F-80), on the same key C;
  *   · the accounts as a list: who, her state, when she signed up, and whether
  *     a code waits for her; one tap opens her page;
  *   · her own page: her state and number, her access with its acts — the two
@@ -30,10 +31,11 @@ import { comptesVue, suiviVue, type ActeCompte, type ComptesRead, type ComptesUi
  * live codes stay in `SLivraisons` (`operations/screen.tsx`), which stays
  * mounted across every room: leaving and coming back hides pixels, never
  * facts. The only state kept here is what he is typing and which question is
- * open.
+ * open. Paramètres (`parametres.tsx`) borrows the key's door, the two code
+ * cards and the question from here, so both desks say them the same way.
  */
 
-export type OngletRevendeuses = 'comptes' | 'ventes' | 'clientes';
+export type OngletRevendeuses = 'comptes' | 'ventes';
 
 /** Which tab, and whose page is open (null = the tab itself). */
 export interface PageRevendeuses {
@@ -68,10 +70,8 @@ export interface ZoneRevendeusesProps {
   onRetryComptes: () => void;
   suiviRead: SuiviRead;
   onRetrySuivi: () => void;
+  /** A buyer's code, created in Paramètres: its card rides above this desk too. */
   recupUi: RecupUi;
-  recupDraft: string;
-  onRecupDraft: (v: string) => void;
-  onCreerRecup: () => void;
   onRecupVu: () => void;
 }
 
@@ -103,24 +103,50 @@ function CodeAffiche({ titre, code, note, vu, onVu }: { titre: string; code: str
   );
 }
 
-export function ZoneRevendeuses(p: ZoneRevendeusesProps) {
+/**
+ * Key C's door, or its refusal — or null when the key is in and accepted.
+ * One key, one sentence: a refused key silences everything behind it, on
+ * either desk. « Ressaisir la clé » forgets it, so it waits, said, while a
+ * code is on screen or an act on key C is on its way (phase 4c review).
+ */
+export function porteShop(p: {
+  cleC: string | null;
+  cleRefusee: boolean;
+  cleDraft: string;
+  onCleDraft: (v: string) => void;
+  onCle: (cle: string) => void;
+  onOublierCle: () => void;
+  comptesUi: ComptesUi;
+  recupUi: RecupUi;
+}): ReactNode | null {
   if (p.cleC === null) return <PorteCleC draft={p.cleDraft} onDraft={p.onCleDraft} onCle={p.onCle} />;
-  if (p.cleRefusee) {
-    // One key, one sentence: a refused key silences everything behind it.
-    return (
-      <View style={{ marginTop: SP.x4, gap: SP.x3, alignItems: 'flex-start', maxWidth: LAYOUT.maxReading }}>
-        <Notice tone="warning">{t('livraisons.cle_refusee')}</Notice>
-        <Btn label={t('livraisons.cle_ressaisir')} icon="retry" onPress={p.onOublierCle} />
-      </View>
-    );
-  }
+  if (!p.cleRefusee) return null;
+  const attente = attenteOubliC(p);
+  return (
+    <View style={{ marginTop: SP.x4, gap: SP.x3, alignItems: 'flex-start', maxWidth: LAYOUT.maxReading }}>
+      <Notice tone="warning">{t('livraisons.cle_refusee')}</Notice>
+      {attente !== null
+        ? <Meta>{attente}</Meta>
+        : <Btn label={t('livraisons.cle_ressaisir')} icon="retry" onPress={p.onOublierCle} />}
+    </View>
+  );
+}
 
-  const comptes = p.comptesRead.kind === 'ok' ? p.comptesRead.comptes : null;
-  // The live codes sit above whichever page is open: never lost to a tab or
-  // a « Retour », and every act on an account waits for « C'est noté ».
+/** Why forgetting key C must wait — a live code or an act on its way — or null. */
+export function attenteOubliC(p: { comptesUi: ComptesUi; recupUi: RecupUi }): string | null {
+  if (p.comptesUi.nouveau !== null || p.recupUi.nouveau !== null) return t('comptes.noter_dabord');
+  return p.comptesUi.busy !== null || p.recupUi.busy ? t('comptes.acte_encours') : null;
+}
+
+/**
+ * The live codes — a reseller's admission code and a buyer's way back — sit
+ * above whichever page is open, on both desks: never lost to a tab, a room or
+ * a « Retour », and every act on key C waits for « C'est noté ».
+ */
+export function CartesCodes(p: Pick<ZoneRevendeusesProps, 'comptesRead' | 'comptesUi' | 'onVu' | 'recupUi' | 'onRecupVu'>) {
   const nouveau = p.comptesUi.nouveau;
-  const titulaire = nouveau === null ? undefined : comptes?.find((c) => c.accountId === nouveau.accountId);
-  const cartes = (
+  const titulaire = nouveau === null || p.comptesRead.kind !== 'ok' ? undefined : p.comptesRead.comptes.find((c) => c.accountId === nouveau.accountId);
+  return (
     <>
       {nouveau !== null && (
         <CodeAffiche
@@ -142,17 +168,24 @@ export function ZoneRevendeuses(p: ZoneRevendeusesProps) {
       )}
     </>
   );
+}
 
+export function ZoneRevendeuses(p: ZoneRevendeusesProps) {
+  const porte = porteShop(p);
+  // The live codes stay above key C's door: a refusal never hides one.
+  if (porte !== null) return <><CartesCodes {...p} />{porte}</>;
+
+  const comptes = p.comptesRead.kind === 'ok' ? p.comptesRead.comptes : null;
+  const nouveau = p.comptesUi.nouveau;
   const { onglet, compte } = p.page;
   let corps: ReactNode;
   if (compte !== null) corps = <PageCompte key={compte} {...p} id={compte} />;
   else if (onglet === 'ventes') corps = <Ventes {...p} />;
-  else if (onglet === 'clientes') corps = <Clientes {...p} />;
   else corps = <ListeComptes {...p} />;
 
   return (
     <View style={{ marginTop: SP.x4, gap: SP.x4 }}>
-      {cartes}
+      <CartesCodes {...p} />
       {compte === null && (
         <Onglets
           items={[
@@ -164,7 +197,6 @@ export function ZoneRevendeuses(p: ZoneRevendeusesProps) {
               onPress: () => p.onPage({ onglet: 'comptes', compte: null }),
             },
             { cle: 'ventes', label: t('revendeuses.ventes'), actif: onglet === 'ventes', onPress: () => p.onPage({ onglet: 'ventes', compte: null }) },
-            { cle: 'clientes', label: t('revendeuses.onglet_clientes'), actif: onglet === 'clientes', onPress: () => p.onPage({ onglet: 'clientes', compte: null }) },
           ]}
         />
       )}
@@ -379,7 +411,7 @@ function PageCompte(p: ZoneRevendeusesProps & { id: string }) {
 }
 
 /** A question asked once, its cost said before the tap, and the way out beside it. */
-function Question({ texte, oui, onOui, onNon, sur, children }: {
+export function Question({ texte, oui, onOui, onNon, sur, children }: {
   texte: string;
   oui: string;
   onOui: () => void;
@@ -478,44 +510,6 @@ function Ventes(p: ZoneRevendeusesProps) {
             })}
           </View>
         </>
-      )}
-    </>
-  );
-}
-
-/* ──────────────── COMPTE-CLIENTE-2 — « Aider une cliente » (moves to Paramètres in 4c) ──────────────── */
-
-/**
- * A Shop+ buyer forgot her password, or someone else signed up with her
- * number: he types the NUMBER, the service mints a one-time code for the
- * account on it, and he gives it by calling THAT number. While the code is on
- * screen the form is hidden, the law of every one-time code on this console.
- */
-function Clientes(p: ZoneRevendeusesProps) {
-  const ui = p.recupUi;
-  return (
-    <>
-      <Meta>{t('clientes.sens')}</Meta>
-      {ui.nouveau === null && (
-        <Panel style={COLONNE}>
-          <Field label={t('clientes.champ')} value={p.recupDraft} onChangeText={p.onRecupDraft} />
-          {ui.echec !== null && (
-            <Text style={ALERTE}>
-              {t(ui.echec === 'no_account' ? 'clientes.aucun' : ui.echec === 'bad_phone' ? 'clientes.numero' : 'clientes.echec')}
-            </Text>
-          )}
-          {ui.busy ? (
-            <Meta>{t('clientes.creation')}</Meta>
-          ) : p.comptesUi.nouveau !== null ? (
-            <Meta>{t('comptes.noter_dabord')}</Meta>
-          ) : p.comptesUi.busy !== null ? (
-            <Meta>{t('comptes.acte_encours')}</Meta>
-          ) : (
-            <View style={{ alignItems: 'flex-start' }}>
-              <Btn label={t('clientes.creer')} icon="check" onPress={() => { if (p.recupDraft.trim() !== '') p.onCreerRecup(); }} />
-            </View>
-          )}
-        </Panel>
       )}
     </>
   );

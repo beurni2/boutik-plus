@@ -5208,12 +5208,6 @@
     "screenClass": "general"
   },
   {
-    "key": "operations.limite_echec",
-    "fr": "Le changement n'est pas passé. Réessayez.",
-    "register": "neutral",
-    "screenClass": "status"
-  },
-  {
     "key": "operations.limite_lecture_echec",
     "fr": "Impossible de lire ce réglage. Réessayez.",
     "register": "neutral",
@@ -5641,19 +5635,19 @@
   },
   {
     "key": "produits.supprimer_cle_photos",
-    "fr": "Pour supprimer ce produit et ses photos, enregistrez d'abord la clé des photos dans Fournisseurs.",
+    "fr": "Pour supprimer ce produit et ses photos, enregistrez d'abord la clé des photos dans Paramètres.",
     "register": "neutral",
     "screenClass": "status"
   },
   {
     "key": "photos.restantes_une",
-    "fr": "1 photo ou vidéo n'a pas pu être effacée. Vérifiez le réseau et la clé des photos dans Fournisseurs, puis réessayez.",
+    "fr": "1 photo ou vidéo n'a pas pu être effacée. Vérifiez le réseau et la clé des photos dans Paramètres, puis réessayez.",
     "register": "neutral",
     "screenClass": "status"
   },
   {
     "key": "photos.restantes_n",
-    "fr": "{n} photos ou vidéos n'ont pas pu être effacées. Vérifiez le réseau et la clé des photos dans Fournisseurs, puis réessayez.",
+    "fr": "{n} photos ou vidéos n'ont pas pu être effacées. Vérifiez le réseau et la clé des photos dans Paramètres, puis réessayez.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -5688,14 +5682,8 @@
     "screenClass": "label"
   },
   {
-    "key": "operations.photos_enregistree",
-    "fr": "Enregistrée sur cet appareil.",
-    "register": "neutral",
-    "screenClass": "status"
-  },
-  {
     "key": "operations.supprimer_def_cle_photos",
-    "fr": "Pour supprimer, enregistrez d'abord la clé des photos, sous la liste des fournisseurs.",
+    "fr": "Pour supprimer, enregistrez d'abord la clé des photos dans Paramètres.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -7850,6 +7838,156 @@
   {
     "key": "console.marque",
     "fr": "Boutik+",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "console.nav_parametres",
+    "fr": "Paramètres",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "parametres.onglet_acces",
+    "fr": "Accès et sécurité",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "parametres.onglet_limite",
+    "fr": "Limite provisoire",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "parametres.onglet_services",
+    "fr": "État des services",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "parametres.acces_sens",
+    "fr": "Chaque service a sa propre clé, gardée sur cet appareil. Une clé ne s’affiche jamais ici.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "parametres.gardee",
+    "fr": "Gardée sur cet appareil",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "parametres.absente",
+    "fr": "Pas sur cet appareil",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "parametres.ou",
+    "fr": "Tapez-la dans {lieu}.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "parametres.lieu_fonds",
+    "fr": "Finances, onglet Fonds",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "parametres.verifier",
+    "fr": "Vérifier cet accès",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "parametres.lu_ok",
+    "fr": "A répondu à {h} : clé acceptée.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "parametres.lu_cle",
+    "fr": "A répondu à {h} : clé refusée.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "parametres.lu_rien",
+    "fr": "Pas de réponse claire à {h}. Réessayez.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "parametres.photos_sans_lecture",
+    "fr": "Pas de vérification possible : le service des photos n’a qu’une porte, et elle efface.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "parametres.pas_relie",
+    "fr": "Pas relié dans cette version.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "parametres.limite_apres",
+    "fr": "Après ce changement, ce réglage sera {etat}.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "parametres.limite_incertain",
+    "fr": "Pas de réponse claire : le changement est peut-être passé. Voici le réglage lu à l’instant.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "parametres.confirmer",
+    "fr": "Confirmer ce changement",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "parametres.services_sens",
+    "fr": "La dernière vérification de chaque service faite depuis cet appareil, avec son heure. Rien n’est deviné.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "parametres.actualiser",
+    "fr": "Actualiser les lectures",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "parametres.pas_lu",
+    "fr": "Pas encore vérifié ici",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "parametres.shop",
+    "fr": "Shop+",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "parametres.sera",
+    "fr": "Séra",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "clientes.question",
+    "fr": "Créer un code pour le {tel} ?",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "clientes.oui",
+    "fr": "Oui, créer le code",
     "register": "neutral",
     "screenClass": "label"
   }
