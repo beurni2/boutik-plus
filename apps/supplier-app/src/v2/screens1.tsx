@@ -6,25 +6,20 @@
  * Commandes, Fiche produit and Détail commande are gone — the console's real
  * home and real paid-order book replaced them and nothing routed to them.
  */
-import { useState } from 'react';
-import { Image, Pressable, ScrollView, Text, View } from 'react-native';
-import { P } from '../ui/v2/palette';
-import { GEO } from '../ui/v2/tokens';
-import { SCROLL, TNUM, role } from '../ui/v2/styles';
+import { useRef, useState } from 'react';
+import { Image, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { LAYOUT, R, RAD, SP, TY, ty } from '../ui/r2/tokens';
+import { Btn, Chip, Field, Meta, Notice, PageHead, Panel } from '../ui/r2/kit';
 import { formatF } from './money';
 import type { A } from './machine';
 import type { SupplierOfferRow } from '../supply/service';
 import { t as tr } from '../i18n';
 import { FicheVideo } from './fiche-video';
 import { dateCourte, fenetreVente, galleryPhotos, lireQuantite, phraseCachee, photoSlot, stockEtat, type GalleryPhoto, type HiddenReason } from '../supply/produits-view';
-import {
-  Banner, BtnGhost, BtnSoft, C07BtnPrimary, Card, HeaderStacked, Input, PageTitle,
-  OfferTile, PhotoViewer, SkeletonBoot,
-} from './components';
+import { PhotoViewer, SkeletonBoot } from './components';
+import { Ligne, PageRetour } from './formulaire-r2';
 
 type D = (a: A) => void;
-
-const scrollTabs = SCROLL.tabs;
 
 // ── S01 ───────────────────────────────────────────────────────────────────────
 export const S01 = SkeletonBoot;
@@ -35,10 +30,10 @@ export const S01 = SkeletonBoot;
  *
  * IT NO LONGER READS `st.products` / `st.porder`. Those held the demo board's
  * fixture (deleted, LISTER-VRAI-1) and this screen has NO BINDING to them — option (b),
- * and it is what makes a mock unable to reach a tile. The rows are handed down
+ * and it is what makes a mock unable to reach a row. The rows are handed down
  * by `SProduitsReal`, which owns the read.
  *
- * WHAT THE TILE DROPPED, and why — every one had NO REAL SOURCE:
+ * WHAT THE ROW LEAVES OUT, and why — every one had NO REAL SOURCE:
  *   · `glyph` / `bg` — demo decoration. A decorative glyph sitting where
  *     evidence belongs is the same lie as a fake count, so a photograph-less
  *     offer says « Sans photo » instead.
@@ -47,12 +42,13 @@ export const S01 = SkeletonBoot;
  *     wire: a dead switch that lies.
  *   · `mod` — `moderationState` exists but authoring self-approves, so the badge
  *     would always be absent. It returns when moderation is real.
- * `sizes` renders `variantsNote` VERBATIM — his typed words, never reformatted
- * into the board's « S · M · L » style.
+ * The variants line renders `variantsNote` VERBATIM — his typed words, never
+ * reformatted into the board's « S · M · L » style.
  *
- * TILES ARE NOT TAPPABLE THIS SLICE. There is no fiche for a real offer and
- * `st.products` holds no entry for one, so a tap would land on the id-miss
- * guard. A dead tap is worse than no tap; the detail screen is its own slice.
+ * BOUTIK-R2 phase 2b (pack F-06): one ROW per product, in the pack's reading
+ * order — photo, name, supplier, category, base price and commission, stock,
+ * then whether Shop+ shows it. The big photo and the clip live on the
+ * product's own page, one tap away.
  */
 export function S03Produits({ rows, mediaBase, d, header, onOpen, filtre, attribution }: {
   rows: readonly SupplierOfferRow[];
@@ -61,9 +57,8 @@ export function S03Produits({ rows, mediaBase, d, header, onOpen, filtre, attrib
   header?: boolean;
   /** Opens the offer's fiche (founder device ruling 2026-07-26). */
   onOpen?: ((r: SupplierOfferRow) => void) | undefined;
-  /** PRODUITS-PAR-FOURNISSEUR — the supplier chip row, composed by the wrapper
-   *  (it owns the roster and the ops key). Absent ⇒ nothing renders, and this
-   *  screen is byte-identical to what it was. */
+  /** PRODUITS-PAR-FOURNISSEUR — the supplier choice row, composed by the wrapper
+   *  (it owns the roster and the ops key). Absent ⇒ nothing renders. */
   filtre?: React.ReactNode;
   /**
    * WHOSE product each row is, positionally aligned with `rows`. Present ONLY
@@ -73,54 +68,109 @@ export function S03Produits({ rows, mediaBase, d, header, onOpen, filtre, attrib
    */
   attribution?: readonly string[];
 }) {
+  const { width } = useWindowDimensions();
+  const large = width >= LAYOUT.breakpointDesktop;
   const live = rows.filter((r) => r.hiddenReason === undefined).length;
-  // ONE COLUMN, LARGE CARDS (founder device ruling 2026-07-26: « make it more
-  // bigger so I can see clearly the photo and the description »). The two-up
-  // grid put a 12MP photograph in 154 points; judging a product photo is the
-  // whole job of this screen.
-  // THE CARDS SHARE THE PHOTO COLUMN CAP (founder 2026-07-27: the produits
-  // photos were still the old big ones - the photo IS the card's top, so the
-  // card column centers at the same cap the fiche uses; inert on phones).
   const body = (
-    <View style={{ marginTop: 14, gap: GEO.gap.grid, width: '100%', maxWidth: PHOTO_COLUMN_MAX, alignSelf: 'center' }}>
+    <View style={{ gap: SP.x3 }}>
       {rows.map((r, i) => (
-        <View key={r.offerId}>
-          {attribution?.[i] !== undefined && (
-            <Text style={[role({ f: 'IS', w: 700, s: 11.5 }, P.sub), { marginBottom: 5 }]} numberOfLines={1}>
-              {attribution[i]}
-            </Text>
-          )}
-          <OfferTile
-            name={r.name}
-            {...(r.videoRef === undefined || r.videoRef === '' || mediaBase === null
-              ? {}
-              : { clipUri: `${mediaBase}/${r.videoRef}` })}
-            priceF={formatF(r.basePrice)}
-            stock={r.available}
-            variants={r.variantsNote}
-            photo={photoSlot(r.assetRefs, mediaBase)}
-            hiddenNote={r.hiddenReason === undefined ? undefined : phraseEnClair(phraseCachee({ ...r, hiddenReason: r.hiddenReason as HiddenReason }, Date.now()))}
-            large
-            {...(onOpen === undefined ? {} : { onPress: () => onOpen(r) })}
-          />
-        </View>
+        <RangeeProduit
+          key={r.offerId}
+          row={r}
+          mediaBase={mediaBase}
+          fournisseur={attribution?.[i]}
+          {...(onOpen === undefined ? {} : { onPress: () => onOpen(r) })}
+        />
       ))}
     </View>
   );
   if (header !== true) return body;
   return (
-    <ScrollView contentContainerStyle={scrollTabs} showsVerticalScrollIndicator={false}>
-      <PageTitle>{tr('nav.tab_produits')}</PageTitle>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: large ? SP.x8 : SP.x4, gap: SP.x4 }} showsVerticalScrollIndicator={false}>
       {/* F-46 family: « photos sans prix incrusté » was a claim nothing checked. */}
-      <Text style={[role({ f: 'IS', w: 400, s: 13 }, P.sub), { marginTop: 4 }]}>
-        {tr('produits.en_ligne_n').replace('{n}', String(live))}
-      </Text>
+      <PageHead title={tr('nav.tab_produits')} sub={tr('produits.en_ligne_n').replace('{n}', String(live))} wide={large} />
       {filtre}
-      <View style={{ marginTop: 16 }}>
-        <BtnSoft label={tr('produits.lister')} icon="plus" onPress={() => d({ t: 'OPEN_WIZ' })} />
+      <View style={{ alignSelf: 'flex-start' }}>
+        <Btn label={tr('produits.lister')} icon="plus" onPress={() => d({ t: 'OPEN_WIZ' })} />
       </View>
       {body}
     </ScrollView>
+  );
+}
+
+/** The row's photo, at the pack's list size (docs/03: thumbnails 56 or 64). */
+const VIGNETTE = SP.x16;
+
+/**
+ * ONE REAL OFFER, as a row (PRODUITS-READ-1, redrawn for pack F-06).
+ *
+ * THE PHOTOGRAPH: `assetRefs[0]` is the heroSquare by construction (wire order,
+ * master excluded), decided by `photoSlot` — a photograph, an honest absence,
+ * or « we cannot fetch it ». A ref that 404s lands on the SAME designed state
+ * as one we cannot fetch at all: « Photo indisponible », never « Sans photo »,
+ * because he DID upload one.
+ *
+ * THE CLIP (VIDEO-PARTOUT, founder 2026-08-03: he must see at a glance which
+ * products carry one): a « Vidéo » tag, read through the SAME media base as
+ * the photograph — no base, no tag, exactly as no base gives no clip address.
+ */
+function RangeeProduit({ row, mediaBase, fournisseur, onPress }: {
+  row: SupplierOfferRow;
+  mediaBase: string | null;
+  fournisseur?: string | undefined;
+  onPress?: (() => void) | undefined;
+}) {
+  const [broken, setBroken] = useState(false);
+  const photo = photoSlot(row.assetRefs, mediaBase);
+  const aUneVideo = !(row.videoRef === undefined || row.videoRef === '' || mediaBase === null);
+  // Present ⇒ Shop+ is not showing this offer, and this is the sentence for why.
+  const cachee = row.hiddenReason === undefined ? undefined : phraseEnClair(phraseCachee({ ...row, hiddenReason: row.hiddenReason as HiddenReason }, Date.now()));
+  const peuDeStock = row.available <= 4;
+  const contenu = (
+    <>
+      {photo.kind === 'photo' && !broken ? (
+        <Image
+          source={{ uri: photo.uri }}
+          style={{ width: VIGNETTE, height: VIGNETTE, borderRadius: RAD.control, backgroundColor: R.canvas }}
+          // The WHOLE product, never cropped (pack doc 03: list thumbnails
+          // « contain »; founder 2026-07-27: « the frame is not making the
+          // product show entirely »), on the canvas when the shape differs.
+          resizeMode="contain"
+          onError={() => setBroken(true)}
+        />
+      ) : (
+        <View style={{ width: VIGNETTE, height: VIGNETTE, borderRadius: RAD.control, borderWidth: 1, borderColor: R.border, backgroundColor: R.canvas, alignItems: 'center', justifyContent: 'center', padding: SP.x1 }}>
+          <Text style={[ty(TY.meta, R.muted), { textAlign: 'center' }]} numberOfLines={3}>
+            {tr(photo.kind === 'photo' ? 'produits.photo_non_configure' : photo.message)}
+          </Text>
+        </View>
+      )}
+      <View style={{ flex: 1, gap: SP.x1 }}>
+        <Text style={ty(TY.bodyStrong, R.ink)} numberOfLines={2}>{row.name}</Text>
+        {fournisseur !== undefined && <Meta strong>{fournisseur}</Meta>}
+        <Meta>{row.variantsNote === undefined ? row.category : `${row.category} · ${row.variantsNote}`}</Meta>
+        <Text style={ty(TY.denseStrong, R.ink)}>
+          {`${formatF(row.basePrice)} · ${tr('publier.ligne_commission')} ${formatF(row.resellerCommission)}`}
+        </Text>
+        <Text style={ty(peuDeStock ? TY.metaStrong : TY.meta, peuDeStock ? R.warningText : R.muted)} numberOfLines={1}>
+          {tr('produits.stock_n').replace('{n}', String(row.available))}
+        </Text>
+        {(cachee === undefined || aUneVideo) && (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x2 }}>
+            {cachee === undefined && <Chip tone="success" label={tr('produits.tag_en_ligne')} />}
+            {aUneVideo && <Chip tone="neutral" label={tr('produits.tag_video')} />}
+          </View>
+        )}
+        {cachee !== undefined && <Text style={ty(TY.dense, R.warningText)}>{cachee}</Text>}
+      </View>
+    </>
+  );
+  const cadre = { flexDirection: 'row' as const, gap: SP.x3, alignItems: 'flex-start' as const };
+  if (onPress === undefined) return <Panel style={cadre}>{contenu}</Panel>;
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button">
+      {({ pressed }) => <Panel style={[cadre, pressed ? { backgroundColor: R.brandSoft } : null]}>{contenu}</Panel>}
+    </Pressable>
   );
 }
 
@@ -130,14 +180,18 @@ export function S03Produits({ rows, mediaBase, d, header, onOpen, filtre, attrib
  *
  * READS THE ROW HE TAPPED, nothing else — no service call, no machine state:
  * the list already holds every field the supplier list serves, so the fiche
- * cannot disagree with the tile that opened it. Photographs are the SHIPPED
+ * cannot disagree with the row that opened it. Photographs are the SHIPPED
  * refs in wire order, labelled by position (`galleryPhotos`, pure); tapping one
  * opens the full-screen viewer. A hidden offer states the ladder's own reason
- * here too — same sentence as the tile, same source.
+ * here too — same sentence as the row, same source.
+ *
+ * BOUTIK-R2 phase 2b (pack F-08): the page one step down from Produits, with
+ * « Retour », the photos, the facts, then each act under its own name.
  */
-/** The photo column's cap, shared by the fiche gallery AND the Produits
- * cards. Ruled upward twice by the founder's eye (2026-07-27): 430 « too
- * small » → 560 → « a little more bigger again » → 680. One word changes it. */
+/** The photo column's cap, shared by the fiche gallery AND its clip
+ * (`fiche-video.web.tsx`). Ruled upward twice by the founder's eye
+ * (2026-07-27): 430 « too small » → 560 → « a little more bigger again » →
+ * 680. One word changes it. */
 const PHOTO_COLUMN_MAX = 680;
 
 /** A catalog sentence with its date filled in (STOCK-VRAI-1 — the sale window). */
@@ -185,10 +239,16 @@ export function SOffreFiche({ row, mediaBase, onBack, onDelete, suppressionSansC
   // The delete walk: idle → confirm (the warning states what happens, in
   // words) → pending → failed (retryable). NEVER a one-tap destruction.
   const [del, setDel] = useState<'idle' | 'confirm' | 'pending' | 'failed' | 'reservee' | 'ouverte'>('idle');
+  // ONE TAP, ONE SEND (pack C15 « double tap submits once »): each state guard
+  // below reads the last render, so two taps in one frame would both pass it;
+  // these are set at once, and each button is disabled while its send runs.
+  const enVol = useRef({ del: false, stock: false, prolonger: false });
   const runDelete = async () => {
     if (onDelete === undefined || del === 'pending') return;
+    if (enVol.current.del) return;
+    enVol.current.del = true;
     setDel('pending');
-    const gone = await onDelete();
+    const gone = await onDelete().finally(() => { enVol.current.del = false; });
     if (gone === 'reservee') setDel('reservee');
     else if (gone === 'ouverte') setDel('ouverte');
     else if (!gone) setDel('failed');
@@ -217,9 +277,11 @@ export function SOffreFiche({ row, mediaBase, onBack, onDelete, suppressionSansC
       setSaisieInvalide(true);
       return;
     }
+    if (enVol.current.stock) return;
+    enVol.current.stock = true;
     setSaisieInvalide(false);
     setStock('pending');
-    const res = await onConfirmStock(n);
+    const res = await onConfirmStock(n).finally(() => { enVol.current.stock = false; });
     if (res === false) {
       setStock('failed');
       return;
@@ -235,9 +297,11 @@ export function SOffreFiche({ row, mediaBase, onBack, onDelete, suppressionSansC
   const [prolongeJusqu, setProlongeJusqu] = useState<string | null>(null);
   const runProlonger = async () => {
     if (onProlonger === undefined || prolonger === 'pending') return;
+    if (enVol.current.prolonger) return;
+    enVol.current.prolonger = true;
     setProlonger('pending');
     setProlongeJusqu(null);
-    const fin = await onProlonger();
+    const fin = await onProlonger().finally(() => { enVol.current.prolonger = false; });
     if (fin === false) {
       setProlonger('failed');
       return;
@@ -257,97 +321,77 @@ export function SOffreFiche({ row, mediaBase, onBack, onDelete, suppressionSansC
   // F-52: photographs he HAS but this build cannot fetch are « indisponible »,
   // never « Sans photo » — the tile's own decision (`photoSlot`), reused.
   const sansGalerie = photoSlot(row.assetRefs, mediaBase);
-  // TABS pad, not stacked: this screen lives INSIDE the Produits tab, so the
-  // dock overlays it — the 60px stacked pad hid the detail card's last rows
-  // behind the dock (founder report 2026-07-27); the 150 tabs pad clears it.
+  // The page's one principal act (pack F-08 « Confirmer le stock »), unless
+  // the product has no photo: then it is not on sale, and the Studio comes first.
+  const studioIci = photos.length === 0 && sansGalerie.kind === 'none' && onAjouterPhotos !== undefined;
   return (
-    <ScrollView contentContainerStyle={SCROLL.tabs} showsVerticalScrollIndicator={false}>
-      <HeaderStacked title={row.name} onBack={onBack} />
+    <PageRetour titre={row.name} onRetour={onBack}>
       {row.hiddenReason !== undefined && !(rangeeEnRetard && row.hiddenReason === 'offer_not_effective') && (
-        <View style={{ marginTop: 12 }}>
-          <Banner tone="warn">{phraseEnClair(phraseCachee({ ...row, hiddenReason: row.hiddenReason as HiddenReason }, Date.now()))}</Banner>
-        </View>
+        <Notice tone="warning">{phraseEnClair(phraseCachee({ ...row, hiddenReason: row.hiddenReason as HiddenReason }, Date.now()))}</Notice>
       )}
       <FicheVideo src={clipUri} poster={photos[0]?.uri} />
       {photos.length === 0 ? (
-        <>
-          <Text style={[role({ f: 'IS', w: 400, s: 13, lh: 1.55 }, P.sub), { marginTop: 14 }]}>
+        <View style={{ gap: SP.x3 }}>
+          <Text style={ty(TY.body, R.muted)}>
             {tr(sansGalerie.kind === 'unavailable' ? sansGalerie.message : 'produits.sans_photo')}
           </Text>
           {/* Only a TRUE absence offers the Studio: photographs he has but this
               build cannot fetch are not missing, and adding a second set would
               be refused by the attach anyway. */}
-          {sansGalerie.kind === 'none' && onAjouterPhotos !== undefined && (
-            <View style={{ marginTop: 12 }}>
-              <C07BtnPrimary label={tr('publier.ouvrir_studio')} icon="camera" onPress={onAjouterPhotos} />
+          {studioIci && onAjouterPhotos !== undefined && (
+            <View style={{ alignSelf: 'flex-start' }}>
+              <Btn label={tr('publier.ouvrir_studio')} icon="camera" onPress={onAjouterPhotos} />
             </View>
           )}
-        </>
+        </View>
       ) : (
         photos.map((ph) => (
-          <Pressable key={ph.uri} onPress={() => setViewing(ph)} accessibilityRole="button" style={{ marginTop: 14 }}>
-            {/* THE PHOTO CAP (founder rulings 2026-07-27, in order: the
-                screen-filling fiche photo on desktop, then — after a whole-app
-                430 frame — *"the whole webapp the way it was, was good and my
-                issue was the photo part only… keep this new way of displaying
-                the photos but making a little more bigger"*. So: the app is
-                full-width again and the PHOTO alone is capped, centered, at a
-                size above the 430 he judged too small. On a phone the cap is
-                inert — the screen is narrower than it. */}
+          <Pressable key={ph.uri} onPress={() => setViewing(ph)} accessibilityRole="button" style={{ gap: SP.x1 }}>
+            {/* THE PHOTO CAP (founder rulings 2026-07-27): the app stays full
+                width and the PHOTO alone is capped, centred, at a size above
+                the 430 he judged too small. On a phone the cap is inert — the
+                screen is narrower than it. */}
             <Image
               source={{ uri: ph.uri }}
-              style={{ width: '100%', maxWidth: PHOTO_COLUMN_MAX, alignSelf: 'center', aspectRatio: 1, borderRadius: GEO.r.iconTile }}
+              style={{ width: '100%', maxWidth: PHOTO_COLUMN_MAX, alignSelf: 'center', aspectRatio: 1, borderRadius: RAD.card }}
               resizeMode="cover"
             />
-            <Text style={[role({ f: 'IS', w: 400, s: 11.5 }, P.sub), { marginTop: 6, textAlign: 'center' }]}>{ph.label}</Text>
+            <Text style={[ty(TY.meta, R.muted), { textAlign: 'center' }]}>{ph.label}</Text>
           </Pressable>
         ))
       )}
-      <Card style={{ marginTop: 16 }}>
-        {([
-          [tr('publier.champ_categorie'), row.category],
-          [tr('publier.variantes_generique'), row.variantsNote ?? '—'],
-          [tr('publier.ligne_stock'), `${row.available}`],
-          [tr('publier.champ_prix'), formatF(row.basePrice)],
-          [tr('publier.ligne_commission'), formatF(row.resellerCommission)],
-        ] as const).map(([label, value]) => (
-          <View key={label} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5, gap: 12 }}>
-            <Text style={role({ f: 'IS', w: 400, s: 14 }, P.sub)}>{label}</Text>
-            <Text style={[role({ f: 'IS', w: 700, s: 14 }, P.ink), TNUM, { flexShrink: 1, textAlign: 'right' }]} numberOfLines={2}>{value}</Text>
-          </View>
-        ))}
-        {/* STOCK-JOURNAL-1 — when the count was last vouched for. A pre-slice
-            offer says « jamais confirmé » honestly; it is shown, not frozen. */}
-        <Text style={[role({ f: 'IS', w: 400, s: 12.5, lh: 1.5 }, P.sub), { marginTop: 6 }]}>
-          {etat.kind === 'jamais' ? tr(etat.message) : `${tr(etat.message)} ${etat.date}`}
-        </Text>
-        {/* STOCK-VRAI-1 (F-12) — the end of its year, said while it is live. */}
-        {fenetre?.kind === 'en_ligne' && (
-          <Text style={[role({ f: 'IS', w: 400, s: 12.5, lh: 1.5 }, P.sub), { marginTop: 2 }]}>
-            {tr('produits.en_ligne_jusqu').replace('{date}', fenetre.date)}
-          </Text>
-        )}
-      </Card>
+      <Panel>
+        <Ligne label={tr('publier.champ_categorie')} valeur={row.category} />
+        <Ligne label={tr('publier.variantes_generique')} valeur={row.variantsNote ?? '—'} />
+        <Ligne label={tr('publier.ligne_stock')} valeur={`${row.available}`} />
+        <Ligne label={tr('publier.champ_prix')} valeur={formatF(row.basePrice)} />
+        <Ligne label={tr('publier.ligne_commission')} valeur={formatF(row.resellerCommission)} />
+        <View style={{ marginTop: SP.x2, gap: SP.x1 }}>
+          {/* STOCK-JOURNAL-1 — when the count was last vouched for. A pre-slice
+              offer says « jamais confirmé » honestly; it is shown, not frozen. */}
+          <Meta>{etat.kind === 'jamais' ? tr(etat.message) : `${tr(etat.message)} ${etat.date}`}</Meta>
+          {/* STOCK-VRAI-1 (F-12) — the end of its year, said while it is live. */}
+          {fenetre?.kind === 'en_ligne' && (
+            <Meta>{tr('produits.en_ligne_jusqu').replace('{date}', fenetre.date)}</Meta>
+          )}
+        </View>
+      </Panel>
       {/* STOCK-JOURNAL-1 — « Confirmer le stock », the challenge capture: he
           types what he has, the service journals it and restarts the clock.
           A failed send keeps the act reachable — never a dead end. */}
       {onConfirmStock !== undefined && (
-        <View style={{ marginTop: 14 }}>
+        <View style={{ gap: SP.x3 }}>
           {/* The WAY BACK is said only where the act exists (verifier MAJOR):
               a supplier reads the cause above and no instruction he cannot
               follow — the button is the founder's, so is this sentence. */}
           {etat.kind === 'gele' && stock !== 'pending' && (
-            <Text style={[role({ f: 'IS', w: 400, s: 13, lh: 1.5 }, P.sub), { marginBottom: 10 }]}>
-              {tr('produits.stock_gele_action')}
-            </Text>
+            <Text style={ty(TY.dense, R.ink)}>{tr('produits.stock_gele_action')}</Text>
           )}
-          {stock === 'failed' && (
-            <Banner tone="warn" style={{ marginBottom: 10 }}>{tr('produits.stock_echec')}</Banner>
-          )}
+          {stock === 'failed' && <Notice tone="warning">{tr('produits.stock_echec')}</Notice>}
           {/* STOCK-VRAI-1 (F-03) — what the count did with the parcels waiting
               for the rider, said once after it, in his numbers. */}
           {stock === 'idle' && resultat !== null && resultat.compte !== null && resultat.enAttente !== null && resultat.enAttente > 0 && (
-            <Text style={[role({ f: 'IS', w: 400, s: 13, lh: 1.5 }, P.sub), { marginBottom: 10 }]}>
+            <Text style={ty(TY.dense, R.ink)}>
               {tr(resultat.enAttente === 1 ? 'produits.stock_resultat_un' : 'produits.stock_resultat_n')
                 .replace('{compte}', String(resultat.compte))
                 .replace('{n}', String(resultat.enAttente))
@@ -358,112 +402,100 @@ export function SOffreFiche({ row, mediaBase, onBack, onDelete, suppressionSansC
               paid floors the counter at 0 — and the paid parcels with no item
               are said, with the road that exists for them. */}
           {stock === 'idle' && resultat !== null && resultat.compte !== null && resultat.enAttente !== null && resultat.compte < resultat.enAttente && (
-            <Banner tone="warn" style={{ marginBottom: 10 }}>
+            <Notice tone="warning">
               {resultat.enAttente - resultat.compte === 1
                 ? tr('produits.stock_manque_un')
                 : tr('produits.stock_manque_n').replace('{m}', String(resultat.enAttente - resultat.compte))}
-            </Banner>
+            </Notice>
           )}
           {stock === 'idle' || stock === 'failed' ? (
-            <BtnSoft label={tr('produits.stock_confirmer')} onPress={ouvrirSaisie} />
+            <View style={{ alignSelf: 'flex-start' }}>
+              <Btn label={tr('produits.stock_confirmer')} kind={studioIci ? 'secondary' : 'primary'} onPress={ouvrirSaisie} />
+            </View>
           ) : (
-            <>
+            <Panel style={{ gap: SP.x3 }}>
               {/* STOCK-VRAI-1 (F-03) — the parcels already sold are on his
                   shelf; the question says to count them, and takes them off. */}
               {attente !== null && (
-                <Text style={[role({ f: 'IS', w: 400, s: 13, lh: 1.5 }, P.sub), { marginBottom: 10 }]}>
+                <Text style={ty(TY.dense, R.ink)}>
                   {attente === 0
                     ? tr('produits.stock_attente_zero')
                     : tr(attente === 1 ? 'produits.stock_attente_un' : 'produits.stock_attente_n').replace('{n}', String(attente))}
                 </Text>
               )}
               {/* No placeholder: a challenge that displays its own answer is a
-                  soft challenge (verifier note). The facts card above says the
+                  soft challenge (verifier note). The facts above say the
                   current count; the field asks what he actually has. */}
-              <Input
-                label={tr('produits.stock_combien')}
-                value={saisie}
-                onChangeText={setSaisie}
-                keyboardType="number-pad"
-              />
-              {saisieInvalide && (
-                <Banner tone="warn" style={{ marginTop: 10 }}>{tr('produits.stock_invalide')}</Banner>
-              )}
-              <View style={{ marginTop: 10 }}>
-                <BtnSoft
+              <Field label={tr('produits.stock_combien')} value={saisie} onChangeText={setSaisie} chiffres />
+              {saisieInvalide && <Notice tone="warning">{tr('produits.stock_invalide')}</Notice>}
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x3 }}>
+                <Btn
                   label={tr(stock === 'pending' ? 'produits.stock_envoi' : 'produits.stock_envoyer')}
+                  kind={studioIci ? 'secondary' : 'primary'}
+                  disabled={stock === 'pending'}
                   onPress={() => { void runConfirm(); }}
                 />
+                {stock !== 'pending' && (
+                  <Btn label={tr('produits.stock_annuler')} kind="quiet" onPress={() => { setSaisieInvalide(false); setStock('idle'); }} />
+                )}
               </View>
-              {stock !== 'pending' && (
-                <BtnGhost label={tr('produits.stock_annuler')} onPress={() => { setSaisieInvalide(false); setStock('idle'); }} style={{ marginTop: 10 }} />
-              )}
-            </>
+            </Panel>
           )}
         </View>
       )}
       {/* STOCK-VRAI-1 (F-12) — « Prolonger d'un an », his key alone. Where the
           year is over, the way back is said beside the act that takes it. */}
       {onProlonger !== undefined && (
-        <View style={{ marginTop: 14 }}>
+        <View style={{ gap: SP.x3 }}>
           {fenetre?.kind === 'finie' && prolonger !== 'pending' && !rangeeEnRetard && (
-            <Text style={[role({ f: 'IS', w: 400, s: 13, lh: 1.5 }, P.sub), { marginBottom: 10 }]}>
-              {tr('produits.prolonger_action')}
-            </Text>
+            <Text style={ty(TY.dense, R.ink)}>{tr('produits.prolonger_action')}</Text>
           )}
           {prolonger === 'idle' && prolongeJusqu !== null && (
-            <Text style={[role({ f: 'IS', w: 400, s: 13, lh: 1.5 }, P.sub), { marginBottom: 10 }]}>
-              {tr('produits.prolonger_fait').replace('{date}', dateCourte(prolongeJusqu))}
-            </Text>
+            <Notice tone="success" check>{tr('produits.prolonger_fait').replace('{date}', dateCourte(prolongeJusqu))}</Notice>
           )}
-          {prolonger === 'failed' && (
-            <Banner tone="warn" style={{ marginBottom: 10 }}>{tr('produits.prolonger_echec')}</Banner>
-          )}
-          <BtnSoft
-            label={tr(prolonger === 'pending' ? 'produits.prolonger_envoi' : 'produits.prolonger')}
-            onPress={() => { void runProlonger(); }}
-          />
+          {prolonger === 'failed' && <Notice tone="warning">{tr('produits.prolonger_echec')}</Notice>}
+          <View style={{ alignSelf: 'flex-start' }}>
+            <Btn
+              label={tr(prolonger === 'pending' ? 'produits.prolonger_envoi' : 'produits.prolonger')}
+              kind="secondary"
+              disabled={prolonger === 'pending'}
+              onPress={() => { void runProlonger(); }}
+            />
+          </View>
         </View>
       )}
       {/* OFFER-DELETE-1 — the refusal path as dignified as the purchase path:
           the action whispers below the facts, the warning says exactly what
           happens and where, and confirming takes a second deliberate tap. */}
       {onDelete !== undefined && (
-        <View style={{ marginTop: 18 }}>
-          {del === 'failed' && (
-            <Banner tone="warn" style={{ marginBottom: 10 }}>{tr('produits.supprimer_echec')}</Banner>
-          )}
-          {del === 'reservee' && (
-            <Banner tone="info" style={{ marginBottom: 10 }}>{tr('produits.supprimer_reservee')}</Banner>
-          )}
-          {del === 'ouverte' && (
-            <Banner tone="info" style={{ marginBottom: 10 }}>{tr('produits.supprimer_commande_ouverte')}</Banner>
-          )}
+        <View style={{ gap: SP.x3, marginTop: SP.x2 }}>
+          {del === 'failed' && <Notice tone="warning">{tr('produits.supprimer_echec')}</Notice>}
+          {del === 'reservee' && <Notice tone="info">{tr('produits.supprimer_reservee')}</Notice>}
+          {del === 'ouverte' && <Notice tone="info">{tr('produits.supprimer_commande_ouverte')}</Notice>}
           {del === 'idle' || del === 'failed' || del === 'reservee' || del === 'ouverte' ? (
-            <BtnGhost label={tr('produits.supprimer')} onPress={() => setDel('confirm')} />
+            <Btn label={tr('produits.supprimer')} kind="quiet" onPress={() => setDel('confirm')} />
           ) : (
-            <>
-              <Banner tone="warn">{tr('produits.supprimer_avert')}</Banner>
-              <View style={{ marginTop: 10 }}>
-                <BtnSoft
+            <Panel style={{ gap: SP.x3 }}>
+              <Notice tone="warning">{tr('produits.supprimer_avert')}</Notice>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x3 }}>
+                {del !== 'pending' && (
+                  <Btn label={tr('produits.supprimer_non')} kind="secondary" onPress={() => setDel('idle')} />
+                )}
+                <Btn
                   label={tr(del === 'pending' ? 'produits.supprimer_encours' : 'produits.supprimer_oui')}
-                  labelStyle={{ color: P.dangerFg }}
+                  kind="danger"
+                  disabled={del === 'pending'}
                   onPress={() => { void runDelete(); }}
                 />
               </View>
-              {del !== 'pending' && (
-                <BtnGhost label={tr('produits.supprimer_non')} onPress={() => setDel('idle')} style={{ marginTop: 10 }} />
-              )}
-            </>
+            </Panel>
           )}
         </View>
       )}
       {onDelete === undefined && suppressionSansClePhotos === true && (
-        <Text style={[role({ f: 'IS', w: 400, s: 12.5 }, P.sub), { marginTop: 18 }]}>
-          {tr('produits.supprimer_cle_photos')}
-        </Text>
+        <Meta>{tr('produits.supprimer_cle_photos')}</Meta>
       )}
       <PhotoViewer photo={viewing} onClose={() => setViewing(null)} />
-    </ScrollView>
+    </PageRetour>
   );
 }

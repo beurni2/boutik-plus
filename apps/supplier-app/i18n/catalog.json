@@ -5622,18 +5622,6 @@
     "screenClass": "label"
   },
   {
-    "key": "publier.etape_categorie",
-    "fr": "Catégorie",
-    "register": "neutral",
-    "screenClass": "label"
-  },
-  {
-    "key": "publier.etape_details",
-    "fr": "Détails & stock",
-    "register": "neutral",
-    "screenClass": "label"
-  },
-  {
     "key": "publier.ligne_stock",
     "fr": "Stock disponible",
     "register": "neutral",
@@ -5642,12 +5630,6 @@
   {
     "key": "publier.stock_unites",
     "fr": "{n} unités",
-    "register": "neutral",
-    "screenClass": "label"
-  },
-  {
-    "key": "publier.etape_prix",
-    "fr": "Prix & commission",
     "register": "neutral",
     "screenClass": "label"
   },
@@ -5730,8 +5712,56 @@
     "screenClass": "label"
   },
   {
+    "key": "publier.section_informations",
+    "fr": "Informations",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "publier.section_offre",
+    "fr": "Offre",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "publier.section_medias",
+    "fr": "Médias",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "publier.section_verification",
+    "fr": "Vérification",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "publier.modifier",
+    "fr": "Modifier",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "publier.etape_sur",
+    "fr": "Étape {n} sur {total}",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
     "key": "produits.en_ligne_n",
     "fr": "{n} en ligne",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "produits.tag_en_ligne",
+    "fr": "En ligne",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "produits.tag_video",
+    "fr": "Vidéo",
     "register": "neutral",
     "screenClass": "status"
   },

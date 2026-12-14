@@ -71,14 +71,15 @@ async function nommer(screen: Screen, nom: string): Promise<void> {
   await screen.settle();
 }
 
-describe('the name step warns while the name is typed', () => {
+describe('« Informations » warns while the name is typed', () => {
   it('a name shaped like a phone number shows the warning under the field; a plain name takes it away; « Continuer » stays pressable', async () => {
     storage({ 'boutik.operateur.cle': OPS });
     wire([roster]);
     const screen = await mountEcran(<WizardHost />);
     await screen.press('Siège auto');
-    await screen.press('Continuer');
-    expect(screen.shows('Détails & stock'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    // BOUTIK-R2 phase 2b: the name sits beside the category, in « Informations ».
+    expect(screen.shows(t('publier.section_informations')), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(t('publier.champ_nom')), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
 
     await nommer(screen, 'Calendrier 2026-2027');
     expect(screen.shows(PHRASE_NOM), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);

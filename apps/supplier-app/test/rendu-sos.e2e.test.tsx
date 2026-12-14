@@ -461,7 +461,6 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('SOS-DESK — a rider\'s SO
       await attendre(screen, () => screen.shows(TITRE), 'the rider\'s SOS on screen');
       // His road to the Studio, by the words on the screen (as `rendu-lister-publier.e2e`).
       await screen.press('Vendre un nouveau produit');
-      await screen.press('Continuer');
       await screen.type('Sac en raphia tressé', t('publier.champ_nom'));
       await screen.press('Continuer');
       await screen.type('12000', t('publier.champ_prix'));

@@ -149,24 +149,6 @@ export const C14 = {
   label: 'Vérifié',
 } as const;
 
-// ── C15 Stepper ──────────────────────────────────────────────────────────────
-export const C15 = {
-  row: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 10 },
-  btn: {
-    width: 52, height: 52, borderRadius: GEO.r.pill, borderWidth: 1, borderColor: P.borderCtl,
-    backgroundColor: P.surface, alignItems: 'center' as const, justifyContent: 'center' as const,
-  },
-  // Δ1 (PHASE0-DELTAS): render UA-leaked Arial → built IS600 per HANDOFF, ruling pending
-  glyph: { ...role({ f: 'IS', w: 600, s: 20 }, P.ink) },
-  minus: '−', // −
-  plus: '＋', // ＋ (§9.7)
-  value: {
-    flex: 1, textAlign: 'center' as const, padding: 13, borderRadius: GEO.r.stepperValue,
-    borderWidth: 1, borderColor: P.borderCard, backgroundColor: P.surface,
-    ...role(T.StepperValue, P.ink),
-  },
-} as const;
-
 // ── C16 Input ────────────────────────────────────────────────────────────────
 export const C16 = {
   input: {
@@ -194,23 +176,6 @@ export const C18 = {
   legend: { ...role({ f: 'IS', w: 400, s: 12, lh: 1.4 }, P.sub), marginTop: 3 },
 } as const;
 
-// ── C19 MoneyBreakdown ───────────────────────────────────────────────────────
-export const C19 = {
-  line: { flexDirection: 'row' as const, justifyContent: 'space-between' as const, paddingVertical: 6 },
-  lineTxt: { ...role({ f: 'IS', w: 400, s: 14 }, P.ink) },
-  lineTxtSub: { color: P.sub },
-  lineVal: { ...role({ f: 'IS', w: 700, s: 14 }, P.ink) },
-  total: { borderTopWidth: 1.5, borderTopColor: P.borderCtl, borderStyle: 'dashed' as const, marginTop: 5, paddingTop: 12, flexDirection: 'row' as const, justifyContent: 'space-between' as const, alignItems: 'baseline' as const },
-  totalLabel: { ...role({ f: 'IS', w: 700, s: 15 }, P.ink) },
-  totalValL: { ...role(T.NetL, P.greenDeep) },
-  totalValXL: { ...role(T.NetXL, P.greenDeep) },
-  note: { ...role({ f: 'IS', w: 400, s: 12, lh: 1.5 }, P.sub), marginTop: 8 },
-  minus: '−',
-  // FRAIS-ZERO (founder 2026-08-25): no fee line — there is no fee to show,
-  // and a « −0 F » row would name a charge that does not exist.
-  ORDER: ['Prix de base', 'Commission revendeuse', 'Vous recevez'] as const,
-} as const;
-
 // ── C20 MoneyHero ────────────────────────────────────────────────────────────
 export const C20 = {
   card: { padding: 20, borderRadius: GEO.r.hero, backgroundColor: P.green, boxShadow: SHADOW.moneyHero, overflow: 'hidden' as const },
@@ -225,8 +190,6 @@ export const C20 = {
 export const C21 = {
   todo: { size: 52, r: 14, glyph: 24 },
   order: { size: 48, r: GEO.r.iconTileOrder, glyph: 22 },
-  preview: { size: 56, r: 14, glyph: 25 },
-  produitImg: { h: 108, glyph: 44 },
   heroFiche: { h: 180, r: GEO.r.hero, glyph: 68 },
   viseur: { h: 230, r: GEO.r.hero, glyph: 72 },
 } as const;
@@ -258,29 +221,6 @@ export const C25 = {
   week: { ...role({ f: 'IS', w: 700, s: 13.5 }, P.ink) },
   sub: { ...role({ f: 'IS', w: 400, s: 12 }, P.sub), marginTop: 1 },
   total: { ...role(T.RelevTotal, P.ink) },
-} as const;
-
-// ── C26 ProductTile ──────────────────────────────────────────────────────────
-export const C26 = {
-  tile: { borderRadius: GEO.r.row, overflow: 'hidden' as const, borderWidth: 1, borderColor: P.borderCard, backgroundColor: P.surface, boxShadow: SHADOW.cardLg },
-  body: { paddingTop: 11, paddingHorizontal: 12, paddingBottom: 12 },
-  name: { ...role(T.TileName, P.ink) },
-  priceRow: { marginTop: 5, flexDirection: 'row' as const, alignItems: 'baseline' as const, justifyContent: 'space-between' as const, gap: 6 },
-  price: { ...role(T.ProduitPrix, P.greenDeep) },
-  stock: { ...role({ f: 'IS', w: 600, s: 11.5 }, P.sub) },
-  stockLow: { color: P.warnFg }, // ≤ 4
-  badge: { position: 'absolute' as const, top: 8, left: 8, paddingVertical: 4, paddingHorizontal: 8, borderRadius: GEO.r.pill },
-  badgeTxt: { ...role({ f: 'IS', w: 700, s: 10 }, P.cream) },
-  badgePause: { backgroundColor: P.pauseBadge },
-  badgeMod: { backgroundColor: P.warnBg },
-  badgeModTxt: { color: P.warnDeep },
-  // PRODUITS-READ-1 — the two states a REAL offer has that a mock never did.
-  // Built from the same tokens as the rest of C26; no one-off values.
-  noPhoto: { alignItems: 'center' as const, justifyContent: 'center' as const, backgroundColor: P.bg },
-  noPhotoTxt: { ...role({ f: 'IS', w: 600, s: 12 }, P.sub) },
-  variants: { ...role({ f: 'IS', w: 400, s: 11.5 }, P.sub), marginTop: 4 },
-  /** « expirée » — warn, never danger: a lapsed offer is a fact to act on, not a fault. */
-  hidden: { ...role({ f: 'IS', w: 600, s: 11.5 }, P.warnDeep), marginTop: 6 },
 } as const;
 
 // ── C27 Banner ───────────────────────────────────────────────────────────────
@@ -334,15 +274,7 @@ export const C31 = {
   title: { ...role(T.SheetTitle, P.ink) },
 } as const;
 
-// ── C32 ProgressDots · C33 WizardFooter · C34 Skeleton ───────────────────────
-export const C32 = {
-  row: { flexDirection: 'row' as const, gap: 6, marginTop: 14 },
-  seg: { flex: 1, height: 4, borderRadius: GEO.r.pill, backgroundColor: P.borderCtl },
-  segDone: { backgroundColor: P.green },
-} as const;
-export const C33 = {
-  footer: { position: 'absolute' as const, left: 0, right: 0, bottom: 0, paddingTop: 14, paddingHorizontal: 20, paddingBottom: 40 },
-} as const;
+// ── C34 Skeleton ──────────────────────────────────────────────────────────────
 export const C34 = {
   base: P.skeleton,
   highlight: P.cream,
@@ -451,8 +383,6 @@ export const C41 = {
 export const C43 = {
   row: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 10 },
   title: { ...role(T.ScreenTitle, P.ink), flex: 1 },
-  titleWizard: { ...role(T.CardHeadline, P.ink), flex: 1 },
-  counter: { ...role(T.CardHeadline, P.sub) },
   /** §5 wizard/onboarding step heading (26 BG800 −.02, ink). */
   titleStep: role({ f: 'BG', w: 800, s: 26, lsEm: -0.02 }, P.ink),
 } as const;
@@ -472,35 +402,17 @@ export const C45 = {
   label: { ...role({ f: 'IS', w: 400, s: 13, lh: 1.4 }, P.inkSoft) },
 } as const;
 
-// ── C46 ActivityCard · C47 RecapCard · C48 PreviewRevendeuse ─────────────────
+// ── C46 ActivityCard ──────────────────────────────────────────────────────────
 export const C46 = {
   card: { ...C17.L, paddingVertical: 16, paddingHorizontal: 17 },
   body: { ...role({ f: 'IS', w: 400, s: 13, lh: 1.7 }, P.sub), marginTop: 8 },
 } as const;
-export const C47 = {
-  card: C17.L,
-  name: { ...role(T.CardHeadline, P.ink) },
-  subline: { ...role({ f: 'IS', w: 400, s: 13 }, P.sub), marginTop: 3 },
-  divider: { height: 1, backgroundColor: P.borderCard, marginVertical: 13 },
-  line: { flexDirection: 'row' as const, justifyContent: 'space-between' as const, paddingVertical: 5 },
-  lineTxt: { ...role({ f: 'IS', w: 400, s: 14 }, P.ink) },
-  net: { ...role(T.RecapNet, P.greenDeep) },
-} as const;
-export const C48 = {
-  card: { ...C17.L, padding: 16 },
-  row: { marginTop: 11, flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12 },
-  name: { ...role({ f: 'IS', w: 700, s: 14 }, P.ink) },
-  sub: { ...role({ f: 'IS', w: 400, s: 12 }, P.sub), marginTop: 2 },
-  commission: { ...role({ f: 'IS', w: 700, s: 12.5 }, P.greenDeep), marginTop: 3 },
-  OVERLINE: 'APERÇU — CE QUE VERRONT LES REVENDEUSES',
-} as const;
-
 /**
  * ── C49 VignetteProduit ──────────────────────────────────────────────────────
  * PHOTO-À-TRAITER (founder, 2026-08-10) — the small square photograph that now
  * rides the LEFT of an order row, on his console's « À traiter » and on every
  * Commandes card. Warm-paper ground under a picture that has not painted yet
- * (`P.bg`) and the card border (`P.borderCard`), both straight from C26's tile;
+ * (`P.bg`) and the card border (`P.borderCard`), as the old product tile had;
  * the radius is `GEO.r.iconTileOrder` (13) rather than the tile's `GEO.r.row`
  * (18) — a 54px square wants the small-tile curvature, not a card's. No one-off
  * values, and no size other than this one. (`side` was declared here and read

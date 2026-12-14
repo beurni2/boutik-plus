@@ -6,19 +6,17 @@
  * first (founder order 2026-07-17).
  */
 import { useState, type ReactNode } from 'react';
-import { FicheVideo } from './fiche-video';
 import { Image, Modal, Pressable, Text, TextInput, View, StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import Svg, { Defs, LinearGradient, Line, Path, Rect, Stop, Circle } from 'react-native-svg';
 import { P, TILE_GRADIENT } from '../ui/v2/palette';
 import { GEO, GLYPH_SHADOW, PRESSED, TEXTURE } from '../ui/v2/tokens';
 import {
-  C04, C05, C08, C09, C11, C12, C13, C15, C16, C17, C19, C21,
-  C26, C27, C30, C32, C33, C34, C37, C43,
-  C47, C48, C49, TNUM, role,
+  C04, C05, C08, C09, C11, C12, C13, C16, C17,
+  C27, C30, C34, C37, C43,
+  C49, TNUM, role,
 } from '../ui/v2/styles';
 import { t as tr } from '../i18n';
 import { useCouche } from '../ui/retour-web';
-import type { PhotoSlot } from '../supply/produits-view';
 import { C07BtnPrimary } from '../ui/v2/components/C07BtnPrimary';
 
 export { C07BtnPrimary };
@@ -27,13 +25,14 @@ const press = (scale: number, base: StyleProp<ViewStyle>) =>
   ({ pressed }: { pressed: boolean }) => [base, pressed && { transform: [{ scale }] }];
 
 // ── C42 IconSet ───────────────────────────────────────────────────────────────
-export type IconName = 'check' | 'plus' | 'chevronLeft' | 'camera' | 'retry' | 'alertTriangle' | 'tab.home' | 'tab.tag' | 'tab.box' | 'tab.franc' | 'tab.clock' | 'tab.users' | 'tab.truck' | 'menu' | 'close';
+export type IconName = 'check' | 'plus' | 'minus' | 'chevronLeft' | 'camera' | 'retry' | 'alertTriangle' | 'tab.home' | 'tab.tag' | 'tab.box' | 'tab.franc' | 'tab.clock' | 'tab.users' | 'tab.truck' | 'menu' | 'close';
 export function Icon({ name, size, stroke, strokeWidth = 1.9 }: { name: IconName; size: number; stroke: string; strokeWidth?: number }) {
   const p = { fill: 'none' as const, stroke, strokeWidth, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
       {name === 'check' && <Path d="M5 12.5l4.5 4.5L19 7.5" {...p} />}
       {name === 'plus' && (<><Path d="M12 5v14" {...p} /><Path d="M5 12h14" {...p} /></>)}
+      {name === 'minus' && <Path d="M5 12h14" {...p} />}
       {name === 'chevronLeft' && <Path d="M14.5 6l-6 6 6 6" {...p} />}
       {name === 'camera' && (<><Path d="M4 8h3l2-2.5h6L17 8h3v11H4V8z" {...p} /><Circle cx={12} cy={13} r={3.2} {...p} /></>)}
       {name === 'retry' && (<><Path d="M4 10a8 8 0 1 1 2 5.3" {...p} /><Path d="M4 5.5V10h4.5" {...p} /></>)}
@@ -164,43 +163,7 @@ export const ChipCategory = ({ label, active, onPress }: { label: string; active
     </View>
   </Pressable>
 );
-// ── stepper + input ───────────────────────────────────────────────────────────
-/**
- * C15 Stepper. `onChangeText` is OPTIONAL and ADDITIVE (founder device ruling
- * 2026-07-26: *"I want to be able to edit it inside of the box instead of just
- * the - +"*).
- *
- * Without it the box is the frozen read-only text and the demo board is
- * byte-identical. With it the SAME box becomes a numeric field — same style
- * object, same height, same alignment — so a seller who knows his price types
- * it instead of tapping + eighteen times.
- */
-export function Stepper({ label, value, onMinus, onPlus, onChangeText }: { label: string; value: string; onMinus: () => void; onPlus: () => void; onChangeText?: (t: string) => void }) {
-  // F-50: a screen reader said « 10000 », not « Prix de base » — the field's
-  // label names the box and both buttons.
-  return (
-    <View style={s.stepperRow}>
-      <Pressable onPress={onMinus} style={press(PRESSED.stepper, s.stepperBtn)} accessibilityRole="button" accessibilityLabel={`${label} — ${tr('nav.moins')}`}>
-        <Text style={s.stepperGlyph}>{C15.minus}</Text>
-      </Pressable>
-      {onChangeText === undefined ? (
-        <Text style={[s.stepperValue, TNUM]} numberOfLines={1}>{value}</Text>
-      ) : (
-        <TextInput
-          style={[s.stepperValue, TNUM]}
-          value={value}
-          onChangeText={onChangeText}
-          keyboardType="number-pad"
-          selectTextOnFocus
-          accessibilityLabel={label}
-        />
-      )}
-      <Pressable onPress={onPlus} style={press(PRESSED.stepper, s.stepperBtn)} accessibilityRole="button" accessibilityLabel={`${label} — ${tr('nav.plus')}`}>
-        <Text style={s.stepperGlyph}>{C15.plus}</Text>
-      </Pressable>
-    </View>
-  );
-}
+// ── input ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 /**
  * C16 Input. `keyboardType` is OPTIONAL and defaults to the existing behaviour —
  * no style changes, so the §2 property-diff table is untouched. It exists because
@@ -228,34 +191,6 @@ export const Card = ({ children, variant = 'L', style }: { children: ReactNode; 
   <View style={[variant === 'row' ? s.cardRow : s.cardL, variant === 'Llg' && s.cardLlg, variant === 'Llist' && s.cardLlist, style]}>{children}</View>
 );
 
-// FRAIS-ZERO (founder 2026-08-25): at rate 0 there is no fee line — a « −0 F »
-// row would name a charge that does not exist, and net = B − C. The day a rate
-// is not zero the caller passes the canon's own fee, and the lines still add up.
-export function MoneyBreakdown({ B, C, fee, netV, netSize = 'L', note, overline }: { B: string; C: string; fee?: string; netV: string; netSize?: 'L' | 'XL'; note?: string; overline?: string }) {
-  const lines: [string, string, boolean][] = [
-    // Law 6 (F-91): the three labels read from the catalog; C19.ORDER stays in
-    // styles.ts as the board's measured values the pixel gate compares.
-    [tr('publier.champ_prix'), B, false],
-    [tr('publier.ligne_commission'), `${C19.minus}${C}`, true],
-    ...(fee !== undefined ? [[tr('gains.frais_fournisseur'), `${C19.minus}${fee}`, true] as [string, string, boolean]] : []),
-  ];
-  return (
-    <Card>
-      {overline !== undefined && <Overline level="card">{overline}</Overline>}
-      {lines.map(([l, v, sub]) => (
-        <View key={l} style={s.moneyLine}>
-          <Text style={[s.moneyLineTxt, sub && s.moneyLineSub]}>{l}</Text>
-          <Text style={[s.moneyLineVal, sub && s.moneyLineSub, TNUM]}>{v}</Text>
-        </View>
-      ))}
-      <View style={s.moneyTotal}>
-        <Text style={s.moneyTotalLabel}>{tr('publier.net')}</Text>
-        <Text style={[netSize === 'XL' ? s.moneyTotalXL : s.moneyTotalL, TNUM]}>{netV}</Text>
-      </View>
-      {note !== undefined && <Text style={s.moneyNote}>{note}</Text>}
-    </Card>
-  );
-}
 
 /**
  * FULL-SCREEN PHOTO VIEWER (founder device ruling 2026-07-26: tap a photo, see
@@ -295,8 +230,8 @@ export function PhotoViewer({ photo, onClose }: { photo: { uri: string; label: s
  * honest choice at this size — 54px cannot carry the sentence « Photo
  * indisponible », and an empty grey square that explains nothing is worse
  * than no square at all. The full explanation of a missing photograph already
- * has its designed home on the product tile (`OfferTile`), where there is room
- * to say it.
+ * has its designed home on the Produits row and the product's page, where
+ * there is room to say it.
  *
  * ⚠ THE FAILURE IS REMEMBERED PER-URL, NOT PER-COMPONENT (verifier MAJOR). The
  * first cut held a bare `broken` boolean, and the board keys its rows by
@@ -327,96 +262,6 @@ export function VignetteProduit({ uri }: { uri: string | null }) {
   );
 }
 
-/**
- * ONE REAL OFFER (PRODUITS-READ-1). Deliberately NOT the demo board's tile,
- * which took a gradient, a glyph and a pause flag — three fields with no real
- * source. That tile had no caller and was deleted with the demo board
- * (LISTER-VRAI-1, founder « make room », 2026-09-30).
- *
- * THE PHOTOGRAPH: `assetRefs[0]` is the heroSquare by construction (wire order,
- * master excluded). Media reads are UNAUTHENTICATED — the media Worker's write
- * gate short-circuits GETs — so `${base}/${ref}` renders with no credential. No
- * refs, or no configured base, gives « Sans photo »: an honest absence, never
- * the demo glyph standing in for evidence.
- *
- * NOT PRESSABLE: there is no fiche for a real offer yet, and `st.products` holds
- * no entry for one, so a tap would land on the id-miss guard. A dead tap is
- * worse than no tap.
- */
-/** Full-width card image height (founder: « more bigger so I can see clearly »). App-local geometry. */
-const OFFER_IMG_LARGE = 210;
-
-export function OfferTile({ name, priceF, stock, variants, photo, clipUri, hiddenNote, style, onPress, large }: {
-  name: string;
-  priceF: string;
-  stock: number;
-  variants?: string | undefined;
-  /** THREE facts, not two — a photograph, an honest absence, or « we cannot
-   * fetch it ». Decided purely in `supply/produits-view.ts`. */
-  photo: PhotoSlot;
-  /**
-   * VIDEO-PARTOUT — the ≤ 6 s clip's absolute url when this product has one.
-   * It plays IN PLACE OF the photograph (the photo stays its poster), so the
-   * founder sees at a glance which products carry a clip without tapping into
-   * each fiche. Absent ⇒ the photograph alone, exactly as before.
-   */
-  clipUri?: string | undefined;
-  /** Present ⇒ Shop+ is not showing this offer, and this is the sentence for why. */
-  hiddenNote?: string | undefined;
-  style?: StyleProp<ViewStyle>;
-  /** The fiche exists now (2026-07-26) — a tap with a real destination. Absent = not pressable, as before. */
-  onPress?: (() => void) | undefined;
-  /** Founder device ruling 2026-07-26: full-width card, photograph tall enough to judge. */
-  large?: boolean | undefined;
-}) {
-  const [broken, setBroken] = useState(false);
-  const imgH = large === true ? OFFER_IMG_LARGE : C21.produitImg.h;
-  const Wrap = onPress === undefined ? View : Pressable;
-  return (
-    <Wrap style={[s.tile, style]} {...(onPress === undefined ? {} : { onPress, accessibilityRole: 'button' as const })}>
-      {photo.kind === 'photo' && !broken && clipUri !== undefined && clipUri !== '' ? (
-        <FicheVideo src={clipUri} poster={photo.uri} />
-      ) : photo.kind === 'photo' && !broken ? (
-        <Image
-          source={{ uri: photo.uri }}
-          // LARGE CARDS SHOW THE WHOLE PHOTOGRAPH (founder live report
-          // 2026-07-27: « the frame is not making the product show entirely »
-          // — his duffel was cropped top and bottom). A fixed 210 band with
-          // `cover` trims whatever does not fit; the large card now gives the
-          // image a square frame and CONTAINS it — every pixel visible,
-          // letterboxed on warm paper when the aspect differs. Small tiles
-          // keep the covered band (a browse thumbnail, not an inspection).
-          style={large === true
-            ? { width: '100%', aspectRatio: 1, backgroundColor: P.bg }
-            : { width: '100%', height: imgH }}
-          resizeMode={large === true ? 'contain' : 'cover'}
-          // A ref that 404s (wrong base, purged object) must land on the SAME
-          // designed state as an unfetchable one — never an empty box.
-          onError={() => setBroken(true)}
-        />
-      ) : (
-        <View style={[s.tileNoPhoto, { height: imgH }]}>
-          {/* A ref that was fetchable in principle but 404'd lands HERE, on the
-              same designed state as one we cannot fetch at all — « Photo
-              indisponible », never « Sans photo », because he DID upload one. */}
-          <Text style={s.tileNoPhotoTxt}>
-            {tr(photo.kind === 'photo' ? 'produits.photo_non_configure' : photo.message)}
-          </Text>
-        </View>
-      )}
-      <View style={s.tileBody}>
-        <Text style={s.tileName} numberOfLines={2}>{name}</Text>
-        <View style={s.tilePriceRow}>
-          <Text style={[s.tilePrice, TNUM]}>{priceF}</Text>
-          <Text style={[s.tileStock, stock <= 4 && s.tileStockLow, TNUM]} numberOfLines={1}>{tr('produits.stock_n').replace('{n}', String(stock))}</Text>
-        </View>
-        {variants !== undefined && <Text style={s.tileVariants} numberOfLines={1}>{variants}</Text>}
-        {hiddenNote !== undefined && <Text style={s.tileHidden}>{hiddenNote}</Text>}
-      </View>
-    </Wrap>
-  );
-}
-
 // ── banners ──────────────────────────────────────────────────────────────────
 export function Banner({ tone, children, check, style }: { tone: 'info' | 'warn' | 'danger' | 'success'; children: ReactNode; check?: boolean; style?: StyleProp<ViewStyle> }) {
   const t = C27[tone];
@@ -439,14 +284,6 @@ export const ToastStack = ({ toasts }: { toasts: { id: number; m: string }[] }) 
   </View>
 );
 
-export const ProgressDots = ({ total, step }: { total: number; step: number }) => (
-  <View style={s.dotsRow}>
-    {Array.from({ length: total }, (_, i) => (
-      <View key={i} style={[s.dotSeg, i <= step && s.dotSegDone]} />
-    ))}
-  </View>
-);
-export const WizardFooter = ({ children }: { children: ReactNode }) => <View style={s.wizFooter}>{children}</View>;
 
 // ── skeleton (S01 blocks) ─────────────────────────────────────────────────────
 export function SkeletonBoot() {
@@ -479,16 +316,10 @@ export const MetersList = ({ rows }: { rows: { label: string; ok: boolean }[] })
   </View>
 );
 // ── headers + misc ────────────────────────────────────────────────────────────
-export const HeaderStacked = ({ title, onBack, right, wizardCounter }: { title: string; onBack: () => void; right?: ReactNode; wizardCounter?: string }) => (
+export const HeaderStacked = ({ title, onBack, right }: { title: string; onBack: () => void; right?: ReactNode }) => (
   <View style={s.headerRow}>
     <BackBtn onPress={onBack} />
-    {wizardCounter !== undefined ? (
-      <Text style={s.headerTitleWizard} numberOfLines={1}>
-        {title} <Text style={s.headerCounter}>{wizardCounter}</Text>
-      </Text>
-    ) : (
-      <Text style={s.headerTitle} numberOfLines={1}>{title}</Text>
-    )}
+    <Text style={s.headerTitle} numberOfLines={1}>{title}</Text>
     {right}
   </View>
 );
@@ -503,13 +334,8 @@ const s = StyleSheet.create({
   chipCat: C13.chip, chipCatActive: C13.active, chipCatInactive: C13.inactive, chipCatTxt: C13.txt, chipCatTxtActive: C13.txtActive,
   /** The F18 44 px touch box, around C13's 42 px pill (verifier 2026-08-10). */
   chipCatHit: { minHeight: 44, justifyContent: 'center' as const },
-  stepperRow: C15.row, stepperBtn: C15.btn, stepperGlyph: C15.glyph, stepperValue: C15.value,
   input: C16.input,
   cardL: C17.L, cardLlg: C17.Llg, cardLlist: C17.Llist, cardRow: C17.row,
-  moneyLine: C19.line, moneyLineTxt: C19.lineTxt, moneyLineSub: C19.lineTxtSub, moneyLineVal: C19.lineVal,
-  moneyTotal: C19.total, moneyTotalLabel: C19.totalLabel, moneyTotalL: C19.totalValL, moneyTotalXL: C19.totalValXL, moneyNote: C19.note,
-  tile: C26.tile, tileBody: C26.body, tileName: C26.name, tilePriceRow: C26.priceRow, tilePrice: C26.price, tileStock: C26.stock, tileStockLow: C26.stockLow,
-  tileNoPhoto: C26.noPhoto, tileNoPhotoTxt: C26.noPhotoTxt, tileVariants: C26.variants, tileHidden: C26.hidden,
   vignette: C49.box, vignetteImg: C49.img,
   // PhotoViewer — an inspection overlay; near-black so the photograph is the
   // only light on screen. The palette's ink (AUDIT-B+2 F-59): the old 96 %
@@ -519,9 +345,7 @@ const s = StyleSheet.create({
   viewerLabel: { ...role({ f: 'IS', w: 700, s: 13 }, P.cream), marginTop: 14 },
   banner: C27.banner, bannerTxt: C27.txt, bannerRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 9 },
   toastStack: C30.stack, toast: C30.toast, toastTxt: C30.txt,
-  dotsRow: C32.row, dotSeg: C32.seg, dotSegDone: C32.segDone,
-  wizFooter: C33.footer,
   skel: { backgroundColor: P.skeleton },
   meterRow: C37.row, meterLabel: C37.label, meterPill: C37.pill, meterPillTxt: C37.pillTxt,
-  headerRow: C43.row, headerTitle: C43.title, headerTitleWizard: C43.titleWizard, headerCounter: C43.counter,
+  headerRow: C43.row, headerTitle: C43.title,
 });

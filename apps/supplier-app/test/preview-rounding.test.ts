@@ -122,11 +122,12 @@ describe('the wizard cannot fall back to the demo math — the capability is gon
     // preview says it is not 0, and it is read off that preview alone.
     const fee = src.match(/[\w.]*sellerPlatformFeeFcfa/g) ?? [];
     expect(new Set(fee)).toEqual(new Set(['money.net.sellerPlatformFeeFcfa']));
-    expect(src).toContain('{...(money.net.sellerPlatformFeeFcfa !== 0 ? { fee: formatF(money.net.sellerPlatformFeeFcfa) } : {})}');
-    expect(src).toContain("{money.kind === 'figure' && money.net.sellerPlatformFeeFcfa !== 0 ? (");
+    // BOUTIK-R2 phase 2b: both sites are `Ligne`s now (« Offre » and the
+    // « Vérification » recap), each gated the same way.
+    expect(src).toContain("{money.net.sellerPlatformFeeFcfa !== 0 && <Ligne label={tr('gains.frais_fournisseur')} valeur={`−${formatF(money.net.sellerPlatformFeeFcfa)}`} />}");
+    expect(src).toContain("{money.kind === 'figure' && money.net.sellerPlatformFeeFcfa !== 0 && <Ligne label={tr('gains.frais_fournisseur')} valeur={formatF(money.net.sellerPlatformFeeFcfa)} />}");
     expect(fee.length, 'a fee binding outside the two gated sites').toBe(4);
-    expect(src).toMatch(/netV=\{formatF\(money\.net\.sellerNetFcfa\)\}/);
-    expect(src).toMatch(/\{formatF\(money\.net\.sellerNetFcfa\)\}<\/Text>/);
+    expect([...src.matchAll(/<Ligne label=\{tr\('publier\.recoit_vente'\)\} valeur=\{formatF\(money\.net\.sellerNetFcfa\)\} fort \/>/g)]).toHaveLength(2);
   });
 
   /**
@@ -233,20 +234,22 @@ describe('BELOW THE PUBLISH FLOOR — no figure is stated at all (founder ruling
     // the prop is a UNION, so `money.net` cannot be reached unguarded
     expect(src).toMatch(/money: SellerNetLine/);
     // both money render sites branch on it, and neither formats a net in the null arm
-    const step2 = /money\.kind === 'refused' \? \([\s\S]{0,600}?tr\(money\.reasonKey\)[\s\S]{0,600}?<MoneyBreakdown/;
-    expect(src, 'step 2 must refuse before it breaks down').toMatch(step2);
-    // step 4 states the net ONLY in the figure arm; every other arm is a
+    // (window 800: the breakdown's « − » lines, phase 2b review, sit between)
+    const offre = /money\.kind === 'refused' \? \([\s\S]{0,600}?tr\(money\.reasonKey\)[\s\S]{0,800}?<Ligne label=\{tr\('publier\.recoit_vente'\)\}/;
+    expect(src, '« Offre » must refuse before it breaks down').toMatch(offre);
+    // « Vérification » states the net ONLY in the figure arm; every other arm is a
     // sentence (a refusal's own key, or « tapez votre prix » when empty — F-98)
     // (F-91: « Vous recevez / vente » is the catalog key `publier.recoit_vente` now)
     const step4 = /money\.kind === 'figure' \? \([\s\S]{0,300}?tr\('publier\.recoit_vente'\)[\s\S]{0,400}?tr\(money\.kind === 'refused' \? money\.reasonKey : 'publier\.prix_a_saisir'\)/;
-    expect(src, 'step 4 must state a net only when one was handed').toMatch(step4);
+    expect(src, '« Vérification » must state a net only when one was handed').toMatch(step4);
     // the screen never hardcodes WHICH refusal — it states the key it is handed
     expect(src).not.toMatch(/tr\('publier\.err_prix_plancher'\)|tr\('publier\.err_commission_net'\)/);
   });
 
-  it('continue is BLOCKED on step 2 below the floor — the frozen reducer predicate is untouched', () => {
+  it('continue is BLOCKED on « Offre » below the floor — the frozen reducer predicate is untouched', () => {
     const src = readFileSync(join(appDir, 'src/v2/screens2.tsx'), 'utf8');
-    expect(src).toMatch(/disabled=\{disabled\.wizContinue\(st\) \|\| \(w\.step === 2 && noNet\) \|\| \(w\.step === 4 && photosConfirmees !== undefined && !photosConfirmees\.faite\)\}/);
+    expect(src).toMatch(/disabled=\{disabled\.wizContinue\(st\) \|\| \(w\.step === ETAPE\.offre && noNet\) \|\| \(derniere && photosConfirmees !== undefined && !photosConfirmees\.faite\)\}/);
+    expect(src).toContain('const derniere = w.step === ETAPE.verification;');
     const machine = readFileSync(join(appDir, 'src/v2/machine.ts'), 'utf8');
     // the floor is a REAL-FLOW rule and must not have leaked into the demo machine
     expect(machine).not.toMatch(/CATEGORY_FLOOR|5_000|below_category_floor/);
@@ -254,7 +257,7 @@ describe('BELOW THE PUBLISH FLOOR — no figure is stated at all (founder ruling
 
   /**
    * THE LOAD-BEARING CLAIM, NOW GATED (verifier finding, LOW). The whole
-   * "step 3 and 4 are unreachable below the floor" argument rests on the
+   * "« Médias » and « Vérification » are unreachable below the floor" argument rests on the
    * wizard footer being the ONLY dispatcher of WIZ_NEXT. That was true by
    * inspection and asserted by nothing — so a second dispatcher added later
    * would silently defeat the floor block while every other test stayed green.
@@ -275,7 +278,7 @@ describe('BELOW THE PUBLISH FLOOR — no figure is stated at all (founder ruling
     // and that one site is the footer button whose disabled prop carries the floor
     const screens2 = readFileSync(join(appDir, 'src/v2/screens2.tsx'), 'utf8');
     expect(screens2).toMatch(
-      /disabled=\{disabled\.wizContinue\(st\) \|\| \(w\.step === 2 && noNet\) \|\| \(w\.step === 4 && photosConfirmees !== undefined && !photosConfirmees\.faite\)\}\s*\n\s*onPress=\{\(\) => d\(\{ t: 'WIZ_NEXT' \}\)\}/,
+      /disabled=\{disabled\.wizContinue\(st\) \|\| \(w\.step === ETAPE\.offre && noNet\) \|\| \(derniere && photosConfirmees !== undefined && !photosConfirmees\.faite\)\}\s*\n\s*onPress=\{\(\) => d\(\{ t: 'WIZ_NEXT' \}\)\}/,
     );
   });
 

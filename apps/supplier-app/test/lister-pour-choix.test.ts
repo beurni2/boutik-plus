@@ -74,7 +74,7 @@ describe('chipChoisi — the marked chip IS the supplier that publishes', () => 
   it('the screen MARKS with chipChoisi and PUBLISHES the same value — the two-copy defect cannot return', () => {
     const screens2 = readSrc(new URL('../src/v2/screens2.tsx', import.meta.url), 'utf8');
     // The marking reads the SAME `fournisseur.value` the wrapper publishes…
-    expect(screens2).toContain('active={chipChoisi(fournisseur.value, fournisseur.sienId) === c.id}');
+    expect(screens2).toContain('actif={chipChoisi(fournisseur.value, fournisseur.sienId) === c.id}');
     // …and the tap writes through the single setter, with no local mirror.
     expect(screens2).toContain('onPress={() => fournisseur.onChange(c.id)}');
     expect(screens2, 'a second copy of the selection is back').not.toMatch(/pourSel/);

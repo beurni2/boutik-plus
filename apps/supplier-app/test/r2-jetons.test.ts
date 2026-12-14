@@ -17,7 +17,11 @@ import { describe, expect, it } from 'vitest';
  *
  * The list GROWS phase by phase: a part joins it in the slice that moves it.
  *   · phase 1 (supplier page): the kit, the supplier page;
- *   · phase 2 (console frame + overview): the frame, the overview.
+ *   · phase 2a (console frame + overview): the frame, the overview;
+ *   · phase 2b (the product form): its four sections, their pieces, the
+ *     photos card and the publish wrapper with its result pages;
+ *   · phase 2b (the catalogue): the Produits rows and states, the product's
+ *     page, its photo-adding page and the clip on both surfaces.
  *
  * Bound: it says which tokens a file draws with. It does not say the page
  * looks right — that is his eyes on a real phone.
@@ -32,6 +36,15 @@ export const PARTIES_R2: readonly string[] = [
   'src/fournisseur/FournisseurApp.tsx',
   'src/v2/cadre.tsx',
   'src/accueil/screen.tsx',
+  'src/v2/screens2.tsx',
+  'src/v2/formulaire-r2.tsx',
+  'src/v2/carte-photos.tsx',
+  'src/v2/lister-real.tsx',
+  'src/v2/screens1.tsx',
+  'src/v2/produits-real.tsx',
+  'src/v2/ajout-photos.tsx',
+  'src/v2/fiche-video.tsx',
+  'src/v2/fiche-video.web.tsx',
 ];
 
 /** The old look's style modules: a moved part imports none of them. */
@@ -80,5 +93,25 @@ describe('BOUTIK-R2 — every moved part draws with the pack\'s tokens only', ()
     }
     const app = read('src/v2/AppV2.tsx');
     for (const parti of ['StatusZone', 'C02StripeTissee', '<Dock']) expect(app.includes(parti), `${parti} left the console`).toBe(false);
+    // phase 2b: the five-step wizard's parts and their checks.
+    for (const cas of ["'C15 Stepper", "'C19 MoneyBreakdown", "'C32 ProgressDots", "'C33 WizardFooter", "'C47 RecapCard", "'C48 PreviewRevendeuse", "sid: 'S20'", "sid: 'S21'", "sid: 'S22'", "sid: 'S23'", "sid: 'S24'", "sid: 'S25'"]) {
+      expect(pixel.includes(cas), `${cas} was retired with its part`).toBe(false);
+    }
+    const parties = read('src/v2/components.tsx');
+    for (const parti of ['export function Stepper', 'export function MoneyBreakdown', 'export const ProgressDots', 'export const WizardFooter', 'wizardCounter', 'export function OfferTile']) {
+      expect(parties.includes(parti), `${parti} left the console`).toBe(false);
+    }
+    // phase 2b: the old product tile (C26) and the old names only the wizard
+    // and the tile used, with their sweeps.
+    for (const cas of ["'C26 ProductTile", "'C21', 'produitImg'", "'C21', 'preview'", "'C43', 'titleStep'"]) {
+      expect(pixel.includes(cas), `${cas} was retired with its part`).toBe(false);
+    }
+    const styles = read('src/ui/v2/styles.ts');
+    for (const nom of ['export const C26', 'produitImg:', 'preview: { size: 56']) expect(styles.includes(nom), `${nom} left with its part`).toBe(false);
+    const jetons = read('src/ui/v2/tokens.ts');
+    for (const nom of ['NetXL:', 'NetL:', 'StepperValue:', 'RecapNet:', 'ProduitPrix:', 'TileName:', 'stepperValue:', 'stepper:']) {
+      expect(jetons.includes(nom), `${nom} left with its part`).toBe(false);
+    }
+    expect(read('src/ui/v2/palette.ts').includes('pauseBadge'), 'pauseBadge left with the tile').toBe(false);
   });
 });

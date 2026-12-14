@@ -62,30 +62,27 @@ describe('the fiche wires it to the REAL row, through the same media base as the
 /**
  * FOUNDER REPORT 2026-08-03 — « video is not playing … only the buyer's pwa ».
  * The cause was PLACEMENT, not plumbing: on Boutik+ the clip lived on the fiche
- * only, so the Produits LIST — the screen he actually watches — showed nothing
- * until he tapped into a product. The supplier surface already played it on the
- * card. These pin the list row, so the two surfaces cannot drift apart again.
+ * only, so the Produits LIST — the screen he actually watches — said nothing
+ * until he tapped into a product. BOUTIK-R2 phase 2b (pack F-06 rows, his card)
+ * keeps that promise in the pack's form: every row with a clip carries a
+ * « Vidéo » tag, and the clip plays one tap away on the product's page. These
+ * pin the row, so the list can never go silent about a clip again.
  */
-describe('the Produits LIST row plays the clip, not only the fiche', () => {
+describe('the Produits LIST row says which products carry a clip', () => {
   const screens = readFileSync(join(__dirname, '..', 'src', 'v2', 'screens1.tsx'), 'utf8');
-  const comps = readFileSync(join(__dirname, '..', 'src', 'v2', 'components.tsx'), 'utf8');
+  const rangee = screens.slice(screens.indexOf('function RangeeProduit'), screens.indexOf('export function SOffreFiche'));
 
-  it('the row passes its clip through the SAME media base as its photograph', () => {
-    expect(screens).toContain('clipUri: `${mediaBase}/${r.videoRef}`');
-    // no base ⇒ no clip prop at all, exactly as photoSlot answers « unavailable »
-    expect(screens).toMatch(/r\.videoRef === undefined \|\| r\.videoRef === '' \|\| mediaBase === null/);
+  it('the row reads the clip through the SAME media base as its photograph', () => {
+    expect(rangee.length, 'the row component moved — re-anchor this pin').toBeGreaterThan(500);
+    // no base ⇒ no tag, exactly as photoSlot answers « unavailable » and the
+    // page builds no clip address
+    expect(rangee).toMatch(/const aUneVideo = !\(row\.videoRef === undefined \|\| row\.videoRef === '' \|\| mediaBase === null\);/);
   });
 
-  it('the tile plays the clip WITH the photograph as poster, and falls back to the photo', () => {
-    expect(comps).toContain('<FicheVideo src={clipUri} poster={photo.uri} />');
-    // the photo branch survives untouched for every product without a clip
-    expect(comps).toMatch(/photo\.kind === 'photo' && !broken \? \(\s*<Image/);
-  });
-
-  it('a broken photograph still wins over the clip — the tile never shows a player over a dead frame', () => {
-    // `!broken` guards BOTH branches: an image that failed to load falls to the
-    // designed placeholder rather than a video floating on nothing.
-    expect(comps).toMatch(/photo\.kind === 'photo' && !broken && clipUri !== undefined/);
+  it('the tag is drawn from the catalog, on every row that has a clip', () => {
+    expect(rangee).toContain("{aUneVideo && <Chip tone=\"neutral\" label={tr('produits.tag_video')} />}");
+    const cat = JSON.parse(readFileSync(join(__dirname, '..', 'i18n', 'catalog.json'), 'utf8')) as Array<{ key: string; fr: string }>;
+    expect(cat.find((e) => e.key === 'produits.tag_video')?.fr).toBe('Vidéo');
   });
 });
 
@@ -113,17 +110,18 @@ describe('CADRE-SUPPLIER — the clip is bounded, and his photos are reachable',
     // This does not hardcode the frame twice. It READS the photo's real style
     // out of screens1.tsx and requires the clip to carry the same four values,
     // so if the photo's frame ever changes and the clip's does not, THIS fails
-    // rather than the founder noticing months later.
+    // rather than the founder noticing months later. (BOUTIK-R2 phase 2b: both
+    // moved together to the pack's card radius.)
     const photo = /style=\{\{ width: '100%', maxWidth: PHOTO_COLUMN_MAX[^}]*\}\}/.exec(fiche)?.[0] ?? '';
     expect(photo, 'the photo style moved — re-anchor this pin').not.toBe('');
     expect(photo).toContain('aspectRatio: 1');
-    expect(photo).toContain('borderRadius: GEO.r.iconTile');
+    expect(photo).toContain('borderRadius: RAD.card');
 
     // …and now the clip, value for value.
     expect(code).toMatch(/width: '100%'/);
     expect(code).toMatch(/maxWidth: PHOTO_FRAME_MAX/);
     expect(code).toMatch(/aspectRatio: 1/);
-    expect(code).toMatch(/borderRadius: GEO\.r\.iconTile/);
+    expect(code).toMatch(/borderRadius: RAD\.card/);
     // `cover` is the photo's `resizeMode="cover"` in DOM vocabulary — without
     // it a non-square clip letterboxes inside the square frame.
     expect(code).toMatch(/objectFit: 'cover'/);

@@ -8,6 +8,9 @@ import { initialState, reduce, type A, type S } from '../src/v2/machine';
 import { RAYONS, detailsParDefaut } from '../src/v2/categorie-details';
 import { t } from '../src/i18n';
 
+/** « Étape n sur 4 » — the form's own line under its title. */
+const etape = (n: number): string => t('publier.etape_sur').replace('{n}', String(n)).replace('{total}', '4');
+
 /**
  * ═══ RENDU-RÉEL — THE LISTING WIZARD'S RAYONS AND DETAILS, DRIVEN ═══
  *
@@ -63,7 +66,7 @@ function WizardHost() {
   return <SListerReal st={st} d={d} captures={captures} session={session} />;
 }
 
-/** The wizard's TextInputs in render order — step 1 renders Nom, Code, then
+/** The form's TextInputs in render order — « Informations » renders Nom, Code, then
  *  one field per detail question. Positional on purpose: the fields carry no
  *  placeholder, and the ORDER is itself part of what the walk pins. */
 async function tape(screen: Screen, index: number, value: string): Promise<void> {
@@ -74,22 +77,6 @@ async function tape(screen: Screen, index: number, value: string): Promise<void>
   if (typeof onChangeText !== 'function') throw new Error(`TextInput #${index} does not accept typing`);
   await act(async () => {
     onChangeText(value);
-  });
-  await screen.settle();
-}
-
-/** The header's back is ICON-ONLY (BackBtn) — carrying `accessibilityLabel`
- *  « Retour » and no text, so the harness's text press cannot see it. Found by
- *  that label and pressed for real; a missing onPress still throws. */
-async function pressRetour(screen: Screen): Promise<void> {
-  const back = screen.tree.root.findAll(
-    (n) => typeof n.type === 'string' && n.props['accessibilityLabel'] === 'Retour',
-  )[0];
-  if (back === undefined) throw new Error('no control labelled « Retour » (accessibilityLabel)');
-  const onPress = back.props['onPress'] as (() => void) | undefined;
-  if (typeof onPress !== 'function') throw new Error('« Retour » is on screen but has NO onPress');
-  await act(async () => {
-    onPress();
   });
   await screen.settle();
 }
@@ -114,12 +101,12 @@ describe('S20 — a car seat listing, end to end through the machine', () => {
   it('pick « Siège auto » → its OWN three questions → answers → photos → the recap details every answer', async () => {
     const screen = await mountEcran(<WizardHost />);
 
-    // The aisle tap IS the selection — and Continuer leads out.
+    // The aisle tap IS the selection. BOUTIK-R2 phase 2b: the category, the
+    // name and its questions share « Informations » — no step between them.
     await screen.press('Siège auto');
-    await screen.press('Continuer');
-    expect(screen.shows('Détails & stock'), 'step 2 did not arrive').toBe(true);
-    // The screen says WHICH product type it is asking about…
-    expect(screen.shows('Siège auto')).toBe(true);
+    expect(screen.shows(etape(1)), '« Informations » left before he typed').toBe(true);
+    const marquees = screen.tree.root.findAll((n) => typeof n.type === 'string' && n.props['accessibilityRole'] === 'radio' && n.props['aria-checked'] === true);
+    expect(marquees.map((n) => n.findAllByType('Text' as never).map((x) => String(x.props['children'])).join(' ')), 'the chosen category is not stated').toContain('Siège auto');
     // …and asks the category's own questions, not « Tailles » and not the
     // generic « Variantes ».
     for (const label of [t('publier.champ_age_poids'), t('publier.champ_marque'), t('publier.champ_couleurs')]) {
@@ -133,13 +120,13 @@ describe('S20 — a car seat listing, end to end through the machine', () => {
     await tape(screen, 4, 'gris, rose');
 
     await screen.press('Continuer');
-    expect(screen.shows('Prix & commission'), 'the money step did not arrive').toBe(true);
+    expect(screen.shows(etape(2)), '« Offre » did not arrive').toBe(true);
     // LISTER-VRAI-1 (F-98): the boxes open empty — he types his own figures.
     expect(screen.canPress('Continuer'), 'no price typed yet').toBe(false);
     await tape(screen, 0, '25000');
     await tape(screen, 1, '2000');
     await screen.press('Continuer');
-    expect(screen.shows('Photos — Studio'), 'the photos step did not arrive').toBe(true);
+    expect(screen.shows(t('publier.etape_photos')), '« Médias » did not arrive').toBe(true);
 
     // The studio is a sibling view with its own suites — its outcome action
     // is the boundary, dispatched exactly as S26Studio dispatches it.
@@ -150,7 +137,7 @@ describe('S20 — a car seat listing, end to end through the machine', () => {
     await screen.settle();
 
     await screen.press('Continuer');
-    expect(screen.shows('Vérifiez, puis publiez'), 'the recap did not arrive').toBe(true);
+    expect(screen.shows(t('publier.etape_verifier')), '« Vérification » did not arrive').toBe(true);
 
     // « Everything well detailed »: one labelled row PER answer, plus the
     // untouched middle question shown honestly as « — ».
@@ -174,16 +161,13 @@ describe('S20 — a car seat listing, end to end through the machine', () => {
     const screen = await mountEcran(<WizardHost />);
 
     // Default category is Mode femme (clothing) — its one question, pre-filled.
-    await screen.press('Continuer');
     expect(screen.shows(t('publier.variantes_tailles'))).toBe(true);
     const avant = screen.tree.root.findAllByType('TextInput' as never);
     expect(avant).toHaveLength(2 + detailsParDefaut('Mode femme').length);
 
-    // Back to the aisles, over to a crib: dimensions and material now, and
+    // Over to a crib on the same section: dimensions and material now, and
     // clothing's « S, M, L » pre-fill did NOT ride along.
-    await pressRetour(screen);
     await screen.press('Lit à barreaux');
-    await screen.press('Continuer');
     expect(screen.shows(t('publier.champ_dimensions'))).toBe(true);
     expect(screen.shows(t('publier.champ_matiere'))).toBe(true);
     expect(screen.shows(t('publier.variantes_tailles'))).toBe(false);

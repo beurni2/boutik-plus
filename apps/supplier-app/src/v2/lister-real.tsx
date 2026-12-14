@@ -1,7 +1,8 @@
 /**
  * COMBINED SLICE — « Lister un produit », REAL, through HIS flow (founder
  * ruling: "the five-step wizard is his designed flow … the real writes run
- * THROUGH IT rather than through a new screen").
+ * THROUGH IT rather than through a new screen"; since BOUTIK-R2 phase 2b the
+ * same fields sit in the pack's four sections, founder card 2026-12-14).
  *
  * WHAT THIS IS: a WRAPPER, not a screen. `S20Wizard` renders untouched; this
  * component owns the impure substance around it — the resolved services, the
@@ -11,7 +12,7 @@
  *   · `WIZ_SET {name}` while the code is untouched → augmented with the derived
  *     product code, so the field fills visibly as he types (founder option (a))
  *     and stops the moment he edits it.
- *   · `WIZ_NEXT` at step 4 → THE REAL PUBLISH, and the action never reaches the
+ *   · `WIZ_NEXT` on « Vérification » → THE REAL PUBLISH, and the action never reaches the
  *     machine — which is what keeps the §9.5 frozen fallback and the demo
  *     board-write unreachable on the real path without editing either
  *     (the founder's technique: make the path not reach it).
@@ -32,14 +33,13 @@
  * the completion path (`attachAssets`), no republish, same offer.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
-import { P } from '../ui/v2/palette';
-import { GEO } from '../ui/v2/tokens';
-import { SCROLL, role } from '../ui/v2/styles';
+import { Text, View } from 'react-native';
+import { R, SP, TY, ty } from '../ui/r2/tokens';
+import { Btn, Field, Meta, Notice, Panel } from '../ui/r2/kit';
 import { t } from '../i18n';
 import { formatF } from './money';
-import { Banner, BtnGhost, C07BtnPrimary, HeaderStacked, Input, Overline } from './components';
 import { S20Wizard } from './screens2';
+import { PageRetour } from './formulaire-r2';
 import { mintCommandId } from '../offline/commandId';
 import { offerBaseConfigured, resolveSupplyService, SUPPLIER_ID, SUPPLIER_ZONE, type SupplyServicePort } from '../supply/service';
 import { effacerPhotosAppareilDabord, resolveMediaService } from '../supply/media';
@@ -60,7 +60,7 @@ import { previewSellerNet, type SellerNetLine } from '../supply/preview';
 import { joindrePhotos, reessayerPhotos, televerserPhotos, type PendingPhotos } from '../supply/joindre-photos';
 import { defaultRoles, publishOrder, roleChipKey, swapToNext, type PhotoRole } from '../studio/roles';
 import type { CaptureSet } from './studio-real';
-import type { A, S } from './machine';
+import { ETAPE, type A, type S } from './machine';
 import { composeVariantes } from './categorie-details';
 import { cleEchecHttp, cleRefus, supplierPourPublication } from './lister-pour';
 import { chipsFournisseurs, lireFournisseurs, type FournisseursRead } from './lister-pour-choix';
@@ -86,10 +86,6 @@ const ERROR_KEY: Record<FieldError, string> = {
   commission_leaves_no_net: 'publier.err_commission_net',
   available_invalid: 'publier.err_stock',
 };
-
-const bodySub = role({ f: 'IS', w: 400, s: 12.5, lh: 1.55 }, P.sub);
-const reference = role({ f: 'IS', w: 600, s: 15 }, P.ink);
-const netAmount = role({ f: 'BG', w: 700, s: 26 }, P.ink);
 
 /** The wizard's field values mapped onto the authoring form — one source, no drift. */
 function formFromWiz(wiz: S['wiz']): AuthoringForm {
@@ -286,10 +282,10 @@ export function SListerReal({ st, d, captures, session, onKeySaved }: {
 
   /**
    * ONE TAP LEAVES THE OUTCOME PANE (verifier finding, HIGH). A raw BACK from
-   * here would hit the machine's wizard step-back four times invisibly (view is
-   * still 'add', step still 4 — the real publish never advanced the machine)
-   * and only the fifth tap would exit: the success screen's single exit would
-   * look broken four times, then destroy the pane. TAB produits is the demo
+   * here would hit the machine's section step-back three times invisibly (view
+   * is still 'add', still on « Vérification » — the real publish never advanced
+   * the machine) and only the fourth tap would exit: the success screen's
+   * single exit would look broken three times, then destroy the pane. TAB produits is the demo
    * flow's own landing spot after publish — one tap, same destination.
    */
   const exitToProduits = (): void => d({ t: 'TAB', tab: 'produits' });
@@ -304,10 +300,12 @@ export function SListerReal({ st, d, captures, session, onKeySaved }: {
     else setPub(null);
   };
   // F-57: the result pane is its own layer — the phone's Back does what the
-  // header's back does (never four invisible wizard steps). While the send is
+  // header's back does (never three invisible section steps). While the send is
   // in flight, Back is absorbed: leaving cannot cancel a send.
   useCouche(pub === null ? null : pub.kind === 'sending' ? 'envoi' : `resultat:${pub.kind}`, () => {
-    if (pub?.kind !== 'sending') quitterResultat();
+    // A send in flight (the product, or its photos) cannot be cancelled by
+    // leaving: Back is absorbed until it answers.
+    if (pub?.kind !== 'sending' && attachNote !== 'sending') quitterResultat();
   });
 
   /** The interceptor — see the module header. Everything else passes through. */
@@ -322,7 +320,7 @@ export function SListerReal({ st, d, captures, session, onKeySaved }: {
       d({ t: 'WIZ_SET', patch: { ...a.patch, code: name.trim().length === 0 ? '' : suggestProductCode(name, session.current.suffixBytes) } });
       return;
     }
-    if (a.t === 'WIZ_NEXT' && st.wiz.step === 4) {
+    if (a.t === 'WIZ_NEXT' && st.wiz.step === ETAPE.verification) {
       void onPublish(); // the REAL write — the machine's demo publish branch is never reached
       return;
     }
@@ -498,7 +496,7 @@ export function SListerReal({ st, d, captures, session, onKeySaved }: {
     }
   };
 
-  /** The key lives in Opérations — one tap there, from every state that needs it. */
+  /** The key screen is one tap away, from every state that needs it. */
   const versOperations = (): void => d({ t: 'TAB', tab: 'operations' });
 
   /** The refused-key pane's one act: keep the new key, publish the SAME
@@ -520,185 +518,139 @@ export function SListerReal({ st, d, captures, session, onKeySaved }: {
   if (offerService === null) {
     const sansCle = offerBaseConfigured();
     return (
-      <View style={{ flex: 1 }}>
-        <View style={{ paddingTop: 16, paddingHorizontal: GEO.screenPad.side }}>
-          <HeaderStacked title={t('publier.titre')} onBack={() => d({ t: 'BACK' })} />
-        </View>
-        <ScrollView contentContainerStyle={SCROLL.stacked} showsVerticalScrollIndicator={false}>
-          <Banner tone="info">{t(sansCle ? 'publier.sans_cle' : 'publier.non_configure')}</Banner>
-          {sansCle && (
-            <View style={{ marginTop: 22 }}>
-              <C07BtnPrimary label={t('console.ouvrir_operations')} onPress={versOperations} />
-            </View>
-          )}
-          <View style={{ marginTop: 14 }}>
-            <BtnGhost label={t('publier.retour')} onPress={() => d({ t: 'BACK' })} />
-          </View>
-        </ScrollView>
-      </View>
+      <PageRetour titre={t('publier.titre')} onRetour={() => d({ t: 'BACK' })}>
+        <Notice tone="info">{t(sansCle ? 'publier.sans_cle' : 'publier.non_configure')}</Notice>
+        {sansCle && <Btn label={t('console.ouvrir_operations')} onPress={versOperations} />}
+        <Btn kind={sansCle ? 'secondary' : 'primary'} label={t('publier.retour')} onPress={() => d({ t: 'BACK' })} />
+      </PageRetour>
     );
   }
 
-  // ── the outcome pane (his components, the publier.* strings) ────────────────
+  // ── the outcome pane (pack F-14: the result stays in the form's page) ───────
   if (pub !== null && pub.kind !== 'sending') {
     const cleRefusee = pub.kind === 'failed' && pub.cause === 'http' && cleEchecHttp(pub.reason, SUPPLIER_ID) === 'publier.cle_refusee';
     return (
-      <View style={{ flex: 1 }}>
-        <View style={{ paddingTop: 16, paddingHorizontal: GEO.screenPad.side }}>
-          <HeaderStacked title={t('publier.titre')} onBack={quitterResultat} />
-        </View>
-        <ScrollView contentContainerStyle={SCROLL.stacked} showsVerticalScrollIndicator={false}>
-          {pub.kind === 'published' && (
-            <>
-              {pub.alreadyRegistered ? (
-                <Banner tone="info">{t('publier.deja_enregistre')}</Banner>
-              ) : (
-                <Banner tone="success" check>{t('publier.publie')}</Banner>
-              )}
-              <View style={{ marginTop: 18 }}>
-                <Overline>{t('publier.reference')}</Overline>
-                <Text style={[reference, { marginTop: 6 }]} selectable>{pub.offerId}</Text>
+      <PageRetour titre={t('publier.titre')} onRetour={attachNote === 'sending' ? undefined : quitterResultat}>
+        {pub.kind === 'published' && (
+          <>
+            {pub.alreadyRegistered ? (
+              <Notice tone="info">{t('publier.deja_enregistre')}</Notice>
+            ) : (
+              <Notice tone="success" check>{t('publier.publie')}</Notice>
+            )}
+            <Panel style={{ gap: SP.x3 }}>
+              <View style={{ gap: SP.x1 }}>
+                <Meta>{t('publier.reference')}</Meta>
+                <Text style={ty(TY.bodyStrong, R.ink)} selectable>{pub.offerId}</Text>
               </View>
               {pub.sellerNetFcfa !== undefined && (
-                <View style={{ marginTop: 18 }}>
-                  <Overline>{t('publier.net')}</Overline>
-                  <Text style={[netAmount, { marginTop: 6 }]} numberOfLines={1}>{formatF(pub.sellerNetFcfa)}</Text>
+                <View style={{ gap: SP.x1 }}>
+                  <Meta>{t('publier.net')}</Meta>
+                  <Text style={ty(TY.stat, R.ink)} numberOfLines={1}>{formatF(pub.sellerNetFcfa)}</Text>
                 </View>
               )}
-              {pending !== null ? (
-                <>
-                  <View style={{ marginTop: 18 }}>
-                    <Banner tone="warn">{t('publier.photos_manquantes')}</Banner>
-                  </View>
-                  {typeof attachNote === 'string' && attachNote !== 'sending' && attachNote !== 'done' && (
-                    <Text style={[bodySub, { marginTop: 8 }]}>{attachNote}</Text>
-                  )}
-                  <View style={{ marginTop: 12 }}>
-                    <C07BtnPrimary
-                      label={attachNote === 'sending' ? t('publier.envoi') : t('publier.photos_action')}
-                      icon="retry"
-                      disabled={attachNote === 'sending'}
-                      onPress={() => { void onCompletePhotos(); }}
-                    />
-                  </View>
-                </>
-              ) : attachNote === 'done' ? (
-                <View style={{ marginTop: 18 }}>
-                  <Banner tone="success" check>{t('publier.photos_jointes')}</Banner>
-                </View>
-              ) : captures.current === null ? (
-                <Text style={[bodySub, { marginTop: 18 }]}>{t('publier.sans_photo')}</Text>
-              ) : mediaService === null ? (
-                // He SHOT photos and the media seam is unconfigured: silence here
-                // would render success over missing photographs (verifier finding).
-                <View style={{ marginTop: 18 }}>
-                  <Banner tone="warn">{t('publier.photos_non_config')}</Banner>
-                </View>
-              ) : null}
-              {detailsPerdus > 0 && (
-                <View style={{ marginTop: 18 }}>
-                  <Banner tone="warn">
-                    {detailsPerdus === 1 ? t('publier.details_perdus_un') : t('publier.details_perdus_n').replace('{n}', String(detailsPerdus))}
-                  </Banner>
-                </View>
-              )}
-              {videoNote !== null && (
-                <View style={{ marginTop: 18 }}>
-                  <Banner tone="warn">{t(videoNote)}</Banner>
-                </View>
-              )}
-              <Text style={[bodySub, { marginTop: 18 }]}>{t('publier.validite')}</Text>
-              <View style={{ marginTop: 22 }}>
-                <BtnGhost label={t('publier.retour')} onPress={exitToProduits} />
-              </View>
-            </>
-          )}
+            </Panel>
+            {pending !== null ? (
+              <>
+                <Notice tone="warning">{t('publier.photos_manquantes')}</Notice>
+                {typeof attachNote === 'string' && attachNote !== 'sending' && attachNote !== 'done' && <Meta>{attachNote}</Meta>}
+                <Btn
+                  label={attachNote === 'sending' ? t('publier.envoi') : t('publier.photos_action')}
+                  icon="retry"
+                  disabled={attachNote === 'sending'}
+                  onPress={() => { void onCompletePhotos(); }}
+                />
+              </>
+            ) : attachNote === 'done' ? (
+              <Notice tone="success" check>{t('publier.photos_jointes')}</Notice>
+            ) : captures.current === null ? (
+              <Meta>{t('publier.sans_photo')}</Meta>
+            ) : mediaService === null ? (
+              // He SHOT photos and the media seam is unconfigured: silence here
+              // would render success over missing photographs (verifier finding).
+              <Notice tone="warning">{t('publier.photos_non_config')}</Notice>
+            ) : null}
+            {detailsPerdus > 0 && (
+              <Notice tone="warning">
+                {detailsPerdus === 1 ? t('publier.details_perdus_un') : t('publier.details_perdus_n').replace('{n}', String(detailsPerdus))}
+              </Notice>
+            )}
+            {videoNote !== null && <Notice tone="warning">{t(videoNote)}</Notice>}
+            <Meta>{t('publier.validite')}</Meta>
+            {/* One primary act per page: while photos are missing, adding them is it. */}
+            {attachNote !== 'sending' && (
+              <Btn kind={pending !== null ? 'secondary' : 'primary'} label={t('publier.retour')} onPress={exitToProduits} />
+            )}
+          </>
+        )}
 
-          {pub.kind === 'invalid' && (
-            <>
-              <Banner tone="warn">{pub.errors.map((e) => t(ERROR_KEY[e])).join('\n')}</Banner>
-              <View style={{ marginTop: 22 }}>
-                <C07BtnPrimary label={t('publier.corriger')} onPress={() => setPub(null)} />
-              </View>
-            </>
-          )}
+        {pub.kind === 'invalid' && (
+          <>
+            <Notice tone="warning">{pub.errors.map((e) => t(ERROR_KEY[e])).join('\n')}</Notice>
+            <Btn label={t('publier.corriger')} onPress={() => setPub(null)} />
+          </>
+        )}
 
-          {pub.kind === 'refused' && (
-            <>
-              <Banner tone="warn">
-                {cleRefus(pub.reason) !== null ? t(cleRefus(pub.reason)!) : `${t('publier.refuse')}\n${pub.reason}`}
-              </Banner>
-              <View style={{ marginTop: 22 }}>
-                <C07BtnPrimary label={t('publier.corriger')} onPress={() => setPub(null)} />
-              </View>
-            </>
-          )}
+        {pub.kind === 'refused' && (
+          <>
+            <Notice tone="warning">
+              {cleRefus(pub.reason) !== null ? t(cleRefus(pub.reason)!) : `${t('publier.refuse')}\n${pub.reason}`}
+            </Notice>
+            <Btn label={t('publier.corriger')} onPress={() => setPub(null)} />
+          </>
+        )}
 
-          {pub.kind === 'failed' && (
-            <>
-              {pub.cause === 'network' ? (
-                <Banner tone="warn">{t('publier.echec_reseau')}</Banner>
-              ) : pub.cause === 'device' ? (
-                <Banner tone="warn">{t('publier.echec_appareil')}</Banner>
-              ) : cleRefusee ? (
-                <Banner tone="warn">{t('publier.cle_refusee')}</Banner>
-              ) : (
-                <Banner tone="danger">
-                  {`${t(pub.cause === 'http' ? cleEchecHttp(pub.reason, SUPPLIER_ID) : 'publier.echec_illisible')}\n${pub.reason}`}
-                </Banner>
-              )}
-              {cleRefusee ? (
-                // A retry on the refused key can only fail again, and leaving
-                // for Opérations would cost him the form — so the key is
-                // re-typed HERE, and the same product goes out on it.
-                <>
-                  <View style={{ marginTop: 18 }}>
-                    <Input label={t('operations.cle_libelle')} value={cleDraft} onChangeText={setCleDraft} />
-                  </View>
-                  <View style={{ marginTop: 16 }}>
-                    <C07BtnPrimary label={t('publier.cle_enregistrer_publier')} icon="check" onPress={reprendreAvecCle} />
-                  </View>
-                </>
-              ) : (
-                <View style={{ marginTop: 22 }}>
-                  <C07BtnPrimary label={t('publier.reessayer')} icon="retry" onPress={() => { void onPublish(); }} />
-                </View>
-              )}
-            </>
-          )}
+        {pub.kind === 'failed' && (
+          <>
+            {pub.cause === 'network' ? (
+              <Notice tone="warning">{t('publier.echec_reseau')}</Notice>
+            ) : pub.cause === 'device' ? (
+              <Notice tone="warning">{t('publier.echec_appareil')}</Notice>
+            ) : cleRefusee ? (
+              <Notice tone="warning">{t('publier.cle_refusee')}</Notice>
+            ) : (
+              <Notice tone="danger">
+                {`${t(pub.cause === 'http' ? cleEchecHttp(pub.reason, SUPPLIER_ID) : 'publier.echec_illisible')}\n${pub.reason}`}
+              </Notice>
+            )}
+            {cleRefusee ? (
+              // A retry on the refused key can only fail again, and leaving
+              // for the key screen would cost him the form — so the key is
+              // re-typed HERE, and the same product goes out on it.
+              <>
+                <Field label={t('operations.cle_libelle')} value={cleDraft} onChangeText={setCleDraft} />
+                <Btn label={t('publier.cle_enregistrer_publier')} icon="check" onPress={reprendreAvecCle} />
+              </>
+            ) : (
+              <Btn label={t('publier.reessayer')} icon="retry" onPress={() => { void onPublish(); }} />
+            )}
+          </>
+        )}
 
-          {pub.kind === 'not_configured' && (
-            <>
-              <Banner tone="info">{t('publier.non_configure')}</Banner>
-              <View style={{ marginTop: 22 }}>
-                <BtnGhost label={t('publier.retour')} onPress={exitToProduits} />
-              </View>
-            </>
-          )}
-        </ScrollView>
-      </View>
+        {pub.kind === 'not_configured' && (
+          <>
+            <Notice tone="info">{t('publier.non_configure')}</Notice>
+            <Btn label={t('publier.retour')} onPress={exitToProduits} />
+          </>
+        )}
+      </PageRetour>
     );
   }
 
-  // ── envoi — his wizard goes quiet under one honest line ─────────────────────
+  // ── envoi — his form goes quiet under one honest line ───────────────────────
   if (pub?.kind === 'sending') {
     // No back control AT ALL while in flight — a live-looking button that does
     // nothing is the dead-input family (verifier finding). Backing out mid-send
     // cannot cancel the send anyway (journaled limitation), so nothing is lost.
     return (
-      <View style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={SCROLL.stacked} showsVerticalScrollIndicator={false}>
-          <Text style={[role({ f: 'BG', w: 700, s: 20 }, P.ink)]}>{t('publier.titre')}</Text>
-          <View style={{ marginTop: 16 }}>
-            <Banner tone="info">{t('publier.envoi')}</Banner>
-          </View>
-        </ScrollView>
-      </View>
+      <PageRetour titre={t('publier.titre')}>
+        <Notice tone="info">{t('publier.envoi')}</Notice>
+      </PageRetour>
     );
   }
 
   // ── HIS WIZARD, untouched, over the intercepted dispatcher ──────────────────
-  // The step-4 aperçu shows the REAL heroSquare when the Studio produced one —
+  // The « Vérification » aperçu shows the REAL heroSquare when the Studio produced one —
   // frozen demo chrome must not claim « photo premium » over a glyph tile on a
   // listing that has real photographs (verifier finding).
   //
@@ -726,7 +678,7 @@ export function SListerReal({ st, d, captures, session, onKeySaved }: {
       : refusal === null
         ? { kind: 'figure', net: previewSellerNet(B, C) }
         : { kind: 'refused', reasonKey: ERROR_KEY[refusal] };
-  // ALL THREE PHOTOGRAPHS for the verify step — the SHIPPED bytes, in his
+  // ALL THREE PHOTOGRAPHS for « Vérification » — the SHIPPED bytes, in his
   // shot order. `undefined` when the Studio has not run, which is the honest
   // absence the card keys off rather than three grey squares.
   // Each photo carries its ASSIGNED role as a tappable chip (STUDIO-BATCH-1,

@@ -8,7 +8,7 @@ import { mountEcran, storage, wire, wiredEnv, type Route, type Screen } from './
 import { useCouche } from '../src/ui/retour-web';
 import { SListerReal, type ListingSession } from '../src/v2/lister-real';
 import type { CaptureSet } from '../src/v2/studio-real';
-import { initialState, reduce, type A, type S } from '../src/v2/machine';
+import { ETAPE, initialState, reduce, type A, type S } from '../src/v2/machine';
 import { formatF } from '../src/v2/money';
 import { t } from '../src/i18n';
 
@@ -123,8 +123,8 @@ function Coquille({ depart }: { depart: (s: S) => S }) {
   return null;
 }
 
-const auPrix = (s: S): S => ({ ...s, wiz: { ...s.wiz, step: 2, name: 'Sac en raphia', code: 'SAC-RAPH-01' } });
-const auRecap = (B: number, C: number) => (s: S): S => ({ ...s, wiz: { ...s.wiz, step: 4, name: 'Sac en raphia', code: 'SAC-RAPH-01', B, C, stock: 3 } });
+const auPrix = (s: S): S => ({ ...s, wiz: { ...s.wiz, step: ETAPE.offre, name: 'Sac en raphia', code: 'SAC-RAPH-01' } });
+const auRecap = (B: number, C: number) => (s: S): S => ({ ...s, wiz: { ...s.wiz, step: ETAPE.verification, name: 'Sac en raphia', code: 'SAC-RAPH-01', B, C, stock: 3 } });
 
 async function tape(screen: Screen, index: number, value: string): Promise<void> {
   const champ = screen.tree.root.findAllByType('TextInput' as never)[index];
@@ -176,7 +176,7 @@ describe('the rate swap is real, and the pinned canon is untouched', () => {
   });
 });
 
-describe('the price step: price − commission − fee = what he receives', () => {
+describe('« Offre »: price − commission − fee = what he receives', () => {
   it('at today\'s rate (zero) there is no fee line, and 10 000 − 1 000 reads 9 000', async () => {
     wire([roster]);
     const screen = await mountEcran(<Coquille depart={auPrix} />);

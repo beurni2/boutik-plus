@@ -221,7 +221,7 @@ describe('Law 6 — user-facing French lives in the catalog, never inline', () =
   /** Exception 2 stays true: no live file renders the pixel gate's oracle words. */
   it('CONTROL: no live file reads the words in ui/v2/styles.ts', () => {
     const ORACLE =
-      /\b(?:STATUS_PILL|PRODUCT_PILL)\b|\bC19\.ORDER\b|\bC22\.(?:SUB_\w+|MODE_[AB])\b|\bC(?:14|28)\.label\b|\bC39\.CAPTION\b|\bC40\.LEGEND_\w+|\bC48\.OVERLINE\b/;
+      /\b(?:STATUS_PILL|PRODUCT_PILL)\b|\bC22\.(?:SUB_\w+|MODE_[AB])\b|\bC(?:14|28)\.label\b|\bC39\.CAPTION\b|\bC40\.LEGEND_\w+/;
     for (const f of FICHIERS) expect(sansCommentaires(lire(f)), `${f} renders the oracle's words`).not.toMatch(ORACLE);
     // C37's pill words are read by `MetersList` — whose every call site passes
     // no rows, so they can never render. Assert the CALL SITES, not the guard.

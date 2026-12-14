@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { bloc } from './_region.js';
+import { LAYOUT } from '../src/ui/r2/tokens';
 
 /**
  * AUDIT-B+1 F18 — TWO TAP TARGETS UNDER THE 44 px DOCTRINE MINIMUM.
@@ -46,16 +47,17 @@ const lire = (rel: string): string => readFileSync(join(import.meta.dirname, '..
  * lines below, and this file stayed **4/4 green**.
  *
  * So: the end anchor is now the IMMEDIATE next export (`export function
- * Stepper`, 919 chars), and the helper is imported from `_region.ts` instead of
- * duplicated. A second copy of a bounding helper is a second set of bounds to
+ * Stepper`, 919 chars; since BOUTIK-R2 phase 2b removed the old stepper,
+ * `export function Input`), and the helper is imported from `_region.ts`
+ * instead of duplicated. A second copy of a bounding helper is a second set of bounds to
  * get wrong — which is precisely what happened.
  */
-const CHIP_FIN = 'export function Stepper';
+const CHIP_FIN = 'export function Input';
 
 describe('§5 doctrine — every tap target reaches 44 px on the SHIPPED web root', () => {
   it('the C14 pill keeps its 38 px design token — the fix must not resize the visual chip', () => {
     const styles = lire('src/ui/v2/styles.ts');
-    const c14 = bloc(styles, 'export const C14', 'export const C15');
+    const c14 = bloc(styles, 'export const C14', 'export const C16');
     expect(c14, 'the painted pill height changed — that is a design change, not an a11y fix').toContain('height: 38');
   });
 
@@ -92,9 +94,12 @@ describe('§5 doctrine — every tap target reaches 44 px on the SHIPPED web roo
   });
 
   it('the photo role chip and the Studio\'s « Retirer » are 44 px boxes', () => {
-    const chip = bloc(lire('src/v2/carte-photos.tsx'), '<Pressable onPress={p.onRole}', '</Pressable>');
-    expect(chip).toContain('minHeight: 44');
+    // BOUTIK-R2 phase 2b: the chip is on the pack's tokens — its box is the
+    // pack's 48 px minimum target (LAYOUT.minTarget), above the 44 floor.
+    const chip = bloc(lire('src/v2/carte-photos.tsx'), 'onPress={p.onRole}', '</Pressable>');
+    expect(chip).toContain('minHeight: LAYOUT.minTarget');
     expect(chip).toContain("justifyContent: 'center'");
+    expect(LAYOUT.minTarget).toBeGreaterThanOrEqual(44);
     const retirer = bloc(lire('src/v2/studio-real.tsx'), 'setShots((cur) => cur.filter', '</Pressable>');
     expect(retirer).toContain('minHeight: 44');
   });

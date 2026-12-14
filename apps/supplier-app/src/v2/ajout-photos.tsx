@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
-import { Modal, ScrollView, View } from 'react-native';
-import { P } from '../ui/v2/palette';
-import { SCROLL } from '../ui/v2/styles';
+import { Modal, View } from 'react-native';
+import { R } from '../ui/r2/tokens';
+import { Btn, Notice } from '../ui/r2/kit';
 import { t } from '../i18n';
-import { Banner, BtnGhost, C07BtnPrimary, HeaderStacked, PhotoViewer } from './components';
+import { PhotoViewer } from './components';
+import { PageRetour } from './formulaire-r2';
 import { CartePhotos, CochePhotos } from './carte-photos';
 import { S26StudioReal, type CaptureSet } from './studio-real';
 import type { A } from './machine';
@@ -109,7 +110,7 @@ export function SAjoutPhotos({ row, offerService, mediaService, onJointes, onRet
   if (studio) {
     return (
       <Modal visible animationType="none" onRequestClose={onRetour}>
-        <View style={{ flex: 1, backgroundColor: P.bg }}>
+        <View style={{ flex: 1, backgroundColor: R.canvas }}>
           <S26StudioReal
             d={dStudio}
             onApproved={(nouveau) => {
@@ -136,15 +137,13 @@ export function SAjoutPhotos({ row, offerService, mediaService, onJointes, onRet
           ...(fige ? {} : { onRole: () => setRoles(swapToNext(assigned, i)) }),
         }));
   return (
-    <ScrollView contentContainerStyle={SCROLL.tabs} showsVerticalScrollIndicator={false}>
-      <HeaderStacked title={row.name} onBack={() => { if (note !== 'envoi') onRetour(); }} />
+    // No way back while the send is in flight: leaving cannot cancel it.
+    <PageRetour titre={row.name} {...(note === 'envoi' ? {} : { onRetour })}>
       {note === 'jointes' ? (
         <>
-          <View style={{ marginTop: 12 }}>
-            <Banner tone="success" check>{t('publier.photos_jointes')}</Banner>
-          </View>
-          <View style={{ marginTop: 22 }}>
-            <BtnGhost label={t('publier.retour')} onPress={onRetour} />
+          <Notice tone="success" check>{t('publier.photos_jointes')}</Notice>
+          <View style={{ alignSelf: 'flex-start' }}>
+            <Btn label={t('publier.retour')} kind="secondary" onPress={onRetour} />
           </View>
         </>
       ) : (
@@ -152,20 +151,16 @@ export function SAjoutPhotos({ row, offerService, mediaService, onJointes, onRet
           {tuiles.length > 0 && <CartePhotos photos={tuiles} photosHint={fige ? undefined : t('publier.roles_hint')} setViewing={setViewing} />}
           <CochePhotos photosConfirmees={{ faite: confirmee, basculer: () => setConfirmee((v) => !v) }} />
           {note !== null && typeof note === 'object' && (
-            <View style={{ marginTop: 12 }}>
-              <Banner tone="warn">{note.detail === undefined ? t(note.cle) : `${t(note.cle)}\n${note.detail}`}</Banner>
-            </View>
+            <Notice tone="warning">{note.detail === undefined ? t(note.cle) : `${t(note.cle)}\n${note.detail}`}</Notice>
           )}
-          <View style={{ marginTop: 16 }}>
-            <C07BtnPrimary
-              label={note === 'envoi' ? t('publier.envoi') : t('publier.photos_action')}
-              disabled={!confirmee || note === 'envoi'}
-              onPress={() => { void envoyer(); }}
-            />
-          </View>
+          <Btn
+            label={note === 'envoi' ? t('publier.envoi') : t('publier.photos_action')}
+            disabled={!confirmee || note === 'envoi'}
+            onPress={() => { void envoyer(); }}
+          />
         </>
       )}
       <PhotoViewer photo={viewing} onClose={() => setViewing(null)} />
-    </ScrollView>
+    </PageRetour>
   );
 }

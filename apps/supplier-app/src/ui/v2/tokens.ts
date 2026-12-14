@@ -15,28 +15,22 @@ export const T = {
   PageTitle: { f: 'BG', w: 800, s: 28, lsEm: -0.02 }, // Accueil greeting: lh 1.1 at site
   StepTitle: { f: 'BG', w: 800, s: 26, lsEm: -0.02 },
   StatValue: { f: 'BG', w: 800, s: 24, lsEm: -0.01 },
-  NetXL: { f: 'BG', w: 800, s: 22 },
-  NetL: { f: 'BG', w: 800, s: 20 },
   SheetTitle: { f: 'BG', w: 800, s: 20, lsEm: -0.01 },
   StudioTitle: { f: 'BG', w: 700, s: 20 },
   ScreenTitle: { f: 'BG', w: 800, s: 19, lsEm: -0.02 }, // détail commande: −.01em at site
-  StepperValue: { f: 'BG', w: 800, s: 19 },
   MoneySub: { f: 'BG', w: 800, s: 17 },
   CardHeadline: { f: 'BG', w: 700, s: 16 },
-  RecapNet: { f: 'BG', w: 800, s: 16 },
   BtnL: { f: 'BG', w: 700, s: 16 },
   BtnM: { f: 'BG', w: 700, s: 15 }, // 15–15.5: succès inscription 15.5 at site
   MoneyRowNet: { f: 'BG', w: 800, s: 15.5 },
   RowMonogram: { f: 'BG', w: 800, s: 15, lsEm: 0.02 },
   RelevTotal: { f: 'BG', w: 800, s: 15 },
-  ProduitPrix: { f: 'BG', w: 800, s: 14 },
   EchTime: { f: 'BG', w: 800, s: 12.5 },
   Body: { f: 'IS', w: 400, s: 14, lh: 1.55 }, // 14–14.5 · lh 1.55–1.8 per screen at site
   RowTitle: { f: 'IS', w: 700, s: 14.5 },
   CardTitle: { f: 'IS', w: 700, s: 15 },
   BannerTxt: { f: 'IS', w: 400, s: 12.5, lh: 1.55 }, // 12.5–13 · lh 1.5–1.65 at site
   SubLine: { f: 'IS', w: 400, s: 12.5, lh: 1.4 }, // 12.5–13.5 · 1.4–1.55 at site
-  TileName: { f: 'IS', w: 700, s: 13.5, lsEm: -0.01, lh: 1.25 },
   Timeline: { f: 'IS', w: 500, s: 13.5, lh: 1.45 }, // 700 when done/current
   ChipTxt: { f: 'IS', w: 600, s: 13 }, // segments 13 · catégories 14 at site
   ToastTxt: { f: 'IS', w: 600, s: 13 },
@@ -59,11 +53,11 @@ export const GEO = {
   gap: { listRow: 10, releves: 9, grid: 12, chips: 8, dots: 6 },
   r: {
     sheetTop: 30, hero: 22, cardL: 20, row: 18, banner: 18, encartCode: 18,
-    bannerS: 16, stepperValue: 16, ctaL: 16, avantApresFrame: 16,
+    bannerS: 16, ctaL: 16, avantApresFrame: 16,
     ctaM: 14, input: 14, ghost: 14, iconTile: 14, iconTileOrder: 13,
     echTime: 10, pill: 99,
   },
-  hit: { min: 38, back: 40, stepper: 52 },
+  hit: { min: 38, back: 40 },
 } as const;
 
 /** §1.4 — shadows, exhaustive (CSS strings; RN boxShadow carries spread). */
@@ -103,5 +97,5 @@ export const Z = { sheet: 60, toast: 80, celebration: 90 } as const;
 /** §1.7 — pressed scales (.15s; Accueil CTA also swaps to btnPrimaryPressed). */
 export const PRESSED = {
   ctaFull: 0.98, rowTodoOrder: 0.98, tileHalfBtn: 0.97, chipSegment: 0.96,
-  chipCategory: 0.95, back: 0.92, stepper: 0.9,
+  chipCategory: 0.95, back: 0.92,
 } as const;

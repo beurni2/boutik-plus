@@ -133,17 +133,24 @@ describe('F-57 — the phone\'s Back walks back through the wizard, then leaves 
     });
     await screen.settle();
 
+    // BOUTIK-R2 phase 2b: four sections — « Étape n sur 4 » says where he is.
+    const etape = (k: number): string => t('publier.etape_sur').replace('{n}', String(k)).replace('{total}', '4');
     expect(screen.shows('Catégorie')).toBe(true);
-    expect(nav.entrees, 'the wizard is a layer: one entry').toBe(1);
-    await screen.press('Continuer');
+    expect(screen.shows(etape(1))).toBe(true);
+    expect(nav.entrees, 'the form is a layer: one entry').toBe(1);
     await screen.type('Sac en raphia', 'Nom du produit');
     await screen.press('Continuer');
-    expect(screen.shows('Prix & commission')).toBe(true);
+    expect(screen.shows(etape(2))).toBe(true);
+    await screen.type('12000', t('publier.champ_prix'));
+    await screen.type('1000', t('publier.ligne_commission'));
+    await screen.press('Continuer');
+    expect(screen.shows(etape(3))).toBe(true);
 
     await retour(screen);
-    expect(screen.shows('Détails & stock'), 'Back stepped the wizard, it did not leave').toBe(true);
+    expect(screen.shows(etape(2)), 'Back stepped the form, it did not leave').toBe(true);
     expect(nav.sorties).toBe(0);
     await retour(screen);
+    expect(screen.shows(etape(1))).toBe(true);
     expect(screen.shows('Catégorie')).toBe(true);
     await retour(screen);
     expect(screen.shows('Nouveau produit'), 'Back from the first step closes the wizard').toBe(false);

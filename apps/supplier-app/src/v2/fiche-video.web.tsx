@@ -1,6 +1,6 @@
 import { createElement } from 'react';
 import { View } from 'react-native';
-import { GEO } from '../ui/v2/tokens';
+import { RAD, SP } from '../ui/r2/tokens';
 
 /** The photo column cap, mirrored from screens1.tsx so the clip shares the
  *  photograph's frame on wide screens instead of stretching past it. */
@@ -29,7 +29,7 @@ export function FicheVideo({
 }): React.ReactElement | null {
   if (src === undefined || src === '') return null;
   return (
-    <View style={{ marginTop: 14, alignItems: 'center' }}>
+    <View style={{ marginTop: SP.x3, alignItems: 'center' }}>
       {createElement('video', {
         src,
         ...(poster !== undefined && poster !== '' ? { poster } : {}),
@@ -61,7 +61,7 @@ export function FicheVideo({
           maxWidth: PHOTO_FRAME_MAX,
           aspectRatio: 1,
           objectFit: 'cover',
-          borderRadius: GEO.r.iconTile,
+          borderRadius: RAD.card,
           display: 'block',
         },
       })}
