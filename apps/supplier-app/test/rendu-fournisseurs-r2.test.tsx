@@ -138,7 +138,7 @@ const DEUX: Ligne[] = [
   { supplierId: COUPE, name: MARIAM, phone: '70 11 22 33', revokedAt: '2026-12-10T08:00:00.000Z' },
 ];
 
-const ecran = (zone: ZoneConsole = 'fournisseurs') => <SOperations zone={zone} opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />;
+const ecran = (zone: ZoneConsole = 'fournisseurs') => <SOperations zone={zone} opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />;
 const appels = (w: ReturnType<typeof wire>, chemin: string) => w.calls.filter((c) => c.path === chemin && c.method === 'POST');
 const surLaListe = (screen: Screen): boolean => screen.canPress(AJOUTER);
 

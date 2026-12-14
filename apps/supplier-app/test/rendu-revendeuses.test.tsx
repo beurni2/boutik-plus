@@ -110,7 +110,7 @@ afterEach(() => {
 
 /** The desk, then « Ventes » (the board) or one account's own page. */
 async function vers(ou: 'ventes' | { page: string }) {
-  const screen = await mountEcran(<SOperations zone="revendeuses" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+  const screen = await mountEcran(<SOperations zone="revendeuses" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
   await bureauRevendeuses(screen);
   await screen.settle();
   if (ou === 'ventes') await ongletVentes(screen);
@@ -194,7 +194,7 @@ describe('F-74 — a code already given is never killed in one tap', () => {
 describe('CODES-RETIRES-1 — the old codes desk is gone (founder ruling 2026-09-30, « Retire them »)', () => {
   it('the Revendeuses desk offers no « Anciens codes des ventes », and the console never asks Shop+ for old codes', async () => {
     const w = wire(livre().routes);
-    const screen = await mountEcran(<SOperations zone="revendeuses" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="revendeuses" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
     await bureauRevendeuses(screen);
     await screen.settle();
     expect(screen.shows('Anciens codes des ventes'), JSON.stringify(screen.texts())).toBe(false);

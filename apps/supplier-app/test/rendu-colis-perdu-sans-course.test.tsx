@@ -158,9 +158,11 @@ describe('« Colis perdu en route » lists a parcel a rider holds with no course
     expect(s.texts().filter((t) => /vendeur/i.test(t)), 'no word of a return to the seller').toEqual([]);
     expect(controles(s), 'the only choice on each parcel is to declare it lost').toEqual([DECLARER, DECLARER]);
 
-    // Opened, the declaration offers nothing else either.
+    // Opened, the declaration offers nothing else either. BOUTIK-R2 phase 5b:
+    // it is a page now, and its « Retour » goes back to the list — it sends no parcel anywhere.
     await s.press(DECLARER, 0);
-    expect(controles(s).filter((c) => /vendeur|retour/i.test(c))).toEqual([]);
+    expect(controles(s)[0], 'the page’s own way back').toBe('Retour');
+    expect(controles(s).slice(1).filter((c) => /vendeur|retour/i.test(c))).toEqual([]);
     s.unmount();
   });
 

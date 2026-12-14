@@ -2,7 +2,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act } from 'react-test-renderer';
 import { mountEcran, storage, wire, wiredEnv, type Screen } from './rendu';
-import { ouvrir } from './console-nav';
+import { ouvrir, ouvrirAlerte, retour } from './console-nav';
 import { AppV2 } from '../src/v2/AppV2';
 import { SCommandesReel } from '../src/commandes/screen';
 import { quandOuaga } from '../src/sos/view';
@@ -120,8 +120,10 @@ describe('Opérations: Séra says a message to Shop+ has not got through', () =>
     const screen = await ouvrirOperations();
     await attendre(screen, () => screen.shows(TITRE), 'the alert on screen');
     expect(screen.shows(`Commande ${O}`), 'which order').toBe(true);
-    expect(screen.shows(MESSAGES.livraison), 'what the message says').toBe(true);
     expect(screen.shows(depuis(since)), 'since when, on the Ouagadougou clock').toBe(true);
+    // BOUTIK-R2 phase 5b (pack F-84): what it says, and « J'ai vu », are on the alert's own page.
+    await ouvrirAlerte(screen, TITRE);
+    expect(screen.shows(MESSAGES.livraison), 'what the message says').toBe(true);
     expect(screen.shows(SUITE), 'that it waits at Séra').toBe(true);
     expect(screen.shows(SUITE_COURSE), 'no step he cannot take').toBe(false);
     expect(screen.shows(ILLISIBLE), 'read, not skipped').toBe(false);
@@ -148,12 +150,22 @@ describe('Opérations: Séra says a message to Shop+ has not got through', () =>
     brancher(lignes);
     const screen = await ouvrirOperations();
     await attendre(screen, () => combien(screen, TITRE) === 5, 'the five alerts on screen');
-    for (const phrase of Object.values(MESSAGES)) expect(combien(screen, phrase), phrase).toBe(1);
-    expect(combien(screen, DIT), 'no message line for a word it does not know').toBe(4);
     expect(screen.shows('Commande ord-fils-m5'), 'the unknown word still shows its order').toBe(true);
-    expect(screen.texts().some((t) => t.includes('retour')), 'the unknown word is never shown raw').toBe(false);
-    expect(combien(screen, SUITE)).toBe(5);
     expect(screen.shows(ILLISIBLE), 'every entry read').toBe(false);
+    // Each alert's page: its own message, once; the unknown word keeps its title with no message line.
+    const pages: [string, string | null][] = [
+      ['ord-fils-m1', MESSAGES.livraison], ['ord-fils-m2', MESSAGES.refus], ['ord-fils-m3', MESSAGES.transit], ['ord-fils-m4', MESSAGES.perdu], ['ord-fils-m5', null],
+    ];
+    for (const [o, phrase] of pages) {
+      await ouvrirAlerte(screen, `Commande ${o}`);
+      expect(screen.shows(TITRE), `${o}: its title`).toBe(true);
+      expect(combien(screen, DIT), `${o}: ${phrase ?? 'no message line for a word it does not know'}`).toBe(phrase === null ? 0 : 1);
+      if (phrase !== null) expect(combien(screen, phrase), phrase).toBe(1);
+      expect(combien(screen, SUITE)).toBe(1);
+      expect(screen.texts().some((t) => t.includes('retour')), 'the unknown word is never shown raw').toBe(false);
+      await retour(screen);
+      await attendre(screen, () => combien(screen, TITRE) === 5, 'back on the list');
+    }
     screen.unmount();
   }, 20_000);
 });

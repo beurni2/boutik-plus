@@ -2,7 +2,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act } from 'react-test-renderer';
 import { mountEcran, storage, wire, wiredEnv, type Screen } from './rendu';
-import { ouvrir } from './console-nav';
+import { ouvrir, ouvrirAlerte, retour } from './console-nav';
 import { AppV2 } from '../src/v2/AppV2';
 import { quandOuaga } from '../src/sos/view';
 import { livreLogistique, vueLogistique, type LivreDouble } from './alertes-porte-double';
@@ -17,6 +17,9 @@ import { livreLogistique, vueLogistique, type LivreDouble } from './alertes-port
  * alerts: what happened, which order, since when, what becomes of what she
  * paid at the door — and no step he cannot take from this console. « J'ai
  * vu » closes it in Séra's book, and only Séra's answer takes it away.
+ * BOUTIK-R2 phase 5b (pack F-74, F-84): the alert is a row in « Incidents »
+ * (what, which order, since when); what it says and « J'ai vu » are on its
+ * own page, which goes back to the list once Séra has closed it.
  *
  * The real console root is mounted and pressed; only `globalThis.fetch` is
  * faked. Séra's base answers through `alertes-porte-double.ts` (certified to
@@ -37,6 +40,7 @@ const PERDU = 'Colis perdu en route';
 const VU = "J'ai vu";
 const ILLISIBLE = "Les alertes Séra n'ont pas pu être lues. La console réessaie toute seule.";
 const PAS_CONFIRME = "Séra n'a pas confirmé. L'alerte reste là. Réessayez.";
+const VUE_NOTEE = 'Séra a noté que vous avez vu l’alerte. Elle est maintenant dans les alertes déjà vues.';
 const SUITE = 'Créez sa course dans Commandes, puis confiez-la à un coursier.';
 
 const TITRE_AVIS = "Colis payé à la porte, puis la cliente a changé d'avis";
@@ -106,7 +110,7 @@ async function partout(screen: Screen): Promise<void> {
   }
 }
 
-/** The card is first under the masthead, above « Colis perdu en route », and says no Séra word. */
+/** The row is first under the masthead, above « Colis perdu en route », and says no Séra word. */
 function carteEnTete(screen: Screen, titre: string): void {
   expect(rang(screen, MASTHEAD)).toBeGreaterThanOrEqual(0);
   expect(rang(screen, titre), 'under the masthead').toBeGreaterThan(rang(screen, MASTHEAD));
@@ -124,16 +128,22 @@ describe('the two door-payment alerts on Opérations, closed with « J\'ai vu »
     const livre = brancher([vue]);
     const screen = await ouvrirOperations();
     await attendre(screen, () => screen.shows(TITRE_AVIS), 'the alert on screen');
-    expect(screen.shows(`Commande ${O}`), 'which order').toBe(true);
+    expect(screen.shows(`Commande ${O}`), 'which order, on its row').toBe(true);
     expect(screen.shows(depuisAvis(since)), 'since when, on the Ouagadougou clock').toBe(true);
-    expect(screen.shows(ARGENT_AVIS), 'what becomes of her door payment').toBe(true);
-    expect(screen.shows(SUITE), 'no step he cannot take').toBe(false);
     expect(screen.shows(ILLISIBLE), 'read, not skipped').toBe(false);
     carteEnTete(screen, TITRE_AVIS);
+    expect(screen.canPress(VU), 'the row carries no act: « J\'ai vu » is on its page').toBe(false);
+
+    await ouvrirAlerte(screen, TITRE_AVIS);
+    expect(screen.shows(`Commande ${O}`), 'which order, on its page').toBe(true);
+    expect(screen.shows(depuisAvis(since))).toBe(true);
+    expect(screen.shows(ARGENT_AVIS), 'what becomes of her door payment').toBe(true);
+    expect(screen.shows(SUITE), 'no step he cannot take').toBe(false);
     expect(screen.canPress(VU), '« J\'ai vu » present and pressable').toBe(true);
 
     await screen.press(VU);
     await attendre(screen, () => !screen.shows(TITRE_AVIS), 'the alert leaving on Séra\'s answer');
+    expect(screen.shows(VUE_NOTEE), 'back on the list, which says what happened').toBe(true);
     expect(livre.acks, 'ONE close, for that alert, as the founder, on his Séra key').toEqual([{ id: vue.id, by: 'founder', auth: `Bearer ${OPS}` }]);
     expect(livre.ouvertes(), 'ASK THE BOOK: closed').toEqual([]);
     expect(screen.shows(ARGENT_AVIS), 'its lines leave with it').toBe(false);
@@ -152,10 +162,11 @@ describe('the two door-payment alerts on Opérations, closed with « J\'ai vu »
     await attendre(screen, () => screen.shows(TITRE_NON_LIVRE), 'the alert on screen');
     expect(screen.shows(`Commande ${O}`), 'which order').toBe(true);
     expect(screen.shows(depuisNonLivre(since)), 'since when, on the Ouagadougou clock').toBe(true);
-    expect(screen.shows(ARGENT_NON_LIVRE), 'her door payment comes back').toBe(true);
-    expect(screen.shows(SUITE), 'no step he cannot take').toBe(false);
     expect(screen.shows(ILLISIBLE), 'read, not skipped').toBe(false);
     carteEnTete(screen, TITRE_NON_LIVRE);
+    await ouvrirAlerte(screen, TITRE_NON_LIVRE);
+    expect(screen.shows(ARGENT_NON_LIVRE), 'her door payment comes back').toBe(true);
+    expect(screen.shows(SUITE), 'no step he cannot take').toBe(false);
 
     livre.couperAck(true);
     await screen.press(VU);
@@ -182,13 +193,17 @@ describe('the two door-payment alerts on Opérations, closed with « J\'ai vu »
     const screen = await ouvrirOperations();
     await attendre(screen, () => screen.shows(TITRE_AVIS) && screen.shows(TITRE_NON_LIVRE), 'both alerts on screen');
     expect(rang(screen, TITRE_AVIS), 'Séra\'s order, oldest first').toBeLessThan(rang(screen, TITRE_NON_LIVRE));
-    expect(combien(screen, ARGENT_AVIS)).toBe(1);
-    expect(combien(screen, ARGENT_NON_LIVRE)).toBe(1);
+    expect(combien(screen, ARGENT_AVIS), 'what each says is on its own page').toBe(0);
 
-    await screen.press(VU, 1);
+    await ouvrirAlerte(screen, TITRE_NON_LIVRE);
+    expect(combien(screen, ARGENT_NON_LIVRE), 'its page, and only its page').toBe(1);
+    expect(screen.shows(ARGENT_AVIS)).toBe(false);
+    await screen.press(VU);
     await attendre(screen, () => !screen.shows(TITRE_NON_LIVRE), 'the second alert leaving');
-    expect(livre.acks.map((a) => a.id), 'the press closed the card it sits on').toEqual([B.id]);
+    expect(livre.acks.map((a) => a.id), 'the press closed the alert of its page').toEqual([B.id]);
     expect(screen.shows(TITRE_AVIS), 'the other stays').toBe(true);
+    await ouvrirAlerte(screen, TITRE_AVIS);
+    expect(combien(screen, ARGENT_AVIS)).toBe(1);
     await screen.press(VU);
     await attendre(screen, () => !screen.shows(TITRE_AVIS), 'the first alert leaving');
     expect(livre.ouvertes(), 'ASK THE BOOK: nothing open').toEqual([]);
@@ -211,13 +226,27 @@ describe('controls: what was true before stays true', () => {
     await attendre(screen, () => screen.shows('Colis prêt, sans course') && screen.shows('Suivi du colis à vérifier') && screen.shows('Preuve de livraison pas encore validée'), 'the three alerts');
     expect(screen.shows(`En attente d'une course depuis ${quandOuaga(pretDepuis, maintenant())}, heure de Ouagadougou.`)).toBe(true);
     expect(screen.shows(`Vu par Séra ${quandOuaga(gardeDepuis, maintenant())}, heure de Ouagadougou.`)).toBe(true);
-    expect(screen.shows('La chaîne de contrôle du colis a été changée après coup.')).toBe(true);
     expect(screen.shows(`Preuve reçue par Séra ${quandOuaga(preuveDepuis, maintenant())}, heure de Ouagadougou.`)).toBe(true);
-    expect(combien(screen, SUITE), 'the ready parcel alone has a next step').toBe(1);
-    for (const ligne of [ARGENT_AVIS, ARGENT_NON_LIVRE, TITRE_AVIS, TITRE_NON_LIVRE]) {
-      expect(screen.texts().some((t) => t.includes(ligne)), `« ${ligne} » not on these cards`).toBe(false);
-    }
     expect(screen.shows(ILLISIBLE), 'every entry read').toBe(false);
+    const aucuneLignePorte = (): void => {
+      for (const ligne of [ARGENT_AVIS, ARGENT_NON_LIVRE, TITRE_AVIS, TITRE_NON_LIVRE]) {
+        expect(screen.texts().some((t) => t.includes(ligne)), `« ${ligne} » not on this alert`).toBe(false);
+      }
+    };
+    aucuneLignePorte();
+    // Each page: the ready parcel alone has a next step.
+    await ouvrirAlerte(screen, 'Colis prêt, sans course');
+    expect(combien(screen, SUITE), 'the ready parcel has its next step').toBe(1);
+    aucuneLignePorte();
+    await retour(screen);
+    await ouvrirAlerte(screen, 'Suivi du colis à vérifier');
+    expect(screen.shows('La chaîne de contrôle du colis a été changée après coup.')).toBe(true);
+    expect(combien(screen, SUITE)).toBe(0);
+    aucuneLignePorte();
+    await retour(screen);
+    await ouvrirAlerte(screen, 'Preuve de livraison pas encore validée');
+    expect(combien(screen, SUITE)).toBe(0);
+    aucuneLignePorte();
     screen.unmount();
   }, 20_000);
 
@@ -243,6 +272,7 @@ describe('controls: what was true before stays true', () => {
     const livre = brancher([{ id, scenario: 'ready_package_no_task', orderId: 'ord-pret-2', since: depuis }]);
     const screen = await ouvrirOperations();
     await attendre(screen, () => screen.shows('Colis prêt, sans course'), 'the alert');
+    await ouvrirAlerte(screen, 'Colis prêt, sans course');
     livre.couperAck(true);
     await screen.press(VU);
     await attendre(screen, () => screen.shows(PAS_CONFIRME), 'the « Réessayez » sentence');

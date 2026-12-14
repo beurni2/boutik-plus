@@ -2,7 +2,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act } from 'react-test-renderer';
 import { mountEcran, storage, wire, wiredEnv, type Screen } from './rendu';
-import { ouvrir } from './console-nav';
+import { ouvrir, ouvrirAlerte } from './console-nav';
 import { AppV2 } from '../src/v2/AppV2';
 import { quandOuaga } from '../src/sos/view';
 import { livreLogistique, type LivreDouble } from './alertes-porte-double';
@@ -15,7 +15,9 @@ import { livreLogistique, type LivreDouble } from './alertes-porte-double';
  * on Opérations like Séra's other alerts: what is locked, which order, since
  * when on the Ouagadougou clock, who holds the parcel, and whom to call before
  * unlocking. « J'ai vu » closes it in Séra's book, and only Séra's answer
- * takes it away.
+ * takes it away. BOUTIK-R2 phase 5b (pack F-74, F-84): the row in
+ * « Incidents » says what, which order and since when; whom to call and
+ * « J'ai vu » are on the alert's own page.
  *
  * The three lines (`{id: '<scenario>:<orderId>:<since>', scenario, orderId,
  * since}`) are served by `alertes-porte-double.ts` through the harness, which
@@ -117,9 +119,13 @@ describe('a locked code on Opérations, closed with « J\'ai vu »', () => {
       await attendre(screen, () => screen.shows(v.titre), 'the alert on screen');
       expect(screen.shows(`Commande ${O}`), 'which order').toBe(true);
       expect(screen.shows(v.depuis(since)), 'since when, on the Ouagadougou clock').toBe(true);
-      expect(screen.shows(v.suite), 'who holds the parcel and whom to call').toBe(true);
       expect(screen.shows(ILLISIBLE), 'read, not skipped').toBe(false);
       expect(screen.texts().some((t) => t.includes(v.scenario)), 'Séra\'s word never on screen').toBe(false);
+
+      await ouvrirAlerte(screen, v.titre);
+      expect(screen.shows(`Commande ${O}`), 'which order, on its page').toBe(true);
+      expect(screen.shows(v.suite), 'who holds the parcel and whom to call').toBe(true);
+      expect(screen.texts().some((t) => t.includes(v.scenario)), 'nor on its page').toBe(false);
 
       await screen.press(VU);
       await attendre(screen, () => !screen.shows(v.titre), 'the alert leaving on Séra\'s answer');

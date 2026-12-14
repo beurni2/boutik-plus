@@ -11,7 +11,9 @@ import { livreHistorique, ouverte, vue, type HistoriqueDouble } from './alertes-
  *
  * Under Séra's open alerts, « Voir les alertes déjà vues » opens a desk that
  * reads Séra's whole book, page after page, and shows each alert he closed,
- * newest first, with when. Séra pages in its own storage order, never by
+ * newest first, with when. BOUTIK-R2 phase 5b (pack F-75): the desk is a page
+ * of the « Incidents » room, left by its « Retour »; each seen alert opens its
+ * own page, which reads and never acts. Séra pages in its own storage order, never by
  * time: the order on screen is the console's. Walked on his real console
  * (AppV2), pressing the real controls; only `fetch` and the browser's storage
  * are doubled. Séra's book is `alertes-historique-double.ts`; every other door
@@ -36,7 +38,7 @@ const VIDE = "Aucune alerte vue pour l'instant.";
 const PLUS = 'Voir les plus anciennes';
 const ILLISIBLE = "L'historique n'a pas pu être lu. Réessayez.";
 const REESSAYER = 'Réessayer';
-const FERMER = 'Fermer';
+const RETOUR = 'Retour';
 const SANS_CLE = 'Les alertes Séra ont besoin de la clé Séra. Tapez-la dans « Livraisons ».';
 const VERIF_BLOQUEE = 'Vérification au ramassage bloquée';
 
@@ -125,17 +127,17 @@ async function ouvrirHistorique(screen: Screen): Promise<void> {
   await attendre(screen, () => screen.shows(TITRE) && !screen.shows(LECTURE), 'the history desk read the book');
 }
 
-/** What the desk itself shows: between its title and its « Fermer ». */
+/** What the desk itself shows: everything under its title (the page is the desk alone). */
 const bureau = (screen: Screen): string[] => {
   const t = screen.texts();
-  return t.slice(t.indexOf(TITRE) + 1, t.indexOf(FERMER));
+  return t.slice(t.indexOf(TITRE) + 1);
 };
 const commandes = (screen: Screen): string[] => bureau(screen).filter((t) => t.startsWith('Commande '));
 const lignesVues = (screen: Screen): string[] => bureau(screen).filter((t) => t.startsWith('Vue ') && t.endsWith(', heure de Ouagadougou.'));
 const combien = (screen: Screen, phrase: string): number => screen.texts().filter((t) => t === phrase).length;
 
 describe('the alerts already seen: read whole, shown newest first, paged on screen, and closed again', () => {
-  it('opens on his tap, shows each seen alert newest first with when he saw it, keeps the open alerts out of it, and closes with « Fermer »', async () => {
+  it('opens on his tap, shows each seen alert newest first with when he saw it, keeps the open alerts out of it, opens a seen alert read-only, and goes back with « Retour »', async () => {
     storage({ [CLE_OPS]: 'cle-ops-fondateur', [CLE_SERA]: CLE });
     const livre = livreHistorique(CLE, [
       ouverte('pickup_check_locked', 'ord-ouverte', '2026-12-01T08:00:00.000Z'),
@@ -164,11 +166,23 @@ describe('the alerts already seen: read whole, shown newest first, paged on scre
       'Vue le 18/11 à 13 h 55, heure de Ouagadougou.',
     ]);
     expect(bureau(screen), 'an open alert is never history').not.toContain(VERIF_BLOQUEE);
-    expect(combien(screen, VERIF_BLOQUEE), 'the open alert stays above, once').toBe(1);
+    expect(combien(screen, VERIF_BLOQUEE), 'the page is the history alone').toBe(0);
     expect(screen.shows(VIDE) || screen.shows(PLUS) || screen.shows(ILLISIBLE)).toBe(false);
 
-    expect(combien(screen, FERMER), 'one « Fermer » on screen: the desk’s').toBe(1);
-    await screen.press(FERMER);
+    // A seen alert opens on its own page: the facts Séra kept and when he saw it; nothing to press but « Retour ».
+    await screen.press('Retour chez le vendeur bloqué');
+    await attendre(screen, () => !screen.shows(TITRE), 'the seen alert’s page');
+    expect(screen.shows('Commande ord-v2')).toBe(true);
+    expect(screen.shows('Vue le 18/11 à 13 h 55, heure de Ouagadougou.')).toBe(true);
+    expect(screen.shows('Une alerte vue n’est pas forcément réglée.'), 'seen is not solved').toBe(true);
+    expect(screen.canPress("J'ai vu"), 'a seen alert is never closed again').toBe(false);
+    await screen.press(RETOUR);
+    await attendre(screen, () => screen.shows(TITRE) && commandes(screen).length === 4, 'back on the history, as it was');
+    expect(sera.asks, 'no new read for coming back').toEqual([null]);
+
+    expect(combien(screen, RETOUR), 'one « Retour » on screen: the page’s').toBe(1);
+    // « Retour chez le vendeur bloqué » is a row of the desk: the page's own « Retour » is drawn first.
+    await screen.press(RETOUR, 0);
     await attendre(screen, () => !screen.shows(TITRE), 'the desk closed');
     expect(screen.canPress(OUVRIR), 'the button is back').toBe(true);
     expect(screen.shows(VERIF_BLOQUEE), 'the open alert stays').toBe(true);
@@ -206,10 +220,10 @@ describe('the alerts already seen: read whole, shown newest first, paged on scre
     expect(screen.shows(ILLISIBLE)).toBe(true);
     expect(commandes(screen), 'half a book is never shown as the book').toEqual([]);
     expect(screen.shows(VIDE) || screen.shows(PLUS)).toBe(false);
-    expect(screen.canPress(FERMER), 'a way out').toBe(true);
+    expect(screen.canPress(RETOUR), 'a way out').toBe(true);
 
     sera.couper('aucune');
-    // The desk renders above every other section on Opérations: its « Réessayer » is the first.
+    // The desk is drawn above the console's own read notice: its « Réessayer » is the first.
     await screen.press(REESSAYER, 0);
     await attendre(screen, () => commandes(screen).length === 200, 'the history read on « Réessayer »');
     expect(sera.asks, 'the failed page asked again, and only it').toEqual([null, livre.cles[199], livre.cles[199]]);
@@ -234,7 +248,7 @@ describe('the alerts already seen: read whole, shown newest first, paged on scre
     expect(screen.shows(ILLISIBLE)).toBe(true);
     expect(screen.shows(VIDE), 'an open list is never « nothing seen »').toBe(false);
     expect(commandes(screen)).toEqual([]);
-    expect(screen.canPress(REESSAYER) && screen.canPress(FERMER)).toBe(true);
+    expect(screen.canPress(REESSAYER) && screen.canPress(RETOUR)).toBe(true);
 
     await screen.press(REESSAYER, 0);
     await attendre(screen, () => sera.asks.length === 2 && screen.shows(ILLISIBLE) && !screen.shows(LECTURE), 'read again on « Réessayer »');
@@ -252,7 +266,7 @@ describe('the alerts already seen: read whole, shown newest first, paged on scre
     expect(screen.shows(VIDE)).toBe(true);
     expect(commandes(screen)).toEqual([]);
     expect(screen.shows(PLUS) || screen.shows(ILLISIBLE)).toBe(false);
-    expect(screen.canPress(FERMER)).toBe(true);
+    expect(screen.canPress(RETOUR)).toBe(true);
     screen.unmount();
   }, 30_000);
 
@@ -262,12 +276,12 @@ describe('the alerts already seen: read whole, shown newest first, paged on scre
     const sera = brancher(livre);
     sera.couper('livre');
     const screen = await ouvrirOperations();
-    const reessaisAvant = combien(screen, REESSAYER);
     await ouvrirHistorique(screen);
     expect(screen.shows(ILLISIBLE)).toBe(true);
     expect(screen.shows(VIDE), 'a history not read is never « nothing seen »').toBe(false);
-    expect(combien(screen, REESSAYER), 'the desk’s own « Réessayer »').toBe(reessaisAvant + 1);
-    expect(screen.canPress(FERMER), 'a way out').toBe(true);
+    const t = screen.texts();
+    expect(t[t.indexOf(ILLISIBLE) + 1], 'the desk’s own « Réessayer », right under what failed').toBe(REESSAYER);
+    expect(screen.canPress(RETOUR), 'a way out').toBe(true);
 
     sera.couper('aucune');
     await screen.press(REESSAYER, 0);
@@ -289,7 +303,7 @@ describe('the alerts already seen: read whole, shown newest first, paged on scre
     expect(livre.pages, 'the desk asked the book').toEqual([null]);
     expect(cles.has(CLE_SERA), 'the refused key is cleared').toBe(false);
     expect(commandes(screen)).toEqual([]);
-    expect(screen.canPress(FERMER)).toBe(true);
+    expect(screen.canPress(RETOUR)).toBe(true);
     screen.unmount();
   }, 30_000);
 });

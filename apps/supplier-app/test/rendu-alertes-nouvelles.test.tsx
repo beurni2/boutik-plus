@@ -2,7 +2,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act } from 'react-test-renderer';
 import { mountEcran, storage, wire, wiredEnv, type Screen } from './rendu';
-import { ouvrir } from './console-nav';
+import { ouvrir, ouvrirAlerte } from './console-nav';
 import { AppV2 } from '../src/v2/AppV2';
 import { quandOuaga } from '../src/sos/view';
 import { livreLogistique, type LivreDouble } from './alertes-porte-double';
@@ -102,6 +102,9 @@ describe('the two newer Séra alerts on Opérations, closed with « J\'ai vu »'
     await attendre(screen, () => screen.shows(TITRE_COMPTE), 'the alert on screen');
     expect(screen.shows(`Commande ${O}`), 'which order').toBe(true);
     expect(screen.shows(depuisCompte(since)), 'since when, on the Ouagadougou clock').toBe(true);
+    sansMotSera(screen);
+    // BOUTIK-R2 phase 5b (pack F-84): what it says, and « J'ai vu », are on the alert's own page.
+    await ouvrirAlerte(screen, TITRE_COMPTE);
     expect(screen.shows(ARGENT_COMPTE), 'what became of that payment').toBe(true);
     expect(screen.shows(SUITE_COMPTE), 'the step he can take').toBe(true);
     expect(screen.shows(ILLISIBLE), 'read, not skipped').toBe(false);
@@ -124,6 +127,8 @@ describe('the two newer Séra alerts on Opérations, closed with « J\'ai vu »'
     await attendre(screen, () => screen.shows(TITRE_ANNULEE), 'the alert on screen');
     expect(screen.shows(`Commande ${O}`), 'which order').toBe(true);
     expect(screen.shows(depuisAnnulee(quand)), 'when the cancellation reached Séra').toBe(true);
+    sansMotSera(screen);
+    await ouvrirAlerte(screen, TITRE_ANNULEE);
     expect(screen.shows(SUITE_ANNULEE), 'the call to make').toBe(true);
     expect(screen.shows(ARGENT_COMPTE), 'no money line for this one').toBe(false);
     expect(screen.shows(ILLISIBLE), 'read, not skipped').toBe(false);

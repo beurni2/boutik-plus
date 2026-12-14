@@ -264,6 +264,13 @@ async function tic(screen: Screen): Promise<void> {
   await screen.settle();
 }
 
+/** BOUTIK-R2 phase 5b (pack F-74, F-84) — an open alert is a row in
+ *  « Incidents »; what it says and « J'ai vu » are on its own page. */
+async function ouvrirAlerte(screen: Screen, titre: string): Promise<void> {
+  await screen.press(titre);
+  await attendre(screen, () => screen.canPress(VU), `the page of « ${titre} »`);
+}
+
 /** Two presses in ONE act, before any redraw: a thumb that taps twice. */
 async function doubleTape(screen: Screen, label: string): Promise<void> {
   const porteurs = screen.tree.root.findAll((n) => n.children.some((c) => typeof c === 'string' && c.includes(label)));
@@ -313,14 +320,19 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('ALERTES — Séra\'s alert
     await attendre(screen, () => screen.shows(TITRE), 'Séra\'s alert on screen');
     expect(screen.shows(`Commande ${O}`), 'which order').toBe(true);
     expect(screen.shows(`En attente d'une course depuis ${quandOuaga(depuis, new Date())}, heure de Ouagadougou.`), 'since when, on the Ouagadougou clock').toBe(true);
-    expect(screen.shows(SUITE), 'and the next step he can take').toBe(true);
+    expect(screen.shows('Pas encore vue'), 'not seen yet').toBe(true);
     expect(screen.texts().some((t) => t.includes('ready_package_no_task')), 'no raw Séra word on screen').toBe(false);
-    // First card under the masthead, above « Colis perdu en route ».
+    // First row under the masthead, above « Colis perdu en route ».
     expect(rang(screen, MASTHEAD)).toBeGreaterThanOrEqual(0);
     expect(rang(screen, TITRE), 'under the masthead').toBeGreaterThan(rang(screen, MASTHEAD));
     expect(rang(screen, TITRE), 'above « Colis perdu en route »').toBeLessThan(rang(screen, PERDU));
-    expect(screen.canPress(VU), '« J\'ai vu » is present and pressable').toBe(true);
     await partout(screen, false);
+
+    await ouvrirAlerte(screen, TITRE);
+    expect(screen.shows(`Commande ${O}`), 'its page names the order').toBe(true);
+    expect(screen.shows(SUITE), 'and the next step he can take').toBe(true);
+    expect(screen.shows(PERDU), 'the page is the room: the other sections wait behind it').toBe(false);
+    expect(screen.canPress(VU), '« J\'ai vu » is present and pressable').toBe(true);
 
     const relacher = l.retenir('POST /ops/alertes/ack', 'avant');
     await doubleTape(screen, VU);
@@ -329,6 +341,7 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('ALERTES — Séra\'s alert
     expect(screen.shows(TITRE), 'until Séra answers, the alert stays').toBe(true);
     relacher();
     await attendre(screen, () => !screen.shows(TITRE), 'the alert leaving on Séra\'s answer');
+    expect(screen.shows('Séra a noté que vous avez vu l’alerte.'), 'back on the list, which says what happened').toBe(true);
     expect(await l.ouvertes(), 'ASK THE BOOK: closed').not.toContain(id);
     expect(await l.fermeePar(id), 'ASK THE BOOK: by the founder').toBe('founder');
     expect(screen.shows(PERDU), 'the tree survived the press, on Opérations').toBe(true);
@@ -350,20 +363,24 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('ALERTES — Séra\'s alert
     const maintenant = new Date();
     expect(screen.shows(`Commande ${G}`)).toBe(true);
     expect(screen.shows(`Vu par Séra ${quandOuaga(vueA, maintenant)}, heure de Ouagadougou.`), 'since Séra saw it').toBe(true);
-    expect(screen.shows('La chaîne de contrôle du colis a été changée après coup.'), 'what is wrong, in plain words').toBe(true);
     expect(screen.shows(`Commande ${P}`)).toBe(true);
     expect(screen.shows(`Preuve reçue par Séra ${quandOuaga(soumise, maintenant)}, heure de Ouagadougou.`), 'since Séra received the proof').toBe(true);
     for (const brut of ['chain_tampered', 'impossible_custody', 'evidence_not_validated_aging']) {
       expect(screen.texts().some((t) => t.includes(brut)), `« ${brut} » never on screen`).toBe(false);
     }
-    expect(screen.shows(SUITE), 'no next step is invented for either').toBe(false);
     // Séra's order, oldest first: the proof (31 min) above the custody file (5 min).
     expect(rang(screen, TITRE_PREUVE)).toBeLessThan(rang(screen, TITRE_GARDE));
 
-    await screen.press(VU, 0);
+    await ouvrirAlerte(screen, TITRE_PREUVE);
+    expect(screen.shows(SUITE), 'no next step is invented for the proof').toBe(false);
+    await screen.press(VU);
     await attendre(screen, () => !screen.shows(TITRE_PREUVE), 'the proof alert leaving on Séra\'s answer');
     expect(screen.shows(TITRE_GARDE), 'the other stays until it is closed').toBe(true);
     expect(await l.fermeePar(preuve), 'ASK THE BOOK: closed by the founder').toBe('founder');
+    await ouvrirAlerte(screen, TITRE_GARDE);
+    expect(screen.shows('La chaîne de contrôle du colis a été changée après coup.'), 'what is wrong, in plain words').toBe(true);
+    expect(screen.texts().some((t) => t.includes('chain_tampered')), 'never its code').toBe(false);
+    expect(screen.shows(SUITE), 'no next step is invented for the custody file').toBe(false);
     await screen.press(VU);
     await attendre(screen, () => !screen.shows(TITRE_GARDE), 'the custody alert leaving on Séra\'s answer');
     expect(await l.fermeePar(garde), 'ASK THE BOOK: closed by the founder').toBe('founder');
@@ -382,6 +399,7 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('ALERTES — Séra\'s alert
     storage({ [CLE_OPS]: 'cle-ops-boutik', [CLE_SERA]: OPS });
     const screen = await ouvrirOperations();
     await attendre(screen, () => screen.shows(TITRE_AVIS), 'the door alert on screen');
+    await ouvrirAlerte(screen, TITRE_AVIS);
     expect(screen.shows(`Commande ${O}`), 'which order').toBe(true);
     expect(screen.shows(`Refus noté par Séra ${quandOuaga(noteA, new Date())}, heure de Ouagadougou.`), 'since when, on the Ouagadougou clock').toBe(true);
     expect(screen.shows(ARGENT_AVIS), 'what becomes of her door payment').toBe(true);
@@ -406,6 +424,7 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('ALERTES — Séra\'s alert
     storage({ [CLE_OPS]: 'cle-ops-boutik', [CLE_SERA]: OPS });
     const screen = await ouvrirOperations();
     await attendre(screen, () => screen.shows(TITRE_NON_LIVRE), 'the door alert on screen');
+    await ouvrirAlerte(screen, TITRE_NON_LIVRE);
     expect(screen.shows(`Commande ${O}`), 'which order').toBe(true);
     expect(screen.shows(`Séra a appris ce paiement ${quandOuaga(apprisA, new Date())}, heure de Ouagadougou.`), 'since when, on the Ouagadougou clock').toBe(true);
     expect(screen.shows(ARGENT_NON_LIVRE), 'her door payment comes back').toBe(true);
@@ -425,6 +444,7 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('ALERTES — Séra\'s alert
     storage({ [CLE_OPS]: 'cle-ops-boutik', [CLE_SERA]: OPS });
     const screen = await ouvrirOperations();
     await attendre(screen, () => screen.shows(TITRE), 'Séra\'s alert on screen');
+    await ouvrirAlerte(screen, TITRE);
 
     l.couper((cle) => cle === 'POST /ops/alertes/ack');
     await screen.press(VU);
@@ -447,6 +467,7 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('ALERTES — Séra\'s alert
     storage({ [CLE_OPS]: 'cle-ops-boutik', [CLE_SERA]: OPS });
     const screen = await ouvrirOperations();
     await attendre(screen, () => screen.shows(TITRE), 'Séra\'s alert on screen');
+    await ouvrirAlerte(screen, TITRE);
 
     l.perdre('POST /ops/alertes/ack');
     await screen.press(VU);
@@ -469,6 +490,7 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('ALERTES — Séra\'s alert
     storage({ [CLE_OPS]: 'cle-ops-boutik', [CLE_SERA]: OPS });
     const screen = await ouvrirOperations();
     await attendre(screen, () => screen.shows(TITRE), 'Séra\'s alert on screen');
+    await ouvrirAlerte(screen, TITRE);
 
     await l.composer(O);
     await screen.press(VU);
@@ -480,6 +502,7 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('ALERTES — Séra\'s alert
     await tic(screen);
     await attendre(screen, () => !screen.shows(TITRE), 'the alert leaving on a read without it');
     expect(screen.shows(PAS_CONFIRME), 'the failure sentence leaves with the alert').toBe(false);
+    expect(screen.shows('Cette alerte n’est plus ouverte chez Séra.'), 'its page closed, and the list says why').toBe(true);
     expect(await l.ouvertes(), 'ASK THE BOOK: nothing open').toEqual([]);
     screen.unmount();
   }, 60_000);
@@ -491,6 +514,7 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('ALERTES — Séra\'s alert
     const stored = storage({ [CLE_OPS]: 'cle-ops-boutik', [CLE_SERA]: OPS });
     const screen = await ouvrirOperations();
     await attendre(screen, () => screen.shows(TITRE), 'Séra\'s alert on screen');
+    await ouvrirAlerte(screen, TITRE);
 
     // Between the read and his press, the key on this browser became one Séra refuses.
     stored.set(CLE_SERA, 'une-cle-que-sera-refuse');
@@ -520,6 +544,7 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('ALERTES — Séra\'s alert
     const stored = storage({ [CLE_OPS]: 'cle-ops-boutik', [CLE_SERA]: OPS });
     const screen = await ouvrirOperations();
     await attendre(screen, () => screen.shows(TITRE), 'Séra\'s alert on screen');
+    await ouvrirAlerte(screen, TITRE);
 
     // His press leaves on a key Séra refuses; while it is on its way he types the good one.
     stored.set(CLE_SERA, 'une-cle-que-sera-refuse');
@@ -547,6 +572,7 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('ALERTES — Séra\'s alert
     const stored = storage({ [CLE_OPS]: 'cle-ops-boutik', [CLE_SERA]: OPS });
     const screen = await ouvrirOperations();
     await attendre(screen, () => screen.shows(TITRE), 'Séra\'s alert on screen');
+    await ouvrirAlerte(screen, TITRE);
 
     stored.delete(CLE_SERA);
     await screen.press(VU);
@@ -580,9 +606,14 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('ALERTES — Séra\'s alert
     const screen = await ouvrirOperations();
     await attendre(screen, () => lectures(l) === 1, 'the first read');
     await laisser(screen);
-    expect(screen.texts().filter((t) => t.includes('alertes Séra') || t.includes(TITRE)), 'an empty read takes no words').toEqual([]);
-    // The way to the alerts already seen is always there; the open alerts take nothing.
-    expect(screen.texts().slice(rang(screen, MASTHEAD) + 1, rang(screen, PERDU)), 'nothing between the masthead and « Colis perdu en route » but the way to the alerts already seen').toEqual(['Voir les alertes déjà vues']);
+    expect(screen.texts().filter((t) => t.includes('alertes Séra') || t.includes(TITRE)), 'an empty read lists no alert').toEqual([]);
+    // Phase 5b — the room's own section says it is empty, and the way to the alerts already seen is there.
+    expect(screen.texts().slice(rang(screen, MASTHEAD) + 1, rang(screen, PERDU)), 'between the masthead and « Colis perdu en route »: the SOS line, the section and its honest empty state').toEqual([
+      'Les SOS des coursiers s’affichent en haut de chaque page, jusqu’à votre réponse.',
+      'Alertes Séra',
+      'Séra n’a pas d’alerte ouverte.',
+      'Voir les alertes déjà vues',
+    ]);
 
     // A ready parcel crosses its hour while he is looking at Opérations.
     await l.lever('ord-alertes-walk-7');
@@ -623,6 +654,7 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('ALERTES — Séra\'s alert
     storage({ [CLE_OPS]: 'cle-ops-boutik', [CLE_SERA]: OPS });
     const screen = await ouvrirOperations();
     await attendre(screen, () => screen.shows(TITRE), 'Séra\'s alert on screen');
+    await ouvrirAlerte(screen, TITRE);
 
     // A re-read leaves, Séra answers it (still open), and that answer is slow.
     const enRoute = l.retenir('GET /ops/alertes', 'apres');

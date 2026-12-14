@@ -230,6 +230,11 @@ export function AppV2({ startTab, startView }: { startTab?: Tab; startView?: Mac
               // renders the key screen — the recovery is one paste away,
               // never a hunt for a vanished tab.
               onKeyCleared={() => setOpsKey(null)}
+              onIncidents={() => aller('incidents')}
+              onVoirCommande={(orderId) => {
+                setCommandeDemandee(orderId);
+                d({ t: 'TAB', tab: 'commandes' });
+              }}
             />
           ) : (
             // RB-3 (founder direction 2026-08-08) — the REAL gains: each paid

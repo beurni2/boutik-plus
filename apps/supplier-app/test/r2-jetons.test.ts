@@ -82,6 +82,17 @@ export const PARTIES_R2: readonly string[] = [
   'src/operations/parametres.tsx',
   'src/gains/screen.tsx',
   'src/fonds/zone.tsx',
+  // BOUTIK-R2 phase 5b — the Incidents room and the parts it holds, and the
+  // desk's own frame (its last old-look piece, a section that did not load).
+  'src/operations/screen.tsx',
+  'src/incidents/zone.tsx',
+  'src/alertes/section.tsx',
+  'src/alertes/ligne.tsx',
+  'src/alertes/historique.tsx',
+  'src/alertes/renvoi.tsx',
+  'src/colis-perdu/section.tsx',
+  // …and the SOS strip above every page (pack F-72/F-73 keep it a strip).
+  'src/sos/strip.tsx',
 ];
 
 /** The old look's style modules: a moved part imports none of them. */

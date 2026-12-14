@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
-import { P } from '../ui/v2/palette';
-import { role } from '../ui/v2/styles';
-import { GEO } from '../ui/v2/tokens';
+import { ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { t } from '../i18n';
-import { Banner, BtnGhost, BtnSoft, C07BtnPrimary, Card } from '../v2/components';
+import { Btn, Notice, Panel } from '../ui/r2/kit';
+import { LAYOUT, R, SP, TY, ty } from '../ui/r2/tokens';
 import { rafraichirQuandVisible } from '../ui/rafraichir';
 import { clearStoredCleCoursiers, readStoredCleCoursiers } from '../coursiers/service';
 import { resolveSosService, SOS_RELECTURE_MS, type SosOuvert } from './service';
@@ -33,7 +31,13 @@ import { phraseCourse, phraseRecu, quandOuaga, titreSos } from './view';
  * cannot be seen, and on his return it reads at once.
  */
 
-const CORPS = role({ f: 'IS', w: 400, s: 13 }, P.sub);
+const CORPS = ty(TY.dense, R.ink);
+
+/** The strip lines up with the page under it: the same side margin at every width. */
+function useMarge(): number {
+  const { width } = useWindowDimensions();
+  return width >= LAYOUT.breakpointDesktop ? SP.x8 : SP.x4;
+}
 
 type Envoi = 'envoi' | 'echec';
 /** « Fausse alerte » on a card with no name: asked, being sent, or not confirmed by Séra. */
@@ -48,6 +52,8 @@ export function SBandeauSos({ operateur }: { operateur: boolean }) {
   const [dernierLu, setDernierLu] = useState<string | null>(null);
   const [envois, setEnvois] = useState<Readonly<Record<string, Envoi>>>({});
   const [fausses, setFausses] = useState<Readonly<Record<string, Fausse>>>({});
+  const marge = useMarge();
+  const { height } = useWindowDimensions();
   const lectureEnCours = useRef(false);
   const envoisEnCours = useRef(new Set<string>());
   // Séra never reopens an answered alert: a read that left before his answer
@@ -188,17 +194,17 @@ export function SBandeauSos({ operateur }: { operateur: boolean }) {
   if (ouverts.length === 0 && !illisible) return null;
   const maintenant = new Date();
   return (
-    <View style={{ paddingHorizontal: GEO.screenPad.side, paddingTop: 12, gap: 10 }}>
-      {cle === null ? <Banner tone="warn">{t('sos.sans_cle')}</Banner> : null}
+    <View style={{ paddingHorizontal: marge, paddingTop: SP.x3, gap: SP.x2 }}>
+      {cle === null ? <Notice tone="warning">{t('sos.sans_cle')}</Notice> : null}
       {illisible ? (
-        <Banner tone="warn">
+        <Notice tone="warning">
           {dernierLu === null
             ? t('sos.illisible')
             : t('sos.illisible_depuis').replace('{quand}', quandOuaga(dernierLu, maintenant))}
-        </Banner>
+        </Notice>
       ) : null}
-      {/* Several open alerts scroll inside half the frame: the screen he is on stays reachable. */}
-      <ScrollView style={{ maxHeight: GEO.frame.h / 2 }} contentContainerStyle={{ gap: 10 }}>
+      {/* Several open alerts scroll inside half the window: the screen he is on stays reachable. */}
+      <ScrollView style={{ maxHeight: height / 2 }} contentContainerStyle={{ gap: SP.x2 }}>
         {ouverts.map((o) => (
           <CarteSos
             key={o.commandId}
@@ -218,9 +224,10 @@ export function SBandeauSos({ operateur }: { operateur: boolean }) {
 }
 
 function Ligne({ texte }: { texte: string }) {
+  const marge = useMarge();
   return (
-    <View style={{ paddingHorizontal: GEO.screenPad.side, paddingTop: 12 }}>
-      <Banner tone="warn">{texte}</Banner>
+    <View style={{ paddingHorizontal: marge, paddingTop: SP.x3 }}>
+      <Notice tone="warning">{texte}</Notice>
     </View>
   );
 }
@@ -237,24 +244,26 @@ function CarteSos({ o, maintenant, envoi, onRepondre, faux, onFausse, onOui, onA
 }) {
   const recu = phraseRecu(o.recuA, maintenant);
   return (
-    <Card style={{ gap: 8 }}>
-      <Banner tone="danger">{titreSos(o)}</Banner>
+    <Panel style={{ gap: SP.x2 }}>
+      <Notice tone="danger">{titreSos(o)}</Notice>
       {o.riderId === null ? <Text style={CORPS}>{t('sos.sans_nom')}</Text> : null}
       {recu !== '' ? <Text style={CORPS}>{recu}</Text> : null}
       {/* No course line when the phone did not say: « Pas en course » would be false. */}
       {o.enCourse !== null ? <Text style={CORPS}>{phraseCourse(o.enCourse)}</Text> : null}
       {envoi === 'echec' ? <Text style={CORPS}>{t('sos.ack_echec')}</Text> : null}
       {/* With no rider there is no number to call: the label promises only that he saw it. */}
-      <C07BtnPrimary
-        label={envoi === 'envoi' ? t('sos.envoi') : o.riderId === null ? t('sos.vu_sans_nom') : t('sos.vu')}
-        icon="check"
-        disabled={envoi === 'envoi' || faux === 'envoi'}
-        onPress={onRepondre}
-      />
+      <View style={{ alignItems: 'flex-start' }}>
+        <Btn
+          label={envoi === 'envoi' ? t('sos.envoi') : o.riderId === null ? t('sos.vu_sans_nom') : t('sos.vu')}
+          icon="check"
+          disabled={envoi === 'envoi' || faux === 'envoi'}
+          onPress={onRepondre}
+        />
+      </View>
       {/* Only an alert with no name may be a pocket press: he is asked first, and « Annuler » sends nothing. */}
       {o.riderId === null && envoi !== 'envoi' ? (
         faux === undefined ? (
-          <BtnGhost label={t('sos.fausse_alerte')} onPress={onFausse} />
+          <Btn kind="quiet" label={t('sos.fausse_alerte')} onPress={onFausse} />
         ) : (
           <>
             <Text style={CORPS}>{t('sos.fausse_question')}</Text>
@@ -262,14 +271,14 @@ function CarteSos({ o, maintenant, envoi, onRepondre, faux, onFausse, onOui, onA
             {faux === 'envoi' ? (
               <Text style={CORPS}>{t('sos.envoi')}</Text>
             ) : (
-              <>
-                <BtnSoft label={t('sos.fausse_oui')} onPress={onOui} />
-                <BtnGhost label={t('sos.annuler')} onPress={onAnnuler} />
-              </>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x2 }}>
+                <Btn kind="secondary" label={t('sos.fausse_oui')} onPress={onOui} />
+                <Btn kind="quiet" label={t('sos.annuler')} onPress={onAnnuler} />
+              </View>
             )}
           </>
         )
       ) : null}
-    </Card>
+    </Panel>
   );
 }

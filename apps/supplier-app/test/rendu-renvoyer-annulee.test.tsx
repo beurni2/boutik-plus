@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act } from 'react-test-renderer';
 import { mountEcran, storage, wire, wiredEnv, type Screen } from './rendu';
 import { SAlertesSera } from '../src/alertes/section';
+import { ouvrirAlerte, retour } from './console-nav';
 import { livreLeviers, rider, type Annulee, type LivreLeviers } from './leviers-sera-double';
 import { livreLogistique, type LivreDouble } from './alertes-porte-double';
 
@@ -18,7 +19,11 @@ import { livreLogistique, type LivreDouble } from './alertes-porte-double';
  * payment and no fee — its answer names no outcome — and the alert says what
  * was decided until his « J'ai vu » closes it.
  *
- * The real alerts section is mounted and pressed; only `fetch` and the
+ * BOUTIK-R2 phase 5b (pack F-84): the alert opens on its own page in
+ * « Incidents », and the way home is offered there.
+ *
+ * The real alerts section is mounted and pressed, under a host that holds
+ * which page is open as the Incidents room does; only `fetch` and the
  * browser storage are doubled.
  * The stand-in is judged against the canon's recordings (3.40.0) by the harness.
  *
@@ -63,9 +68,17 @@ async function attendre(s: Screen, fait: () => boolean, quoi: string): Promise<v
   expect(fait(), `${quoi} never happened. On screen: ${JSON.stringify(s.texts())}`).toBe(true);
 }
 
+/** The room's hold on the open page, nothing more. */
+function Salle() {
+  const [page, setPage] = React.useState<string | null>(null);
+  return <SAlertesSera page={page} onPage={setPage} visible />;
+}
+
+/** The list, then the cancelled parcel's alert opened on its page. */
 async function ouvrir(): Promise<Screen> {
-  const s = await mountEcran(<SAlertesSera />);
+  const s = await mountEcran(<Salle />);
   await attendre(s, () => s.shows(TITRE), 'the alert on screen');
+  await ouvrirAlerte(s, TITRE);
   return s;
 }
 
@@ -92,8 +105,13 @@ describe('« Renvoyer au vendeur » on the alert of a cancelled order whose parc
       // Raised later, so listed under the cancelled parcel's alert.
       alerte('drop_code_locked', 'ord-code', 20),
     ]);
-    const s = await ouvrir();
-    await attendre(s, () => s.shows(AUTRE_TITRE), 'the other alert');
+    const s = await mountEcran(<Salle />);
+    await attendre(s, () => s.shows(TITRE) && s.shows(AUTRE_TITRE), 'both alerts listed');
+    expect(s.shows(RENVOYER), 'the list carries no act').toBe(false);
+    await ouvrirAlerte(s, AUTRE_TITRE);
+    expect(s.shows(RENVOYER), 'no way home on another alert’s page').toBe(false);
+    await retour(s);
+    await ouvrirAlerte(s, TITRE);
     expect(s.texts().filter((x) => x === RENVOYER), 'the way home on the cancelled parcel’s alert only').toHaveLength(1);
     expect(s.shows('Appelez le coursier : le colis doit revenir chez le vendeur.')).toBe(true);
 
@@ -118,8 +136,8 @@ describe('« Renvoyer au vendeur » on the alert of a cancelled order whose parc
     expect(s.texts().some((x) => /refus/i.test(x)), 'no refusal is said: she cancelled, nobody refused').toBe(false);
     expect(s.shows(TITRE), 'the alert stays until he says he saw it').toBe(true);
 
-    expect(s.texts().filter((x) => x === VU)).toHaveLength(2);
-    await s.press(VU, 0);
+    expect(s.texts().filter((x) => x === VU), 'one « J\'ai vu »: its page’s').toHaveLength(1);
+    await s.press(VU);
     await attendre(s, () => !s.shows(TITRE), 'the alert closed');
     expect(alertes.ouvertes(), 'ASK THE BOOK: closed by his « J\'ai vu »').toEqual(['drop_code_locked:ord-code']);
     expect(s.shows(AUTRE_TITRE), 'the other alert stays').toBe(true);
