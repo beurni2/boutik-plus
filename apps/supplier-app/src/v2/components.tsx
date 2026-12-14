@@ -11,9 +11,9 @@ import Svg, { Defs, LinearGradient, Line, Path, Rect, Stop, Circle } from 'react
 import { P, TILE_GRADIENT } from '../ui/v2/palette';
 import { GEO, GLYPH_SHADOW, PRESSED, TEXTURE } from '../ui/v2/tokens';
 import {
-  C04, C05, C08, C09, C11, C12, C13, C16, C17,
+  C04, C05, C08, C09, C11, C13, C16, C17,
   C27, C30, C34, C37, C43,
-  C49, TNUM, role,
+  C49, role,
 } from '../ui/v2/styles';
 import { t as tr } from '../i18n';
 import { useCouche } from '../ui/retour-web';
@@ -130,12 +130,6 @@ export const BackBtn = ({ onPress }: { onPress: () => void }) => (
 );
 
 // ── chips ─────────────────────────────────────────────────────────────────────
-export const ChipSegment = ({ label, count, active, onPress }: { label: string; count: number; active: boolean; onPress: () => void }) => (
-  <Pressable onPress={onPress} style={press(PRESSED.chipSegment, [s.chipSeg, active ? s.chipSegActive : s.chipSegInactive])} accessibilityRole="button">
-    <Text style={[s.chipSegTxt, active && s.chipSegTxtActive]}>{label}</Text>
-    <Text style={[s.chipSegCount, active && s.chipSegTxtActive, TNUM]}>{count}</Text>
-  </Pressable>
-);
 /**
  * ⚠ THE 44 px TOUCH BOX AROUND THE 42 px PAINTED PILL (verifier, 2026-08-10)
  * — the F18 pattern, second application. `C13.chip` paints at 42, under the
@@ -330,7 +324,6 @@ const s = StyleSheet.create({
   backBtn: C11.btn,
   /** The F18 44 px touch box around C11's 40 px circle (F-50). */
   backHit: { minWidth: 44, minHeight: 44, margin: -2, alignItems: 'center' as const, justifyContent: 'center' as const },
-  chipSeg: C12.chip, chipSegActive: C12.active, chipSegInactive: C12.inactive, chipSegTxt: C12.txt, chipSegTxtActive: C12.txtActive, chipSegCount: C12.count,
   chipCat: C13.chip, chipCatActive: C13.active, chipCatInactive: C13.inactive, chipCatTxt: C13.txt, chipCatTxtActive: C13.txtActive,
   /** The F18 44 px touch box, around C13's 42 px pill (verifier 2026-08-10). */
   chipCatHit: { minHeight: 44, justifyContent: 'center' as const },

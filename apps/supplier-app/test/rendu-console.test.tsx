@@ -375,7 +375,7 @@ describe('ACCUEIL — the counts count what they say (STOCK-VRAI-1, F-53)', () =
 });
 
 describe('COMMANDES — the board itself', () => {
-  it('opens on « À traiter » with the photograph on the card, and the card opens', async () => {
+  it('opens on « Tous » with the photograph on the row, and the row opens the order\'s own page', async () => {
     wire([livre([AVEC_PHOTO, SANS_PHOTO]), contactsVides]);
     const screen = await mountEcran(<SCommandesReel />);
 
@@ -383,15 +383,22 @@ describe('COMMANDES — the board itself', () => {
     // of the shared slot (`readStoredOpsKey`).
     expect(screen.shows('Commandes')).toBe(true);
     expect(screen.shows('Bazin riche')).toBe(true);
-    // THUMB-PRODUIT-1 — the board's card asks for the vignette, not the photograph.
+    expect(screen.shows('Sac en cuir')).toBe(true);
+    // THUMB-PRODUIT-1 — the board's row asks for the vignette, not the photograph.
     expect(screen.images()).toContain('http://media.test/media/hero-bazin.jpg?v=thumb');
 
-    // The row's primary act: open it. The tree must survive, and the detail
-    // must actually appear — a card that toggles nothing is a dead control.
-    const avant = screen.texts().length;
+    // The row's primary act: open it. The tree must survive, and the order's
+    // own page must actually appear (BOUTIK-R2 phase 3a, pack F-27) — a row
+    // that opens nothing is a dead control.
     await screen.press('Bazin riche');
     expect(screen.shows('Bazin riche')).toBe(true);
-    expect(screen.texts().length).toBeGreaterThan(avant);
+    expect(screen.shows('ord-avec')).toBe(true);
+    expect(screen.shows('Sac en cuir'), 'the page holds that one order, not the list').toBe(false);
+    expect(screen.canPress('Retour')).toBe(true);
+    // …and « Retour » brings the list back, both orders on it.
+    await screen.press('Retour');
+    expect(screen.shows('Sac en cuir')).toBe(true);
+    expect(screen.canPress('Bazin riche')).toBe(true);
     screen.unmount();
   });
 

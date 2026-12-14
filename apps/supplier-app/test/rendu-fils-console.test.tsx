@@ -226,8 +226,19 @@ describe("Commandes: Boutik+'s own message late past one hour, on the order's li
       `the late « accepté » is not on its line. On screen: ${JSON.stringify(screen.texts())}`,
     ).toBe(true);
     expect(screen.shows("Shop+ l'a refusé. Boutik+ ne le renvoie plus.")).toBe(true);
+    // « Tous » (BOUTIK-R2 phase 3a): one line per late message, on the three
+    // orders that have one — 1 accepted, 2 ready, 1 refusal.
+    expect(combien(screen, "n'a pas encore reçu"), 'one line per late message, nowhere else').toBe(4);
+    // « En préparation »: the late order and the clean one — only the late one says so.
+    await screen.press('En préparation');
+    expect(screen.shows('Sac en cuir')).toBe(true);
     expect(combien(screen, "n'a pas encore reçu"), 'only the late order says so').toBe(1);
     expect(combien(screen, 'Boutik+ réessaie tout seul.')).toBe(0);
+    // « À accepter »: the row whose late list holds only words the board does
+    // not know is on the board, and says nothing.
+    await screen.press('À accepter');
+    expect(screen.shows('Panier tressé')).toBe(true);
+    expect(combien(screen, "n'a pas encore reçu"), 'unknown words shown as a late message').toBe(0);
 
     await screen.press('Prêt à livrer');
     await screen.settle();

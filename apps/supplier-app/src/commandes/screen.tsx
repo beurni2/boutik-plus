@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Image, Linking, Pressable, ScrollView, Text, View } from 'react-native';
-import { P } from '../ui/v2/palette';
-import { role } from '../ui/v2/styles';
-import { GEO } from '../ui/v2/tokens';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Image, Linking, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { LAYOUT, R, RAD, SP, TY, ty } from '../ui/r2/tokens';
 import { t } from '../i18n';
-import { Banner, BtnGhost, BtnSoft, C07BtnPrimary, Card, ChipSegment, Input, PageTitle, VignetteProduit } from '../v2/components';
+import { Btn, Chip, Field, Meta, Notice, PageHead, Panel } from '../ui/r2/kit';
+import { Onglets, PageRetour } from '../v2/formulaire-r2';
+import { useCouche } from '../ui/retour-web';
 import { rafraichirQuandVisible } from '../ui/rafraichir';
 import {
   clearStoredOpsKey,
@@ -41,6 +41,7 @@ import {
   attenteDepuis,
   lignesRetard,
   nomFournisseur,
+  ongletsCommandes,
   phraseAlerte,
   phraseCoupees,
   pilluleAVerifier,
@@ -49,7 +50,9 @@ import {
   raisonBlocage,
   routeFinie,
   segmenter,
+  stadesParCommande,
   tonAttente,
+  type OngletCommandes,
   type SegmentCommandes,
 } from './view';
 // PURGE-ESSAI — the two-tap decision is PURE and lives with the other ops
@@ -90,11 +93,13 @@ import {
  * « very noticeably visible »).
  */
 
-const NOM_FORT = role({ f: 'BG', w: 800, s: 18 }, P.ink);
-const TITRE = role({ f: 'BG', w: 800, s: 17 }, P.ink);
-const CORPS = role({ f: 'IS', w: 400, s: 13 }, P.sub);
-const PETIT = role({ f: 'IS', w: 400, s: 12 }, P.sub);
-const DUREE = role({ f: 'BG', w: 800, s: 22 }, P.ink);
+// BOUTIK-R2 phase 3a — the pack's type roles: the supplier's name stays the
+// loudest line of a row (his words), sentences read in the dense role.
+const NOM_FORT = ty(TY.section, R.ink);
+const TITRE = ty(TY.bodyStrong, R.ink);
+const CORPS = ty(TY.dense, R.ink);
+const PETIT = ty(TY.meta, R.muted);
+const DUREE = ty(TY.stat, R.ink);
 
 type Read =
   | { kind: 'chargement' }
@@ -133,12 +138,9 @@ export function SCommandesReel() {
   // suppliers about sales that never happened.
   if (service === null) {
     return (
-      <ScrollView contentContainerStyle={{ padding: 16 }}>
-        <PageTitle>{t('commandes.titre')}</PageTitle>
-        <View style={{ marginTop: 16 }}>
-          <Banner tone="info">{t('commandes.pas_relie')}</Banner>
-        </View>
-      </ScrollView>
+      <PageCommandes>
+        <Notice tone="info">{t('commandes.pas_relie')}</Notice>
+      </PageCommandes>
     );
   }
   if (cle === null) {
@@ -163,29 +165,42 @@ export function SCommandesReel() {
   );
 }
 
+/**
+ * BOUTIK-R2 phase 3a — the page every state of the tab stands on (pack F-20):
+ * one title, then the work. `outil` sits beside the title (« Actualiser »).
+ */
+function PageCommandes({ outil, children }: { outil?: ReactNode; children: ReactNode }) {
+  const { width } = useWindowDimensions();
+  const large = width >= LAYOUT.breakpointDesktop;
+  return (
+    <ScrollView contentContainerStyle={{ padding: large ? SP.x8 : SP.x4, paddingBottom: SP.x16, gap: SP.x4 }} showsVerticalScrollIndicator={false}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: SP.x3 }}>
+        <PageHead title={t('commandes.titre')} wide={large} />
+        {outil}
+      </View>
+      {children}
+    </ScrollView>
+  );
+}
+
 /** The same door as the console's: his operator key, typed once, his device. */
 function PorteCommandes({ onOuverte }: { onOuverte: (cle: string) => void }) {
   const [draft, setDraft] = useState('');
   return (
-    <ScrollView contentContainerStyle={{ padding: 16 }}>
-      <PageTitle>{t('commandes.titre')}</PageTitle>
-      <Card variant="Llg" style={{ marginTop: 16 }}>
+    <PageCommandes>
+      <Panel style={{ gap: SP.x3, maxWidth: LAYOUT.maxReading }}>
         <Text style={TITRE}>{t('commandes.cle_titre')}</Text>
-        <Text style={[CORPS, { marginTop: 6 }]}>{t('commandes.cle_aide')}</Text>
-        <View style={{ marginTop: 16 }}>
-          <Input label={t('commandes.cle_placeholder')} value={draft} onChangeText={setDraft} />
-        </View>
-        <View style={{ marginTop: 16 }}>
-          <C07BtnPrimary
-            label={t('commandes.cle_entrer')}
-            icon="check"
-            onPress={() => {
-              if (draft.trim() !== '') onOuverte(draft.trim());
-            }}
-          />
-        </View>
-      </Card>
-    </ScrollView>
+        <Text style={CORPS}>{t('commandes.cle_aide')}</Text>
+        <Field label={t('commandes.cle_placeholder')} value={draft} onChangeText={setDraft} />
+        <Btn
+          label={t('commandes.cle_entrer')}
+          icon="check"
+          onPress={() => {
+            if (draft.trim() !== '') onOuverte(draft.trim());
+          }}
+        />
+      </Panel>
+    </PageCommandes>
   );
 }
 
@@ -199,8 +214,13 @@ function LivreCommandes({
   onCleRefusee: () => void;
 }) {
   const [read, setRead] = useState<Read>({ kind: 'chargement' });
-  const [segment, setSegment] = useState<SegmentCommandes>('a_traiter');
+  // BOUTIK-R2 phase 3a — « Tous » first (pack F-20); an order opens on its own page.
+  const [onglet, setOnglet] = useState<OngletCommandes>('tous');
   const [ouvert, setOuvert] = useState<string | null>(null);
+  /** The open page closed by itself because its order left the book: said once on the list. */
+  const [partie, setPartie] = useState(false);
+  /** The test-order sweep is running: a row does not open under it (its result would be lost). */
+  const [balayage, setBalayage] = useState(false);
   /** Claim-carrying orderIds; null = the fund key is not connected; `illisible` = the key is there and the claims could not be read;
    *  `pas_lu` = the key is there and its first read has not answered yet. */
   const [claims, setClaims] = useState<ReadonlySet<string> | null | 'illisible' | 'pas_lu'>(() =>
@@ -353,28 +373,32 @@ function LivreCommandes({
     void charger();
     return rafraichirQuandVisible(() => { void charger(); }, REFRESH_EVERY_MS);
   }, [charger]);
+  // The order's page is a layer: the browser's Back closes it first.
+  useCouche(ouvert === null ? null : `commande:${ouvert}`, () => setOuvert(null));
+  // An order the book no longer holds (he retired it, or the read was cut
+  // short) has no page to stay on: back to the list, which says so.
+  useEffect(() => {
+    if (ouvert !== null && read.kind === 'ok' && !read.orders.some((o) => o.orderId === ouvert)) {
+      setOuvert(null);
+      setPartie(true);
+    }
+  }, [ouvert, read]);
 
   if (read.kind === 'chargement') {
     return (
-      <ScrollView contentContainerStyle={{ padding: 16 }}>
-        <PageTitle>{t('commandes.titre')}</PageTitle>
-        <Card variant="Llg" style={{ marginTop: 16 }}>
-          <Text style={CORPS}>{t('commandes.chargement')}</Text>
-        </Card>
-      </ScrollView>
+      <PageCommandes>
+        <Meta>{t('commandes.chargement')}</Meta>
+      </PageCommandes>
     );
   }
   if (read.kind === 'echec') {
     return (
-      <ScrollView contentContainerStyle={{ padding: 16 }}>
-        <PageTitle>{t('commandes.titre')}</PageTitle>
-        <Card variant="Llg" style={{ marginTop: 16 }}>
-          <Text style={CORPS}>{t('commandes.echec')}</Text>
-          <View style={{ marginTop: 12 }}>
-            <BtnSoft label={t('commandes.reessayer')} onPress={() => void charger()} />
-          </View>
-        </Card>
-      </ScrollView>
+      <PageCommandes>
+        <Notice tone="warning">{t('commandes.echec')}</Notice>
+        <View style={{ alignSelf: 'flex-start' }}>
+          <Btn kind="secondary" icon="retry" label={t('commandes.reessayer')} onPress={() => void charger()} />
+        </View>
+      </PageCommandes>
     );
   }
 
@@ -415,7 +439,10 @@ function LivreCommandes({
   // While the incidents cannot be read, or are not read yet, a delivered order
   // may be contested: « Terminées » holds them back rather than file them as finished.
   const segments = incidentsIllisibles || incidentsPasLus ? { ...lus, terminees: [] } : lus;
-  const rows = segments[segment];
+  const vus = ongletsCommandes(segments);
+  const rows = vus[onglet];
+  // Each order's own stage, whichever tab shows it: the row's word and the page's acts.
+  const stades = stadesParCommande(lus);
   const now = Date.now();
   // The banner points at « Incidents »: only orders in his book are ever there (an
   // off-book blocked refund says so on its own card above the segments).
@@ -427,155 +454,136 @@ function LivreCommandes({
     : null;
   const porteDuSac = (orderId: string): boolean =>
     typeof livraisons === 'object' && carteDuSac(livraisons, read.orders, orderId);
+  // The tabs that would show a delivered order: while the incidents are not
+  // read, they say so rather than read as complete.
+  const montreTerminees = onglet === 'tous' || onglet === 'terminees' || onglet === 'incidents';
+
+  // BOUTIK-R2 phase 3a (pack F-27) — an order opens on its own page; « Retour »
+  // and the browser's Back come back to the same tab. The minute's re-read
+  // keeps the page on the order, whatever stage it moves to.
+  const ouverte = ouvert === null ? undefined : read.orders.find((o) => o.orderId === ouvert);
+  if (ouverte !== undefined) {
+    const o = ouverte;
+    return (
+      <PageCommande
+        row={o}
+        segment={stades.get(o.orderId) ?? 'a_traiter'}
+        contacts={read.contacts}
+        nowMs={now}
+        onRetour={() => setOuvert(null)}
+        service={service}
+        cle={cle}
+        mediaBase={mediaBase}
+        coursier={nomCoursierPour(o.orderId, boardSera)}
+        articlesColis={articlesColis(o)}
+        resteDuColisPart={resteDuColisPart(o)}
+        remboursement={remboursements.get(o.orderId)}
+        aVerifier={typeof livraisons === 'object' ? livraisons.get(o.orderId)?.aVerifier : undefined}
+        livraison={livraisonDe(o.orderId)}
+        porteDuSac={porteDuSac(o.orderId)}
+        cleCRefusee={cleCRefusee}
+        onCleC={(k) => {
+          storeCleC(k);
+          setCleCRefusee(false);
+          setLivraisons('chargement');
+          void charger();
+        }}
+        onCleCRefusee={() => {
+          clearStoredCleC();
+          setCleCRefusee(true);
+          setLivraisons('cle_c_absente');
+          setDlq(null);
+        }}
+        onChanged={() => void charger()}
+        onCleRefusee={onCleRefusee}
+        lectureEchouee={lectureEchouee}
+        incomplet={read.incomplet === true}
+        incidentsInconnus={incidentsIllisibles ? 'illisibles' : incidentsPasLus ? 'pas_lus' : null}
+      />
+    );
+  }
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-        <View style={{ flex: 1, paddingRight: 12 }}>
-          <PageTitle>{t('commandes.titre')}</PageTitle>
-        </View>
-        <BtnGhost label={t('operations.actualiser')} onPress={() => { void charger(); }} />
-      </View>
+    <PageCommandes outil={<Btn kind="quiet" icon="retry" label={t('operations.actualiser')} onPress={() => { void charger(); }} />}>
       {/* REMBOURSEMENT-2 — a buyer's refund that cannot finish by itself is
           the one thing on this tab nobody else will notice: said at the top,
-          whatever segment is open. */}
-      {bloques > 0 ? (
-        <View style={{ marginTop: 12 }}>
-          <Banner tone="danger">
-            {bloques === 1
-              ? t('commandes.remb_bloque_un')
-              : t('commandes.remb_bloques_n').replace('{n}', String(bloques))}
-          </Banner>
-        </View>
-      ) : null}
-      {lectureEchouee ? (
-        <View style={{ marginTop: 12 }}>
-          <Banner tone="info">{t('commandes.lecture_partielle')}</Banner>
-        </View>
-      ) : null}
-      {read.kind === 'ok' && read.incomplet === true ? (
-        <View style={{ marginTop: 12 }}>
-          <Banner tone="warn">{t('operations.carnet_partiel')}</Banner>
-        </View>
-      ) : null}
+          whatever tab is open. */}
+      {bloques > 0 && (
+        <Notice tone="danger">
+          {bloques === 1
+            ? t('commandes.remb_bloque_un')
+            : t('commandes.remb_bloques_n').replace('{n}', String(bloques))}
+        </Notice>
+      )}
+      {lectureEchouee && <Notice tone="info">{t('commandes.lecture_partielle')}</Notice>}
+      {read.incomplet === true && <Notice tone="warning">{t('operations.carnet_partiel')}</Notice>}
+      {partie && <Notice tone="info">{t('commandes.page_partie')}</Notice>}
       {/* « À vérifier » — what Shop+'s own records flag on his orders, counted
           once per order. A sweep cut short claims no count. */}
-      {aVerifier !== null && aVerifier.total > 0 && !livraisonsIncompletes ? (
-        <View style={{ marginTop: 12 }}>
-          <Banner tone="warn">
-            {aVerifier.total === 1
-              ? t('commandes.a_verifier_un')
-              : t('commandes.a_verifier_n').replace('{n}', String(aVerifier.total))}
-          </Banner>
-        </View>
-      ) : null}
+      {aVerifier !== null && aVerifier.total > 0 && !livraisonsIncompletes && (
+        <Notice tone="warning">
+          {aVerifier.total === 1
+            ? t('commandes.a_verifier_un')
+            : t('commandes.a_verifier_n').replace('{n}', String(aVerifier.total))}
+        </Notice>
+      )}
       {typeof dlq === 'number' && dlq > 0 ? (
-        <View style={{ marginTop: 12 }}>
-          <Banner tone="warn">
-            {dlq === 1 ? t('commandes.dlq_un') : t('commandes.dlq_n').replace('{n}', String(dlq))}
-          </Banner>
-        </View>
+        <Notice tone="warning">
+          {dlq === 1 ? t('commandes.dlq_un') : t('commandes.dlq_n').replace('{n}', String(dlq))}
+        </Notice>
       ) : dlq === 'illisible' ? (
-        <View style={{ marginTop: 12 }}>
-          <Banner tone="info">{t('commandes.dlq_illisible')}</Banner>
-        </View>
+        <Notice tone="info">{t('commandes.dlq_illisible')}</Notice>
       ) : null}
       {/* Orders Shop+ flags that the supplier's book does not hold yet: only
           what identifies the order — never the buyer's contact. */}
-      {aVerifier !== null && aVerifier.horsCarnet.length > 0 ? (
-        <View style={{ marginTop: 12, gap: 10 }}>
-          {aVerifier.horsCarnet.map((r) => (
-            <CarteHorsCarnet
-              key={r.orderId}
-              row={r}
-              nowMs={now}
-              ouvert={ouvertHorsCarnet === r.orderId}
-              onToggle={() => setOuvertHorsCarnet(ouvertHorsCarnet === r.orderId ? null : r.orderId)}
-            />
-          ))}
-        </View>
-      ) : null}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={{ marginTop: 14 }}
-        contentContainerStyle={{ gap: 8, paddingBottom: 4 }}
-      >
-        <ChipSegment label={t('commandes.seg_a_traiter')} count={segments.a_traiter.length} active={segment === 'a_traiter'} onPress={() => { setSegment('a_traiter'); setOuvert(null); }} />
-        <ChipSegment label={t('commandes.seg_pret')} count={segments.pret.length} active={segment === 'pret'} onPress={() => { setSegment('pret'); setOuvert(null); }} />
-        <ChipSegment label={t('commandes.seg_en_route')} count={segments.en_route.length} active={segment === 'en_route'} onPress={() => { setSegment('en_route'); setOuvert(null); }} />
-        <ChipSegment label={t('commandes.seg_terminees')} count={segments.terminees.length} active={segment === 'terminees'} onPress={() => { setSegment('terminees'); setOuvert(null); }} />
-        <ChipSegment label={t('commandes.seg_incidents')} count={segments.incidents.length} active={segment === 'incidents'} onPress={() => { setSegment('incidents'); setOuvert(null); }} />
-      </ScrollView>
+      {aVerifier !== null && aVerifier.horsCarnet.map((r) => (
+        <CarteHorsCarnet
+          key={r.orderId}
+          row={r}
+          nowMs={now}
+          ouvert={ouvertHorsCarnet === r.orderId}
+          onToggle={() => setOuvertHorsCarnet(ouvertHorsCarnet === r.orderId ? null : r.orderId)}
+        />
+      ))}
+      <Onglets
+        items={ONGLETS.map((o) => ({
+          cle: o.cle,
+          label: t(o.label),
+          // While the incidents are not read, a count that may still move is not given.
+          n: (incidentsIllisibles || incidentsPasLus) && (o.cle === 'tous' || o.cle === 'terminees' || o.cle === 'incidents')
+            ? undefined
+            : vus[o.cle].length,
+          actif: onglet === o.cle,
+          onPress: () => {
+            setPartie(false);
+            setOnglet(o.cle);
+          },
+        }))}
+      />
 
-      {segment === 'incidents' && claims === null ? (
-        <View style={{ marginTop: 12 }}>
-          <Banner tone="info">{t('commandes.incidents_pas_relie')}</Banner>
-        </View>
-      ) : null}
-      {incidentsIllisibles && (segment === 'incidents' || segment === 'terminees') ? (
-        <View style={{ marginTop: 12 }}>
-          <Banner tone="warn">{t('commandes.incidents_illisibles')}</Banner>
-        </View>
-      ) : null}
-      {incidentsPasLus && (segment === 'incidents' || segment === 'terminees') ? (
-        <View style={{ marginTop: 12 }}>
-          <Banner tone="info">{t('commandes.chargement')}</Banner>
-        </View>
-      ) : null}
+      {onglet === 'incidents' && claims === null && <Notice tone="info">{t('commandes.incidents_pas_relie')}</Notice>}
+      {incidentsIllisibles && montreTerminees && <Notice tone="warning">{t('commandes.incidents_illisibles')}</Notice>}
+      {incidentsPasLus && montreTerminees && <Meta>{t('commandes.incidents_chargement')}</Meta>}
 
-      {rows.length === 0 && (incidentsIllisibles || incidentsPasLus) && (segment === 'incidents' || segment === 'terminees') ? null : rows.length === 0 ? (
-        <Card variant="Llg" style={{ marginTop: 16 }}>
-          <Text style={CORPS}>
-            {t(
-              segment === 'a_traiter'
-                ? 'commandes.vide_a_traiter'
-                : segment === 'pret'
-                  ? 'commandes.vide_pret'
-                  : segment === 'en_route'
-                    ? 'commandes.vide_en_route'
-                    : segment === 'terminees'
-                      ? 'commandes.vide_terminees'
-                      : 'commandes.vide_incidents',
-            )}
-          </Text>
-        </Card>
+      {rows.length === 0 && (incidentsIllisibles || incidentsPasLus) && montreTerminees ? null : rows.length === 0 ? (
+        <Meta>{t(ONGLETS.find((o) => o.cle === onglet)?.vide ?? 'commandes.vide_tous')}</Meta>
       ) : (
-        <View style={{ marginTop: 12, gap: 10 }}>
+        <View style={{ gap: SP.x3 }}>
           {rows.map((o) => (
-            <RangCommande
+            <RangeeCommande
               key={o.orderId}
               row={o}
-              segment={segment}
+              segment={stades.get(o.orderId) ?? 'a_traiter'}
               contacts={read.contacts}
               nowMs={now}
-              ouvert={ouvert === o.orderId}
-              onToggle={() => setOuvert(ouvert === o.orderId ? null : o.orderId)}
-              service={service}
-              cle={cle}
               mediaBase={mediaBase}
-              coursier={nomCoursierPour(o.orderId, boardSera)}
-              articlesColis={articlesColis(o)}
-              resteDuColisPart={resteDuColisPart(o)}
               remboursement={remboursements.get(o.orderId)}
               aVerifier={typeof livraisons === 'object' ? livraisons.get(o.orderId)?.aVerifier : undefined}
-              livraison={livraisonDe(o.orderId)}
-              porteDuSac={porteDuSac(o.orderId)}
-              cleCRefusee={cleCRefusee}
-              onCleC={(k) => {
-                storeCleC(k);
-                setCleCRefusee(false);
-                setLivraisons('chargement');
-                void charger();
+              enPause={balayage}
+              onOuvrir={() => {
+                setPartie(false);
+                setOuvert(o.orderId);
               }}
-              onCleCRefusee={() => {
-                clearStoredCleC();
-                setCleCRefusee(true);
-                setLivraisons('cle_c_absente');
-                setDlq(null);
-              }}
-              onChanged={() => void charger()}
-              onCleRefusee={onCleRefusee}
             />
           ))}
         </View>
@@ -585,23 +593,35 @@ function LivreCommandes({
           destructive control does not greet him. It loops the rows he can
           SEE, one named call each; the Worker has no « retirer tout ». */}
       {rows.length > 0 ? (
-        // KEYED BY SEGMENT (verifier MAJOR, round 1): switching tabs must
+        // KEYED BY TAB (verifier MAJOR, round 1): switching tabs must
         // START THE QUESTION OVER, never carry a standing confirmation onto
         // a different set of rows. Belt and braces — the confirmed ids now
         // travel inside the question too, so the loop can only ever remove
         // what he was actually shown.
         <BalayageEssai
-          key={segment}
+          key={onglet}
           rows={rows}
           service={service}
           cle={cle}
           onChanged={() => void charger()}
           onCleRefusee={onCleRefusee}
+          onEnCours={setBalayage}
         />
       ) : null}
-    </ScrollView>
+    </PageCommandes>
   );
 }
+
+/** The pack's tabs (F-20 to F-26), each with what it says when it holds nothing. */
+const ONGLETS: readonly { readonly cle: OngletCommandes; readonly label: string; readonly vide: string }[] = [
+  { cle: 'tous', label: 'commandes.seg_tous', vide: 'commandes.vide_tous' },
+  { cle: 'a_accepter', label: 'commandes.seg_a_accepter', vide: 'commandes.vide_a_accepter' },
+  { cle: 'preparation', label: 'commandes.seg_preparation', vide: 'commandes.vide_preparation' },
+  { cle: 'pret', label: 'commandes.seg_pret', vide: 'commandes.vide_pret' },
+  { cle: 'en_route', label: 'commandes.seg_en_route', vide: 'commandes.vide_en_route' },
+  { cle: 'terminees', label: 'commandes.seg_terminees', vide: 'commandes.vide_terminees' },
+  { cle: 'incidents', label: 'commandes.seg_incidents', vide: 'commandes.vide_incidents' },
+];
 
 /**
  * PURGE-ESSAI — « Retirer les commandes finies » for the segment on screen.
@@ -617,12 +637,14 @@ function LivreCommandes({
  * left and how many did not, and the rows that survived are still on screen
  * to try again. Nothing here reports a removal the book did not confirm.
  */
-function BalayageEssai({ rows, service, cle, onChanged, onCleRefusee }: {
+function BalayageEssai({ rows, service, cle, onChanged, onCleRefusee, onEnCours }: {
   rows: readonly PaidOrderRow[];
   service: OperationsServicePort;
   cle: string;
   onChanged: () => void;
   onCleRefusee: () => void;
+  /** Running or not: the list keeps its rows shut while it runs. */
+  onEnCours: (enCours: boolean) => void;
 }) {
   const [ui, setUi] = useState<RetraitUi>(RETRAIT_IDLE);
   /** REMBOURSABLE-1 (F-37) — rows the book kept because a refund notice has
@@ -633,7 +655,7 @@ function BalayageEssai({ rows, service, cle, onChanged, onCleRefusee }: {
   const sweep = ui.sweep;
   if (sweep.kind === 'idle' && finies.length === 0) return null;
   return (
-    <View style={{ marginTop: 22, paddingTop: 14, borderTopWidth: 1, borderTopColor: P.divider, gap: 8 }}>
+    <View style={{ marginTop: SP.x4, paddingTop: SP.x4, borderTopWidth: 1, borderTopColor: R.border, gap: SP.x2, alignItems: 'flex-start' }}>
       {sweep.kind === 'encours' ? (
         <Text style={PETIT}>
           {t('operations.balayage_encours').replace('{n}', String(sweep.faits)).replace('{t}', String(sweep.total))}
@@ -645,12 +667,14 @@ function BalayageEssai({ rows, service, cle, onChanged, onCleRefusee }: {
               ? t('operations.balayage_question_une')
               : t('operations.balayage_question').replace('{n}', String(sweep.orderIds.length))}
           </Text>
-          <BtnSoft
+          <Btn
+            kind="danger"
             label={t('operations.balayage_oui')}
             onPress={() => {
               const started = sweepStart(ui);
               if (started === null) return void 0;
               setUi(started.ui);
+              onEnCours(true);
               // Sequential on purpose: the progress line must be true, and a
               // console mid-purge must not fire a burst at the book.
               void (async () => {
@@ -685,12 +709,13 @@ function BalayageEssai({ rows, service, cle, onChanged, onCleRefusee }: {
                 setEnAttente(attente);
                 setGardees(laissees + route);
                 setUi(sweepFini(vivant, faits, echecs));
+                onEnCours(false);
                 if (cleRefusee) onCleRefusee();
                 else onChanged();
               })();
             }}
           />
-          <BtnSoft label={t('operations.retrait_annuler')} onPress={() => setUi(sweepAnnule(ui))} />
+          <Btn kind="secondary" label={t('operations.retrait_annuler')} onPress={() => setUi(sweepAnnule(ui))} />
         </>
       ) : sweep.kind === 'fini' ? (
         <>
@@ -715,7 +740,8 @@ function BalayageEssai({ rows, service, cle, onChanged, onCleRefusee }: {
           ) : null}
         </>
       ) : (
-        <BtnSoft
+        <Btn
+          kind="quiet"
           label={t('operations.balayage_action')}
           onPress={() => {
             const asked = sweepDemande(ui, finies.map((o) => o.orderId));
@@ -728,13 +754,104 @@ function BalayageEssai({ rows, service, cle, onChanged, onCleRefusee }: {
   );
 }
 
-function RangCommande({
+/** The R2 status tones for the pill's three moods (pack C06). */
+const TON_PILULE = { ok: 'success', alerte: 'danger', attente: 'warning' } as const;
+
+/**
+ * An order's photograph in its row: the WHOLE product on the canvas (pack doc
+ * 03, the founder's 2026-07-27 « the frame is not making the product show
+ * entirely »). No photograph, or one that failed, takes no room: the
+ * supplier's name stays the loudest line either way.
+ */
+function VignetteCommande({ uri }: { uri: string | null }) {
+  const [cassee, setCassee] = useState<string | null>(null);
+  // No photo keeps the photo's place, so every row's words start at the same line.
+  if (uri === null || uri === '' || cassee === uri) {
+    return <View style={{ width: SP.x16, height: SP.x16, borderRadius: RAD.control, borderWidth: 1, borderColor: R.border, backgroundColor: R.canvas }} />;
+  }
+  return (
+    <Image
+      source={{ uri }}
+      style={{ width: SP.x16, height: SP.x16, borderRadius: RAD.control, backgroundColor: R.canvas }}
+      resizeMode="contain"
+      onError={() => setCassee(uri)}
+    />
+  );
+}
+
+/** What stopped this order, in one sentence, when something did. */
+function ligneArret(row: PaidOrderRow, raison: string | null): string | null {
+  if (raison !== null) return t(raison);
+  const f = row.fulfillment;
+  if (f?.refusedAt !== undefined) return t(f.refusPar === 'fondateur' ? 'commandes.annulee_ligne' : 'commandes.refusee_ligne');
+  if (f?.pickupRefusedAt !== undefined) return t('commandes.ramassage_refuse_ligne');
+  if (f?.lostAt !== undefined) return t('commandes.perdue_ligne');
+  return null;
+}
+
+/**
+ * BOUTIK-R2 phase 3a (pack F-20 to F-26) — one order in the list: whose it is
+ * (the loudest line, his words), where it stands, what and where, its number,
+ * and on an order still waiting on its supplier, since when. The whole row
+ * opens the order's page.
+ */
+function RangeeCommande({ row, segment, contacts, nowMs, mediaBase, remboursement, aVerifier, enPause, onOuvrir }: {
+  row: PaidOrderRow;
+  segment: SegmentCommandes;
+  contacts: readonly SupplierContact[];
+  nowMs: number;
+  mediaBase: string | null;
+  remboursement: RemboursementOperateur | undefined;
+  aVerifier: AVerifier | undefined;
+  enPause: boolean;
+  onOuvrir: () => void;
+}) {
+  const qui = nomFournisseur(row.supplierId, contacts);
+  const pill = pilluleCommande(row, segment, remboursement);
+  const pillAVerifier = pilluleAVerifier(aVerifier);
+  const arret = ligneArret(row, raisonBlocage(remboursement));
+  const retards = lignesRetard(row, new Date(nowMs));
+  const brut = segment === 'a_traiter' ? attenteDepuis(row.paidAt, nowMs) : '';
+  const depuis = brut === '' ? null : brut === 'commandes.instant' ? t(brut) : `${t('commandes.attente_depuis')} ${brut}`;
+  return (
+    <Pressable onPress={onOuvrir} disabled={enPause} accessibilityRole="button">
+      {({ pressed }) => (
+        <Panel style={[{ flexDirection: 'row', gap: SP.x3, alignItems: 'flex-start' }, pressed ? { backgroundColor: R.brandSoft } : null]}>
+          <VignetteCommande uri={photoUri(row.productPhotoRef, mediaBase)} />
+          <View style={{ flex: 1, gap: SP.x1 }}>
+            <Text style={NOM_FORT} numberOfLines={1}>{qui.nom}</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x2 }}>
+              <Chip tone={TON_PILULE[pill.ton]} label={t(pill.label)} />
+              {pillAVerifier !== null && <Chip tone="danger" label={t(pillAVerifier.label)} />}
+            </View>
+            <Text style={CORPS} numberOfLines={1}>
+              {row.productName !== '' ? row.productName : row.productVersionId} · {row.zoneTo}
+            </Text>
+            <Text style={PETIT} numberOfLines={1}>{row.orderId}</Text>
+            {depuis !== null && <Meta strong>{depuis}</Meta>}
+            {arret !== null && <Text style={CORPS}>{arret}</Text>}
+            {retards.map((ligne, i) => (
+              <Text key={i} style={CORPS}>{ligne}</Text>
+            ))}
+          </View>
+        </Panel>
+      )}
+    </Pressable>
+  );
+}
+
+/**
+ * BOUTIK-R2 phase 3a (pack F-27) — ONE ORDER ON ITS OWN PAGE: whose it is in
+ * the title, where it stands and what stopped it at the top, then the same
+ * acts the opened card carried, in the same order and under the same rules.
+ * « Retour » comes back to the tab he came from.
+ */
+function PageCommande({
   row,
   segment,
   contacts,
   nowMs,
-  ouvert,
-  onToggle,
+  onRetour,
   service,
   cle,
   mediaBase,
@@ -750,13 +867,15 @@ function RangCommande({
   onCleCRefusee,
   onChanged,
   onCleRefusee,
+  lectureEchouee,
+  incomplet,
+  incidentsInconnus,
 }: {
   row: PaidOrderRow;
   segment: SegmentCommandes;
   contacts: readonly SupplierContact[];
   nowMs: number;
-  ouvert: boolean;
-  onToggle: () => void;
+  onRetour: () => void;
   service: OperationsServicePort;
   cle: string;
   mediaBase: string | null;
@@ -783,65 +902,50 @@ function RangCommande({
   /** Threaded down for the retire control: a refused key escalates to the
    *  console's own surface instead of dying silently on this card. */
   onCleRefusee: () => void;
+  /** The minute's last read of the book got no answer: what this page shows
+   *  may be older than the book, and it says so as the list does. */
+  lectureEchouee: boolean;
+  /** The book's read was cut short: this page may not be the whole story. */
+  incomplet: boolean;
+  /** The incidents are not read yet, or could not be: a delivered order is
+   *  not told as complete before they are (BOUTIK-FLOW, incidents first). */
+  incidentsInconnus: 'illisibles' | 'pas_lus' | null;
 }) {
   const qui = nomFournisseur(row.supplierId, contacts);
   const pill = pilluleCommande(row, segment, remboursement);
   const pillAVerifier = pilluleAVerifier(aVerifier);
-  const raison = raisonBlocage(remboursement);
+  const arret = ligneArret(row, raisonBlocage(remboursement));
   const attente = attenteDepuis(row.paidAt, nowMs);
   const retards = lignesRetard(row, new Date(nowMs));
-  // AUDIT-B+2 F-59 — the canon's own state pairs (each held to AA by the
-  // contrast gate), never a hand-rolled copy.
-  const pillBg = pill.ton === 'ok' ? P.successBg : pill.ton === 'alerte' ? P.dangerBg : P.warnBg;
-  const pillFg = pill.ton === 'ok' ? P.successFg : pill.ton === 'alerte' ? P.dangerFg : P.warnDeep;
   // Shared by « Annuler et rembourser » below and the retire's own sentence,
   // so the sentence never points at a button the card does not show.
   const annulerOuvert = row.fulfillment?.readyAt === undefined && row.fulfillment?.refusedAt === undefined && remboursement === undefined;
   // Founder choice 3 (batch 21): after « prêt » too, until the supplier hands the parcel to a rider.
   const annulerApresPret = (segment === 'pret' || segment === 'en_route') && row.fulfillment?.handedOverAt === undefined && remboursement === undefined;
   return (
-    <Card variant="Llg">
-      <Pressable onPress={onToggle} accessibilityRole="button">
-        {/* PHOTO-À-TRAITER — the photograph on the LEFT of the whole header, so
-            the supplier's name stays the loudest LINE (his explicit ask) while
-            the card can be recognised by the product at a glance. A row with
-            no photograph keeps the exact layout it has today. */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: GEO.gap.grid }}>
-          <VignetteProduit uri={photoUri(row.productPhotoRef, mediaBase)} />
-          <View style={{ flex: 1 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-              <Text style={[NOM_FORT, { flexShrink: 1 }]} numberOfLines={1}>{qui.nom}</Text>
-              <View style={{ backgroundColor: pillBg, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5, marginLeft: 8 }}>
-                <Text style={[role({ f: 'BG', w: 800, s: 11 }, pillFg)]}>{t(pill.label)}</Text>
-              </View>
-              {pillAVerifier !== null ? <PilluleAVerifier label={pillAVerifier.label} /> : null}
-            </View>
-            <Text style={[CORPS, { marginTop: 4 }]} numberOfLines={1}>
-              {row.productName !== '' ? row.productName : row.productVersionId} · {row.zoneTo}
-            </Text>
-            <Text style={[PETIT, { marginTop: 2 }]} numberOfLines={1}>{row.orderId}</Text>
-            {raison !== null ? (
-              <Text style={[CORPS, { marginTop: 4 }]}>{t(raison)}</Text>
-            ) : row.fulfillment?.refusedAt !== undefined ? (
-              <Text style={[CORPS, { marginTop: 4 }]}>
-                {t(row.fulfillment.refusPar === 'fondateur' ? 'commandes.annulee_ligne' : 'commandes.refusee_ligne')}
-              </Text>
-            ) : row.fulfillment?.pickupRefusedAt !== undefined ? (
-              <Text style={[CORPS, { marginTop: 4 }]}>{t('commandes.ramassage_refuse_ligne')}</Text>
-            ) : row.fulfillment?.lostAt !== undefined ? (
-              <Text style={[CORPS, { marginTop: 4 }]}>{t('commandes.perdue_ligne')}</Text>
-            ) : null}
-            {retards.map((ligne, i) => (
-              <Text key={i} style={[CORPS, { marginTop: 4 }]}>{ligne}</Text>
-            ))}
+    <PageRetour titre={qui.nom} sous={`${row.productName !== '' ? row.productName : row.productVersionId} · ${row.zoneTo}`} onRetour={onRetour}>
+      {lectureEchouee && <Notice tone="info">{t('commandes.lecture_partielle')}</Notice>}
+      {incomplet && <Notice tone="warning">{t('operations.carnet_partiel')}</Notice>}
+      {segment === 'terminees' && incidentsInconnus === 'illisibles' && <Notice tone="warning">{t('commandes.incidents_illisibles')}</Notice>}
+      {segment === 'terminees' && incidentsInconnus === 'pas_lus' && <Meta>{t('commandes.incidents_chargement')}</Meta>}
+      <Panel style={{ flexDirection: 'row', gap: SP.x3, alignItems: 'flex-start' }}>
+        <VignetteCommande uri={photoUri(row.productPhotoRef, mediaBase)} />
+        <View style={{ flex: 1, gap: SP.x2 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x2 }}>
+            <Chip tone={TON_PILULE[pill.ton]} label={t(pill.label)} />
+            {pillAVerifier !== null && <Chip tone="danger" label={t(pillAVerifier.label)} />}
           </View>
+          <Text style={PETIT}>{row.orderId}</Text>
+          {arret !== null && <Text style={CORPS}>{arret}</Text>}
+          {retards.map((ligne, i) => (
+            <Text key={i} style={CORPS}>{ligne}</Text>
+          ))}
         </View>
-      </Pressable>
-      {ouvert && aVerifier !== undefined ? <ElementsAVerifier av={aVerifier} nowMs={nowMs} /> : null}
-      {ouvert ? (
-        segment === 'pret' || segment === 'en_route' || segment === 'terminees' ? (
+      </Panel>
+      {aVerifier !== undefined ? <ElementsAVerifier av={aVerifier} nowMs={nowMs} /> : null}
+      {segment === 'pret' || segment === 'en_route' || segment === 'terminees' ? (
           <>
-            <DetailTerminee row={row} service={service} cle={cle} mediaBase={mediaBase} etape={segment} coursier={coursier} articlesColis={articlesColis} buyer={livraison} cleCRefusee={cleCRefusee} onCleC={onCleC} onChanged={onChanged} onCleRefusee={onCleRefusee} />
+            <DetailTerminee row={row} service={service} cle={cle} mediaBase={mediaBase} etape={segment} complet={incidentsInconnus === null} coursier={coursier} articlesColis={articlesColis} buyer={livraison} cleCRefusee={cleCRefusee} onCleC={onCleC} onChanged={onChanged} onCleRefusee={onCleRefusee} />
             {annulerApresPret ? (
               <AnnulerRembourser row={row} resteDuColisPart={resteDuColisPart} service={service} cle={cle} onChanged={onChanged} onCleRefusee={onCleRefusee} />
             ) : null}
@@ -888,9 +992,7 @@ function RangCommande({
               livraison === 'cle_c_absente' ? (
                 // Verifier MINOR — never a fold that silently vanishes: without
                 // a key C (never typed, or just refused) the way back is HERE.
-                <View style={{ marginTop: 12 }}>
-                  <PorteCleC refusee={cleCRefusee} onCleC={onCleC} />
-                </View>
+                <PorteCleC refusee={cleCRefusee} onCleC={onCleC} />
               ) : porteDuSac && typeof livraison === 'object' ? (
                 <SignalerRefus
                   orderId={row.orderId}
@@ -902,45 +1004,31 @@ function RangCommande({
               ) : null
             ) : null}
           </>
-        )
-      ) : null}
+        )}
       {/* RESTAURATION-TRACE-3 — « Renvoyer à Séra », on every opened card Shop+
           listed with key C: Shop+ decides what goes again. On « À traiter », and
           on an Incidents card the supplier or the rider refused, no other act
           offers key C's door, so a refused key shows it here. */}
-      {ouvert && typeof livraison === 'object' ? (
+      {typeof livraison === 'object' ? (
         <RenvoyerSera orderId={row.orderId} cleC={readStoredCleC()} onCleCRefusee={onCleCRefusee} />
-      ) : ouvert &&
-        (segment === 'a_traiter' ||
+      ) : (segment === 'a_traiter' ||
           (segment === 'incidents' && (row.fulfillment?.refusedAt !== undefined || row.fulfillment?.pickupRefusedAt !== undefined))) &&
         livraison === 'cle_c_absente' && cleCRefusee ? (
-        <View style={{ marginTop: 12 }}>
-          <PorteCleC refusee={cleCRefusee} onCleC={onCleC} />
-        </View>
+        <PorteCleC refusee={cleCRefusee} onCleC={onCleC} />
       ) : null}
-      {/* PURGE-ESSAI — the retire lives HERE, under whichever detail is open:
-          one place for all five segments, and reachable only on a card the
-          founder deliberately opened. It whispers (§5: one primary action per
-          screen — this is never it) and it asks before it acts. */}
-      {ouvert ? (
-        <RetraitCommande
-          row={row}
-          annulable={annulerOuvert && segment !== 'pret' && segment !== 'en_route' && segment !== 'terminees'}
-          service={service}
-          cle={cle}
-          onChanged={onChanged}
-          onCleRefusee={onCleRefusee}
-        />
-      ) : null}
-    </Card>
-  );
-}
-
-function PilluleAVerifier({ label }: { label: string }) {
-  return (
-    <View style={{ backgroundColor: P.dangerBg, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5, marginLeft: 6 }}>
-      <Text style={[role({ f: 'BG', w: 800, s: 11 }, P.dangerFg)]}>{t(label)}</Text>
-    </View>
+      {/* PURGE-ESSAI — the retire lives HERE, at the foot of the order's page:
+          one place for every stage, reachable only on an order the founder
+          deliberately opened. It whispers (§5: one primary action per screen
+          — this is never it) and it asks before it acts. */}
+      <RetraitCommande
+        row={row}
+        annulable={annulerOuvert && segment !== 'pret' && segment !== 'en_route' && segment !== 'terminees'}
+        service={service}
+        cle={cle}
+        onChanged={onChanged}
+        onCleRefusee={onCleRefusee}
+      />
+    </PageRetour>
   );
 }
 
@@ -948,7 +1036,7 @@ function PilluleAVerifier({ label }: { label: string }) {
 function ElementsAVerifier({ av, nowMs }: { av: AVerifier; nowMs: number }) {
   const coupees = phraseCoupees(av.coupees);
   return (
-    <View style={{ marginTop: 12, gap: 6 }}>
+    <Panel style={{ gap: SP.x2 }}>
       {av.elements.map((e, i) => {
         const { phrase, quand } = phraseAlerte(e, nowMs);
         return (
@@ -959,7 +1047,7 @@ function ElementsAVerifier({ av, nowMs }: { av: AVerifier; nowMs: number }) {
         );
       })}
       {coupees !== null ? <Text style={PETIT}>{coupees}</Text> : null}
-    </View>
+    </Panel>
   );
 }
 
@@ -980,37 +1068,28 @@ function CarteHorsCarnet({ row, nowMs, ouvert, onToggle }: {
   const remb = pilluleRemboursement(row.remboursement);
   const raison = raisonBlocage(row.remboursement);
   return (
-    <Card variant="Llg">
-      <Pressable onPress={onToggle} accessibilityRole="button">
-        {/* The order number is the ONLY name this card has, and the reason line
-            asks him to read it out on the phone: shown whole, on its own line,
-            the pills on the row under it. */}
-        <Text style={NOM_FORT}>{row.orderId}</Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', marginTop: 4 }}>
-          {remb !== null ? (
-            <View
-              style={{
-                backgroundColor: remb.ton === 'ok' ? P.successBg : remb.ton === 'alerte' ? P.dangerBg : P.warnBg,
-                borderRadius: 10,
-                paddingHorizontal: 10,
-                paddingVertical: 5,
-              }}
-            >
-              <Text style={[role({ f: 'BG', w: 800, s: 11 }, remb.ton === 'ok' ? P.successFg : remb.ton === 'alerte' ? P.dangerFg : P.warnDeep)]}>
-                {t(remb.label)}
-              </Text>
+    <View style={{ gap: SP.x2 }}>
+      <Pressable onPress={onToggle} accessibilityRole="button" aria-expanded={ouvert}>
+        {({ pressed }) => (
+          <Panel style={[{ gap: SP.x1 }, pressed ? { backgroundColor: R.brandSoft } : null]}>
+            {/* The order number is the ONLY name this card has, and the reason line
+                asks him to read it out on the phone: shown whole, on its own line,
+                the pills on the row under it. */}
+            <Text style={NOM_FORT}>{row.orderId}</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x2 }}>
+              {remb !== null && <Chip tone={TON_PILULE[remb.ton]} label={t(remb.label)} />}
+              {pill !== null && <Chip tone="danger" label={t(pill.label)} />}
             </View>
-          ) : null}
-          {pill !== null ? <PilluleAVerifier label={pill.label} /> : null}
-        </View>
-        <Text style={[CORPS, { marginTop: 4 }]} numberOfLines={1}>
-          {row.productVersionId} · {row.zoneTo}
-        </Text>
-        {raison !== null ? <Text style={[CORPS, { marginTop: 4 }]}>{t(raison)}</Text> : null}
-        <Text style={[PETIT, { marginTop: 2 }]}>{t('commandes.a_verifier_hors_carnet')}</Text>
+            <Text style={CORPS} numberOfLines={1}>
+              {row.productVersionId} · {row.zoneTo}
+            </Text>
+            {raison !== null && <Text style={CORPS}>{t(raison)}</Text>}
+            <Text style={PETIT}>{t('commandes.a_verifier_hors_carnet')}</Text>
+          </Panel>
+        )}
       </Pressable>
       {ouvert && row.aVerifier !== undefined ? <ElementsAVerifier av={row.aVerifier} nowMs={nowMs} /> : null}
-    </Card>
+    </View>
   );
 }
 
@@ -1039,13 +1118,14 @@ function RetraitCommande({ row, annulable, service, cle, onChanged, onCleRefusee
 }) {
   const [ui, setUi] = useState<RetraitUi>(RETRAIT_IDLE);
   return (
-    <View style={{ marginTop: 14, borderTopWidth: 1, borderTopColor: P.divider, paddingTop: 12 }}>
+    <View style={{ paddingTop: SP.x4, borderTopWidth: 1, borderTopColor: R.border, gap: SP.x2, alignItems: 'flex-start' }}>
       {ui.busy === row.orderId ? (
         <Text style={PETIT}>{t('operations.retrait_encours')}</Text>
       ) : ui.demande === row.orderId ? (
-        <View style={{ gap: 8 }}>
+        <>
           <Text style={CORPS}>{t('operations.retrait_question')}</Text>
-          <BtnSoft
+          <Btn
+            kind="danger"
             label={t('operations.retrait_oui')}
             onPress={() => {
               const started = retraitStart(ui, row.orderId);
@@ -1064,10 +1144,11 @@ function RetraitCommande({ row, annulable, service, cle, onChanged, onCleRefusee
               });
             }}
           />
-          <BtnSoft label={t('operations.retrait_annuler')} onPress={() => setUi(retraitAnnule(ui))} />
-        </View>
+          <Btn kind="secondary" label={t('operations.retrait_annuler')} onPress={() => setUi(retraitAnnule(ui))} />
+        </>
       ) : (
-        <BtnSoft
+        <Btn
+          kind="quiet"
           label={t('operations.retrait_action')}
           onPress={() => {
             const asked = retraitDemande(ui, row.orderId);
@@ -1077,17 +1158,17 @@ function RetraitCommande({ row, annulable, service, cle, onChanged, onCleRefusee
         />
       )}
       {ui.echec === row.orderId ? (
-        <Text style={[PETIT, { marginTop: 6 }]}>{t('operations.retrait_echec')}</Text>
+        <Text style={PETIT}>{t('operations.retrait_echec')}</Text>
       ) : null}
       {/* REMBOURSABLE-1 (F-37) — the book refused because the buyer's refund
           notice has not reached Shop+ yet: a wait, said as one. */}
       {ui.enAttente === row.orderId ? (
-        <Text style={[PETIT, { marginTop: 6 }]}>{t('operations.retrait_refus_en_attente')}</Text>
+        <Text style={PETIT}>{t('operations.retrait_refus_en_attente')}</Text>
       ) : null}
       {/* RETRAIT-PAYE-1 — a paid order still on its road: the book kept it,
           and the sentence says what he can do instead. */}
       {ui.routeEnCours === row.orderId ? (
-        <Text style={[PETIT, { marginTop: 6 }]}>
+        <Text style={PETIT}>
           {t(annulable ? 'operations.retrait_route_annuler' : 'operations.retrait_route_en_cours')}
         </Text>
       ) : null}
@@ -1118,15 +1199,13 @@ function AnnulerRembourser({ row, resteDuColisPart, service, cle, onChanged, onC
   const [etat, setEtat] = useState<'repos' | 'question' | 'envoi' | 'echec' | 'verification' | 'deja_prete' | 'remis' | 'inconnue'>('repos');
   if (etat === 'deja_prete' || etat === 'remis' || etat === 'inconnue') {
     return (
-      <View style={{ marginTop: 14 }}>
-        <Text style={CORPS}>
-          {t(etat === 'deja_prete' ? 'commandes.annuler_deja_prete' : etat === 'remis' ? 'commandes.annuler_remis' : 'commandes.annuler_inconnue')}
-        </Text>
-      </View>
+      <Notice tone="info">
+        {t(etat === 'deja_prete' ? 'commandes.annuler_deja_prete' : etat === 'remis' ? 'commandes.annuler_remis' : 'commandes.annuler_inconnue')}
+      </Notice>
     );
   }
   return (
-    <View style={{ marginTop: 14, borderTopWidth: 1, borderTopColor: P.divider, paddingTop: 12, gap: 8 }}>
+    <View style={{ paddingTop: SP.x4, borderTopWidth: 1, borderTopColor: R.border, gap: SP.x2, alignItems: 'flex-start' }}>
       {etat === 'envoi' ? (
         <Text style={PETIT}>{t('commandes.annuler_encours')}</Text>
       ) : etat === 'question' ? (
@@ -1140,10 +1219,10 @@ function AnnulerRembourser({ row, resteDuColisPart, service, cle, onChanged, onC
               : 'commandes.annuler_question_pret',
             )}
           </Text>
-          <BtnSoft label={t('commandes.annuler_garder')} onPress={() => setEtat('repos')} />
-          <BtnSoft
+          <Btn kind="secondary" label={t('commandes.annuler_garder')} onPress={() => setEtat('repos')} />
+          <Btn
+            kind="danger"
             label={t('commandes.annuler_oui')}
-            labelStyle={{ color: P.dangerFg }}
             onPress={() => {
               setEtat('envoi');
               void service.annulerCommande(cle, row.orderId).then((r) => {
@@ -1164,7 +1243,7 @@ function AnnulerRembourser({ row, resteDuColisPart, service, cle, onChanged, onC
         </>
       ) : (
         <>
-          <BtnSoft label={t('commandes.annuler_action')} onPress={() => setEtat('question')} />
+          <Btn kind="secondary" label={t('commandes.annuler_action')} onPress={() => setEtat('question')} />
           {etat === 'echec' ? <Text style={PETIT}>{t('commandes.annuler_echec')}</Text> : null}
           {etat === 'verification' ? <Text style={PETIT}>{t('commandes.annuler_verification')}</Text> : null}
         </>
@@ -1211,27 +1290,25 @@ function DetailATraiter({
   const attenteLabel = attente === 'commandes.instant' ? t('commandes.instant') : attente;
 
   return (
-    <View style={{ marginTop: 14, borderTopWidth: 1, borderTopColor: P.divider, paddingTop: 12 }}>
+    <View style={{ gap: SP.x4 }}>
       {!ferme ? (
-        <>
+        <Panel style={{ gap: SP.x2 }}>
           <Text style={PETIT}>{t('commandes.attente_depuis')}</Text>
-          <Text style={[DUREE, { marginTop: 2 }]}>{attenteLabel}</Text>
+          <Text style={DUREE}>{attenteLabel}</Text>
           {ton !== 'calme' ? (
-            <View style={{ marginTop: 8 }}>
-              <Banner tone={ton === 'fort' ? 'danger' : 'warn'}>
-                {t(ton === 'fort' ? 'commandes.attente_forte' : 'commandes.attente_appuyee')}
-              </Banner>
-            </View>
+            <Notice tone={ton === 'fort' ? 'danger' : 'warning'}>
+              {t(ton === 'fort' ? 'commandes.attente_forte' : 'commandes.attente_appuyee')}
+            </Notice>
           ) : null}
           {row.relance !== undefined ? (
-            <Text style={[PETIT, { marginTop: 8 }]}>{t('commandes.deja_relance')}</Text>
+            <Text style={PETIT}>{t('commandes.deja_relance')}</Text>
           ) : null}
-        </>
+        </Panel>
       ) : null}
 
-      <View style={{ marginTop: 14, gap: 8 }}>
+      <View style={{ gap: SP.x2 }}>
         {qui.telephone !== '' ? (
-          <C07BtnPrimary
+          <Btn
             label={`${t('commandes.appeler')} ${qui.nom}`}
             icon="check"
             onPress={() => {
@@ -1240,10 +1317,11 @@ function DetailATraiter({
             }}
           />
         ) : (
-          <Banner tone="info">{t('commandes.pas_de_numero')}</Banner>
+          <Notice tone="info">{t('commandes.pas_de_numero')}</Notice>
         )}
         {relancePossible ? (
-          <BtnSoft
+          <Btn
+            kind="secondary"
             label={fait ? t('commandes.relance_faite') : t('commandes.notifier')}
             onPress={() => {
               if (busy !== null || fait) return void 0;
@@ -1272,11 +1350,12 @@ function DetailATraiter({
       </View>
 
       {qui.carteAbsente || qui.telephone === '' ? (
-        <View style={{ marginTop: 14, gap: 8 }}>
-          <Text style={PETIT}>{t('commandes.carte_titre')}</Text>
-          <Input label={t('commandes.carte_nom')} value={nom} onChangeText={setNom} />
-          <Input label={t('commandes.carte_tel')} value={tel} onChangeText={setTel} />
-          <BtnSoft
+        <Panel style={{ gap: SP.x3 }}>
+          <Text style={TITRE}>{t('commandes.carte_titre')}</Text>
+          <Field label={t('commandes.carte_nom')} value={nom} onChangeText={setNom} />
+          <Field label={t('commandes.carte_tel')} value={tel} onChangeText={setTel} />
+          <Btn
+            kind="secondary"
             label={t('commandes.carte_enregistrer')}
             onPress={() => {
               if (busy !== null || nom.trim() === '') return void 0;
@@ -1293,7 +1372,7 @@ function DetailATraiter({
             }}
           />
           {echec?.acte === 'carte' ? <Text style={PETIT}>{t(echec.cle)}</Text> : null}
-        </View>
+        </Panel>
       ) : null}
     </View>
   );
@@ -1309,6 +1388,7 @@ function DetailTerminee({
   cle,
   mediaBase,
   etape,
+  complet,
   coursier,
   articlesColis,
   buyer,
@@ -1322,6 +1402,8 @@ function DetailTerminee({
   cle: string;
   mediaBase: string | null;
   etape: 'pret' | 'en_route' | 'terminees';
+  /** The incidents are read: a delivered order may be said complete. */
+  complet: boolean;
   coursier: string | null;
   articlesColis: readonly { orderId: string; libelle: string }[];
   /** REMBOURSABLE-1 (F-69) — the buyer's row from the tab's ONE key-C read.
@@ -1345,39 +1427,39 @@ function DetailTerminee({
   }, [service, cle, row.orderId]);
 
   return (
-    <View style={{ marginTop: 14, borderTopWidth: 1, borderTopColor: P.divider, paddingTop: 12, gap: 12 }}>
-      <View>
-        <Text style={PETIT}>{t('commandes.preuve_titre')}</Text>
+    <View style={{ gap: SP.x4 }}>
+      <Panel style={{ gap: SP.x2 }}>
+        <Text style={TITRE}>{t('commandes.preuve_titre')}</Text>
         {preuve === 'chargement' ? (
-          <Text style={[CORPS, { marginTop: 6 }]}>{t('commandes.chargement')}</Text>
+          <Text style={CORPS}>{t('commandes.chargement')}</Text>
         ) : preuve === 'echec' ? (
-          <Text style={[CORPS, { marginTop: 6 }]}>{t('commandes.preuve_echec')}</Text>
+          <Text style={CORPS}>{t('commandes.preuve_echec')}</Text>
         ) : mediaBase === null ? (
-          <Text style={[CORPS, { marginTop: 6 }]}>{t('commandes.preuve_sans_media')}</Text>
+          <Text style={CORPS}>{t('commandes.preuve_sans_media')}</Text>
         ) : (
           <Image
             source={{ uri: `${mediaBase}/${preuve.photoRef.ref}` }}
             // Founder report 2026-08-08: « the photo is too large » — the same
             // desktop-width lesson as the fiche gallery: the PHOTO is capped,
             // never the screen.
-            style={{ width: '100%', maxWidth: 340, height: 220, borderRadius: 14, marginTop: 8, backgroundColor: P.skeleton }}
+            style={{ width: '100%', maxWidth: 340, height: 220, borderRadius: RAD.card, backgroundColor: R.canvas }}
             resizeMode="cover"
           />
         )}
-      </View>
-      <View>
-        <Text style={PETIT}>{t('commandes.cliente_titre')}</Text>
+      </Panel>
+      <Panel style={{ gap: SP.x2 }}>
+        <Text style={TITRE}>{t('commandes.cliente_titre')}</Text>
         {buyer === 'chargement' ? (
-          <Text style={[CORPS, { marginTop: 6 }]}>{t('commandes.chargement')}</Text>
+          <Text style={CORPS}>{t('commandes.chargement')}</Text>
         ) : buyer === 'cle_c_absente' ? (
           // The key C DOOR lives here now — the Livraisons zone that used to
           // hold it retires in this slice. Typed once, kept on his device,
           // cleared if the Shop+ Worker refuses it.
           <PorteCleC refusee={cleCRefusee} onCleC={onCleC} />
         ) : buyer === 'echec' ? (
-          <Text style={[CORPS, { marginTop: 6 }]}>{t('commandes.cliente_echec')}</Text>
+          <Text style={CORPS}>{t('commandes.cliente_echec')}</Text>
         ) : (
-          <View style={{ marginTop: 6 }}>
+          <View>
             {buyer.contact !== null ? (
               <>
                 {/* TEL-PAIRES (founder 2026-08-09): « 70 12 34 56 » — pairs,
@@ -1386,7 +1468,7 @@ function DetailTerminee({
                     voice note stay; quartier/repère/zone left this block —
                     they live in their own labelled sections in the compose
                     fold now, and one fact on one card lives in one place. */}
-                <Text style={TITRE}>{telEnPaires(buyer.contact.phone)}</Text>
+                <Text style={NOM_FORT}>{telEnPaires(buyer.contact.phone)}</Text>
                 {buyer.contact.audioRef !== undefined ? (
                   <EcouterRepere service={service} cle={cle} audioRef={buyer.contact.audioRef} onCleRefusee={onCleRefusee} />
                 ) : null}
@@ -1398,20 +1480,22 @@ function DetailTerminee({
             )}
           </View>
         )}
-      </View>
+      </Panel>
       {etape === 'en_route' ? (
         /* The carrier, named off the Séra board — the same join the Gains
            tab reads. A board gap degrades to the honest pill, never a guess.
            RAMASSAGE deliberately does NOT live here (founder, 2026-08-09:
            « that screen should be on the supplier's console not mine ») —
            the pickup check is the SUPPLIER's act, on the fournisseur surface. */
-        <Banner tone="info">
+        <Notice tone="info">
           {coursier !== null ? `${t('commandes.en_route_avec')} ${coursier}` : t('commandes.pill_en_route')}
-        </Banner>
+        </Notice>
       ) : etape === 'terminees' ? (
-        <Banner tone="success" check>
-          {t('commandes.livree_banner')}
-        </Banner>
+        complet ? (
+          <Notice tone="success" check>
+            {t('commandes.livree_banner')}
+          </Notice>
+        ) : null
       ) : (
         /* RB-2 — the dispatch act itself, the fold this detail was built for.
            COURSE-BRIEF (founder order 2026-08-09): the readiness proof photo
@@ -1421,9 +1505,7 @@ function DetailTerminee({
           {/* COLIS-FOURNISSEUR-1 — said before he relays: this one course
               carries every article of the bag. */}
           {row.colis !== undefined ? (
-            <View style={{ marginTop: 12 }}>
-              <Banner tone="info">{t('commandes.colis_note').replace('{n}', String(row.colis.orderIds.length))}</Banner>
-            </View>
+            <Notice tone="info">{t('commandes.colis_note').replace('{n}', String(row.colis.orderIds.length))}</Notice>
           ) : null}
           <ConfierCoursier
             row={row}
@@ -1446,10 +1528,11 @@ function DetailTerminee({
 function PorteCleC({ refusee, onCleC }: { refusee: boolean; onCleC: (cle: string) => void }) {
   const [draft, setDraft] = useState('');
   return (
-    <View style={{ marginTop: 6, gap: 8 }}>
-      <Banner tone={refusee ? 'warn' : 'info'}>{t(refusee ? 'livraisons.cle_refusee' : 'commandes.cle_c_requise')}</Banner>
-      <Input label={t('commandes.cle_c_placeholder')} value={draft} onChangeText={setDraft} />
-      <BtnSoft
+    <View style={{ gap: SP.x2 }}>
+      <Notice tone={refusee ? 'warning' : 'info'}>{t(refusee ? 'livraisons.cle_refusee' : 'commandes.cle_c_requise')}</Notice>
+      <Field label={t('commandes.cle_c_placeholder')} value={draft} onChangeText={setDraft} />
+      <Btn
+        kind="secondary"
         label={t('commandes.cle_entrer')}
         onPress={() => {
           if (draft.trim() === '') return void 0;
@@ -1518,7 +1601,7 @@ function EcouterRepere({ service, cle, audioRef, onCleRefusee }: {
   const AudioCtor = (globalThis as { Audio?: new (src: string) => LecteurAudio }).Audio;
   if (AudioCtor === undefined) return null;
   if (etat === 'absente') {
-    return <Text style={[CORPS, { marginTop: 8 }]}>{t('commandes.repere_voix_absente')}</Text>;
+    return <Text style={CORPS}>{t('commandes.repere_voix_absente')}</Text>;
   }
   const jouer = (audio: LecteurAudio): void => {
     void audio.play().then(
@@ -1527,9 +1610,10 @@ function EcouterRepere({ service, cle, audioRef, onCleRefusee }: {
     );
   };
   return (
-    <View style={{ marginTop: 8, alignSelf: 'flex-start', gap: 6 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <BtnSoft
+    <View style={{ marginTop: SP.x2, alignSelf: 'flex-start', gap: SP.x2 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: SP.x2 }}>
+        <Btn
+          kind="secondary"
           label={t(etat === 'chargement' ? 'commandes.repere_voix_chargement' : lecture ? 'commandes.repere_voix_pause' : 'commandes.repere_voix_ecouter')}
           onPress={() => {
             if (etat === 'chargement') return; // one fetch at a time

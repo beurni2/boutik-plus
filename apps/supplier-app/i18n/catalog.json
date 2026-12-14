@@ -3678,8 +3678,20 @@
     "screenClass": "status"
   },
   {
-    "key": "commandes.seg_a_traiter",
-    "fr": "À traiter",
+    "key": "commandes.seg_tous",
+    "fr": "Tous",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "commandes.seg_a_accepter",
+    "fr": "À accepter",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "commandes.seg_preparation",
+    "fr": "En préparation",
     "register": "neutral",
     "screenClass": "label"
   },
@@ -3708,8 +3720,32 @@
     "screenClass": "status"
   },
   {
+    "key": "commandes.incidents_chargement",
+    "fr": "Lecture des incidents…",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
     "key": "commandes.vide_a_traiter",
     "fr": "Rien à traiter pour l'instant. Chaque vente payée arrive ici.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.vide_tous",
+    "fr": "Aucune commande pour l'instant. Chaque vente payée arrive ici.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.vide_a_accepter",
+    "fr": "Aucune commande à accepter pour l'instant.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.vide_preparation",
+    "fr": "Aucune commande en préparation pour l'instant.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -4046,6 +4082,12 @@
   {
     "key": "commandes.lecture_partielle",
     "fr": "Une partie des informations n’a pas pu être lue. Chaque commande est rangée d’après votre carnet.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.page_partie",
+    "fr": "Cette commande a quitté la liste.",
     "register": "neutral",
     "screenClass": "status"
   },

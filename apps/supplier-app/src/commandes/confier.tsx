@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
-import { P } from '../ui/v2/palette';
-import { role } from '../ui/v2/styles';
+import { R, SP, TY, ty } from '../ui/r2/tokens';
 import { t } from '../i18n';
-import { Banner, BtnGhost, BtnSoft, C07BtnPrimary, Card, Input, Overline } from '../v2/components';
+import { Btn, Field, Notice, Panel } from '../ui/r2/kit';
 import {
   readStoredCleCoursiers,
   storeCleCoursiers,
@@ -46,9 +45,11 @@ import type { PaidOrderRow } from '../operations/service';
  * tap: aujourd'hui, six heures — his act, stated, never hidden.
  */
 
-const TITRE = role({ f: 'BG', w: 800, s: 15 }, P.ink);
-const CORPS = role({ f: 'IS', w: 400, s: 13 }, P.sub);
-const PETIT = role({ f: 'IS', w: 400, s: 12 }, P.sub);
+// BOUTIK-R2 phase 3a — the pack's type roles.
+const TITRE = ty(TY.section, R.ink);
+const CORPS = ty(TY.dense, R.ink);
+const PETIT = ty(TY.meta, R.muted);
+const ROLE = ty(TY.denseStrong, R.ink);
 
 const FENETRE_HEURES = 6;
 
@@ -106,11 +107,7 @@ export function ConfierCoursier({
   const [busy, setBusy] = useState(false);
 
   if (service === null) {
-    return (
-      <View style={{ marginTop: 12 }}>
-        <Banner tone="info">{t('confier.pas_relie')}</Banner>
-      </View>
-    );
+    return <Notice tone="info">{t('confier.pas_relie')}</Notice>;
   }
   return (
     <ConfierAvecService
@@ -464,17 +461,13 @@ function ConfierAvecService({
   };
 
   return (
-    <View style={{ marginTop: 14, borderTopWidth: 1, borderTopColor: P.divider, paddingTop: 12 }}>
+    <Panel style={{ gap: SP.x3 }}>
       <Text style={TITRE}>{t('confier.titre')}</Text>
 
-      {avis !== null ? (
-        <View style={{ marginTop: 10 }}>
-          <Banner tone="warn">{avis}</Banner>
-        </View>
-      ) : null}
+      {avis !== null ? <Notice tone="warning">{avis}</Notice> : null}
 
       {verifiee && cle !== null ? (
-        <View style={{ marginTop: 10, gap: 8 }}>
+        <View style={{ gap: SP.x2 }}>
           <Text style={CORPS}>{t('confier.absent_verifie')}</Text>
           <CoursierAbsent
             cle={cle}
@@ -502,11 +495,9 @@ function ConfierAvecService({
           />
         </View>
       ) : absentFait ? (
-        <View style={{ marginTop: 10 }}>
-          <Banner tone="success" check>
-            {t('coursiers.absent_fait')}
-          </Banner>
-        </View>
+        <Notice tone="success" check>
+          {t('coursiers.absent_fait')}
+        </Notice>
       ) : null}
 
       {/* ═══ REFUS-NOMMÉ — the way out, rendered WITH the refusal ═══
@@ -516,11 +507,11 @@ function ConfierAvecService({
           « Oui, retirer » / « Annuler »; in flight the armed question is GONE,
           so nothing can be tapped into silence. */}
       {retrait.kind === 'propose' ? (
-        <View style={{ marginTop: 8 }}>
-          <BtnGhost label={t(entier ? 'coursiers.course_retirer_colis' : 'confier.retirer')} onPress={() => setRetrait({ kind: 'question' })} />
+        <View style={{ alignSelf: 'flex-start' }}>
+          <Btn kind="quiet" label={t(entier ? 'coursiers.course_retirer_colis' : 'confier.retirer')} onPress={() => setRetrait({ kind: 'question' })} />
         </View>
       ) : retrait.kind === 'question' ? (
-        <View style={{ marginTop: 8, gap: 8 }}>
+        <View style={{ gap: SP.x2, alignItems: 'flex-start' }}>
           {entier && row.colis !== undefined ? (
             <>
               <Text style={CORPS}>{t('coursiers.course_question_colis').replace('{n}', String(row.colis.orderIds.length))}</Text>
@@ -531,25 +522,24 @@ function ConfierAvecService({
           )}
           {/* AUDIT-B+2 F-65 — the desk's own custody sentence, word for word:
               what Séra does to a carried course (it leaves the rider's app). */}
-          <Banner tone="warn">{t('coursiers.course_garde')}</Banner>
-          <BtnGhost label={t('coursiers.course_oui')} onPress={() => void retirerCourse()} />
-          <BtnGhost label={t('coursiers.course_annuler')} onPress={() => setRetrait({ kind: 'propose' })} />
+          <Notice tone="warning">{t('coursiers.course_garde')}</Notice>
+          <Btn kind="danger" label={t('coursiers.course_oui')} onPress={() => void retirerCourse()} />
+          <Btn kind="secondary" label={t('coursiers.course_annuler')} onPress={() => setRetrait({ kind: 'propose' })} />
         </View>
       ) : retrait.kind === 'encours' ? (
-        <Text style={[PETIT, { marginTop: 8 }]}>{t('coursiers.course_encours')}</Text>
+        <Text style={PETIT}>{t('coursiers.course_encours')}</Text>
       ) : retrait.kind === 'retiree' ? (
-        <View style={{ marginTop: 10 }}>
-          <Banner tone="success" check>
-            {t(retrait.quoi === 'colis' ? 'confier.retiree_colis' : retrait.quoi === 'article' ? 'confier.retiree_article' : 'confier.retiree')}
-          </Banner>
-        </View>
+        <Notice tone="success" check>
+          {t(retrait.quoi === 'colis' ? 'confier.retiree_colis' : retrait.quoi === 'article' ? 'confier.retiree_article' : 'confier.retiree')}
+        </Notice>
       ) : null}
 
       {etape.kind === 'porte' ? (
-        <View style={{ marginTop: 10, gap: 8 }}>
+        <View style={{ gap: SP.x2 }}>
           <Text style={CORPS}>{t('confier.cle_aide')}</Text>
-          <Input label={t('coursiers.cle_placeholder')} value={cleDraft} onChangeText={setCleDraft} />
-          <BtnSoft
+          <Field label={t('coursiers.cle_placeholder')} value={cleDraft} onChangeText={setCleDraft} />
+          <Btn
+            kind="secondary"
             label={t('commandes.cle_entrer')}
             onPress={() => {
               if (cleDraft.trim() === '') return void 0;
@@ -560,11 +550,11 @@ function ConfierAvecService({
           />
         </View>
       ) : etape.kind === 'chargement' ? (
-        <Text style={[CORPS, { marginTop: 10 }]}>{t('commandes.chargement')}</Text>
+        <Text style={CORPS}>{t('commandes.chargement')}</Text>
       ) : etape.kind === 'echec' ? (
-        <View style={{ marginTop: 10, gap: 8 }}>
+        <View style={{ gap: SP.x2, alignItems: 'flex-start' }}>
           <Text style={CORPS}>{t('commandes.echec')}</Text>
-          <BtnSoft label={t('commandes.reessayer')} onPress={() => void charger()} />
+          <Btn kind="secondary" icon="retry" label={t('commandes.reessayer')} onPress={() => void charger()} />
         </View>
       ) : etape.kind === 'composer' && retrait.kind === 'retiree' ? (
         // AUDIT-B+2 F-63 — the retire swept Séra's copy of the payment and
@@ -572,7 +562,7 @@ function ConfierAvecService({
         // be refused for ever. The road ends here, said in the banner above.
         null
       ) : etape.kind === 'composer' ? (
-        <View style={{ marginTop: 10, gap: 8 }}>
+        <View style={{ gap: SP.x3 }}>
           <Text style={CORPS}>{t('confier.composer_aide')}</Text>
           {/* CONFIER-AUTO (founder, 2026-08-31): no GPS section, no repère
               section — what she gave rides the brief by itself (`composer`).
@@ -581,28 +571,28 @@ function ConfierAvecService({
               CONFIER-CARTE (same day): when she confirmed a point, he SEES
               it on a map before relaying — read-only, nothing to type. */}
           {pinDeLaCliente !== undefined ? (
-            <View style={{ gap: 8 }}>
-              <Overline level="card">{t('confier.carte_titre')}</Overline>
+            <View style={{ gap: SP.x2 }}>
+              <Text style={ROLE}>{t('confier.carte_titre')}</Text>
               <CartePin lat={pinDeLaCliente.lat} lng={pinDeLaCliente.lng} />
             </View>
           ) : null}
           {zoneDeLaCliente !== '' ? (
-            <View style={{ gap: 8 }}>
-              <Overline level="card">{t('confier.zone')}</Overline>
+            <View style={{ gap: SP.x1 }}>
+              <Text style={ROLE}>{t('confier.zone')}</Text>
               <Text style={TITRE}>{zoneDeLaCliente}</Text>
             </View>
           ) : (
-            <Input label={t('confier.zone')} value={zoneSaisie} onChangeText={setZoneSaisie} />
+            <Field label={t('confier.zone')} value={zoneSaisie} onChangeText={setZoneSaisie} />
           )}
           <Text style={PETIT}>{t('confier.fenetre')}</Text>
-          <C07BtnPrimary label={t('confier.creer')} icon="check" onPress={() => void composer()} />
+          <Btn label={t('confier.creer')} icon="check" onPress={() => void composer()} />
         </View>
       ) : etape.kind === 'choisir' ? (
-        <View style={{ marginTop: 10, gap: 8 }}>
+        <View style={{ gap: SP.x2 }}>
           <Text style={CORPS}>{t('confier.choisir_aide')}</Text>
           {etape.board.riders.filter((r) => r.assignable).length === 0 ? (
             <>
-              <Banner tone="info">{t('confier.aucun_libre')}</Banner>
+              <Notice tone="info">{t('confier.aucun_libre')}</Notice>
               {/* FOUNDER REPORT (2026-08-08): he registered a rider, saw this
                   banner, tapped Réessayer, and NOTHING on any screen said the
                   rider was uncertified and off-shift. The board has always
@@ -623,28 +613,29 @@ function ConfierAvecService({
           ) : (
             etape.board.riders
               .filter((r) => r.assignable)
-              .map((r) => (
-                <C07BtnPrimary
+              .map((r, _i, libres) => (
+                <Btn
                   key={r.riderId}
+                  // One rider free: relaying to him is the page's one action.
+                  // Several: each is a choice, none louder than the others.
+                  kind={libres.length === 1 ? 'primary' : 'secondary'}
                   label={`${t('confier.confier_a')} ${r.displayName}`}
                   icon="check"
                   onPress={() => void confier(etape.taskId, r.riderId, r.displayName)}
                 />
               ))
           )}
-          <BtnSoft label={t('commandes.reessayer')} onPress={() => void charger()} />
+          <View style={{ alignSelf: 'flex-start' }}>
+            <Btn kind="quiet" icon="retry" label={t('commandes.reessayer')} onPress={() => void charger()} />
+          </View>
         </View>
       ) : etape.kind === 'confiee' ? (
-        <Card variant="Llg" style={{ marginTop: 10 }}>
-          <Banner tone="success" check>
-            {`${t('confier.confiee')} ${etape.nom}. ${t('confier.confiee_suite')}`}
-          </Banner>
-        </Card>
+        <Notice tone="success" check>
+          {`${t('confier.confiee')} ${etape.nom}. ${t('confier.confiee_suite')}`}
+        </Notice>
       ) : (
-        <View style={{ marginTop: 10 }}>
-          <Banner tone="info">{t('confier.deja').replace('{n}', etape.nom)}</Banner>
-        </View>
+        <Notice tone="info">{t('confier.deja').replace('{n}', etape.nom)}</Notice>
       )}
-    </View>
+    </Panel>
   );
 }

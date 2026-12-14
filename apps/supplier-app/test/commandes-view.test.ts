@@ -4,9 +4,11 @@ import { join } from 'node:path';
 import {
   attenteDepuis,
   nomFournisseur,
+  ongletsCommandes,
   pilluleCommande,
   raisonBlocage,
   segmenter,
+  stadesParCommande,
   tonAttente,
 } from '../src/commandes/view';
 import type { PaidOrderRow } from '../src/operations/service';
@@ -73,6 +75,41 @@ describe('BOUTIK-FLOW — the five segments are a PARTITION of the whole road, i
     expect(s.pret.map((o) => o.orderId).sort()).toEqual(['ord-2', 'ord-4', 'ord-5']);
     expect(s.en_route.length).toBe(0);
     expect(s.terminees.length).toBe(0);
+  });
+});
+
+describe('BOUTIK-R2 phase 3a — the pack\'s tabs are VIEWS of the same five stages, never a new state', () => {
+  const nouvelle = order('ord-n');
+  const acceptee = order('ord-a', { fulfillment: { acceptedAt: '2026-08-08T10:10:00.000Z' } });
+  const prete = order('ord-p', { fulfillment: { acceptedAt: '2026-08-08T10:10:00.000Z', readyAt: '2026-08-08T11:00:00.000Z' } });
+  const relayee = order('ord-r', { fulfillment: { readyAt: '2026-08-08T11:00:00.000Z' } });
+  const livree = order('ord-l', { fulfillment: { readyAt: '2026-08-08T11:00:00.000Z' } });
+  const reclamee = order('ord-c', { fulfillment: { readyAt: '2026-08-08T11:00:00.000Z' } });
+  const s = segmenter([nouvelle, acceptee, prete, relayee, livree, reclamee], new Set(['ord-c']), new Set(['ord-r']), new Set(['ord-l']));
+  const ids = (rows: readonly PaidOrderRow[]): string[] => rows.map((o) => o.orderId);
+
+  it('« À accepter » and « En préparation » split « à traiter » by her acceptance alone, and together are all of it', () => {
+    const v = ongletsCommandes(s);
+    expect(ids(v.a_accepter)).toEqual(['ord-n']);
+    expect(ids(v.preparation)).toEqual(['ord-a']);
+    expect([...ids(v.a_accepter), ...ids(v.preparation)].sort()).toEqual(ids(s.a_traiter).sort());
+    expect(ids(v.pret)).toEqual(['ord-p']);
+    expect(ids(v.en_route)).toEqual(['ord-r']);
+    expect(ids(v.terminees)).toEqual(['ord-l']);
+    expect(ids(v.incidents)).toEqual(['ord-c']);
+  });
+
+  it('« Tous » is every order once, and each order\'s stage is the one its row is filed under', () => {
+    const v = ongletsCommandes(s);
+    expect(ids(v.tous).sort()).toEqual(['ord-a', 'ord-c', 'ord-l', 'ord-n', 'ord-p', 'ord-r']);
+    const stades = stadesParCommande(s);
+    expect(stades.get('ord-n')).toBe('a_traiter');
+    expect(stades.get('ord-a')).toBe('a_traiter');
+    expect(stades.get('ord-p')).toBe('pret');
+    expect(stades.get('ord-r')).toBe('en_route');
+    expect(stades.get('ord-l')).toBe('terminees');
+    expect(stades.get('ord-c')).toBe('incidents');
+    expect(stades.size).toBe(6);
   });
 });
 
@@ -168,6 +205,10 @@ describe('[source-text checks] the tab’s discipline', () => {
     const used = [...screen.matchAll(/t\('(commandes\.[a-z_.]+)'\)/g)].map((m) => m[1]!);
     expect(used.length).toBeGreaterThan(20);
     for (const k of used) expect(keys.has(k), `${k} rendered but not in catalog`).toBe(true);
+    // The tabs' names and empty sentences travel through a table, not a literal call.
+    const onglets = [...screen.matchAll(/'(commandes\.(?:seg|vide)_[a-z_]+)'/g)].map((m) => m[1]!);
+    expect(onglets.length).toBeGreaterThanOrEqual(14);
+    for (const k of onglets) expect(keys.has(k), `${k} named for a tab but not in catalog`).toBe(true);
   });
 
   it('no demo import — unset resolves to nothing, never an invented order book', () => {

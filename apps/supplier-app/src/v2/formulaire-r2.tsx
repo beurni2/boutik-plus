@@ -123,3 +123,34 @@ export function Ligne({ label, valeur, fort }: { label: string; valeur: string; 
     </View>
   );
 }
+
+/**
+ * A row of tabs over one list (pack C05, phase 3a « Commandes »): the open one
+ * stated, each with the count of what it holds when the count is known. It
+ * scrolls sideways on a phone rather than wrap, so the list never jumps down.
+ * Label and count are two words, so « Incidents » reads alone.
+ */
+export function Onglets({ items }: {
+  items: readonly { cle: string; label: string; n?: number | undefined; actif: boolean; onPress: () => void }[];
+}) {
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: SP.x1 }}>
+      <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: SP.x1, borderBottomWidth: 1, borderBottomColor: R.border }}>
+        {items.map((c) => (
+          <Pressable
+            key={c.cle}
+            onPress={c.onPress}
+            accessibilityRole="tab"
+            // « Tous, 3 » — the word and its count heard apart, never « Tous3 ».
+            accessibilityLabel={c.n === undefined ? c.label : `${c.label}, ${String(c.n)}`}
+            aria-selected={c.actif}
+            style={{ minHeight: LAYOUT.minTarget, flexDirection: 'row', alignItems: 'center', gap: SP.x1, paddingHorizontal: SP.x3, borderBottomWidth: SP.x1, borderBottomColor: c.actif ? R.brand : 'transparent' }}
+          >
+            <Text style={ty(c.actif ? TY.bodyStrong : TY.body, c.actif ? R.ink : R.muted)}>{c.label}</Text>
+            {c.n !== undefined && <Text style={ty(TY.metaStrong, c.actif ? R.brand : R.muted)}>{String(c.n)}</Text>}
+          </Pressable>
+        ))}
+      </View>
+    </ScrollView>
+  );
+}

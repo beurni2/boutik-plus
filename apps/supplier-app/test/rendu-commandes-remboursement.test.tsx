@@ -139,8 +139,13 @@ describe('REMBOURSEMENT-2 — refunds on the founder’s Commandes tab', () => {
 
     // The alert, at the top of the segment he lands on.
     expect(screen.shows('Un remboursement est bloqué'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
-    // « À traiter » holds the ordinary order only — never the refused one.
+    // « À accepter » holds the ordinary order only — never the refused one.
+    await screen.press('À accepter');
+    expect(screen.shows('Un remboursement est bloqué'), 'the alert stays whatever tab is open').toBe(true);
     expect(screen.shows('Bazin riche')).toBe(true);
+    expect(screen.shows('Pagne wax'), 'a refused order still waits to be prepared').toBe(false);
+    // …nor under « En préparation », the other half of the old « À traiter ».
+    await screen.press('En préparation');
     expect(screen.shows('Pagne wax'), 'a refused order still waits to be prepared').toBe(false);
     // « Prêt à livrer » does not offer the blocked one for a relay.
     await screen.press('Prêt à livrer');
@@ -186,7 +191,10 @@ describe('REMBOURSEMENT-2 — refunds on the founder’s Commandes tab', () => {
 
     expect(fil.calls.some((c) => c.path === '/checkout/dispatch')).toBe(false);
     expect(screen.shows('Remboursement bloqué')).toBe(false);
+    await screen.press('À accepter');
     expect(screen.shows('Bazin riche')).toBe(true);
+    expect(screen.shows('Pagne wax')).toBe(false);
+    await screen.press('En préparation');
     expect(screen.shows('Pagne wax')).toBe(false);
     await screen.press('Incidents');
     expect(screen.shows('Pagne wax')).toBe(true);

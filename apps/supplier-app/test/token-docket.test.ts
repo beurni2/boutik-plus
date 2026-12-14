@@ -57,8 +57,9 @@ describe('AUDIT-B+2 F-59 — no live screen paints a colour of its own', () => {
   it('PLANTED: a separator hex, a pill rgba and a 999 radius in a live screen each fail', () => {
     const src = read('src/commandes/screen.tsx');
     expect(fautes(src)).toEqual([]);
-    expect(fautes(src.replace('borderTopColor: P.divider', "borderTopColor: '#EDE6D8'")).length).toBe(1);
-    expect(fautes(src.replace('P.successBg', "'rgba(229,240,229,1)'")).length).toBe(1);
+    expect(src.includes('borderTopColor: R.border') && src.includes('R.canvas'), 'the planted anchors are in the file').toBe(true);
+    expect(fautes(src.replace('borderTopColor: R.border', "borderTopColor: '#EDE6D8'")).length).toBe(1);
+    expect(fautes(src.replace('R.canvas', "'rgba(229,240,229,1)'")).length).toBe(1);
     expect(fautes(`${src}\nconst x = { borderRadius: 999 };`)).toEqual(['borderRadius: 999']);
   });
 

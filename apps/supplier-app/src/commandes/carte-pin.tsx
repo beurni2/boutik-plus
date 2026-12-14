@@ -37,8 +37,7 @@
 import { useRef, useState } from 'react';
 import { Image, Pressable, Text, View, type GestureResponderEvent, type ViewStyle } from 'react-native';
 import { Svg, Path } from 'react-native-svg';
-import { P } from '../ui/v2/palette';
-import { role } from '../ui/v2/styles';
+import { LAYOUT, R, RAD, SP, TY, ty } from '../ui/r2/tokens';
 import { t } from '../i18n';
 
 const TUILE = 256;
@@ -157,9 +156,9 @@ export function centreApresGlisse(
 /** A press that never moved commits nothing — a tap is not a drag. */
 const SEUIL_TAP = 4;
 
-const CREDIT = role({ f: 'IS', w: 400, s: 10 }, P.sub);
-const PUCE_TXT = role({ f: 'BG', w: 800, s: 16 }, P.ink);
-const PUCE_PETIT = role({ f: 'BG', w: 800, s: 12 }, P.ink);
+const CREDIT = ty(TY.meta, R.muted);
+const PUCE_TXT = ty(TY.section, R.ink);
+const PUCE_PETIT = ty(TY.metaStrong, R.ink);
 
 /** The pin glyph — the ecosystem's épingle (shop-plus geo-carte path): the
  *  dot is a fill-rule HOLE, one token colour, zero hardcoded hex. */
@@ -170,7 +169,7 @@ function Epingle() {
       width={EPINGLE}
       height={EPINGLE}
       viewBox="0 0 24 24"
-      fill={P.greenDeep}
+      fill={R.brand}
       fillRule="evenodd"
       accessibilityRole="image"
     >
@@ -179,8 +178,8 @@ function Epingle() {
   );
 }
 
-/** One map control: REAL 44 dp square (the tap-targets-44 law — hitSlop is
- *  inert on the shipped web build), calm card surface, token ink. */
+/** One map control: a REAL square of the pack's touch size (the tap-targets
+ *  law — hitSlop is inert on the shipped web build), calm surface, token ink. */
 function Puce({
   label,
   a11y,
@@ -201,13 +200,13 @@ function Puce({
       accessibilityLabel={a11y}
       style={[
         {
-          minWidth: 44,
-          height: 44,
-          paddingHorizontal: 10,
-          borderRadius: 12,
-          backgroundColor: P.surface,
+          minWidth: LAYOUT.minTarget,
+          height: LAYOUT.minTarget,
+          paddingHorizontal: SP.x2,
+          borderRadius: RAD.control,
+          backgroundColor: R.surface,
           borderWidth: 1,
-          borderColor: P.borderCtl,
+          borderColor: R.controlBorder,
           alignItems: 'center',
           justifyContent: 'center',
         },
@@ -256,11 +255,11 @@ export function CartePin({ lat, lng }: { lat: number; lng: number }) {
         width: '100%',
         maxWidth: CARTE_LARGEUR_MAX,
         height: 180,
-        borderRadius: 14,
+        borderRadius: RAD.card,
         overflow: 'hidden',
-        backgroundColor: P.bg,
+        backgroundColor: R.canvas,
         borderWidth: 1,
-        borderColor: P.borderCard,
+        borderColor: R.border,
       }}
     >
       <View

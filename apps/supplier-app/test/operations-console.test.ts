@@ -1053,7 +1053,7 @@ describe('SP6.3 — [source-text checks] the fold, and a lost answer never invit
     const source = screenSource();
     // the mapping, and the render — a state decided but not painted is not a state
     expect(source).toContain("setEtat(res.reason === 'deja_note' ? 'deja' : 'echec')");
-    expect(source).toContain("{etat === 'deja' && (");
+    expect(source).toContain("{etat === 'deja' && <Notice");
     expect(source).toContain("{t('refus.deja')}");
     const fr = new Map(catalog.map((e) => [e.key, e.fr]));
     const deja = (fr.get('refus.deja') ?? '').toLowerCase();
@@ -1065,7 +1065,7 @@ describe('SP6.3 — [source-text checks] the fold, and a lost answer never invit
 
   it('the divider is DERIVED from the grave block — reordering the list can never leave the gap on the wrong row', () => {
     const source = screenSource();
-    expect(source).toContain('marginTop: motif === PREMIER_GRAVE ? 18 : 8');
+    expect(source).toContain('marginTop: motif === PREMIER_GRAVE ? SP.x4 : 0');
     expect(source).not.toContain("motif === 'repeated_abuse' ?"); // the old hand-typed seam
   });
 

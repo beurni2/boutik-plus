@@ -71,18 +71,19 @@ describe('PRET-SECTIONS — the buyer’s words reach their sections, read-only,
 
   it('her quartier renders as TEXT in its labelled section — never an editable Input', () => {
     // the read-only branch: label + value as Text
-    // labelled through the SAME Overline idiom the Input uses — one label
-    // voice per card, never a snowflake (verifier minor, fixed in-build)
+    // labelled through the SAME role-label idiom the card's other titles use
+    // — one label voice per card, never a snowflake (verifier minor, fixed
+    // in-build; BOUTIK-R2 phase 3a moved it to the pack's tokens)
     expect(confier).toMatch(
-      /zoneDeLaCliente !== '' \? \(\s*<View style=\{\{ gap: 8 \}\}>\s*<Overline level="card">\{t\('confier\.zone'\)\}<\/Overline>\s*<Text style=\{TITRE\}>\{zoneDeLaCliente\}<\/Text>/,
+      /zoneDeLaCliente !== '' \? \(\s*<View style=\{\{ gap: SP\.x1 \}\}>\s*<Text style=\{ROLE\}>\{t\('confier\.zone'\)\}<\/Text>\s*<Text style=\{TITRE\}>\{zoneDeLaCliente\}<\/Text>/,
     );
-    // and no Input is ever bound to the buyer's own values
-    expect(confier).not.toMatch(/<Input[^>]*value=\{zoneDeLaCliente\}/);
-    expect(confier).not.toMatch(/<Input[^>]*value=\{repereDeLaCliente\}/);
+    // and no typed field is ever bound to the buyer's own values
+    expect(confier).not.toMatch(/<(?:Input|Field)[^>]*value=\{zoneDeLaCliente\}/);
+    expect(confier).not.toMatch(/<(?:Input|Field)[^>]*value=\{repereDeLaCliente\}/);
   });
 
   it('CONFIER-AUTO (founder 2026-08-31) — the zone is the ONLY typed fallback left: no pin field, no repère field, no position display', () => {
-    expect(confier).toMatch(/<Input label=\{t\('confier\.zone'\)\} value=\{zoneSaisie\}/);
+    expect(confier).toMatch(/<Field label=\{t\('confier\.zone'\)\} value=\{zoneSaisie\}/);
     expect(confier).not.toContain("t('confier.repere')");
     expect(confier).not.toContain("t('confier.pin')");
     expect(confier).not.toContain("t('confier.position_cliente')");
@@ -109,7 +110,7 @@ describe('PRET-SECTIONS — the buyer’s words reach their sections, read-only,
   });
 
   it('the cliente phone renders THROUGH the pair formatter (call site, not the function’s existence)', () => {
-    expect(screen).toMatch(/<Text style=\{TITRE\}>\{telEnPaires\(buyer\.contact\.phone\)\}<\/Text>/);
+    expect(screen).toMatch(/<Text style=\{NOM_FORT\}>\{telEnPaires\(buyer\.contact\.phone\)\}<\/Text>/);
     expect(screen).toMatch(/import \{ telEnPaires \} from '\.\/telephone';/);
   });
 });

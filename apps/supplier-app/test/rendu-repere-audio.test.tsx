@@ -229,9 +229,10 @@ describe('the order card plays her note through his own door', () => {
     await screen.press(ECOUTER);
     await screen.settle();
     expect(note.appels.length).toBe(1);
-    await screen.press('Pagne tissé'); // he closes the card while it travels
+    await screen.press('Retour'); // he leaves the order's page while it travels
     await screen.settle();
-    expect(screen.canPress('Un instant, sa voix arrive…'), 'the card is closed').toBe(false);
+    expect(screen.canPress('Un instant, sa voix arrive…'), 'the page is closed').toBe(false);
+    expect(screen.canPress('Pagne tissé'), 'back on the list').toBe(true);
     relacher!();
     await screen.settle();
     expect(FauxAudio.crees.length, 'her voice started with no control on screen').toBe(0);
@@ -255,7 +256,8 @@ describe('the order card plays her note through his own door', () => {
     expect(screen.shows('Sa note vocale n’est pas disponible. Appelez la cliente pour le repère.'), JSON.stringify(screen.texts())).toBe(true);
     expect(screen.canPress(ECOUTER)).toBe(false);
     expect(FauxAudio.crees.length).toBe(0);
-    expect(screen.canPress('Pagne tissé'), 'the order card stays usable').toBe(true);
+    expect(screen.canPress('Retour'), 'the order page stays usable').toBe(true);
+    expect(screen.canPress('Retirer cette commande'), 'the order page stays usable').toBe(true);
     screen.unmount();
   });
 

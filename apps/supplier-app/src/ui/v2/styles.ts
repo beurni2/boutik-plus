@@ -120,18 +120,7 @@ export const C11 = {
   chevron: { size: 17, stroke: P.ink, strokeWidth: 2.1, d: 'M14.5 6l-6 6 6 6' },
 } as const;
 
-// ── C12 ChipSegment · C13 ChipCategory · C14 ChipVerified ────────────────────
-export const C12 = {
-  chip: {
-    height: 38, paddingHorizontal: 14, borderRadius: GEO.r.pill, borderWidth: 1.5,
-    flexDirection: 'row' as const, alignItems: 'center' as const, gap: 7,
-  },
-  active: { borderColor: P.green, backgroundColor: P.greenSoft },
-  inactive: { borderColor: P.borderCtl, backgroundColor: P.surface },
-  txt: { ...role(T.ChipTxt, P.sub) },
-  txtActive: { color: P.greenDeep },
-  count: { ...role({ f: 'IS', w: 700, s: 11 }, P.sub), opacity: 0.75 },
-} as const;
+// ── C13 ChipCategory · C14 ChipVerified ──────────────────────────────────
 export const C13 = {
   chip: { height: 42, paddingHorizontal: 16, borderRadius: GEO.r.pill, borderWidth: 1.5, alignItems: 'center' as const, justifyContent: 'center' as const },
   active: { borderColor: P.green, backgroundColor: P.greenSoft },

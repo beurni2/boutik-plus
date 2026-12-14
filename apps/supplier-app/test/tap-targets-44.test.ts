@@ -90,7 +90,7 @@ describe('§5 doctrine — every tap target reaches 44 px on the SHIPPED web roo
     expect(hit).toContain('minWidth: 44');
     expect(hit).toContain('minHeight: 44');
     expect(hit, 'without the −2 margin the header grows by 4 px').toContain('margin: -2');
-    expect(bloc(lire('src/ui/v2/styles.ts'), 'export const C11', 'export const C12'), 'the painted circle moved off 40').toContain('width: 40, height: 40');
+    expect(bloc(lire('src/ui/v2/styles.ts'), 'export const C11', 'export const C13'), 'the painted circle moved off 40').toContain('width: 40, height: 40');
   });
 
   it('the photo role chip and the Studio\'s « Retirer » are 44 px boxes', () => {

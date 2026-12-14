@@ -146,7 +146,13 @@ describe('F-02 — « Annuler et rembourser », HIS act on an order nobody will 
     expect(posts[0]!.body).toEqual({ orderId: 'ord-attente' });
     expect(posts[0]!.headers['authorization']).toBe('Bearer cle-ops');
 
-    // It left « À traiter »…
+    // Its own page says it at once, as HIS act (BOUTIK-R2 phase 3a: each
+    // order has its page; the act's result lands where he pressed)…
+    expect(screen.texts()).toContain('Vous avez annulé cette commande. La cliente sera remboursée.');
+    expect(screen.canPress('Annuler et rembourser'), 'a second cancel offered on a cancelled order').toBe(false);
+    // …it left the orders waiting to be accepted…
+    await screen.press('Retour');
+    await screen.press('À accepter');
     expect(screen.shows('Bazin riche'), 'a cancelled order still waits to be prepared').toBe(false);
     // …and Incidents says it was HIS act, never the supplier's refusal.
     await screen.press('Incidents');
@@ -245,9 +251,11 @@ describe('F-02 — « Annuler et rembourser », HIS act on an order nobody will 
     await screen.press('Prêt à livrer');
     await screen.press('Sac en cuir');
     expect(screen.canPress('Annuler et rembourser'), 'ready, still at the stall: his cancel is there').toBe(true);
+    await screen.press('Retour');
     await screen.press('En route');
     await screen.press('Pagne wax');
     expect(screen.canPress('Annuler et rembourser'), 'handed to a rider: no cancel here').toBe(false);
+    await screen.press('Retour');
     await screen.press('Incidents');
     await screen.press('Tissu');
     expect(screen.canPress('Retirer cette commande'), 'the card did not open').toBe(true);
@@ -288,7 +296,7 @@ describe('F-08 + F-61 — finished orders are classed from the book, with no oth
       expect(screen.canPress('Retirer cette commande'), `${nom}: the card did not open`).toBe(true);
       expect(screen.shows('En attente depuis'), `${nom}: an ended order told it is still waiting`).toBe(false);
       expect(screen.canPress('Annuler et rembourser'), `${nom}: a cancel offered after « prêt »`).toBe(false);
-      await screen.press(nom);
+      await screen.press('Retour');
     }
     screen.unmount();
   });

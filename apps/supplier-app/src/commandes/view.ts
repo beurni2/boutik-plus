@@ -86,6 +86,38 @@ export function segmenter(
 }
 
 /**
+ * BOUTIK-R2 phase 3a — the tabs the pack asks for (doc 11 F-20 to F-26), laid
+ * over the SAME five stages: « À traiter » is shown as its two halves (the
+ * supplier has not accepted yet / he accepted and the parcel is not ready),
+ * and « Tous » lists every stage, the work first. A view of the book's own
+ * marks, never a new order state: each order still sits in exactly one stage,
+ * and a stage held back (« Terminées » while the incidents cannot be read)
+ * stays held back in « Tous » too.
+ */
+export type OngletCommandes = 'tous' | 'a_accepter' | 'preparation' | 'pret' | 'en_route' | 'terminees' | 'incidents';
+
+export function ongletsCommandes(s: CommandesSegments): Readonly<Record<OngletCommandes, readonly PaidOrderRow[]>> {
+  return {
+    tous: [...s.a_traiter, ...s.pret, ...s.en_route, ...s.terminees, ...s.incidents],
+    a_accepter: s.a_traiter.filter((o) => o.fulfillment?.acceptedAt === undefined),
+    preparation: s.a_traiter.filter((o) => o.fulfillment?.acceptedAt !== undefined),
+    pret: s.pret,
+    en_route: s.en_route,
+    terminees: s.terminees,
+    incidents: s.incidents,
+  };
+}
+
+/** The stage each order sits in, whichever tab showed it: its row and its page act on that. */
+export function stadesParCommande(s: CommandesSegments): ReadonlyMap<string, SegmentCommandes> {
+  const m = new Map<string, SegmentCommandes>();
+  for (const k of ['a_traiter', 'pret', 'en_route', 'terminees', 'incidents'] as const) {
+    for (const o of s[k]) m.set(o.orderId, k);
+  }
+  return m;
+}
+
+/**
  * RETRAIT-PAYE-1 — the rows the sweep may offer: those whose road the BOOK
  * says has ended (delivered, back, refused at pickup, refused, or declared
  * lost by Séra). Only the

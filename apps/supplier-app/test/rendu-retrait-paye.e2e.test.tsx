@@ -257,6 +257,8 @@ describe('R3 — « Retirer cette commande » on a paid order whose road has not
     await attendre(screen, () => rejetsPour('ord-r3-attente').length === 1, 'the refusal reaching Shop+');
     await laisser(screen);
     expect(rejetsPour('ord-r3-attente')).toHaveLength(1);
+    // each order on its own page (BOUTIK-R2 phase 3a): back to the list
+    await screen.press('Retour');
     await screen.press('Incidents');
     expect(screen.shows('Bazin riche'), 'the cancelled order is not under « Incidents »').toBe(true);
     screen.unmount();
