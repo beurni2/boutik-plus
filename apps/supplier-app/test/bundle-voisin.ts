@@ -89,3 +89,16 @@ export const SERA = voisin({
   dist: 'dist-worker/worker.mjs',
   rebuild: 'pnpm --filter @sera/logistics-service bundle:worker',
 });
+
+/**
+ * BOUTIK-R2 phase 4b — Shop+'s own Worker, the one his key C opens: the
+ * reseller desk's acts (« Rouvrir l'accès », « Voir le code ») have no
+ * recorded form, so they are walked against the real thing.
+ */
+export const SHOP = voisin({
+  depot: 'shop-plus',
+  env: 'SHOP_PLUS_REPO',
+  service: 'services/storefront-service',
+  dist: 'dist/worker/worker.mjs',
+  rebuild: 'pnpm --filter @shop-plus/storefront-service bundle:worker:combined',
+});

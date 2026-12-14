@@ -127,10 +127,11 @@ export function ZoneFournisseurs(p: ZoneFournisseursProps) {
 }
 
 /**
- * A page one step down inside Fournisseurs: « Retour » to the list, then what
- * the page is about (the riders desk's own head, phase 3b).
+ * A page one step down inside Fournisseurs (and Revendeuses, phase 4b):
+ * « Retour » to the list, then what the page is about (the riders desk's own
+ * head, phase 3b).
  */
-function TeteDePage({ titre, sous, onRetour }: { titre: string; sous?: string | undefined; onRetour: () => void }) {
+export function TeteDePage({ titre, sous, onRetour }: { titre: string; sous?: string | undefined; onRetour: () => void }) {
   return (
     <View style={{ gap: SP.x1 }}>
       <Pressable

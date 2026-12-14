@@ -2496,18 +2496,6 @@
     "screenClass": "label"
   },
   {
-    "key": "console.rev_titre",
-    "fr": "Revendeuses",
-    "register": "neutral",
-    "screenClass": "label"
-  },
-  {
-    "key": "console.rev_sens",
-    "fr": "Choisissez ce que vous voulez voir.",
-    "register": "neutral",
-    "screenClass": "label"
-  },
-  {
     "key": "console.zone_fournisseurs",
     "fr": "Fournisseurs",
     "register": "neutral",
@@ -2560,12 +2548,6 @@
     "fr": "Séra n'a pas noté de refus de la cliente sur cette commande. Rien n'a été noté.",
     "register": "neutral",
     "screenClass": "status"
-  },
-  {
-    "key": "comptes.titre",
-    "fr": "Revendeuses Shop+",
-    "register": "neutral",
-    "screenClass": "label"
   },
   {
     "key": "comptes.sens",
@@ -2722,12 +2704,6 @@
     "fr": "Ce code ne peut plus s'afficher : déjà utilisé, ou donné avant cette fonction.",
     "register": "neutral",
     "screenClass": "instruction"
-  },
-  {
-    "key": "suivi.titre",
-    "fr": "Suivi des revendeuses",
-    "register": "money",
-    "screenClass": "label"
   },
   {
     "key": "suivi.sens",
@@ -5520,12 +5496,6 @@
     "screenClass": "status"
   },
   {
-    "key": "clientes.titre",
-    "fr": "Aider une cliente Shop+",
-    "register": "neutral",
-    "screenClass": "label"
-  },
-  {
     "key": "clientes.sens",
     "fr": "Mot de passe oublié, ou numéro pris par quelqu’un d’autre : créez un code pour qu’elle retrouve son compte.",
     "register": "neutral",
@@ -5584,6 +5554,48 @@
     "fr": "Le code n’a pas pu être créé. Réessayez.",
     "register": "neutral",
     "screenClass": "status"
+  },
+  {
+    "key": "revendeuses.onglet_comptes",
+    "fr": "Comptes",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "revendeuses.ventes",
+    "fr": "Ventes",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "revendeuses.onglet_clientes",
+    "fr": "Aider une cliente",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "revendeuses.introuvable",
+    "fr": "Ce compte n'est plus sur la liste.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "revendeuses.couper_question",
+    "fr": "Couper son accès ? Ses ventes passées et ses gains restent.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "revendeuses.rouvrir_question",
+    "fr": "Rouvrir son accès ? Elle pourra vendre de nouveau, tout de suite.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "revendeuses.rouvrir_oui",
+    "fr": "Oui, rouvrir l'accès",
+    "register": "neutral",
+    "screenClass": "label"
   },
   {
     "key": "console.ouvrir_operations",

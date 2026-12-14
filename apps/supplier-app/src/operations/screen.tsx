@@ -1,16 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { rafraichirQuandVisible } from '../ui/rafraichir';
 import { noterInacheve, oublierInacheve, produitsInacheves, type Inacheve } from './produits-inacheves';
-import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { P } from '../ui/v2/palette';
-import { GEO } from '../ui/v2/tokens';
-import { TNUM, role } from '../ui/v2/styles';
+import { role } from '../ui/v2/styles';
 import { t } from '../i18n';
-import { Banner, BtnGhost, BtnSoft, Card, Input, Overline } from '../v2/components';
+import { BtnGhost, Card } from '../v2/components';
 import { Btn, Chip, Field, Meta, Notice, PageHead, Panel, SectionTitle } from '../ui/r2/kit';
 import { LAYOUT, R, SP, TY, ty } from '../ui/r2/tokens';
 import { ZoneFournisseurs, type PageFournisseurs, type RaisonEffacer } from './fournisseurs';
-import { formatF } from '../v2/money';
+import type { PageRevendeuses, RecupUi } from './revendeuses';
 import {
   clearStoredClePhotos,
   clearStoredOpsKey,
@@ -26,10 +25,7 @@ import {
   readStoredCleC,
   storeCleC,
   resolveComptesService,
-  type CompteRow,
   type ComptesServicePort,
-  type EtatCompte,
-  type SuiviLigne,
 } from './dispatch-service';
 import {
   CHASE_AFTER_MIN,
@@ -54,9 +50,7 @@ import {
   codeAccesSettled,
   compteVoirSettled,
   comptesReadOf,
-  comptesVue,
   suiviReadOf,
-  suiviVue,
   type ActeCompte,
   type ComptesRead,
   type ComptesSettlement,
@@ -71,6 +65,8 @@ import { mintCommandId } from '../offline/commandId';
 const sectionFonds = (): Promise<typeof import('../fonds/zone')> => import('../fonds/zone');
 const sectionColisPerdu = (): Promise<typeof import('../colis-perdu/section')> => import('../colis-perdu/section');
 const sectionCoursiers = (): Promise<typeof import('../coursiers/zone')> => import('../coursiers/zone');
+/** BOUTIK-R2 phase 4b — the Revendeuses desk is drawn only once he opens it. */
+const sectionRevendeuses = (): Promise<typeof import('./revendeuses')> => import('./revendeuses');
 /** The alerts already seen come only when he asks for them. */
 const sectionAlertesVues = (): Promise<typeof import('../alertes/historique')> => import('../alertes/historique');
 
@@ -194,68 +190,11 @@ const TITRE_ZONE: Readonly<Record<ZoneConsole, string>> = {
   incidents: 'console.nav_incidents',
 };
 
-/** CONSOLE-REV-1 — the Revendeuses zone shows ONE of its three at a time, and
- *  `menu` is the chooser he lands on. */
-type VueRevendeuses = 'menu' | 'comptes' | 'suivi' | 'clientes';
-
-/** COMPTE-CLIENTE-2 — « Aider une cliente »: what the section holds while he works. */
-interface RecupUi {
-  readonly busy: boolean;
-  readonly echec: null | 'no_account' | 'bad_phone' | 'unreachable';
-  /** The one-time code on screen, and the number it is for — until « C'est fait ». */
-  readonly nouveau: null | { readonly code: string; readonly phone: string };
-}
+/** COMPTE-CLIENTE-2 — « Aider une cliente », nothing on its way. */
 const RECUP_IDLE: RecupUi = { busy: false, echec: null, nouveau: null };
 
-/** Every section opens the same way — title, one sens sentence, a hairline
- *  under both. The discipline IS the design: when every section has the same
- *  head, the eye stops re-learning the page at every scroll. */
-function TeteSection({ titre, sens, marge = 28 }: { titre: string; sens?: string; marge?: number }) {
-  return (
-    <View style={{ marginTop: marge, paddingBottom: 9, borderBottomWidth: 1, borderBottomColor: P.borderCtl }}>
-      <Text style={role({ f: 'BG', w: 800, s: 17 }, P.ink)}>{titre}</Text>
-      {sens !== undefined && (
-        <Text style={[role({ f: 'IS', w: 400, s: 12.5 }, P.sub), { marginTop: 3 }]}>{sens}</Text>
-      )}
-    </View>
-  );
-}
-
-/** A state said as a pill, in the board's own tone pairs — never a bare grey
- *  sentence for a fact the eye needs to find in a column of rows. */
-function PilluleEtat({ label, tone }: { label: string; tone: 'ok' | 'attente' | 'pause' }) {
-  const bg = tone === 'ok' ? P.successBg : tone === 'attente' ? P.warnBg : P.neutralPill;
-  const fg = tone === 'ok' ? P.successFg : tone === 'attente' ? P.warnFg : P.sub;
-  return (
-    <View style={{ backgroundColor: bg, borderRadius: GEO.r.pill, paddingVertical: 4, paddingHorizontal: 10, alignSelf: 'flex-start' }}>
-      <Text style={role({ f: 'IS', w: 700, s: 11.5 }, fg)}>{label}</Text>
-    </View>
-  );
-}
-
-/**
- * THE HANDOVER CODE, DRESSED AS THE CEREMONY IT IS. Since CODE-REVU most codes
- * can be shown again (the note under each says which), but this card is still
- * the moment he reads it out — so it is the most deliberate surface on the
- * console: the house green, the code in large letterspaced figures, the one
- * sentence that matters, one acknowledgement.
- */
-function CarteCodeUnique({ pour, code, note, vuLabel, onVu }: {
-  pour: string; code: string; note: string; vuLabel: string; onVu: () => void;
-}) {
-  return (
-    <Card variant="Llist" style={{ marginTop: 12, backgroundColor: P.greenSoft, borderColor: P.green, borderWidth: 1.5 }}>
-      <Overline level="card">{pour}</Overline>
-      <Text style={[role({ f: 'BG', w: 800, s: 26 }, P.greenDeep), TNUM, { marginTop: 8, letterSpacing: 2 }]} selectable>
-        {code}
-      </Text>
-      <Text style={[role({ f: 'IS', w: 500, s: 12.5 }, P.inkSoft), { marginTop: 8 }]}>{note}</Text>
-      <View style={{ marginTop: 12 }}>
-        <BtnSoft label={vuLabel} icon="check" onPress={onVu} />
-      </View>
-    </Card>
-  );
-}
+/** BOUTIK-R2 phase 4b — he lands on the accounts, the pack's root page. */
+const PAGE_REV_DEPART: PageRevendeuses = { onglet: 'comptes', compte: null };
 
 export function SOperations({ zone, opsKey, onKeySaved, onKeyCleared }: {
   zone: ZoneConsole;
@@ -835,7 +774,9 @@ function SBoard({ zone, service, opsKey, onBadKeyReset }: {
  */
 function SLivraisons({ zone }: { zone: ZoneConsole }) {
   const [cleC, setCleC] = useState<string | null>(() => readStoredCleC());
-  const [draft, setDraft] = useState('');
+  // What he has typed at key C's door: kept here, so a room change hides
+  // the field, never what is in it.
+  const [cleDraft, setCleDraft] = useState('');
   /**
    * REMBOURSABLE-1 (AUDIT-B+2 F-69) — KEY C REFUSED, as the three reseller
    * reads below report it. This used to come from a Livraisons read that
@@ -845,17 +786,13 @@ function SLivraisons({ zone }: { zone: ZoneConsole }) {
    */
   const [cleRefusee, setCleRefusee] = useState(false);
 
-  /* ── CONSOLE-REV-1 (founder order 2026-08-05) — WHICH OF THE THREE.
-        « you tap on revendeuses and the 3 options comes … and you select the
-        one you want and the screen shows that ».
-
-        The zone used to stack all three at once — the roster, the suivi and
-        the codes — and two of them ask the same question in different words
-        (« Donner son code » on a roster row vs « Créer le code » on a form),
-        with the ranking wedged between them. One at a time, chosen. The
-        choice lives HERE, in the component that survives a zone change, so
-        walking to Livraisons and back returns him where he was. ── */
-  const [vueRev, setVueRev] = useState<VueRevendeuses>('menu');
+  /* ── CONSOLE-REV-1 (founder order 2026-08-05) — « you tap on revendeuses
+        and the 3 options comes … and you select the one you want and the
+        screen shows that ». BOUTIK-R2 phase 4b: the three are tabs now, and
+        an account opens her own page. Which tab and whose page live HERE, in
+        the component that survives a room change, so walking to Livraisons
+        and back returns him where he was. ── */
+  const [pageRev, setPageRev] = useState<PageRevendeuses>(PAGE_REV_DEPART);
 
   /* ── RESELLER-ACCOUNTS-1c — the roster + the suivi, same key C ── */
   const comptes = useMemo<ComptesServicePort | null>(() => resolveComptesService(), []);
@@ -869,7 +806,8 @@ function SLivraisons({ zone }: { zone: ZoneConsole }) {
   const [recupUi, setRecupUi] = useState<RecupUi>(RECUP_IDLE);
 
   const creerRecup = async (phone: string, key: string): Promise<void> => {
-    if (comptes === null || phone === '' || recupUi.busy || recupUi.nouveau !== null) return;
+    // One code at a time: her admission code, on screen or on its way, holds this one.
+    if (comptes === null || phone === '' || recupUi.busy || recupUi.nouveau !== null || comptesUi.busy !== null || comptesUi.nouveau !== null) return;
     setRecupUi({ busy: true, echec: null, nouveau: null });
     const res = await comptes.codeRecuperationCliente(key, phone).catch(() => ({ ok: false, reason: 'unreachable' } as const));
     if (res.ok) {
@@ -914,7 +852,7 @@ function SLivraisons({ zone }: { zone: ZoneConsole }) {
   };
 
   const agirCompte = async (acte: ActeCompte, accountId: string, key: string): Promise<void> => {
-    if (comptes === null) return;
+    if (comptes === null || recupUi.busy || recupUi.nouveau !== null) return; // a buyer's code holds it too
     const started = acteStart(comptesUi, acte);
     if (started === null) return; // a live one-time code blocks every other act
     setComptesUi(started);
@@ -957,444 +895,71 @@ function SLivraisons({ zone }: { zone: ZoneConsole }) {
   // survive the founder walking to another zone and back.
   if (zone !== 'revendeuses') return null;
 
+  const oublierCleC = (): void => {
+    clearStoredCleC();
+    setCleDraft('');
+    // Nothing read with the forgotten key shows under the next one, not even
+    // a read still on its way.
+    comptesSeq.current += 1;
+    suiviSeq.current += 1;
+    setComptesRead({ kind: 'loading' });
+    setSuiviRead({ kind: 'loading' });
+    setPageRev(PAGE_REV_DEPART);
+    setCleC(null);
+  };
+
+  // BOUTIK-R2 phase 4b — the desk's drawing comes with the room; everything
+  // it shows and every act it sends stays above, in this component.
   return (
-    <View>
-      {/* ── The key-C door: one credential covers Livraisons AND Revendeuses,
-             so its door and its recovery show in both zones. ── */}
-      {cleC === null && (
-        <>
-          <TeteSection titre={t('livraisons.titre')} sens={t('livraisons.cle_explication')} />
-          <Card variant="Llg" style={{ marginTop: 12 }}>
-            <Input label={t('livraisons.cle_saisie')} value={draft} onChangeText={setDraft} />
-            <View style={{ marginTop: 12 }}>
-              <BtnSoft
-                label={t('livraisons.cle_ouvrir')}
-                icon="check"
-                onPress={() => {
-                  const v = draft.trim();
-                  if (v === '') return;
-                  storeCleC(v);
-                  setCleRefusee(false);
-                  setCleC(v);
-                  // every read is asked for HERE, not inferred from a state change
-                  void loadComptes(v);
-                  void loadSuivi(v);
-                }}
-              />
-            </View>
-          </Card>
-        </>
-      )}
-
-      {cleC !== null && cleRefusee && (
-        <View style={{ marginTop: 16 }}>
-          <Banner tone="warn">{t('livraisons.cle_refusee')}</Banner>
-          <View style={{ marginTop: 10 }}>
-            <BtnSoft
-              label={t('livraisons.cle_ressaisir')}
-              icon="retry"
-              onPress={() => {
-                clearStoredCleC();
-                setDraft('');
-                setCleC(null);
-              }}
-            />
-          </View>
-        </View>
-      )}
-
-      {/* RB-1 (founder order 2026-08-08): the ZONE LIVRAISONS list moved to
-          the app's Commandes TAB. REMBOURSABLE-1 (F-69) retired the last read
-          it left here: this component keeps key C's door and the revendeuses
-          sections, and reads no buyer's contact at all. */}
-      {/* ═══ ZONE REVENDEUSES — the roster, the suivi, a buyer's way back. Only
-             a REFUSED key — the shared door itself — silences everything
-             behind it. ═══ */}
-      {zone === 'revendeuses' && cleC !== null && !cleRefusee && (
-        <>
-          {/* THE CHOOSER — three doors, one sentence each, and he walks through
-              exactly one. The sentences are the sections' OWN `sens` lines, so
-              the chooser explains itself with the same words the section will
-              repeat at its top: nothing new to learn between the tap and the
-              screen. */}
-          {vueRev === 'menu' && (
-            <>
-              <TeteSection titre={t('console.rev_titre')} sens={t('console.rev_sens')} marge={24} />
-              <ChoixSection titre={t('comptes.titre')} sens={t('comptes.sens')} onPress={() => setVueRev('comptes')} />
-              <ChoixSection titre={t('suivi.titre')} sens={t('suivi.sens')} onPress={() => setVueRev('suivi')} />
-              <ChoixSection titre={t('clientes.titre')} sens={t('clientes.sens')} onPress={() => setVueRev('clientes')} />
-            </>
-          )}
-
-          {/* THE WAY BACK IS ALWAYS THERE — including while a one-time code is
-              on screen, and that is deliberate.
-              I first froze it behind the live code, on the belief that leaving
-              a section destroyed its plaintext. That belief was wrong, and a
-              verifier proved it: `comptesUi` is THIS component's state, not
-              the section's. Unmounting `SComptes` leaves it untouched, and
-              coming back re-renders the same code. Nothing
-              here can lose it — so a freeze bought no safety and took away his
-              only exit while he held the one thing he must not lose.
-              The real code-destroyer was never navigation; it is the board's
-              refresh, and it is handled where it happens (see the mount site
-              and the interval). */}
-          {vueRev !== 'menu' && (
-            <View style={{ marginTop: 24 }}>
-              <BtnGhost label={t('nav.retour')} onPress={() => setVueRev('menu')} />
-            </View>
-          )}
-
-          {vueRev === 'comptes' && (
-          <SComptes
-            read={comptesRead}
-            ui={comptesUi}
-            onActe={(acte, id) => { void agirCompte(acte, id, cleC); }}
-            onVu={() => setComptesUi(COMPTES_IDLE)}
-            onRetry={() => { setComptesRead({ kind: 'loading' }); void loadComptes(cleC); }}
-          />
-          )}
-          {vueRev === 'suivi' && (
-          <SSuivi
-            read={suiviRead}
-            onRetry={() => { setSuiviRead({ kind: 'loading' }); void loadSuivi(cleC); }}
-          />
-          )}
-          {vueRev === 'clientes' && (
-          <SClientes
-            ui={recupUi}
-            draft={recupDraft}
-            onDraft={setRecupDraft}
-            onCreer={() => { void creerRecup(recupDraft.trim(), cleC); }}
-            onVu={() => setRecupUi(RECUP_IDLE)}
-          />
-          )}
-
-          {/* F-70 — key C, removable from this device where it was typed. */}
-          <TeteSection titre={t('livraisons.cle_libelle')} sens={t('livraisons.cle_gardee')} marge={36} />
-          <View style={{ marginTop: 10, alignItems: 'flex-start' }}>
-            <BtnGhost
-              label={t('console.oublier_cle')}
-              onPress={() => {
-                clearStoredCleC();
-                setDraft('');
-                setCleC(null);
-              }}
-            />
-          </View>
-        </>
-      )}
-    </View>
-  );
-}
-
-/**
- * CONSOLE-REV-1 — ONE DOOR IN THE CHOOSER: what it is called, what it is for,
- * and nothing else. The `sens` line is the section's own, so the words he taps
- * are the words that greet him on the other side.
- */
-function ChoixSection({ titre, sens, onPress }: { titre: string; sens: string; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button">
-      <Card variant="Llist" style={{ marginTop: 10 }}>
-        <Text style={role({ f: 'BG', w: 700, s: 16 }, P.ink)}>{titre}</Text>
-        <Text style={[role({ f: 'IS', w: 400, s: 12.5 }, P.sub), { marginTop: 4 }]}>{sens}</Text>
-      </Card>
-    </Pressable>
-  );
-}
-
-/**
- * RESELLER-ACCOUNTS-1c — THE ROSTER: every account, its state, one act per row.
- *
- * The 5-second test for its owner: a row answers « who is she, can she get in,
- * and what can I do about it » — one action per state. « Donner son code » on
- * a pending row (the one-time card discipline applies), « Couper l'accès » on
- * an active one, « Rouvrir l'accès » on a paused one. The server enforces the
- * state machine; a stale row's act comes back `wrong_state` and the list
- * re-reads to the stored truth.
- */
-function etatCompteKey(state: EtatCompte): string {
-  return state === 'pending_access' ? 'comptes.etat_pending' : state === 'active' ? 'comptes.etat_active' : 'comptes.etat_paused';
-}
-
-function SComptes({ read, ui, onActe, onVu, onRetry }: {
-  read: ComptesRead;
-  ui: ComptesUi;
-  onActe: (acte: ActeCompte, accountId: string) => void;
-  onVu: () => void;
-  onRetry: () => void;
-}) {
-  const vue = comptesVue(read);
-  /** AUDIT-B+2 F-74 — the row whose « Donner un nouveau code » was armed: a
-   *  code she already holds dies with the second tap, so it asks first. */
-  const [arme, setArme] = useState<string | null>(null);
-  // Slice 10 verifier — the roster is read again after every act on this tab:
-  // a row whose code is no longer waiting (she typed it, or it was cut) is
-  // disarmed, so a left-over « Oui » can never fire that row's other act.
-  const armable = vue !== null && vue.kind === 'liste'
-    ? vue.comptes.some((c) => c.accountId === arme && c.state === 'pending_access' && c.accessCodePending)
-    : true;
-  useEffect(() => {
-    if (arme !== null && !armable) setArme(null);
-  }, [arme, armable]);
-  if (vue === null) return null;
-  return (
-    <View>
-      <TeteSection titre={t('comptes.titre')} sens={t('comptes.sens')} marge={24} />
-      {/* AUDIT-B+2 F-75 — « Couper l'accès » also closes her boutique. */}
-      <Text style={[role({ f: 'IS', w: 400, s: 12.5 }, P.sub), { marginTop: 6 }]}>{t('comptes.couper_sens')}</Text>
-
-      {vue.kind === 'loading' && (
-        <View style={{ marginTop: 10 }}><Text style={role({ f: 'IS', w: 400, s: 13 }, P.sub)}>{t(vue.message)}</Text></View>
-      )}
-      {vue.kind === 'failed' && (
-        <View style={{ marginTop: 10 }}>
-          <Banner tone="warn">{t(vue.message)}</Banner>
-          <View style={{ marginTop: 8 }}><BtnSoft label={t('operations.reessayer')} icon="retry" onPress={onRetry} /></View>
-        </View>
-      )}
-      {vue.kind === 'empty' && (
-        <View style={{ marginTop: 10 }}><Banner tone="info">{t(vue.message)}</Banner></View>
-      )}
-
-      {vue.kind === 'liste' && vue.comptes.map((c) => {
-        const acte: ActeCompte =
-          c.state === 'pending_access' ? `code:${c.accountId}` : c.state === 'active' ? `pause:${c.accountId}` : `resume:${c.accountId}`;
-        // AUDIT-B+2 F-74 — a code already given: a new one kills it, so the
-        // act says « nouveau » and asks before it acts.
-        const remplace = c.state === 'pending_access' && c.accessCodePending;
-        const armee = arme === c.accountId && remplace;
-        const label =
-          c.state === 'pending_access'
-            ? t(remplace ? 'comptes.nouveau_code' : 'comptes.donner_code')
-            : c.state === 'active' ? t('comptes.couper') : t('comptes.rouvrir');
-        return (
-          <Card key={c.accountId} variant="Llist" style={{ marginTop: 10 }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <View style={{ flex: 1, paddingRight: 12 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Text style={role({ f: 'BG', w: 700, s: 15 }, P.ink)} numberOfLines={1}>{c.name}</Text>
-                  <PilluleEtat
-                    label={t(etatCompteKey(c.state))}
-                    tone={c.state === 'active' ? 'ok' : c.state === 'pending_access' ? 'attente' : 'pause'}
-                  />
-                </View>
-                <Text style={[role({ f: 'IS', w: 500, s: 12.5 }, P.inkSoft), TNUM, { marginTop: 4 }]} numberOfLines={1}>
-                  {c.accountId} · {c.phone}
-                </Text>
-                <Text style={[role({ f: 'IS', w: 400, s: 12 }, P.sub), { marginTop: 2 }]}>
-                  {t('comptes.inscrit_le').replace('{d}', c.createdAt.slice(0, 10))}
-                </Text>
-                {c.accessCodePending && (
-                  <Text style={[role({ f: 'IS', w: 600, s: 12 }, P.warnFg), { marginTop: 3 }]}>{t('comptes.code_en_route')}</Text>
-                )}
-                {/* CODE-REVU: a pre-ruling pending code SAYS why there is no
-                    « Voir le code » — never a silently missing button. */}
-                {c.accessCodePending && !c.accessCodeRevelable && (
-                  <Text style={[role({ f: 'IS', w: 400, s: 12 }, P.sub), { marginTop: 3 }]}>{t('comptes.code_anterieur')}</Text>
-                )}
-              </View>
-              {ui.busy === acte || ui.busy === `voir:${c.accountId}` ? (
-                <Text style={role({ f: 'IS', w: 600, s: 12 }, P.sub)}>{t('comptes.acte_encours')}</Text>
-              ) : ui.nouveau !== null ? (
-                <Text style={role({ f: 'IS', w: 400, s: 12 }, P.sub)}>{t('comptes.noter_dabord')}</Text>
-              ) : (
-                <View style={{ gap: 6, alignItems: 'flex-end' }}>
-                  {/* CODE-REVU: reread the UNCONSUMED admission code. */}
-                  {c.accessCodePending && c.accessCodeRevelable ? (
-                    <BtnSoft label={t('comptes.voir_code')} onPress={() => onActe(`voir:${c.accountId}`, c.accountId)} />
-                  ) : null}
-                  {armee ? null : (
-                    <BtnSoft
-                      label={label}
-                      onPress={() => {
-                        if (remplace) return setArme(c.accountId);
-                        onActe(acte, c.accountId);
-                      }}
-                    />
-                  )}
-                </View>
-              )}
-            </View>
-            {armee && ui.busy === null && ui.nouveau === null ? (
-              <View style={{ marginTop: 10, gap: 8 }}>
-                <Banner tone="warn">{t('comptes.nouveau_code_question')}</Banner>
-                <BtnSoft
-                  label={t('comptes.nouveau_code_oui')}
-                  onPress={() => {
-                    setArme(null);
-                    onActe(acte, c.accountId);
-                  }}
-                />
-                <BtnGhost label={t('comptes.annuler')} onPress={() => setArme(null)} />
-              </View>
-            ) : null}
-            {ui.echec === acte && (
-              <View style={{ marginTop: 6 }}>
-                <Text style={role({ f: 'IS', w: 600, s: 12 }, P.warnFg)}>{t('comptes.acte_echec')}</Text>
-              </View>
-            )}
-            {/* A NETWORK failure names itself and asks for a retry — never
-                the cannot-show-again sentence, whose remedy (re-mint) would
-                destroy her working code (CODE-REVU verifier BLOCKER-1). */}
-            {ui.echec === `voir:${c.accountId}` && (
-              <View style={{ marginTop: 6 }}>
-                <Text style={role({ f: 'IS', w: 600, s: 12 }, P.warnFg)}>{t('comptes.voir_echec')}</Text>
-              </View>
-            )}
-            {ui.echec === `anterieur:${c.accountId}` && (
-              <View style={{ marginTop: 6 }}>
-                <Text style={role({ f: 'IS', w: 400, s: 12 }, P.sub)}>{t('comptes.code_anterieur')}</Text>
-              </View>
-            )}
-          </Card>
-        );
-      })}
-
-      {ui.nouveau !== null && (
-        <CarteCodeUnique
-          pour={t('comptes.code_pour').replace('{id}', ui.nouveau.accountId)}
-          code={ui.nouveau.code}
-          note={t(ui.nouveau.revele === true ? 'comptes.code_revu_note' : 'comptes.code_note')}
-          vuLabel={t('comptes.vu')}
-          onVu={onVu}
+    <SectionPlusTard
+      charger={sectionRevendeuses}
+      attente={<View style={{ marginTop: SP.x4 }}><Meta>{t('coursiers.chargement')}</Meta></View>}
+      titre={t('console.zone_revendeuses')}
+    >
+      {(m) => (
+        <m.ZoneRevendeuses
+          cleC={cleC}
+          cleRefusee={cleRefusee}
+          cleDraft={cleDraft}
+          onCleDraft={setCleDraft}
+          onCle={(v) => {
+            storeCleC(v);
+            setCleRefusee(false);
+            setCleC(v);
+            // every read is asked for HERE, not inferred from a state change
+            void loadComptes(v);
+            void loadSuivi(v);
+          }}
+          onOublierCle={oublierCleC}
+          page={pageRev}
+          onPage={(pg) => {
+            setPageRev(pg);
+            // A failure belongs to the page that asked: leaving it lets it go.
+            setComptesUi((u) => (u.echec !== null && u.busy === null && u.nouveau === null ? { ...u, echec: null } : u));
+          }}
+          comptesRead={comptesRead}
+          comptesUi={comptesUi}
+          onActe={(acte, id) => { if (cleC !== null) void agirCompte(acte, id, cleC); }}
+          onVu={() => setComptesUi(COMPTES_IDLE)}
+          onRetryComptes={() => {
+            if (cleC === null) return;
+            setComptesRead({ kind: 'loading' });
+            void loadComptes(cleC);
+          }}
+          suiviRead={suiviRead}
+          onRetrySuivi={() => {
+            if (cleC === null) return;
+            setSuiviRead({ kind: 'loading' });
+            void loadSuivi(cleC);
+          }}
+          recupUi={recupUi}
+          recupDraft={recupDraft}
+          onRecupDraft={setRecupDraft}
+          onCreerRecup={() => { if (cleC !== null) void creerRecup(recupDraft.trim(), cleC); }}
+          onRecupVu={() => setRecupUi(RECUP_IDLE)}
         />
       )}
-    </View>
-  );
-}
-
-/**
- * RESELLER-ACCOUNTS-1c — LE SUIVI. Exact counts and copied nets, per
- * revendeuse, sorted by the count it shows — deterministic, explainable in
- * one sentence, and NEVER a score (the reputation law's own precedent).
- * A partial read says « Lecture partielle » on its row instead of quietly
- * showing a smaller number as the whole truth.
- */
-function SSuivi({ read, onRetry }: { read: SuiviRead; onRetry: () => void }) {
-  const vue = suiviVue(read);
-  if (vue === null) return null;
-  return (
-    <View>
-      <TeteSection titre={t('suivi.titre')} sens={t('suivi.sens')} />
-      {/* AUDIT-B+2 F-71 — said once, where a held commission appears. */}
-      {vue.kind === 'liste' && vue.lignes.some((l) => l.misesDeCote !== undefined) && (
-        <Text style={[role({ f: 'IS', w: 400, s: 12.5 }, P.sub), { marginTop: 6 }]}>{t('suivi.mises_de_cote_sens')}</Text>
-      )}
-
-      {vue.kind === 'loading' && (
-        <View style={{ marginTop: 10 }}><Text style={role({ f: 'IS', w: 400, s: 13 }, P.sub)}>{t(vue.message)}</Text></View>
-      )}
-      {vue.kind === 'failed' && (
-        <View style={{ marginTop: 10 }}>
-          <Banner tone="warn">{t(vue.message)}</Banner>
-          <View style={{ marginTop: 8 }}><BtnSoft label={t('operations.reessayer')} icon="retry" onPress={onRetry} /></View>
-        </View>
-      )}
-      {vue.kind === 'empty' && (
-        <View style={{ marginTop: 10 }}><Banner tone="info">{t(vue.message)}</Banner></View>
-      )}
-
-      {/* SUIVI-PAGES-1 (F-72) — the roster holds more accounts than the
-          board could read: said, with both numbers, above the list. */}
-      {vue.kind === 'liste' && vue.partielle !== undefined && (
-        <View style={{ marginTop: 10 }}>
-          <Banner tone="info">
-            {t('suivi.partiel_n_sur').replace('{n}', String(vue.partielle.lues)).replace('{total}', String(vue.partielle.total))}
-          </Banner>
-        </View>
-      )}
-
-      {/* THE RANK IS THE ROW ORDER MADE VISIBLE — the deterministic sort
-          (ventes → net → id) already decided it; the numeral only says it out
-          loud. Gold on the first row, ink on the rest: one quiet honour, never
-          a score. A PARTIAL row (F-72) is sorted last and wears NO rank and no
-          total: « au moins » for what was read, « — » for a sum nobody finished. */}
-      {vue.kind === 'liste' && vue.lignes.map((l: SuiviLigne, rang: number) => (
-        <Card key={l.accountId} variant="Llist" style={{ marginTop: 10 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, paddingRight: 12 }}>
-              <Text style={[role({ f: 'BG', w: 800, s: 16 }, rang === 0 && !l.incomplet ? P.gold : P.faint), TNUM, { width: 34 }]}>
-                {l.incomplet ? '—' : rang + 1}
-              </Text>
-              <View style={{ flex: 1 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Text style={[role({ f: 'BG', w: 700, s: 15 }, P.ink), { flexShrink: 1 }]} numberOfLines={1}>{l.name}</Text>
-                  {/* AUDIT-B+2 F-75 — a paused reseller sells nothing: said on her row. */}
-                  {l.state === 'paused' ? <PilluleEtat label={t('comptes.etat_paused')} tone="pause" /> : null}
-                </View>
-                <Text style={[role({ f: 'IS', w: 400, s: 12 }, P.sub), TNUM, { marginTop: 2 }]}>
-                  {t(l.incomplet ? 'suivi.ventes_au_moins' : 'suivi.ventes_n').replace('{n}', String(l.ventes))}
-                  {l.incomplet ? ` · ${t('suivi.incomplet')}` : ''}
-                </Text>
-                {/* AUDIT-B+2 F-71 — held commissions, apart: her book's Held rung. */}
-                {/* A row read only in part (F-72) says « au moins » and no
-                    amount: a sum nobody finished is never shown as whole. */}
-                {l.misesDeCote !== undefined ? (
-                  <Text style={[role({ f: 'IS', w: 400, s: 12 }, P.sub), TNUM, { marginTop: 2 }]}>
-                    {l.incomplet
-                      ? (l.misesDeCote.n === 1 ? t('suivi.mise_de_cote_au_moins_une') : t('suivi.mises_de_cote_au_moins_n').replace('{n}', String(l.misesDeCote.n)))
-                      : (l.misesDeCote.n === 1 ? t('suivi.mise_de_cote_une') : t('suivi.mises_de_cote_n').replace('{n}', String(l.misesDeCote.n)))
-                          .replace('{f}', formatF(l.misesDeCote.netFcfa))}
-                  </Text>
-                ) : null}
-              </View>
-            </View>
-            <Text style={[role({ f: 'BG', w: 800, s: 17 }, l.incomplet ? P.faint : P.ink), TNUM]}>{l.incomplet ? '—' : formatF(l.netFcfa)}</Text>
-          </View>
-        </Card>
-      ))}
-    </View>
-  );
-}
-
-/**
- * COMPTE-CLIENTE-2 — « AIDER UNE CLIENTE ». A Shop+ buyer forgot her password,
- * or someone else signed up with her number: he types the NUMBER, the service
- * mints a one-time code for the account on it, and he gives it to THAT number
- * — the call is the proof no signup could ask for. The answer carries the code
- * and nothing about her. While the code is on screen the form is hidden, the
- * law of every one-time code on this console.
- */
-function SClientes({ ui, draft, onDraft, onCreer, onVu }: {
-  ui: RecupUi;
-  draft: string;
-  onDraft: (v: string) => void;
-  onCreer: () => void;
-  onVu: () => void;
-}) {
-  return (
-    <View>
-      <TeteSection titre={t('clientes.titre')} sens={t('clientes.sens')} />
-      {ui.nouveau !== null && (
-        <CarteCodeUnique
-          pour={t('clientes.pour').replace('{tel}', ui.nouveau.phone)}
-          code={ui.nouveau.code}
-          note={t('clientes.note')}
-          vuLabel={t('clientes.vu')}
-          onVu={onVu}
-        />
-      )}
-      {ui.nouveau === null && (
-        <Card variant="Llg" style={{ marginTop: 14 }}>
-          <Input label={t('clientes.champ')} value={draft} onChangeText={onDraft} />
-          {ui.echec !== null && (
-            <View style={{ marginTop: 8 }}>
-              <Text style={role({ f: 'IS', w: 600, s: 12 }, P.warnFg)}>
-                {t(ui.echec === 'no_account' ? 'clientes.aucun' : ui.echec === 'bad_phone' ? 'clientes.numero' : 'clientes.echec')}
-              </Text>
-            </View>
-          )}
-          <View style={{ marginTop: 12 }}>
-            {ui.busy ? (
-              <Text style={role({ f: 'IS', w: 600, s: 12 }, P.sub)}>{t('clientes.creation')}</Text>
-            ) : (
-              <BtnSoft label={t('clientes.creer')} icon="check" onPress={draft.trim() === '' ? () => undefined : onCreer} />
-            )}
-          </View>
-        </Card>
-      )}
-    </View>
+    </SectionPlusTard>
   );
 }
 

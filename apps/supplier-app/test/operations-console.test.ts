@@ -64,35 +64,9 @@ import { catalog } from '../src/i18n';
  * this repo has no RN renderer (standing rule, JOURNAL 2026-07-25).
  */
 
-/**
- * CONSOLE-REV-1 — the guarded Revendeuses region, extracted.
- *
- * The pins below used to say « the guard, then at most N characters, then the
- * mount ». That budget is not the invariant — CONTAINMENT is — and the proof
- * arrived the day a chooser landed between the two and broke three pins while
- * breaking nothing they protect. This slices the region the guard opens, so a
- * mount inside it passes however much layout sits in between, and a mount that
- * escapes the guard fails however close it sits.
- *
- * It throws rather than returning '' on a missed anchor: an empty region would
- * make every `not.toContain` below pass while asserting nothing.
- */
-function zoneRevendeuses(source: string): string {
-  // REMBOURSABLE-1 (F-69): the guard reads the refused-key flag the three
-  // reseller reads set, now that no Livraisons read exists here.
-  const guard = "{zone === 'revendeuses' && cleC !== null && !cleRefusee && (";
-  const start = source.indexOf(guard);
-  if (start < 0) throw new Error('the revendeuses guard moved — this pin is watching nothing');
-  // THE END IS THE GUARD'S OWN CLOSE, not the component's. A verifier proved
-  // the first spelling — the enclosing `</View>);}` — only bounded the guard
-  // by accident, because the guarded block happened to be the LAST child of
-  // the root view. Any sibling added after `)}` would have counted as inside,
-  // so « a mount that escapes the guard fails » was false exactly where it
-  // mattered. This closes on the fragment the guard opens.
-  const end = source.indexOf('\n        </>\n      )}', start);
-  if (end < 0) throw new Error('the revendeuses region has no end — this pin is watching nothing');
-  return source.slice(start, end);
-}
+/** BOUTIK-R2 phase 4b — the Revendeuses desk is drawn by its own file, loaded with the room. */
+const revendeusesSource = (): string =>
+  readFileSync(join(import.meta.dirname, '..', 'src/operations/revendeuses.tsx'), 'utf8');
 
 const NOW = Date.parse('2026-08-01T12:00:00.000Z');
 
@@ -705,7 +679,9 @@ describe('CONSOLE-3 — the code inventory: honest states, the mint pre-flight, 
     // bad_key from the codes read escalates the WHOLE board
     expect(source).toMatch(/read\.kind === 'bad_key'\) setRead\(\{ kind: 'bad_key' \}\)/);
     // the plaintext renders from the reducer's one-time state, never from a store
-    expect(source).toContain('ui.nouveau.code');
+    // (BOUTIK-R2 phase 4a: inside the supplier desk's own file)
+    const fournisseurs = readFileSync(join(import.meta.dirname, '..', 'src/operations/fournisseurs.tsx'), 'utf8');
+    expect(fournisseurs).toContain('p.ui.nouveau.code');
     // only the NEWEST codes read writes the section — the readSeq class's
     // third application (verifier MAJOR-2)
     expect(source).toContain('codesSeq.current += 1');
@@ -718,7 +694,6 @@ describe('CONSOLE-3 — the code inventory: honest states, the mint pre-flight, 
     // sentence in place of their buttons — never a dead tap (MAJOR-1's UI half).
     // BOUTIK-R2 phase 4a: the supplier desk is drawn by its own file — the
     // admission page and each supplier's page say it, once each.
-    const fournisseurs = readFileSync(join(import.meta.dirname, '..', 'src/operations/fournisseurs.tsx'), 'utf8');
     expect((fournisseurs.match(/code_noter_dabord/g) ?? []).length).toBe(2);
   });
 });
@@ -801,7 +776,10 @@ describe('BC-1c — the dispatch view: its own key, its own honest states, dispa
     expect(source).not.toContain('listLivraisons');
     expect(source).toContain('setCleRefusee(true);');
     expect(source).toContain('clearStoredCleC();');
-    const used = [...source.matchAll(/t\('(livraisons\.[a-z_.]+)'\)/g)].map((m) => m[1]!);
+    // BOUTIK-R2 phase 4b: the desk's door and its sentences are drawn by its own file.
+    const desk = revendeusesSource();
+    expect(desk).not.toContain('listLivraisons');
+    const used = [...desk.matchAll(/t\('(livraisons\.[a-z_.]+)'\)/g)].map((m) => m[1]!);
     expect(used.length).toBeGreaterThan(2);
     const keys = new Set(catalog.map((e) => e.key));
     for (const k of used) expect(keys.has(k), `${k} rendered but not in catalog`).toBe(true);
@@ -1220,18 +1198,22 @@ describe('RESELLER-ACCOUNTS — [source-text checks] the sections load when the 
     }
   });
 
-  it('the roster offers exactly ONE act per state, and the suivi renders the net through formatF', () => {
-    const source = screenSource();
-    // AUDIT-B+2 F-74: a pending row whose code was already given says so —
-    // still ONE act, walked in `rendu-revendeuses` (it asks before it acts).
-    expect(source).toContain("? t(remplace ? 'comptes.nouveau_code' : 'comptes.donner_code')");
-    expect(source).toContain(": c.state === 'active' ? t('comptes.couper') : t('comptes.rouvrir');");
+  it('her page offers the acts of her state only, and the board renders the net through formatF', () => {
+    // BOUTIK-R2 phase 4b: the acts moved from the row to her own page, one
+    // branch per state; each is walked in `rendu-revendeuses-r2` (the two
+    // that cannot be taken back quietly, and their way back, ask first).
+    const source = revendeusesSource();
+    expect(source).toMatch(/\} else if \(c\.state === 'pending_access'\) \{\n\s+actes = c\.accessCodePending \?/);
+    expect(source).toContain("<Btn label={t('comptes.donner_code')} onPress={() => acte(`code:${id}`)} />");
+    expect(source).toContain("<Btn kind=\"secondary\" label={t('comptes.nouveau_code')} onPress={() => setQuestion('nouveau')} />");
+    expect(source).toMatch(/\} else if \(c\.state === 'active'\) \{\n\s+actes = \(\n[^\n]*\n\s+<Btn kind="secondary" label=\{t\('comptes\.couper'\)\} onPress=\{\(\) => setQuestion\('couper'\)\} \/>/);
+    expect(source).toContain("<Btn label={t('comptes.rouvrir')} icon=\"retry\" onPress={() => setQuestion('rouvrir')} />");
     expect(source).toContain('formatF(l.netFcfa)');
   });
 
   it('every comptes.* and suivi.* key the console renders exists in the catalog', () => {
     const keys = new Set(catalog.map((e) => e.key));
-    const used = [...screenSource().matchAll(/t\('((?:comptes|suivi)\.[a-z_]+)'\)/g)].map((m) => m[1]!);
+    const used = [...revendeusesSource().matchAll(/t\('((?:comptes|suivi|clientes|revendeuses)\.[a-z_]+)'\)/g)].map((m) => m[1]!);
     expect(used.length).toBeGreaterThan(12);
     for (const k of used) expect(keys.has(k), `${k} rendered but not in catalog`).toBe(true);
   });
@@ -1265,7 +1247,7 @@ describe('CONSOLE-GT-1 — one column, one masthead, four zones', () => {
 
   it('every console.* key the screen renders exists in the catalog', () => {
     const keys = new Set(catalog.map((e) => e.key));
-    const used = [...screenSource().matchAll(/t\('(console\.[a-z_]+)'\)/g)].map((m) => m[1]!);
+    const used = [...(screenSource() + revendeusesSource()).matchAll(/t\('(console\.[a-z_]+)'\)/g)].map((m) => m[1]!);
     expect(used.length).toBeGreaterThan(5); // the extraction itself must see the masthead + nav
     for (const k of used) expect(keys.has(k), `${k} rendered but not in catalog`).toBe(true);
   });
@@ -1309,15 +1291,25 @@ describe('CONSOLE-GT-1 — one column, one masthead, four zones', () => {
   });
 
   it("the roster is FREED from the dispatch list's read — only bad_key still silences the zone", () => {
+    // BOUTIK-R2 phase 4b: the console mounts the desk with nothing but its own
+    // room in front of it, and inside the desk only key C — absent or refused
+    // — stands before the accounts and the board. A failed livraisons read and
+    // an unread roster are different questions on the same key.
     const source = screenSource();
-    // SComptes/SSuivi render behind the key and the door's health, NOT behind
-    // vue.kind === 'liste' — a failed livraisons read and an unread roster are
-    // different questions on the same key. CONSOLE-REV-1: containment, not a
-    // character budget (see `zoneRevendeuses` for why).
-    const bloc = zoneRevendeuses(source);
-    expect(bloc).toContain('<SComptes');
-    expect(bloc).toContain('<SSuivi');
-    expect(source).not.toMatch(/vue\.kind === 'liste'[\s\S]{0,600}?<SComptes/);
+    const garde = source.indexOf("if (zone !== 'revendeuses') return null;");
+    expect(garde).toBeGreaterThan(-1);
+    expect(source.slice(garde)).toMatch(/^if \(zone !== 'revendeuses'\) return null;\n\n  const oublierCleC[\s\S]{0,900}?<SectionPlusTard\n\s+charger=\{sectionRevendeuses\}/);
+    // The desk's drawing comes with the room, never with the console's first
+    // load (the signed size limit): only its types are imported up front.
+    expect(source).toContain("import('./revendeuses')");
+    expect(source).not.toMatch(/^import (?!type )[^;]*from '\.\/revendeuses';/m);
+    const desk = revendeusesSource();
+    const corps = desk.slice(desk.indexOf('export function ZoneRevendeuses('), desk.indexOf("  const { onglet, compte } = p.page;"));
+    // the two returns before the desk are the door and the refused key, and nothing else
+    expect([...corps.matchAll(/\breturn\b/g)].length).toBe(2);
+    expect(corps).toContain('if (p.cleC === null) return <PorteCleC');
+    expect(corps).toContain('if (p.cleRefusee) {');
+    expect(desk).not.toContain('listLivraisons');
   });
 
   /**
@@ -1330,27 +1322,22 @@ describe('CONSOLE-GT-1 — one column, one masthead, four zones', () => {
    * result as « confusing and mixed up » twice.
    */
   it('each of the three sections renders behind its OWN choice — never stacked', () => {
-    const bloc = zoneRevendeuses(screenSource());
-    // every mount is gated on the chooser's value, and on a DIFFERENT value —
-    // the whole point is that they cannot be on screen together
-    // (CODES-RETIRES-1: the old codes desk is gone; « Aider une cliente » is the third)
-    for (const [vue, mount] of [['comptes', '<SComptes'], ['suivi', '<SSuivi'], ['clientes', '<SClientes']] as const) {
-      expect(bloc, `${mount} is not behind its choice`).toMatch(
-        new RegExp(`\\{vueRev === '${vue}' && \\(\\s*${mount}`),
-      );
+    // BOUTIK-R2 phase 4b: the three choices are the desk's three tabs, always
+    // in view, and ONE body is drawn — the tab's, or her page. He lands on the
+    // accounts, the pack's root page, with the other two one tap away.
+    const desk = revendeusesSource();
+    expect(desk).toContain('if (compte !== null) corps = <PageCompte key={compte} {...p} id={compte} />;');
+    expect(desk).toContain("else if (onglet === 'ventes') corps = <Ventes {...p} />;");
+    expect(desk).toContain("else if (onglet === 'clientes') corps = <Clientes {...p} />;");
+    expect(desk).toContain('else corps = <ListeComptes {...p} />;');
+    expect([...desk.matchAll(/\{corps\}/g)].length).toBe(1);
+    for (const o of ['comptes', 'ventes', 'clientes']) {
+      expect(desk, `the « ${o} » tab`).toContain(`onPress: () => p.onPage({ onglet: '${o}', compte: null })`);
     }
-    // and the chooser itself is behind `menu`, so the landing is the choice
-    expect(bloc).toContain("{vueRev === 'menu' && (");
-    expect(bloc).toContain("setVueRev('comptes')");
-    expect(bloc).toContain("setVueRev('suivi')");
-    expect(bloc).toContain("setVueRev('clientes')");
-    expect(bloc, 'CODES-RETIRES-1 — the old codes desk stays retired').not.toContain("setVueRev('acces')");
-    // …AND `menu` is where he STARTS. A verifier changed this initial value to
-    // 'comptes' and every other assertion here still passed — while the app no
-    // longer did the one thing the founder asked for (« you tap on revendeuses
-    // and the 3 options comes »). The initial value lives outside the guarded
-    // region, so it is asserted against the whole source.
-    expect(screenSource()).toContain("useState<VueRevendeuses>('menu')");
+    // CODES-RETIRES-1 — the old codes desk stays retired
+    expect(desk).not.toContain("onglet: 'acces'");
+    expect(screenSource()).toContain("const PAGE_REV_DEPART: PageRevendeuses = { onglet: 'comptes', compte: null };");
+    expect(screenSource()).toContain('useState<PageRevendeuses>(PAGE_REV_DEPART)');
   });
 
   it('EVERY read asking with key C escalates a refused key — one key, one sentence', () => {
@@ -1404,11 +1391,12 @@ describe('CONSOLE-GT-1 — one column, one masthead, four zones', () => {
     expect(source).toContain('REFRESH_EVERY_MS');
   });
 
-  it('the chooser reuses each section OWN sentence — nothing new to learn between the tap and the screen', () => {
-    const bloc = zoneRevendeuses(screenSource());
-    // the three doors carry the same `sens` keys the sections show at their top
-    for (const k of ['comptes.sens', 'suivi.sens', 'clientes.sens']) {
-      expect(bloc, `${k} is not on its door`).toContain(`t('${k}')`);
+  it('each tab opens with its section OWN sentence — nothing new to learn between the tap and the screen', () => {
+    const desk = revendeusesSource();
+    for (const [fn, k] of [['ListeComptes', 'comptes.sens'], ['Ventes', 'suivi.sens'], ['Clientes', 'clientes.sens']] as const) {
+      const debut = desk.indexOf(`function ${fn}(p: ZoneRevendeusesProps) {`);
+      expect(debut, fn).toBeGreaterThan(-1);
+      expect(desk.slice(debut, debut + 400), `${k} opens its tab`).toContain(`<Meta>{t('${k}')}</Meta>`);
     }
   });
 
@@ -1424,12 +1412,15 @@ describe('CONSOLE-GT-1 — one column, one masthead, four zones', () => {
    * lose. §9.1 — a fix proposed without reading what it was fixing.
    */
   it('« Retour » is ALWAYS offered — no live-code freeze on the way back', () => {
-    const bloc = zoneRevendeuses(screenSource());
-    expect(bloc).toContain("t('nav.retour')");
-    expect(bloc).toContain("setVueRev('menu')");
+    // BOUTIK-R2 phase 4b: her page opens with « Retour » on both of its roads
+    // (her row read, or not), and it returns to the tab she was opened from.
+    const desk = revendeusesSource();
+    const page = desk.slice(desk.indexOf('function PageCompte('), desk.indexOf('function Question('));
+    expect(page).toContain("const retour = (): void => p.onPage({ onglet: p.page.onglet, compte: null });");
+    expect([...page.matchAll(/<TeteDePage [^\n]*onRetour=\{retour\} \/>/g)].length).toBe(2);
     // the retracted freeze, refused by name in BOTH spellings it could return in
-    expect(bloc).not.toMatch(/nouveau !== null[\s\S]{0,120}?nav\.retour/);
-    expect(bloc).not.toMatch(/nav\.retour[\s\S]{0,120}?nouveau !== null/);
+    expect(page).not.toMatch(/nouveau !== null[\s\S]{0,120}?<TeteDePage/);
+    expect(page).not.toMatch(/<TeteDePage[\s\S]{0,120}?nouveau !== null/);
   });
 
   /**
@@ -1473,14 +1464,20 @@ describe('CONSOLE-GT-1 — one column, one masthead, four zones', () => {
     // three mints, one discipline — comptes, fournisseur codes, and
     // (COMPTE-CLIENTE-2) a Shop+ buyer's recovery code (CODES-RETIRES-1
     // removed the old feed-code desk, the fourth)
-    // BOUTIK-R2 phase 4a: the supplier desk draws its card in its own file.
-    expect([...source.matchAll(/<CarteCodeUnique/g)].length).toBe(2);
+    // BOUTIK-R2 phase 4a/4b: each desk draws its card in its own file, and
+    // the console screen draws none.
+    expect(source).not.toContain('nouveau.code');
+    const desk = revendeusesSource();
+    expect([...desk.matchAll(/<CodeAffiche\n/g)].length).toBe(2);
     // THE PLAINTEXT REACHES THE SCREEN ONLY AS THE CARD'S PROP — a mutation
     // run proved counting mounts alone lets a plain duplicate render ride
     // beside a dead ceremonial one. Every occurrence of the plaintext must be
-    // the prop form, and there must be exactly the two of them here…
-    expect([...source.matchAll(/ui\.nouveau\.code/g)].length).toBe(2);
-    expect([...source.matchAll(/code=\{ui\.nouveau\.code\}/g)].length).toBe(2);
+    // the prop form, and there must be exactly the two of them in that desk…
+    expect([...desk.matchAll(/nouveau\.code/g)].length).toBe(2);
+    expect(desk).toContain('code={nouveau.code}');
+    expect(desk).toContain('code={p.recupUi.nouveau.code}');
+    expect([...desk.matchAll(/selectable>\{code\}<\/Text>/g)].length).toBe(1);
+    expect(desk).not.toContain('{false &&');
     // …and exactly ONE in the supplier desk, inside its one card.
     const fournisseurs = readFileSync(join(import.meta.dirname, '..', 'src/operations/fournisseurs.tsx'), 'utf8');
     expect([...fournisseurs.matchAll(/ui\.nouveau\.code/g)].length).toBe(1);
@@ -1530,9 +1527,12 @@ describe('CODE-REVU — the reveal settle splits the honest refusal from the net
     // Each desk's network echec names its retry sentence…
     expect(fournisseurs).toContain("ui.echec === `reveal:${id}`");
     expect(fournisseurs).toContain("t('operations.code_voir_echec')");
-    expect(source).toContain("t('comptes.voir_echec')");
+    // BOUTIK-R2 phase 4b: the reseller desk is drawn by its own file too.
+    expect(source).not.toContain('comptes.voir_echec');
+    const desk = revendeusesSource();
+    expect(desk).toContain("{ui.echec === `voir:${id}` && <Text style={ALERTE}>{t('comptes.voir_echec')}</Text>}");
     // …and each desk's anterieur echec renders its own honest sentence.
     expect(fournisseurs).toContain("ui.echec === `anterieur:${id}`");
-    expect(source).toContain("ui.echec === `anterieur:${c.accountId}`");
+    expect(desk).toContain("{ui.echec === `anterieur:${id}` && <Meta>{t('comptes.code_anterieur')}</Meta>}");
   });
 });

@@ -2,6 +2,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route } from './rendu';
 import { SOperations } from '../src/operations/screen';
+import { bureauRevendeuses, ongletVentes, pageRevendeuse } from './revendeuses-nav';
 
 /**
  * ═══ RENDU-RÉEL — the founder's Revendeuses zone, driven (AUDIT-B+2 F-71,
@@ -21,6 +22,9 @@ import { SOperations } from '../src/operations/screen';
  *
  * ⚠ Every answer below is one Shop+'s own suite recorded (the harness fails a
  * walk whose stand-in says anything else).
+ *
+ * BOUTIK-R2 phase 4b: the board is the « Ventes » tab, and each account's acts
+ * are on her own page (her row opens it) — the claims above are unchanged.
  */
 
 const OPS = 'cle-ops';
@@ -104,13 +108,13 @@ afterEach(() => {
   delete (globalThis as { fetch?: unknown }).fetch;
 });
 
-async function vers(section: string) {
+/** The desk, then « Ventes » (the board) or one account's own page. */
+async function vers(ou: 'ventes' | { page: string }) {
   const screen = await mountEcran(<SOperations zone="revendeuses" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+  await bureauRevendeuses(screen);
   await screen.settle();
-  await screen.settle();
-  // The old desk's sentence names « Revendeuses Shop+ » too (it points there):
-  // the roster's own card is the first one carrying the words.
-  await screen.press(section, 0);
+  if (ou === 'ventes') await ongletVentes(screen);
+  else await pageRevendeuse(screen, ou.page);
   await screen.settle();
   return screen;
 }
@@ -118,7 +122,7 @@ async function vers(section: string) {
 describe('F-71 · F-75 — the board says what her own book says', () => {
   it('a held commission is on her row APART from her sales, said once, and does not rank her up', async () => {
     wire(livre().routes);
-    const screen = await vers('Suivi des revendeuses');
+    const screen = await vers('ventes');
     const tx = screen.texts();
     expect(screen.shows('+ 1 commission mise de côté'), 'the held part is said on her row').toBe(true);
     expect(screen.shows("Une commission mise de côté n'est pas comptée"), 'what « mise de côté » means is said').toBe(true);
@@ -131,14 +135,15 @@ describe('F-71 · F-75 — the board says what her own book says', () => {
 
   it('a paused reseller is marked « Accès coupé » on the board', async () => {
     wire(livre().routes);
-    const screen = await vers('Suivi des revendeuses');
+    const screen = await vers('ventes');
     expect(screen.shows('Accès coupé'), 'Mariam is paused: her row must say so').toBe(true);
     screen.unmount();
   });
 
-  it('the roster says « Couper l’accès » also closes her boutique', async () => {
+  it('« Couper l’accès » says, before the tap, that it also closes her boutique', async () => {
     wire(livre().routes);
-    const screen = await vers('Revendeuses Shop+');
+    const screen = await vers({ page: 'Awa' });
+    await screen.press('Couper l\'accès');
     expect(screen.shows('Couper l\'accès ferme aussi sa boutique')).toBe(true);
     screen.unmount();
   });
@@ -147,17 +152,19 @@ describe('F-71 · F-75 — the board says what her own book says', () => {
 describe('F-81 — the reseller cards, pressed', () => {
   it('« Couper l’accès » sends her id on key C, then the roster AND the board are read again', async () => {
     const w = wire(livre().routes);
-    const screen = await vers('Revendeuses Shop+');
+    const screen = await vers({ page: 'Awa' });
     const lu = (p: string): number => w.calls.filter((c) => c.path === p).length;
     const [comptesAvant, suiviAvant] = [lu('/reseller/accounts'), lu('/reseller/suivi')];
     await screen.press('Couper l\'accès');
+    expect(w.calls.filter((c) => c.path === '/reseller/accounts/pause').length, 'the first tap only asks').toBe(0);
+    await screen.press('Oui, couper l\'accès');
     const pause = w.calls.filter((c) => c.path === '/reseller/accounts/pause');
     expect(pause.length, 'the tap reached the door').toBe(1);
     expect(pause[0]!.body).toEqual({ accountId: 'rs-0001' });
     expect(pause[0]!.headers['authorization']).toBe(`Bearer ${CLE_C}`);
     expect(lu('/reseller/accounts'), 'the roster is read again').toBeGreaterThan(comptesAvant);
     expect(lu('/reseller/suivi'), 'the board is read again').toBeGreaterThan(suiviAvant);
-    expect(screen.canPress('Rouvrir l\'accès'), 'the next act is his: her row now offers to reopen').toBe(true);
+    expect(screen.canPress('Rouvrir l\'accès'), 'the next act is his: her page now offers to reopen').toBe(true);
     screen.unmount();
   });
 });
@@ -165,7 +172,7 @@ describe('F-81 — the reseller cards, pressed', () => {
 describe('F-74 — a code already given is never killed in one tap', () => {
   it('« Donner un nouveau code » asks first; « Annuler » sends nothing; « Oui » mints for HER', async () => {
     const w = wire(livre().routes);
-    const screen = await vers('Revendeuses Shop+');
+    const screen = await vers({ page: 'Fati' });
     expect(screen.canPress('Donner son code'), 'her code was given: the old label hid what the tap does').toBe(false);
     await screen.press('Donner un nouveau code');
     const mints = (): number => w.calls.filter((c) => c.path === '/reseller/accounts/access-code').length;
@@ -185,28 +192,37 @@ describe('F-74 — a code already given is never killed in one tap', () => {
 });
 
 describe('CODES-RETIRES-1 — the old codes desk is gone (founder ruling 2026-09-30, « Retire them »)', () => {
-  it('the Revendeuses menu offers no « Anciens codes des ventes », and the console never asks Shop+ for old codes', async () => {
+  it('the Revendeuses desk offers no « Anciens codes des ventes », and the console never asks Shop+ for old codes', async () => {
     const w = wire(livre().routes);
     const screen = await mountEcran(<SOperations zone="revendeuses" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
-    await screen.settle();
+    await bureauRevendeuses(screen);
     await screen.settle();
     expect(screen.shows('Anciens codes des ventes'), JSON.stringify(screen.texts())).toBe(false);
-    expect(screen.canPress('Revendeuses Shop+'), 'the account roster is still the way to give access').toBe(true);
+    expect(screen.canPress('Fati'), 'the account roster is still the way to give access').toBe(true);
     expect(w.calls.filter((c) => c.path.startsWith('/reseller/code')).length, 'no read of the retired codes').toBe(0);
     screen.unmount();
   });
 });
 
 describe('slice 10 verifier — the reseller cards stay true when the roster moves', () => {
-  it('F-74 — armed, then her code is used: the question folds away and can never fire another act', async () => {
+  // BOUTIK-R2 phase 4b: the question lives on her page and closes with it, so
+  // this walk proves a question never survives leaving her page; the fold
+  // while her page STAYS open is walked in rendu-revendeuses-r2.test.tsx.
+  it('F-74 — armed, then her code is used elsewhere: the question closed with her page and can never fire another act', async () => {
     const w = wire(livre({ fatiActiveApresPause: true }).routes);
-    const screen = await vers('Revendeuses Shop+');
+    const screen = await vers({ page: 'Fati' });
     await screen.press('Donner un nouveau code');
     expect(screen.shows("l'ancien ne marchera plus")).toBe(true);
-    // Another act on the tab reads the roster again: Fati is active now.
+    // Another act on another page reads the roster again: Fati is active now.
+    await screen.press('Retour');
+    await pageRevendeuse(screen, 'Awa');
     await screen.press('Couper l\'accès');
+    await screen.press('Oui, couper l\'accès');
+    await screen.press('Retour');
+    await pageRevendeuse(screen, 'Fati');
     expect(screen.shows("l'ancien ne marchera plus"), 'the question belonged to a code that is no longer waiting').toBe(false);
     expect(screen.canPress('Oui, un nouveau code'), 'a confirm left over would cut HER access').toBe(false);
+    expect(screen.canPress('Couper l\'accès'), 'her page now says what her book says: she is in').toBe(true);
     expect(w.calls.filter((c) => c.path === '/reseller/accounts/pause').map((c) => c.body)).toEqual([{ accountId: 'rs-0001' }]);
     expect(w.calls.filter((c) => c.path === '/reseller/accounts/access-code').length).toBe(0);
     screen.unmount();
@@ -214,7 +230,7 @@ describe('slice 10 verifier — the reseller cards stay true when the roster mov
 
   it('F-71 — on a row read only in part, the held count says « au moins » and shows no amount', async () => {
     wire(livre({ awaIncomplete: true }).routes);
-    const screen = await vers('Suivi des revendeuses');
+    const screen = await vers('ventes');
     expect(screen.shows('au moins 1 commission mise de côté'), JSON.stringify(screen.texts())).toBe(true);
     expect(screen.shows('commission mise de côté :'), 'an amount nobody finished reading is never shown as whole').toBe(false);
     screen.unmount();
