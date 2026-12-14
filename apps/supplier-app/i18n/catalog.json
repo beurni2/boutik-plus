@@ -3192,16 +3192,28 @@
     "screenClass": "label"
   },
   {
-    "key": "coursiers.zone",
-    "fr": "Coursiers Séra",
+    "key": "coursiers.onglet_regler",
+    "fr": "À régler",
     "register": "neutral",
-    "screenClass": "general"
+    "screenClass": "label"
   },
   {
-    "key": "coursiers.intro",
-    "fr": "Le code que le coursier tape pour entrer dans Séra.",
+    "key": "coursiers.onglet_courses",
+    "fr": "Courses",
     "register": "neutral",
-    "screenClass": "instruction"
+    "screenClass": "label"
+  },
+  {
+    "key": "coursiers.onglet_coursiers",
+    "fr": "Coursiers",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "coursiers.onglet_restrictions",
+    "fr": "Restrictions",
+    "register": "neutral",
+    "screenClass": "label"
   },
   {
     "key": "coursiers.cle_titre",
@@ -3259,7 +3271,7 @@
   },
   {
     "key": "coursiers.vide_aide",
-    "fr": "Inscrivez le premier ci-dessous.",
+    "fr": "Touchez « Inscrire un coursier ».",
     "register": "neutral",
     "screenClass": "instruction"
   },
@@ -3348,6 +3360,18 @@
     "screenClass": "label"
   },
   {
+    "key": "coursiers.code_retrait_question",
+    "fr": "Retirer son code ? Il ne pourra plus entrer dans Séra.",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "coursiers.code_retrait_oui",
+    "fr": "Oui, retirer le code",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
     "key": "coursiers.inscrire_titre",
     "fr": "Inscrire un coursier",
     "register": "neutral",
@@ -3370,6 +3394,12 @@
     "fr": "Téléphone (alias)",
     "register": "neutral",
     "screenClass": "label"
+  },
+  {
+    "key": "coursiers.champ_tel_aide",
+    "fr": "Pour le reconnaître. Ce n'est pas son code.",
+    "register": "neutral",
+    "screenClass": "instruction"
   },
   {
     "key": "coursiers.inscrire",
@@ -4776,12 +4806,6 @@
     "screenClass": "status"
   },
   {
-    "key": "coursiers.courses_titre",
-    "fr": "Courses sur le tableau Séra",
-    "register": "neutral",
-    "screenClass": "general"
-  },
-  {
     "key": "coursiers.courses_chargement",
     "fr": "Lecture du tableau…",
     "register": "neutral",
@@ -5074,6 +5098,18 @@
     "fr": "Gardées : {ids}. La cliente a payé, ces courses vont jusqu'au bout de leur route.",
     "register": "money",
     "screenClass": "status"
+  },
+  {
+    "key": "coursiers.exclu_quel_coursier",
+    "fr": "Quel coursier ?",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "coursiers.exclu_quel_fournisseur",
+    "fr": "Pour quel fournisseur ?",
+    "register": "neutral",
+    "screenClass": "label"
   },
   {
     "key": "operations.code_couper_effet",
@@ -7288,6 +7324,12 @@
     "fr": "L'accord n'a pas été donné. Réessayez.",
     "register": "neutral",
     "screenClass": "status"
+  },
+  {
+    "key": "fin_service.colis_tenus",
+    "fr": "Colis qu'il garde : {ids}",
+    "register": "neutral",
+    "screenClass": "general"
   },
   {
     "key": "remise.section",

@@ -353,7 +353,12 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
       const seraAbsent = () => fils.filter((p) => p === '/ops/course/coursier-absent').length;
       try {
         const bureau = await mountEcran(createElement(SZoneCoursiers));
-        await attendre(bureau, () => bureau.shows(O) && bureau.canPress('Retirer cette course'), 'the desk read the board');
+        // Phase 3b: the founder's own taps — the « Courses » tab, then the course's row.
+        await attendre(bureau, () => bureau.canPress('Courses'), 'the desk opened');
+        await bureau.press('Courses');
+        await attendre(bureau, () => bureau.canPress(O), 'the desk read the board');
+        await bureau.press(O);
+        await attendre(bureau, () => bureau.canPress('Retirer cette course'), 'the course has its own page');
         await bureau.press('Retirer cette course');
         await bureau.press('Oui, retirer');
         await attendre(bureau, () => bureau.canPress('Reprendre'), 'Séra kept the paid course and the desk offered « Reprendre »');
@@ -375,6 +380,8 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
         bureau.unmount();
 
         const retour = await mountEcran(createElement(SZoneCoursiers));
+        await attendre(retour, () => retour.canPress('Courses'), 'the desk opened');
+        await retour.press('Courses');
         await attendre(retour, () => retour.shows('Aucune course sur le tableau.'), 'the desk read the board again: Séra took the course back, its row is gone');
         await attendre(retour, () => retour.canPress('Réessayer'), 'the order waiting for his book was offered again');
         expect(retour.shows(BOUTON), 'named by its act').toBe(true);
@@ -388,6 +395,8 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
         retour.unmount();
 
         const encore = await mountEcran(createElement(SZoneCoursiers));
+        await attendre(encore, () => encore.canPress('Courses'), 'the desk opened');
+        await encore.press('Courses');
         await attendre(encore, () => encore.shows('Aucune course sur le tableau.'), 'the desk read the board');
         expect(encore.shows(ECHEC), 'nothing waits any more').toBe(false);
         expect(encore.shows(BOUTON)).toBe(false);

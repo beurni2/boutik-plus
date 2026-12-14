@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
-import { P } from '../ui/v2/palette';
-import { role } from '../ui/v2/styles';
 import { t } from '../i18n';
-import { BtnGhost, C07BtnPrimary, Card, Input } from '../v2/components';
+import { Btn, Field, Meta, Notice, Panel, SectionTitle } from '../ui/r2/kit';
+import { R, SP, TY, ty } from '../ui/r2/tokens';
 import { mintCommandId } from '../offline/commandId';
 import { resolveCoursiersService, type CoursierAnswer, type CoursiersServicePort, type NextOwner } from './service';
 import {
@@ -48,11 +47,10 @@ import {
  * screen hoped it would.
  */
 
-const TITRE = role({ f: 'BG', w: 800, s: 17 }, P.ink);
-const CORPS = role({ f: 'IS', w: 400, s: 13 }, P.sub);
-const NOM = role({ f: 'BG', w: 800, s: 15 }, P.ink);
-const PETIT = role({ f: 'IS', w: 400, s: 12 }, P.sub);
-const LIGNE = { marginTop: 14, borderTopWidth: 1, borderTopColor: P.divider, paddingTop: 12, gap: 6 } as const;
+const CORPS = ty(TY.dense, R.ink);
+const NOM = ty(TY.bodyStrong, R.ink);
+/** Two acts side by side, wrapping on a narrow phone. */
+const ACTES = { flexDirection: 'row', flexWrap: 'wrap', gap: SP.x2 } as const;
 
 type Lecture = { readonly kind: 'chargement' } | { readonly kind: 'echec' } | { readonly kind: 'ok'; readonly tableau: TableauLeviers };
 
@@ -64,6 +62,8 @@ export interface Leviers {
   recharger(): void;
   demander(acte: Acte): void;
   annuler(): void;
+  /** Closes an open question that is not on the wire, as leaving its page or tab does. */
+  fermerQuestion(): void;
   saisir(orderId: string, champ: keyof FenetreSaisie, valeur: string): void;
   setRepreneur(v: string): void;
   debloquer(row: CodeBloque): void;
@@ -104,6 +104,12 @@ export function useLeviers(cle: string, onCleRefusee: () => void): Leviers {
   useEffect(() => {
     void recharger();
   }, [recharger]);
+
+  // Stable, so the desk can close an open question when he leaves its page or tab; an act on the wire keeps
+  // its own. What he typed for the next owner is cleared when a new end-of-shift question opens.
+  const fermerQuestion = useCallback((): void => {
+    setUi((prev) => annuler(prev));
+  }, []);
 
   /** ONE call on his word, then the board again. A press while another act is out is answered, not swallowed. */
   const agir = async <T,>(
@@ -150,6 +156,7 @@ export function useLeviers(cle: string, onCleRefusee: () => void): Leviers {
       setRepreneur('');
       setUi((prev) => annuler(prev));
     },
+    fermerQuestion,
     saisir: (orderId, champ, valeur) => setSaisies((prev) => ({ ...prev, [orderId]: { ...(prev[orderId] ?? SAISIE_VIDE), [champ]: valeur } })),
     setRepreneur,
     debloquer: (row) => {
@@ -221,47 +228,49 @@ export function useLeviers(cle: string, onCleRefusee: () => void): Leviers {
 
 /** The pressed button waited: another act was still on the wire. */
 function Attente({ l, acte }: { l: Leviers; acte: Acte }) {
-  return l.ui.attente === acte ? <Text style={PETIT}>{t('coursiers.un_acte')}</Text> : null;
+  return l.ui.attente === acte ? <Meta>{t('coursiers.un_acte')}</Meta> : null;
 }
 
-function Relire({ l }: { l: Leviers }) {
+/**
+ * « À régler » — the live rescue work of the riders desk (pack F-58 to F-60):
+ * Séra's board read once, said once when it did not come, then its two lists,
+ * and one « Relire » for both.
+ */
+export function LeviersCartes({ l }: { l: Leviers }) {
   return (
-    <View style={{ marginTop: 12, alignItems: 'flex-start' }}>
-      <BtnGhost label={t('reprog.relire')} onPress={l.recharger} />
+    <View style={{ gap: SP.x5 }}>
+      {l.lecture.kind === 'chargement' ? <Meta>{t('reprog.chargement')}</Meta> : null}
+      {l.lecture.kind === 'echec' ? (
+        <View style={{ gap: SP.x1 }}>
+          <Notice tone="warning">{t('reprog.echec')}</Notice>
+          <Meta>{t('reprog.echec_aide')}</Meta>
+        </View>
+      ) : null}
+      <CodesBloques l={l} />
+      <PassagesAFixer l={l} />
+      <View style={{ alignSelf: 'flex-start' }}>
+        <Btn kind="secondary" icon="retry" label={t('reprog.relire')} onPress={l.recharger} />
+      </View>
     </View>
   );
 }
 
-/** The two cards of live rescue work, above the roster. */
-export function LeviersCartes({ l }: { l: Leviers }) {
-  return (
-    <>
-      <CodesBloques l={l} />
-      <PassagesAFixer l={l} />
-    </>
-  );
-}
-
+/**
+ * Pack F-58 — each locked code by its kind and its parcels: never the code
+ * itself, which this desk never holds. Its one act unlocks that lock alone,
+ * asked first.
+ */
 function CodesBloques({ l }: { l: Leviers }) {
   const maintenant = new Date();
   return (
-    <Card variant="Llg" style={{ marginTop: 16 }}>
-      <Text style={TITRE}>{t('remise.section')}</Text>
+    <View style={{ gap: SP.x3 }}>
+      <SectionTitle>{t('remise.section')}</SectionTitle>
       {l.ui.faits.map((f, i) =>
         f.kind === 'remise' ? (
-          <Text key={`fait-${i}`} style={[CORPS, { marginTop: 8 }]}>{`${f.orderIds.join(' · ')} — ${t(remiseMots(f.verrou).fait)}`}</Text>
+          <Notice key={`fait-${i}`} tone="success" check>{`${f.orderIds.join(' · ')} — ${t(remiseMots(f.verrou).fait)}`}</Notice>
         ) : null,
       )}
-      {l.lecture.kind === 'chargement' ? <Text style={[CORPS, { marginTop: 8 }]}>{t('reprog.chargement')}</Text> : null}
-      {l.lecture.kind === 'echec' ? (
-        <>
-          <Text style={[CORPS, { marginTop: 8 }]}>{t('reprog.echec')}</Text>
-          <Text style={[PETIT, { marginTop: 4 }]}>{t('reprog.echec_aide')}</Text>
-        </>
-      ) : null}
-      {l.lecture.kind === 'ok' && l.lecture.tableau.bloques.length === 0 ? (
-        <Text style={[CORPS, { marginTop: 8 }]}>{t('remise.vide')}</Text>
-      ) : null}
+      {l.lecture.kind === 'ok' && l.lecture.tableau.bloques.length === 0 ? <Meta>{t('remise.vide')}</Meta> : null}
       {l.lecture.kind === 'ok'
         ? l.lecture.tableau.bloques.map((row) => {
             const cleRow = cleRemise(row);
@@ -270,110 +279,116 @@ function CodesBloques({ l }: { l: Leviers }) {
             const depuis = row.depuis === '' ? '' : phraseDepuis('remise.depuis', row.depuis, maintenant);
             const echec = l.ui.echecs[acte];
             return (
-              <View key={cleRow} style={LIGNE}>
+              <Panel key={cleRow} style={{ gap: SP.x2 }}>
                 <Text style={NOM}>{t(mots.genre)}</Text>
                 <Text style={CORPS}>{t(mots.intro)}</Text>
                 <Text style={CORPS}>{t(mots.avant)}</Text>
                 {row.riderName !== '' ? <Text style={CORPS}>{row.riderName}</Text> : null}
-                <Text style={PETIT}>{row.orderIds.join(' · ')}</Text>
-                {depuis !== '' ? <Text style={PETIT}>{depuis}</Text> : null}
+                <Meta>{row.orderIds.join(' · ')}</Meta>
+                {depuis !== '' ? <Meta>{depuis}</Meta> : null}
                 {l.ui.enVol === acte ? (
-                  <Text style={CORPS}>{t('remise.en_cours')}</Text>
+                  <Meta>{t('remise.en_cours')}</Meta>
                 ) : l.ui.demande === acte ? (
-                  <View style={{ marginTop: 6, gap: 8 }}>
+                  <View style={{ gap: SP.x2 }}>
                     <Text style={CORPS}>{t(mots.question)}</Text>
-                    <Text style={PETIT}>{t('remise.confirmer_aide')}</Text>
-                    <C07BtnPrimary label={t('remise.confirmer')} icon="check" disabled={l.ui.enVol !== null} onPress={() => l.debloquer(row)} />
-                    <BtnGhost label={t('remise.annuler')} onPress={l.annuler} />
+                    <Meta>{t('remise.confirmer_aide')}</Meta>
+                    <View style={ACTES}>
+                      <Btn label={t('remise.confirmer')} icon="check" disabled={l.ui.enVol !== null} onPress={() => l.debloquer(row)} />
+                      <Btn kind="quiet" label={t('remise.annuler')} onPress={l.annuler} />
+                    </View>
                   </View>
                 ) : (
-                  <View style={{ marginTop: 6, gap: 6 }}>
-                    <BtnGhost label={t(mots.debloquer)} onPress={() => l.demander(acte)} />
+                  <View style={{ gap: SP.x2 }}>
+                    <View style={{ alignSelf: 'flex-start' }}>
+                      <Btn kind="secondary" label={t(mots.debloquer)} onPress={() => l.demander(acte)} />
+                    </View>
                     {echec !== undefined ? (
                       <>
                         <Text style={CORPS}>{t(echec)}</Text>
-                        <Text style={PETIT}>{t('remise.refus_aide')}</Text>
+                        <Meta>{t('remise.refus_aide')}</Meta>
                       </>
                     ) : null}
                     <Attente l={l} acte={acte} />
                   </View>
                 )}
-              </View>
+              </Panel>
             );
           })
         : null}
       {l.lecture.kind === 'ok' && l.lecture.tableau.partiel ? (
-        <>
-          <Text style={[CORPS, { marginTop: 10 }]}>{t('remise.partiel')}</Text>
-          <Text style={[PETIT, { marginTop: 4 }]}>{t('remise.partiel_aide')}</Text>
-        </>
+        <View style={{ gap: SP.x1 }}>
+          <Notice tone="info">{t('remise.partiel')}</Notice>
+          <Meta>{t('remise.partiel_aide')}</Meta>
+        </View>
       ) : null}
-      <Relire l={l} />
-    </Card>
+    </View>
   );
 }
 
-/** « Renvoyer au vendeur » on a row of either list, its question under it when he asked. */
+/** « Renvoyer au vendeur » on a row of either list (pack F-60), its question under it when he asked. */
 function LevierRenvoi({ l, orderId }: { l: Leviers; orderId: string }) {
   const acte: Acte = `renvoi:${orderId}`;
   const echec = l.ui.echecs[acte];
-  if (l.ui.enVol === acte) return <Text style={CORPS}>{t('reprog.en_cours')}</Text>;
+  if (l.ui.enVol === acte) return <Meta>{t('reprog.en_cours')}</Meta>;
   if (l.ui.demande === acte) {
     return (
-      <View style={{ marginTop: 6, gap: 8 }}>
-        <Text style={CORPS}>{t('reprog.renvoi_titre')}</Text>
-        <Text style={PETIT}>{orderId}</Text>
+      <View style={{ gap: SP.x2 }}>
+        <Text style={NOM}>{t('reprog.renvoi_titre')}</Text>
+        <Meta>{orderId}</Meta>
         {/* The money sentence is what the decision means, read before every act. */}
         <Text style={CORPS}>{t('reprog.renvoi_confirm')}</Text>
-        <C07BtnPrimary label={t('reprog.renvoi_confirmer')} icon="check" disabled={l.ui.enVol !== null} onPress={() => l.renvoyer(orderId)} />
-        <BtnGhost label={t('coursiers.course_annuler')} onPress={l.annuler} />
+        <View style={ACTES}>
+          <Btn label={t('reprog.renvoi_confirmer')} icon="check" disabled={l.ui.enVol !== null} onPress={() => l.renvoyer(orderId)} />
+          <Btn kind="quiet" label={t('coursiers.course_annuler')} onPress={l.annuler} />
+        </View>
       </View>
     );
   }
   return (
-    <View style={{ marginTop: 6, gap: 6 }}>
-      <BtnGhost label={t('reprog.renvoyer')} onPress={() => l.demander(acte)} />
+    <View style={{ gap: SP.x2 }}>
+      <View style={{ alignSelf: 'flex-start' }}>
+        <Btn kind="secondary" label={t('reprog.renvoyer')} onPress={() => l.demander(acte)} />
+      </View>
       {echec !== undefined ? <Text style={CORPS}>{t(echec)}</Text> : null}
       <Attente l={l} acte={acte} />
     </View>
   );
 }
 
+/**
+ * Pack F-59 — a course whose next passage is his to fix: the day and the two
+ * hours, in Ouagadougou time, checked here before anything is sent; nothing is
+ * said fixed until Séra says so. Courses already on their second passage are
+ * listed under them, with only the way home left.
+ */
 function PassagesAFixer({ l }: { l: Leviers }) {
   const maintenant = new Date();
   const tableau = l.lecture.kind === 'ok' ? l.lecture.tableau : null;
   const vide = tableau !== null && tableau.aFixer.length === 0 && tableau.deuxiemes.length === 0;
   return (
-    <Card variant="Llg" style={{ marginTop: 16 }}>
-      <Text style={TITRE}>{t('reprog.section')}</Text>
+    <View style={{ gap: SP.x3 }}>
+      <SectionTitle>{t('reprog.section')}</SectionTitle>
       {l.ui.faits.map((f, i) => {
         if (f.kind === 'fixer') {
-          return <Text key={`fait-${i}`} style={[CORPS, { marginTop: 8 }]}>{`${f.orderId} — ${phraseFenetre(f.fenetre)} ${t('reprog.fait_aide')}`}</Text>;
+          return <Notice key={`fait-${i}`} tone="success" check>{`${f.orderId} — ${phraseFenetre(f.fenetre)} ${t('reprog.fait_aide')}`}</Notice>;
         }
         if (f.kind !== 'renvoi') return null;
         return (
-          <View key={`fait-${i}`} style={{ marginTop: 8, gap: 4 }}>
-            <Text style={CORPS}>{`${f.orderId} — ${t(f.colis === null ? 'reprog.renvoi_fait' : 'reprog.renvoi_fait_colis')}`}</Text>
+          <View key={`fait-${i}`} style={{ gap: SP.x1 }}>
+            <Notice tone="success" check>{`${f.orderId} — ${t(f.colis === null ? 'reprog.renvoi_fait' : 'reprog.renvoi_fait_colis')}`}</Notice>
             {(f.colis === null ? [] : renvoiArticles(f.colis)).map((a) => (
-              <Text key={`${a.orderId}-${a.key}`} style={PETIT}>{`${a.orderId} — ${t(a.key)}`}</Text>
+              <Meta key={`${a.orderId}-${a.key}`}>{`${a.orderId} — ${t(a.key)}`}</Meta>
             ))}
           </View>
         );
       })}
-      {l.lecture.kind === 'chargement' ? <Text style={[CORPS, { marginTop: 8 }]}>{t('reprog.chargement')}</Text> : null}
-      {l.lecture.kind === 'echec' ? (
-        <>
-          <Text style={[CORPS, { marginTop: 8 }]}>{t('reprog.echec')}</Text>
-          <Text style={[PETIT, { marginTop: 4 }]}>{t('reprog.echec_aide')}</Text>
-        </>
-      ) : null}
       {vide ? (
-        <>
-          <Text style={[CORPS, { marginTop: 8 }]}>{t('reprog.vide')}</Text>
-          <Text style={[PETIT, { marginTop: 4 }]}>{t('reprog.vide_aide')}</Text>
-        </>
+        <View style={{ gap: SP.x1 }}>
+          <Meta>{t('reprog.vide')}</Meta>
+          <Meta>{t('reprog.vide_aide')}</Meta>
+        </View>
       ) : null}
-      {tableau !== null && !vide ? <Text style={[CORPS, { marginTop: 8 }]}>{t('reprog.intro')}</Text> : null}
+      {tableau !== null && !vide ? <Text style={CORPS}>{t('reprog.intro')}</Text> : null}
       {(tableau?.aFixer ?? []).map((course) => {
         const acte: Acte = `fixer:${course.orderId}`;
         const etat = course.riderName === undefined
@@ -382,34 +397,38 @@ function PassagesAFixer({ l }: { l: Leviers }) {
         if (course.retourSeul === true) {
           // Part of the package already rides home: home is the only road left.
           return (
-            <View key={course.orderId} style={LIGNE}>
+            <Panel key={course.orderId} style={{ gap: SP.x2 }}>
               <Text style={NOM}>{course.orderId}</Text>
               <Text style={CORPS}>{etat}</Text>
               <Text style={CORPS}>{t('reprog.colis_retour_seul')}</Text>
               <LevierRenvoi l={l} orderId={course.orderId} />
-            </View>
+            </Panel>
           );
         }
         const depuis = phraseDepuis('reprog.depuis', course.recordedAt, maintenant);
         const saisie = l.saisies[course.orderId] ?? SAISIE_VIDE;
         const echec = l.ui.echecs[acte];
         return (
-          <View key={course.orderId} style={LIGNE}>
-            <Text style={NOM}>{course.orderId}</Text>
-            <Text style={CORPS}>{etat}</Text>
-            {depuis !== '' ? <Text style={PETIT}>{depuis}</Text> : null}
-            <Input label={t('reprog.jour')} value={saisie.jour} onChangeText={(v) => l.saisir(course.orderId, 'jour', v)} />
-            <Input label={t('reprog.debut')} value={saisie.debut} onChangeText={(v) => l.saisir(course.orderId, 'debut', v)} />
-            <Input label={t('reprog.fin')} value={saisie.fin} onChangeText={(v) => l.saisir(course.orderId, 'fin', v)} />
-            <Text style={PETIT}>{t('reprog.heures_ouaga')}</Text>
+          <Panel key={course.orderId} style={{ gap: SP.x3 }}>
+            <View style={{ gap: SP.x1 }}>
+              <Text style={NOM}>{course.orderId}</Text>
+              <Text style={CORPS}>{etat}</Text>
+              {depuis !== '' ? <Meta>{depuis}</Meta> : null}
+            </View>
+            <Field label={t('reprog.jour')} value={saisie.jour} onChangeText={(v) => l.saisir(course.orderId, 'jour', v)} />
+            <Field label={t('reprog.debut')} value={saisie.debut} onChangeText={(v) => l.saisir(course.orderId, 'debut', v)} />
+            <Field label={t('reprog.fin')} value={saisie.fin} onChangeText={(v) => l.saisir(course.orderId, 'fin', v)} />
+            <Meta>{t('reprog.heures_ouaga')}</Meta>
             {l.ui.enVol === acte ? (
-              <Text style={CORPS}>{t('reprog.en_cours')}</Text>
+              <Meta>{t('reprog.en_cours')}</Meta>
             ) : (
-              <C07BtnPrimary label={t('reprog.fixer')} icon="check" disabled={l.ui.enVol !== null} onPress={() => l.fixer(course.orderId)} />
+              <View style={{ alignSelf: 'flex-start' }}>
+                <Btn label={t('reprog.fixer')} icon="check" disabled={l.ui.enVol !== null} onPress={() => l.fixer(course.orderId)} />
+              </View>
             )}
             {echec !== undefined ? <Text style={CORPS}>{t(echec)}</Text> : null}
             <LevierRenvoi l={l} orderId={course.orderId} />
-          </View>
+          </Panel>
         );
       })}
       {(tableau?.deuxiemes ?? []).map((course) => {
@@ -417,23 +436,23 @@ function PassagesAFixer({ l }: { l: Leviers }) {
           ? t('reprog.deuxieme_etat')
           : `${t('reprog.deuxieme_etat')} · ${t('reprog.colis_avec')} ${course.riderName}`;
         return (
-          <View key={course.orderId} style={LIGNE}>
+          <Panel key={course.orderId} style={{ gap: SP.x2 }}>
             <Text style={NOM}>{course.orderId}</Text>
             <Text style={CORPS}>{etat}</Text>
-            <Text style={PETIT}>{course.fenetre === null ? t('reprog.deuxieme_sans_fenetre') : phraseFenetre(course.fenetre)}</Text>
+            <Meta>{course.fenetre === null ? t('reprog.deuxieme_sans_fenetre') : phraseFenetre(course.fenetre)}</Meta>
             <LevierRenvoi l={l} orderId={course.orderId} />
-          </View>
+          </Panel>
         );
       })}
-      <Relire l={l} />
-    </Card>
+    </View>
   );
 }
 
 /**
- * On a rider's card, and only when Séra places a parcel with him and has no
- * shift end allowed yet: let him end his shift with it, naming where it goes
- * next. The question stays open on the wire and after a refusal.
+ * On a rider's page, and only when Séra places a parcel with him and has no
+ * shift end allowed yet (pack F-61): the parcels he holds, then let him end his
+ * shift with them, naming where they go next — Séra checks that next owner.
+ * The question stays open on the wire and after a refusal.
  */
 export function FinDeService({ l, riderId }: { l: Leviers; riderId: string }) {
   const acte: Acte = `fin:${riderId}`;
@@ -446,25 +465,28 @@ export function FinDeService({ l, riderId }: { l: Leviers; riderId: string }) {
   } else if (garde !== undefined && garde.packageIds.length > 0) {
     levier =
       l.ui.demande === acte ? (
-        <View style={{ gap: 8 }}>
-          <Text style={CORPS}>{t('fin_service.question')}</Text>
-          <Text style={PETIT}>{t('fin_service.aide')}</Text>
+        <View style={{ gap: SP.x3 }}>
+          <Text style={NOM}>{t('fin_service.question')}</Text>
+          <Meta>{t('fin_service.colis_tenus').replace('{ids}', garde.packageIds.join(' · '))}</Meta>
+          <Meta>{t('fin_service.aide')}</Meta>
           {l.ui.enVol === acte ? (
-            <Text style={CORPS}>{t('reprog.en_cours')}</Text>
+            <Meta>{t('reprog.en_cours')}</Meta>
           ) : (
             <>
-              <BtnGhost label={t('fin_service.base')} onPress={() => l.autoriserFin(riderId, 'base', garde.packageIds)} />
-              <Input label={t('fin_service.coursier_qui')} value={l.repreneur} onChangeText={l.setRepreneur} />
-              <BtnGhost label={t('fin_service.autre_coursier')} onPress={() => l.autoriserFin(riderId, 'autre', garde.packageIds)} />
-              <BtnGhost label={t('fin_service.annuler')} onPress={l.annuler} />
+              <Btn kind="secondary" label={t('fin_service.base')} onPress={() => l.autoriserFin(riderId, 'base', garde.packageIds)} />
+              <Field label={t('fin_service.coursier_qui')} value={l.repreneur} onChangeText={l.setRepreneur} />
+              <Btn kind="secondary" label={t('fin_service.autre_coursier')} onPress={() => l.autoriserFin(riderId, 'autre', garde.packageIds)} />
+              <Btn kind="quiet" label={t('fin_service.annuler')} onPress={l.annuler} />
             </>
           )}
           {echec !== undefined ? <Text style={CORPS}>{t(echec)}</Text> : null}
           <Attente l={l} acte={acte} />
         </View>
       ) : (
-        <View style={{ gap: 6 }}>
-          <BtnGhost label={t('fin_service.autoriser')} onPress={() => l.demander(acte)} />
+        <View style={{ gap: SP.x2 }}>
+          <View style={{ alignSelf: 'flex-start' }}>
+            <Btn kind="secondary" label={t('fin_service.autoriser')} onPress={() => l.demander(acte)} />
+          </View>
           {echec !== undefined ? <Text style={CORPS}>{t(echec)}</Text> : null}
           <Attente l={l} acte={acte} />
         </View>
@@ -472,9 +494,9 @@ export function FinDeService({ l, riderId }: { l: Leviers; riderId: string }) {
   }
   if (!fait && levier === null) return null;
   return (
-    <View style={{ marginTop: 10, gap: 6 }}>
-      {fait ? <Text style={CORPS}>{t('fin_service.fait')}</Text> : null}
+    <Panel style={{ gap: SP.x2 }}>
+      {fait ? <Notice tone="success" check>{t('fin_service.fait')}</Notice> : null}
       {levier}
-    </View>
+    </Panel>
   );
 }

@@ -2,6 +2,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route } from './rendu';
 import { SZoneCoursiers } from '../src/coursiers/zone';
+import { pageCoursier } from './livraisons-nav';
 
 /**
  * ═══ RENDU-RÉEL — RETIRER UN COURSIER, DRIVEN ═══
@@ -98,6 +99,7 @@ describe('RETIRER-COURSIER — the founder removes a rider from the desk', () =>
     const w = wire(roster([RIDER]));
     const screen = await mountEcran(<SZoneCoursiers />);
     await screen.settle();
+    await pageCoursier(screen, 'Boss');
 
     expect(screen.shows('Boss'), 'the roster did not render').toBe(true);
     expect(screen.canPress('Retirer ce coursier'), 'the removal control must be present AND pressable').toBe(true);
@@ -133,6 +135,7 @@ describe('RETIRER-COURSIER — the founder removes a rider from the desk', () =>
     ]);
     const screen = await mountEcran(<SZoneCoursiers />);
     await screen.settle();
+    await pageCoursier(screen, 'Boss');
 
     await screen.press('Retirer ce coursier');
     // The custody question is on screen BEFORE the destructive tap — Séra's
@@ -171,6 +174,7 @@ describe('RETIRER-COURSIER — the founder removes a rider from the desk', () =>
     const porte = retenir('/ops/riders/remove');
     const screen = await mountEcran(<SZoneCoursiers />);
     await screen.settle();
+    await pageCoursier(screen, 'Boss');
 
     await screen.press('Retirer ce coursier');
     await screen.press('Oui, le retirer');
@@ -202,6 +206,7 @@ describe('RETIRER-COURSIER — the founder removes a rider from the desk', () =>
     ]);
     const screen = await mountEcran(<SZoneCoursiers />);
     await screen.settle();
+    await pageCoursier(screen, 'Boss');
 
     await screen.press('Retirer ce coursier');
     await screen.press('Oui, le retirer');
@@ -233,6 +238,7 @@ describe('RETIRER-COURSIER — the founder removes a rider from the desk', () =>
     ]);
     const screen = await mountEcran(<SZoneCoursiers />);
     await screen.settle();
+    await pageCoursier(screen, 'Boss');
 
     await screen.press('Retirer ce coursier');
     await screen.press('Oui, le retirer');

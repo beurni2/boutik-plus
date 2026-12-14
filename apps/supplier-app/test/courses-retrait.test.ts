@@ -113,8 +113,7 @@ describe('the control on screen — the proven grammar, and the danger said wher
     // AUDIT-B+2 F-65: the sentence says what Séra DOES (the course leaves the
     // rider's app; he keeps the parcel) — never « reprenez la course », an act
     // this console does not have. Driven in `rendu-courses-tableau`.
-    expect(zone).toContain("{c.confiee ? (");
-    expect(zone).toContain("t('coursiers.course_garde')");
+    expect(zone).toContain(`{c.confiee ? <Notice tone="warning">{t('coursiers.course_garde')}</Notice> : null}`);
     const catalog = JSON.parse(read('i18n/catalog.json')) as { key: string; fr: string }[];
     const avert = catalog.find((e) => e.key === 'coursiers.course_garde');
     expect(avert?.fr).toContain('il ne pourra plus le livrer');
@@ -131,7 +130,7 @@ describe('the control on screen — the proven grammar, and the danger said wher
     const catalog = JSON.parse(read('i18n/catalog.json')) as { key: string }[];
     const keys = new Set(catalog.map((e) => e.key));
     for (const k of [
-      'coursiers.courses_titre', 'coursiers.courses_chargement', 'coursiers.courses_echec',
+      'coursiers.onglet_courses', 'coursiers.courses_chargement', 'coursiers.courses_echec',
       'coursiers.courses_vide', 'coursiers.course_confiee', 'coursiers.course_attente',
       'coursiers.course_retirer', 'coursiers.course_question', 'coursiers.course_oui',
       'coursiers.course_encours', 'coursiers.course_echec', 'coursiers.courses_balayage',
@@ -143,11 +142,16 @@ describe('the control on screen — the proven grammar, and the danger said wher
   });
 
   it('the destructive act is never a primary button on this desk', () => {
-    const primaires = zone.match(/<C07BtnPrimary[\s\S]{0,220}?\/>/g) ?? [];
-    for (const bloc of primaires) {
-      expect(bloc).not.toContain('coursiers.course_retirer');
-      expect(bloc).not.toContain('coursiers.course_oui');
-      expect(bloc).not.toContain('coursiers.courses_balayage');
-    }
+    // BOUTIK-R2 phase 3b: the kit's button is primary unless it says
+    // otherwise. Each button that carries a removal names its kind: the first
+    // tap whispers, the second is the deliberate red one.
+    const boutons = zone.split('<Btn').slice(1).map((b) => b.slice(0, b.indexOf('onPress')));
+    const genre = (cle: string): string[] =>
+      boutons.filter((b) => b.includes(`'${cle}'`)).map((b) => /kind="(\w+)"/.exec(b)?.[1] ?? 'primary');
+    expect(genre('coursiers.course_oui')).toEqual(['danger']);
+    expect(genre('coursiers.courses_balayage_oui')).toEqual(['danger']);
+    expect(genre('coursiers.courses_balayage')).toEqual(['quiet']);
+    // The first tap names one course or the whole bag; it is one button.
+    expect(genre('coursiers.course_retirer')).toEqual(['secondary']);
   });
 });

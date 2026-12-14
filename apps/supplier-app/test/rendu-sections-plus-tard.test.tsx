@@ -186,9 +186,10 @@ describe('the riders desk: « Ne porte jamais pour ce fournisseur » loads when 
     await screen.settle();
 
     vi.doMock(EXCLUSIONS, PANNE);
-    await screen.press(EXCLU_TITRE);
+    await screen.press('Restrictions'); // BOUTIK-R2 phase 3b: its own tab
     await attendre(screen, () => !screen.shows('Un instant…'), 'the section\'s load to end');
     expect(screen.shows(ECHEC), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(EXCLU_TITRE), 'the tab names its section over the failure').toBe(true);
     expect(screen.shows(LISTE_ARRIVEE), 'a load that failed said as a list that did not come').toBe(false);
     expect(lectures.exclusions, 'Séra was asked with no section to show it').toBe(0);
     expect(screen.canPress(REESSAYER), 'no way to try the load again').toBe(true);

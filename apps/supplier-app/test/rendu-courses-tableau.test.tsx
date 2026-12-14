@@ -1,6 +1,7 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route } from './rendu';
+import { ongletCourses, pageCourse } from './livraisons-nav';
 import { SZoneCoursiers } from '../src/coursiers/zone';
 
 /**
@@ -139,6 +140,7 @@ describe('F-65 — one custody sentence, true to what Séra does, before every r
     const w = wire(routes);
     const screen = await mountEcran(<SZoneCoursiers />);
     await screen.settle();
+    await pageCourse(screen, 'ord-porte');
 
     expect(screen.shows('ord-porte')).toBe(true);
     await screen.press('Retirer cette course');
@@ -162,6 +164,7 @@ describe('F-65 — one custody sentence, true to what Séra does, before every r
     wire(routes);
     const screen = await mountEcran(<SZoneCoursiers />);
     await screen.settle();
+    await pageCourse(screen, 'ord-attente');
     await screen.press('Retirer cette course');
     expect(screen.shows(GARDE)).toBe(false);
     screen.unmount();
@@ -175,6 +178,7 @@ describe('F-65 — one custody sentence, true to what Séra does, before every r
     const w = wire(routes);
     const screen = await mountEcran(<SZoneCoursiers />);
     await screen.settle();
+    await ongletCourses(screen);
 
     await screen.press("Retirer les courses d'essai");
     expect(screen.shows('Retirer les 2 courses du tableau ?')).toBe(true);
@@ -194,6 +198,7 @@ describe('F-65 — one custody sentence, true to what Séra does, before every r
     wire(routes);
     const screen = await mountEcran(<SZoneCoursiers />);
     await screen.settle();
+    await ongletCourses(screen);
     await screen.press("Retirer les courses d'essai");
     expect(screen.shows('déjà confiée')).toBe(false);
     expect(screen.shows(GARDE)).toBe(false);
@@ -211,6 +216,7 @@ describe('F-64 — the desk follows Séra’s package rules (COLIS-2)', () => {
     const w = wire(routes);
     const screen = await mountEcran(<SZoneCoursiers />);
     await screen.settle();
+    await pageCourse(screen, 'ord-c-a');
 
     expect(screen.canPress('Retirer cette course'), 'one article of a carried bag can never leave alone — no lever may offer it').toBe(false);
     await screen.press('Retirer tout le colis');
@@ -235,6 +241,7 @@ describe('F-64 — the desk follows Séra’s package rules (COLIS-2)', () => {
     const w = wire(routes);
     const screen = await mountEcran(<SZoneCoursiers />);
     await screen.settle();
+    await pageCourse(screen, 'ord-c-a');
 
     await screen.press('Retirer cette course');
     expect(screen.shows('Cette course porte un colis de 3 articles.')).toBe(true);
@@ -260,6 +267,7 @@ describe('F-64 — the desk follows Séra’s package rules (COLIS-2)', () => {
     const w = wire([avant, ...tenu.routes]);
     const screen = await mountEcran(<SZoneCoursiers />);
     await screen.settle();
+    await pageCourse(screen, 'ord-c-a');
 
     await screen.press('Retirer cette course');
     await screen.press('Oui, retirer');
@@ -279,6 +287,7 @@ describe('F-64 — the desk follows Séra’s package rules (COLIS-2)', () => {
     const w = wire(routes);
     const screen = await mountEcran(<SZoneCoursiers />);
     await screen.settle();
+    await ongletCourses(screen);
 
     await screen.press("Retirer les courses d'essai");
     await screen.press('Oui, tout retirer');
@@ -295,9 +304,12 @@ describe('slice 10 verifier — the desk says the cost, and what a waiting packa
     wire(routes);
     const screen = await mountEcran(<SZoneCoursiers />);
     await screen.settle();
+    await pageCourse(screen, 'ord-attente');
     await screen.press('Retirer cette course');
     expect(screen.shows('ne pourra plus être confiée à un coursier')).toBe(true);
     await screen.press('Annuler');
+    // The sweep is under the list, one step back from the course's page.
+    await screen.press('Retour');
     await screen.press("Retirer les courses d'essai");
     expect(screen.shows('ne pourront plus être confiées à un coursier')).toBe(true);
     expect(screen.shows('Vos commandes et vos produits ne bougent pas'), 'the orders DO change').toBe(false);
@@ -309,6 +321,7 @@ describe('slice 10 verifier — the desk says the cost, and what a waiting packa
     wire(routes);
     const screen = await mountEcran(<SZoneCoursiers />);
     await screen.settle();
+    await ongletCourses(screen);
     await screen.press("Retirer les courses d'essai");
     expect(screen.shows('reviennent dans « Prêt à livrer »')).toBe(true);
     screen.unmount();

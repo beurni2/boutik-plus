@@ -24,7 +24,11 @@ import { describe, expect, it } from 'vitest';
  *     page, its photo-adding page and the clip on both surfaces;
  *   · phase 3a (Commandes): the list with its stage tabs and rows, each
  *     order's page and every part it holds (hand to Séra, report a parcel,
- *     send back to Séra, the meeting-point map).
+ *     send back to Séra, the meeting-point map);
+ *   · phase 3b (Livraisons): the riders desk with its four tabs, each course's
+ *     and each rider's page, the rescue levers, the restrictions and « le
+ *     coursier ne revient pas » (shared with the Commandes order page).
+ *     No old part lost its last user in this phase, so no old check retires.
  *
  * Bound: it says which tokens a file draws with. It does not say the page
  * looks right — that is his eyes on a real phone.
@@ -53,6 +57,10 @@ export const PARTIES_R2: readonly string[] = [
   'src/commandes/signaler.tsx',
   'src/commandes/renvoyer-sera.tsx',
   'src/commandes/carte-pin.tsx',
+  'src/coursiers/zone.tsx',
+  'src/coursiers/leviers.tsx',
+  'src/coursiers/exclusions.tsx',
+  'src/coursiers/coursier-absent.tsx',
 ];
 
 /** The old look's style modules: a moved part imports none of them. */
