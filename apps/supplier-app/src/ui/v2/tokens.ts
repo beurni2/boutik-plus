@@ -12,7 +12,6 @@ export const T = {
   DisplayMoney: { f: 'BG', w: 800, s: 38, lsEm: -0.02 },
   CelebAmount: { f: 'BG', w: 800, s: 34, lsEm: -0.02 },
   ChallengeCode: { f: 'BG', w: 800, s: 34, lsEm: 0.14 },
-  PageTitle: { f: 'BG', w: 800, s: 28, lsEm: -0.02 }, // Accueil greeting: lh 1.1 at site
   StepTitle: { f: 'BG', w: 800, s: 26, lsEm: -0.02 },
   StatValue: { f: 'BG', w: 800, s: 24, lsEm: -0.01 },
   SheetTitle: { f: 'BG', w: 800, s: 20, lsEm: -0.01 },

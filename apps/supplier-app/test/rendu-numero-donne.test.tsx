@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route } from './rendu';
+import { pageAjout, pageFournisseur, retourListe } from './fournisseurs-nav';
 import { SOperations } from '../src/operations/screen';
 import { SCommandesReel } from '../src/commandes/screen';
 
@@ -29,7 +30,7 @@ const OPS = 'cle-ops-donne';
 const OPS_SLOT = 'boutik.operateur.cle';
 const CHAMP = 'Nom du fournisseur';
 const AIDE = 'Ce nom reste ici, pour vous. Boutik+ lui donne un numéro, comme F-0013.';
-const CREER = 'Créer le code';
+const CREER = 'Créer cet accès fournisseur';
 const ECHEC = "La création n'est pas passée. Réessayez.";
 const REFUS_NUMERO = 'Ce numéro ne convient pas';
 const AVIS_INCONNU = 'Aucune commande ne porte ce numéro';
@@ -109,11 +110,12 @@ afterEach(() => {
   delete (globalThis as { fetch?: unknown }).fetch;
 });
 
-describe('« Créer le code » — he types the name, Boutik+ gives the number', () => {
+describe('« Créer cet accès fournisseur » — he types the name, Boutik+ gives the number', () => {
   it('the field asks for the name and says Boutik+ gives the number; the name goes out alone; the card names F-0013; his list reads « F-0013 · Awa Ouédraogo »', async () => {
     const { routes } = livre([]);
     const w = wire(routes);
     const screen = await monter();
+    await pageAjout(screen);
     expect(screen.shows(AIDE), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     await screen.type('Awa Ouédraogo', CHAMP);
     await screen.press(CREER);
@@ -126,14 +128,18 @@ describe('« Créer le code » — he types the name, Boutik+ gives the number',
     expect(screen.shows('F-0013'), 'the card does not name the number he was given').toBe(true);
     await screen.press("C'est noté");
     await screen.settle();
-    expect(screen.texts(), `on screen: ${JSON.stringify(screen.texts())}`).toContain('F-0013 · Awa Ouédraogo');
-    expect(screen.canPress(CREER), 'the way on is still there').toBe(true);
+    // Admitted: her own page, under her name and the number the book gave.
+    expect(screen.texts(), `on screen: ${JSON.stringify(screen.texts())}`).toEqual(expect.arrayContaining(['Awa Ouédraogo', 'F-0013']));
+    await retourListe(screen);
+    expect(screen.texts(), `on screen: ${JSON.stringify(screen.texts())}`).toEqual(expect.arrayContaining(['Awa Ouédraogo', 'F-0013']));
+    expect(screen.canPress('Ajouter un fournisseur'), 'the way on is still there').toBe(true);
     screen.unmount();
   });
 
-  it('a lost answer says so, and « Créer le code » presses again', async () => {
+  it('a lost answer says so, and « Créer cet accès fournisseur » presses again', async () => {
     const w = wire([(path) => (path === '/fulfillment/supplier-code' ? { status: 503, json: { ok: false } } : null), ...livre([]).routes]);
     const screen = await monter();
+    await pageAjout(screen);
     await screen.type('Issa Kaboré', CHAMP);
     await screen.press(CREER);
     await screen.settle();
@@ -149,8 +155,12 @@ describe('his list of suppliers', () => {
     const { routes } = livre([{ supplierId: 'F-0013', name: 'Awa Ouédraogo' }]);
     const w = wire(routes);
     const screen = await monter();
-    expect(screen.texts(), `on screen: ${JSON.stringify(screen.texts())}`).toContain('F-0013 · Awa Ouédraogo');
+    expect(screen.texts(), `on screen: ${JSON.stringify(screen.texts())}`).toEqual(expect.arrayContaining(['Awa Ouédraogo', 'F-0013']));
+    await pageFournisseur(screen, 'Awa Ouédraogo');
     await screen.press('Changer son code');
+    // Phase 4a — a new code kills hers: it asks once, and nothing leaves before « Oui ».
+    expect(envois(w), 'the first tap only asks').toHaveLength(0);
+    await screen.press('Oui, un nouveau code');
     await screen.settle();
     expect(envois(w)).toHaveLength(1);
     expect(envois(w)[0]!.body).toEqual({ supplierId: 'F-0013' });
@@ -162,6 +172,7 @@ describe('his list of suppliers', () => {
     const { routes } = livre([{ supplierId: 'F-0012', name: 'Mariam Sawadogo', revokedAt: '2026-11-20T08:00:00.000Z' }]);
     const w = wire(routes);
     const screen = await monter();
+    await pageFournisseur(screen, 'Mariam Sawadogo');
     await screen.press('Redonner un code');
     await screen.settle();
     expect(envois(w)[0]?.body).toEqual({ supplierId: 'F-0012' });
@@ -175,6 +186,7 @@ describe('his list of suppliers', () => {
     const screen = await monter();
     expect(screen.texts(), `on screen: ${JSON.stringify(screen.texts())}`).toContain('supplier-aicha-002');
     expect(screen.shows('supplier-aicha-002 ·')).toBe(false);
+    expect(screen.texts().filter((x) => x === 'supplier-aicha-002'), 'said once, not as a name and again under it').toHaveLength(1);
     screen.unmount();
   });
 });

@@ -2,6 +2,7 @@ import React from 'react';
 import { act } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route, type Screen } from './rendu';
+import { pageFournisseur } from './fournisseurs-nav';
 import { SOperations } from '../src/operations/screen';
 
 /**
@@ -88,6 +89,7 @@ describe('« Supprimer définitivement » — the photographs not yet destroyed 
     };
 
     const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    await pageFournisseur(screen, COUPE);
     await screen.press('Supprimer définitivement');
     await screen.press('Oui, tout effacer');
     await attendre(screen, () => revocations === 2, 'the second photograph reaching the media door');
@@ -123,6 +125,7 @@ describe('« Supprimer définitivement » — the photographs not yet destroyed 
     const appareil = storage({ [OPS_SLOT]: OPS, [PHOTOS_SLOT]: PHOTOS });
     const fil = wire([effacer, porteRevoke, ...autourBoard]);
     const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    await pageFournisseur(screen, COUPE);
     await screen.press('Supprimer définitivement');
     await screen.press('Oui, tout effacer');
     await screen.settle();

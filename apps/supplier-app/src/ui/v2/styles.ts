@@ -50,8 +50,7 @@ export const S05L = {
 /** S17 ready-sheet photo button — C08 with inline `border-radius:14px`. */
 export const S17L = { photoBtn: { borderRadius: 14 } } as const;
 
-// ── C04 PageTitle · C05 Overline ─────────────────────────────────────────────
-export const C04 = { title: role(T.PageTitle, P.ink) } as const;
+// ── C05 Overline ─────────────────────────────────────────────────────────────
 export const C05 = {
   screen: role(T.Overline, P.sub), // 11px, screen level
   card: { ...role(T.Overline, P.sub), fontSize: 10.5, letterSpacing: 10.5 * 0.1 }, // intra-carte

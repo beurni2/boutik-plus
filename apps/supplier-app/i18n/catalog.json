@@ -1644,18 +1644,6 @@
     "screenClass": "label"
   },
   {
-    "key": "operations.codes_titre",
-    "fr": "Codes fournisseurs",
-    "register": "neutral",
-    "screenClass": "label"
-  },
-  {
-    "key": "operations.codes_sens",
-    "fr": "Un code par fournisseur. « Changer son code » remplace l'ancien tout de suite.",
-    "register": "money",
-    "screenClass": "general"
-  },
-  {
     "key": "operations.codes_chargement",
     "fr": "Lecture des codes…",
     "register": "neutral",
@@ -1669,7 +1657,7 @@
   },
   {
     "key": "operations.codes_vide",
-    "fr": "Aucun code pour l'instant. Créez le premier ci-dessous.",
+    "fr": "Aucun fournisseur pour l'instant. Ajoutez le premier.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -1728,10 +1716,82 @@
     "screenClass": "general"
   },
   {
-    "key": "operations.code_creer",
-    "fr": "Créer le code",
+    "key": "fournisseurs.ajouter",
+    "fr": "Ajouter un fournisseur",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseurs.ajout_droits",
+    "fr": "Avec ce code, il ouvre sa page fournisseur : ses produits et les commandes à préparer.",
     "register": "neutral",
     "screenClass": "general"
+  },
+  {
+    "key": "fournisseurs.creer_acces",
+    "fr": "Créer cet accès fournisseur",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseurs.acces",
+    "fr": "Accès",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseurs.acces_actif",
+    "fr": "Accès actif",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseurs.acces_coupe",
+    "fr": "Accès coupé",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseurs.coordonnees",
+    "fr": "Coordonnées",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseurs.carte_ok",
+    "fr": "Fiche enregistrée.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "fournisseurs.introuvable",
+    "fr": "Ce fournisseur n'est plus sur la liste.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "fournisseurs.changer_question",
+    "fr": "Lui donner un nouveau code ? Son code actuel ne marchera plus.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "fournisseurs.changer_oui",
+    "fr": "Oui, un nouveau code",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseurs.couper_question",
+    "fr": "Couper son accès ? Il ne pourra plus ouvrir sa page fournisseur.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "fournisseurs.couper_oui",
+    "fr": "Oui, couper l'accès",
+    "register": "neutral",
+    "screenClass": "label"
   },
   {
     "key": "operations.code_creation_encours",
@@ -2404,12 +2464,6 @@
     "fr": "Un instant…",
     "register": "neutral",
     "screenClass": "status"
-  },
-  {
-    "key": "console.surtitre",
-    "fr": "Boutik+ · Console",
-    "register": "neutral",
-    "screenClass": "label"
   },
   {
     "key": "console.auto",
@@ -5629,7 +5683,7 @@
   },
   {
     "key": "operations.supprimer_def_cle_photos",
-    "fr": "Pour supprimer, enregistrez d'abord la clé des photos, plus bas.",
+    "fr": "Pour supprimer, enregistrez d'abord la clé des photos, sous la liste des fournisseurs.",
     "register": "neutral",
     "screenClass": "status"
   },

@@ -3,6 +3,7 @@ import { act } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route, type Screen } from './rendu';
 import { installerDocument, retirerDocument } from './doubles/document';
+import { pageFournisseur, retourListe } from './fournisseurs-nav';
 import { FournisseurApp } from '../src/fournisseur/FournisseurApp';
 import { SOperations } from '../src/operations/screen';
 import { SAccueilReel } from '../src/accueil/screen';
@@ -285,6 +286,14 @@ describe('F-89 c — Commandes shows the whole book across pages, and says when 
   });
 });
 
+/** Phase 4a — his page, « Couper l'accès », and the « Oui » the cut now asks for. */
+async function couper(screen: Screen, id: string): Promise<void> {
+  await pageFournisseur(screen, id);
+  await screen.press("Couper l'accès");
+  await screen.press("Oui, couper l'accès");
+  await screen.settle();
+}
+
 describe('F-05 — a cut that cannot finish taking his products off sale SAYS so, and « Terminer » finishes it', () => {
   it('the door shuts, the product walk stops half-way: his row says what is still on sale; « Terminer » walks the rest and the line leaves', async () => {
     storage({ [OPS_SLOT]: OPS });
@@ -305,8 +314,7 @@ describe('F-05 — a cut that cannot finish taking his products off sale SAYS so
       ...autour(() => [{ supplierId: COUPE, mintedAt: '2026-08-01T08:00:00.000Z', revelable: true, ...(coupe ? { revokedAt: '2026-09-27T08:00:00.000Z' } : {}) }]),
     ]);
     const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
-    await screen.press("Couper l'accès");
-    await screen.settle();
+    await couper(screen, COUPE);
     expect(screen.shows('Son accès est coupé, mais certains de ses produits sont encore en vente.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.canPress('Terminer'), 'the way out is there and pressable').toBe(true);
 
@@ -345,19 +353,20 @@ describe('F-05 — the unfinished-walk line outlives every other act and a reloa
     ]);
     const LIGNE = 'Son accès est coupé, mais certains de ses produits sont encore en vente.';
     const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
-    await screen.press("Couper l'accès", 0); // A first
-    await screen.settle();
+    await couper(screen, COUPE); // A first
     expect(screen.shows(LIGNE), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
 
-    await screen.press("Couper l'accès", 0); // then B — the only « Couper » left
-    await screen.settle();
-    expect(screen.shows(LIGNE), 'another act did not erase A\'s line').toBe(true);
+    await retourListe(screen);
+    await couper(screen, 'supplier-autre-006'); // then B
+    await retourListe(screen);
+    expect(screen.texts().filter((x) => x === LIGNE), 'another act did not erase A\'s line, nor gave B one').toHaveLength(1);
     expect(store.has('boutik.produits.inacheves'), 'the device keeps it').toBe(true);
     screen.unmount();
 
     const apres = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     expect(apres.shows(LIGNE), 'a reload did not erase it either').toBe(true);
     suitePanne = false;
+    await pageFournisseur(apres, COUPE);
     await apres.press('Terminer');
     await apres.settle();
     expect(apres.shows(LIGNE), 'finished: the line leaves').toBe(false);
@@ -375,8 +384,7 @@ describe('F-05 — a cut whose product walk failed outright is not called finish
       ...autour(() => [{ supplierId: COUPE, mintedAt: '2026-08-01T08:00:00.000Z', revelable: true }]),
     ]);
     const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
-    await screen.press("Couper l'accès");
-    await screen.settle();
+    await couper(screen, COUPE);
     expect(screen.shows('Son accès est coupé, mais certains de ses produits sont encore en vente.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.canPress('Terminer')).toBe(true);
     screen.unmount();
@@ -407,6 +415,7 @@ describe('F-05 — an erase that stops between pages destroys the photographs of
       ...autour(() => [{ supplierId: COUPE, mintedAt: '2026-07-02T08:00:00.000Z', revelable: true, revokedAt: '2026-08-11T15:00:00.000Z' }]),
     ]);
     const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    await pageFournisseur(screen, COUPE);
     await screen.press('Supprimer définitivement');
     await screen.press('Oui, tout effacer');
     await screen.settle();

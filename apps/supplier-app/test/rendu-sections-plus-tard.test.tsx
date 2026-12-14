@@ -45,8 +45,8 @@ const PANNE = (): never => {
 const OPS = 'cle-ops';
 const ECHEC = "Ça n'a pas marché. Réessayez.";
 const REESSAYER = 'Réessayer';
-/** The console's masthead line: on screen means his console is still there. */
-const CONSOLE = 'Boutik+ · Console';
+/** The console's masthead line (under the room's name, phase 4a): on screen means his console is still there. */
+const CONSOLE = 'La page se met à jour toute seule, chaque minute.';
 /** The foot of every zone: pressable means the rest of the zone is still his. */
 const PIED = 'Oublier la clé sur cet appareil';
 

@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route, type Screen } from './rendu';
+import { ajouterFournisseur, pageFournisseur } from './fournisseurs-nav';
 import { SListerReal, type ListingSession } from '../src/v2/lister-real';
 import type { CaptureSet } from '../src/v2/studio-real';
 import { SProduitsReal } from '../src/v2/produits-real';
@@ -425,8 +426,9 @@ describe('OPÉRATIONS — the photo key door, and every key can be forgotten her
     storage({ [OPS_SLOT]: OPS });
     const w = wire(autourBoard([coupe]));
     const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    await pageFournisseur(screen, COUPE);
     expect(screen.shows('Supprimer définitivement')).toBe(false);
-    expect(screen.shows("Pour supprimer, enregistrez d'abord la clé des photos, plus bas.")).toBe(true);
+    expect(screen.shows("Pour supprimer, enregistrez d'abord la clé des photos, sous la liste des fournisseurs.")).toBe(true);
     expect(screen.canPress('Redonner un code'), 'the rest of the row still works').toBe(true);
     expect(sansFetch(w, '/fulfillment/supplier/effacer')).toBe(true);
     screen.unmount();
@@ -443,12 +445,15 @@ describe('OPÉRATIONS — the photo key door, and every key can be forgotten her
       ...autourBoard([coupe]),
     ]);
     const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    await pageFournisseur(screen, COUPE);
     await screen.press('Supprimer définitivement');
     await screen.press('Oui, tout effacer');
     await screen.settle();
 
     expect(w.calls.filter((c) => c.path === '/media/revoke')).toHaveLength(2);
+    // Erased whole, his page closes: the list says what is left to do.
     expect(screen.shows("2 photos ou vidéos n'ont pas pu être effacées. Vérifiez le réseau et la clé des photos dans Fournisseurs, puis réessayez.")).toBe(true);
+    expect(screen.canPress('Ajouter un fournisseur'), 'back on the list').toBe(true);
 
     // Leaving the board and coming back loses nothing (the device remembers).
     screen.unmount();
@@ -474,6 +479,7 @@ describe('OPÉRATIONS — the photo key door, and every key can be forgotten her
       ...autourBoard([coupe]),
     ]);
     const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    await pageFournisseur(screen, COUPE);
     await screen.press('Supprimer définitivement');
     await screen.press('Oui, tout effacer');
     await screen.settle();
@@ -514,8 +520,7 @@ describe('OPÉRATIONS — the photo key door, and every key can be forgotten her
       ...autourBoard([]),
     ]);
     const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
-    await screen.type('Awa Ouédraogo', 'Nom du fournisseur');
-    await screen.press('Créer le code');
+    await ajouterFournisseur(screen, 'Awa Ouédraogo');
     await screen.settle();
     expect(screen.shows('BTK-1234-5678')).toBe(true);
     expect(screen.shows('Donnez-le-lui maintenant. Vous pourrez le revoir ici.')).toBe(true);

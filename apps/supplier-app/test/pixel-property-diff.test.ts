@@ -201,7 +201,7 @@ describe('PROPERTY DIFF — component library batch vs values-table', () => {
 // Rows collect WITHOUT throwing so property-diff.json always carries the whole
 // table; one closing assertion requires zero MISMATCH rows.
 import {
-  C04, C08, C09, C10, C11, C13, C16, C17, C21, C22, C24, C27, C28, C29, C30,
+  C08, C09, C10, C11, C13, C16, C17, C21, C22, C24, C27, C28, C29, C30,
   C31, C34, C35, C36, C37, C38, C39, C40, C41, C43, C45, C46,
   S05L, S17L, SCROLL,
 } from '../src/ui/v2/styles';
@@ -232,16 +232,6 @@ const missing = (caseId: string, elName: string) => rows.push({ case: caseId, el
 // frozen table against the old tokens.
 
 describe('FINAL PASS — component library sweep (every C##)', () => {
-  it('C04 PageTitle (S03 « Produits »)', () => {
-    const el = qe('S03', (e) => e.text === 'Produits');
-    if (!el) return missing('C04', 'title');
-    sweep('C04', 'title', 'font-size', pr(el, 'font-size'), px(C04.title.fontSize));
-    sweep('C04', 'title', 'font-weight', pr(el, 'font-weight'), String(C04.title.fontWeight));
-    sweep('C04', 'title', 'letter-spacing', pr(el, 'letter-spacing'), pxr(C04.title.letterSpacing ?? 0));
-    sweep('C04', 'title', 'color', pr(el, 'color'), hexToRgb(C04.title.color));
-    sweep('C04', 'title', 'font-family', ((pr(el, 'font-family') ?? '').split(',')[0] ?? '').replace(/"/g, '').trim(), faceOf(C04.title.fontFamily).webFamily);
-  });
-
   it('C05 Overline screen level (S02 « À faire maintenant »)', () => {
     const el = qe('S02', (e) => e.text === 'À faire maintenant');
     if (!el) return missing('C05', 'screen');
@@ -655,14 +645,15 @@ describe('FINAL PASS — screen sweep (every S##: container profile + title)', (
   const SCREENS: { sid: string; profile: Profile; title?: string; titleStyle?: 'page' | 'stacked' | 'step' | 'sheet' | 'amount' }[] = [
     { sid: 'S01', profile: 'none' }, // skeleton — C34.wrap asserted above
     { sid: 'S02', profile: 'tabs', title: 'Boutik+', titleStyle: 'page' }, // wordmark row — fs handled by C44
-    { sid: 'S03', profile: 'tabs', title: 'Produits', titleStyle: 'page' },
-    { sid: 'S04', profile: 'tabs', title: 'Produits', titleStyle: 'page' },
+    // BOUTIK-R2 phase 4a — the page-title rows (C04) retired with the old page title.
+    { sid: 'S03', profile: 'tabs' },
+    { sid: 'S04', profile: 'tabs' },
     { sid: 'S05', profile: 'stacked', title: 'Robe brodée bogolan', titleStyle: 'stacked' },
     { sid: 'S06', profile: 'stacked', title: 'Robe brodée bogolan', titleStyle: 'stacked' },
-    { sid: 'S07', profile: 'tabs', title: 'Commandes', titleStyle: 'page' },
-    { sid: 'S08', profile: 'tabs', title: 'Commandes', titleStyle: 'page' },
-    { sid: 'S09', profile: 'tabs', title: 'Commandes', titleStyle: 'page' },
-    { sid: 'S10', profile: 'tabs', title: 'Commandes', titleStyle: 'page' },
+    { sid: 'S07', profile: 'tabs' },
+    { sid: 'S08', profile: 'tabs' },
+    { sid: 'S09', profile: 'tabs' },
+    { sid: 'S10', profile: 'tabs' },
     { sid: 'S11', profile: 'stacked', title: 'CMD-2417', titleStyle: 'stacked' },
     { sid: 'S12', profile: 'stacked', title: 'CMD-2417', titleStyle: 'stacked' },
     { sid: 'S13', profile: 'stacked', title: 'CMD-2411', titleStyle: 'stacked' },
@@ -680,7 +671,7 @@ describe('FINAL PASS — screen sweep (every S##: container profile + title)', (
     { sid: 'S29', profile: 'stacked', title: 'Boutik+ Studio', titleStyle: 'stacked' },
     { sid: 'S30', profile: 'stacked', title: 'Boutik+ Studio', titleStyle: 'stacked' },
     { sid: 'S31', profile: 'stacked', title: 'Boutik+ Studio', titleStyle: 'stacked' },
-    { sid: 'S32', profile: 'tabs', title: 'Argent', titleStyle: 'page' },
+    { sid: 'S32', profile: 'tabs' },
     { sid: 'S33', profile: 'stacked', title: 'Niveau de confiance', titleStyle: 'stacked' },
     { sid: 'S34', profile: 'wizard', title: 'Bienvenue sur Boutik+', titleStyle: 'step' },
     { sid: 'S35', profile: 'wizard', title: 'Votre numéro', titleStyle: 'step' },
@@ -722,7 +713,7 @@ describe('FINAL PASS — screen sweep (every S##: container profile + title)', (
         const t = qe(sc.sid, (e) => e.text === sc.title && parseFloat(e.props['font-size'] ?? '0') >= 15);
         if (!t) { missing(sc.sid, `title «${sc.title}»`); continue; }
         const wantFs =
-          sc.titleStyle === 'page' ? (sc.sid === 'S02' ? C44.wordmark.fontSize : C04.title.fontSize)
+          sc.titleStyle === 'page' ? C44.wordmark.fontSize
           : sc.titleStyle === 'stacked' ? C43.title.fontSize
           : sc.titleStyle === 'step' ? C43.titleStep.fontSize
           : sc.titleStyle === 'sheet' ? C31.title.fontSize

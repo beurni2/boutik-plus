@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mountEcran, storage, wire, wiredEnv, type Route } from './rendu';
+import { mountEcran, storage, wire, wiredEnv, type Route, type Screen } from './rendu';
+import { pageAjout, pageFournisseur } from './fournisseurs-nav';
 import { SOperations } from '../src/operations/screen';
 
 /**
@@ -32,7 +33,7 @@ const CHAMP = 'Nom du fournisseur';
 const AIDE = 'Ce nom reste ici, pour vous. Boutik+ lui donne un numéro, comme F-0013.';
 const REFUS = 'Ce numéro ne convient pas : seulement des lettres sans accent, des chiffres et des tirets, sans espace.';
 const ECHEC = "La création n'est pas passée. Réessayez.";
-const CREER = 'Créer le code';
+const CREER = 'Créer cet accès fournisseur';
 const FORME = /^[A-Za-z0-9-]{1,256}$/;
 
 /** The number the fake book gives at the next admission. */
@@ -73,6 +74,12 @@ const autourBoard = (codes: Record<string, unknown>[]): Route[] => [
 const coupe = (supplierId: string) => ({ supplierId, mintedAt: '2026-07-02T08:00:00.000Z', revelable: true, revokedAt: '2026-08-11T15:00:00.000Z' });
 
 const monter = () => mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+/** Phase 4a — admitting is its own page, « Ajouter un fournisseur ». */
+const monterAjout = async () => {
+  const screen = await monter();
+  await pageAjout(screen);
+  return screen;
+};
 
 beforeEach(() => {
   wiredEnv();
@@ -83,10 +90,10 @@ afterEach(() => {
   delete (globalThis as { fetch?: unknown }).fetch;
 });
 
-describe('« Créer le code » — he types a name, and the number is the one Boutik+ gives', () => {
+describe('« Créer cet accès fournisseur » — he types a name, and the number is the one Boutik+ gives', () => {
   it('« F 0012 » typed in the name field is a name: it goes out as {nom, commandId}, never as a number, and the card names the number the book gave', async () => {
     const w = wire([porteCode(), ...autourBoard([])]);
-    const screen = await monter();
+    const screen = await monterAjout();
     expect(screen.shows(AIDE), 'the field says Boutik+ gives the number').toBe(true);
     await screen.type('F 0012', CHAMP);
     await screen.press(CREER);
@@ -102,7 +109,7 @@ describe('« Créer le code » — he types a name, and the number is the one Bo
 
   it('«  Awa Ouédraogo  »: the spaces at either end are dropped, exactly {nom, commandId} goes out, and the code card shows', async () => {
     const w = wire([porteCode(), ...autourBoard([])]);
-    const screen = await monter();
+    const screen = await monterAjout();
     await screen.type('  Awa Ouédraogo  ', CHAMP);
     await screen.press(CREER);
     await screen.settle();
@@ -114,9 +121,9 @@ describe('« Créer le code » — he types a name, and the number is the one Bo
     screen.unmount();
   });
 
-  it('a blank name sends NOTHING, and « Créer le code » stays his', async () => {
+  it('a blank name sends NOTHING, and « Créer cet accès fournisseur » stays his', async () => {
     const w = wire([porteCode(), ...autourBoard([])]);
-    const screen = await monter();
+    const screen = await monterAjout();
     await screen.type('   ', CHAMP);
     await screen.press(CREER);
     await screen.settle();
@@ -126,9 +133,9 @@ describe('« Créer le code » — he types a name, and the number is the one Bo
     screen.unmount();
   });
 
-  it('a refusal of the admission stays « La création n’est pas passée », and « Créer le code » stays his', async () => {
+  it('a refusal of the admission stays « La création n’est pas passée », and « Créer cet accès fournisseur » stays his', async () => {
     wire([porteCode({ 'Fatou Sawadogo': { status: 400, json: { ok: false, reason: 'malformed' } } }), ...autourBoard([])]);
-    const screen = await monter();
+    const screen = await monterAjout();
     await screen.type('Fatou Sawadogo', CHAMP);
     await screen.press(CREER);
     await screen.settle();
@@ -139,10 +146,17 @@ describe('« Créer le code » — he types a name, and the number is the one Bo
   });
 });
 
+/** The one supplier on the list, by the title his row wears (his number when he has no card). */
+const seul = (screen: Screen): string => {
+  const i = screen.texts().indexOf('Accès coupé');
+  return screen.texts()[i - 1] ?? '';
+};
+
 describe('« Redonner un code » checks the stored number the same way', () => {
   it('a cut supplier whose number does not fit: the refusal is said and nothing is sent', async () => {
     const w = wire([porteCode(), ...autourBoard([coupe('Awa Couture')])]);
     const screen = await monter();
+    await pageFournisseur(screen, seul(screen));
     await screen.press('Redonner un code');
     await screen.settle();
     expect(screen.shows(REFUS), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
@@ -153,6 +167,7 @@ describe('« Redonner un code » checks the stored number the same way', () => {
   it('a cut supplier whose number fits gets his code back', async () => {
     const w = wire([porteCode({}, ['supplier-coupe-002']), ...autourBoard([coupe('supplier-coupe-002')])]);
     const screen = await monter();
+    await pageFournisseur(screen, seul(screen));
     await screen.press('Redonner un code');
     await screen.settle();
     const envois = w.calls.filter((c) => c.path === '/fulfillment/supplier-code' && c.method === 'POST');
@@ -166,6 +181,7 @@ describe('« Redonner un code » checks the stored number the same way', () => {
     // A stored id the book's own shape refuses (a space): the stand-in answers as the book does.
     wire([porteCode({}, ['F 0013']), ...autourBoard([coupe('F 0013')])]);
     const screen = await monter();
+    await pageFournisseur(screen, seul(screen));
     await screen.press('Redonner un code');
     await screen.settle();
     expect(screen.shows(REFUS), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
@@ -177,6 +193,7 @@ describe('« Redonner un code » checks the stored number the same way', () => {
       ...autourBoard([coupe('F-0014')]),
     ]);
     const autre = await monter();
+    await pageFournisseur(autre, seul(autre));
     await autre.press('Redonner un code');
     await autre.settle();
     expect(autre.shows(ECHEC), `on screen: ${JSON.stringify(autre.texts())}`).toBe(true);

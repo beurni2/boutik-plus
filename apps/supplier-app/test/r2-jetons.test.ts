@@ -29,6 +29,9 @@ import { describe, expect, it } from 'vitest';
  *     and each rider's page, the rescue levers, the restrictions and « le
  *     coursier ne revient pas » (shared with the Commandes order page).
  *     No old part lost its last user in this phase, so no old check retires.
+ *   · phase 4a (Fournisseurs): the supplier list, the add page and each
+ *     supplier's own page with his card. The desk's old page title (C04) lost
+ *     its last user with the desk's new header, and its check retired.
  *
  * Bound: it says which tokens a file draws with. It does not say the page
  * looks right — that is his eyes on a real phone.
@@ -61,6 +64,7 @@ export const PARTIES_R2: readonly string[] = [
   'src/coursiers/leviers.tsx',
   'src/coursiers/exclusions.tsx',
   'src/coursiers/coursier-absent.tsx',
+  'src/operations/fournisseurs.tsx',
 ];
 
 /** The old look's style modules: a moved part imports none of them. */
@@ -135,5 +139,10 @@ describe('BOUTIK-R2 — every moved part draws with the pack\'s tokens only', ()
     expect(styles.includes('export const C12'), 'C12 left with its part').toBe(false);
     expect(jetons.includes('chipSegment:'), 'its pressed scale left with it').toBe(false);
     expect(jetons.includes('ChipTxt:'), 'its type role left with it').toBe(false);
+    // phase 4a: the old page title (C04) left with the desk's old header.
+    expect(pixel.includes("'C04 PageTitle"), 'C04 was retired with its part').toBe(false);
+    expect(parties.includes('export const PageTitle'), 'PageTitle left the console').toBe(false);
+    expect(styles.includes('export const C04'), 'C04 left with its part').toBe(false);
+    expect(jetons.includes('PageTitle:'), 'its type role left with it').toBe(false);
   });
 });

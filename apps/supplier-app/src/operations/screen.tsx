@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { rafraichirQuandVisible } from '../ui/rafraichir';
 import { noterInacheve, oublierInacheve, produitsInacheves, type Inacheve } from './produits-inacheves';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { P } from '../ui/v2/palette';
 import { GEO } from '../ui/v2/tokens';
-import { SCROLL, TNUM, role } from '../ui/v2/styles';
+import { TNUM, role } from '../ui/v2/styles';
 import { t } from '../i18n';
-import { Banner, BtnGhost, BtnSoft, C07BtnPrimary, Card, Input, Overline, PageTitle } from '../v2/components';
+import { Banner, BtnGhost, BtnSoft, Card, Input, Overline } from '../v2/components';
+import { Btn, Chip, Field, Meta, Notice, PageHead, Panel, SectionTitle } from '../ui/r2/kit';
+import { LAYOUT, R, SP, TY, ty } from '../ui/r2/tokens';
+import { ZoneFournisseurs, type PageFournisseurs, type RaisonEffacer } from './fournisseurs';
 import { formatF } from '../v2/money';
 import {
   clearStoredClePhotos,
@@ -32,7 +35,6 @@ import {
   CHASE_AFTER_MIN,
   CODES_IDLE,
   codesReadOf,
-  codesView,
   mintSettled,
   mintStart,
   numeroConvient,
@@ -205,16 +207,6 @@ interface RecupUi {
 }
 const RECUP_IDLE: RecupUi = { busy: false, echec: null, nouveau: null };
 
-/** One content column whatever the browser width: a console reads like a bank
- *  document, never like text poured across a living-room screen. The app-wide
- *  full-width ruling (2026-07-27) is untouched — this measures the CONSOLE's
- *  content, not the webapp's frame. */
-const LARGEUR_CONSOLE = 760;
-
-function Colonne({ children }: { children: ReactNode }) {
-  return <View style={{ width: '100%', maxWidth: LARGEUR_CONSOLE, alignSelf: 'center' }}>{children}</View>;
-}
-
 /** Every section opens the same way — title, one sens sentence, a hairline
  *  under both. The discipline IS the design: when every section has the same
  *  head, the eye stops re-learning the page at every scroll. */
@@ -300,34 +292,43 @@ function SCleOperateur({ titre, onKeySaved }: { titre: string; onKeySaved: (key:
   const [draft, setDraft] = useState('');
   const trimmed = draft.trim();
   return (
-    <ScrollView contentContainerStyle={SCROLL.tabs} showsVerticalScrollIndicator={false}>
-      <Colonne>
-        <Overline>{t('console.surtitre')}</Overline>
-        <PageTitle>{titre}</PageTitle>
-        <Card variant="Llg" style={{ marginTop: 18 }}>
-          <Text style={role({ f: 'BG', w: 800, s: 17 }, P.ink)}>{t('operations.cle_libelle')}</Text>
-          <Text style={[role({ f: 'IS', w: 400, s: 13 }, P.sub), { marginTop: 6 }]}>
-            {t('operations.cle_explication')}
-          </Text>
-          <View style={{ marginTop: 16 }}>
-            <Input label={t('operations.cle_libelle')} value={draft} onChangeText={setDraft} />
-          </View>
-          <View style={{ marginTop: 16 }}>
-            <C07BtnPrimary
-              label={t('operations.cle_ouvrir')}
-              icon="check"
-              onPress={() => {
-                if (trimmed === '') return;
-                storeOpsKey(trimmed);
-                onKeySaved(trimmed);
-              }}
-            />
-          </View>
-          <View style={{ marginTop: 12 }}>
-            <Text style={role({ f: 'IS', w: 400, s: 12 }, P.sub)}>{t('operations.cle_reste_ici')}</Text>
-          </View>
-        </Card>
-      </Colonne>
+    <PageBureau titre={titre}>
+      <Panel style={{ gap: SP.x3, maxWidth: LAYOUT.maxReading }}>
+        <SectionTitle>{t('operations.cle_libelle')}</SectionTitle>
+        <Meta>{t('operations.cle_explication')}</Meta>
+        <Field label={t('operations.cle_libelle')} value={draft} onChangeText={setDraft} />
+        <View style={{ alignItems: 'flex-start' }}>
+          <Btn
+            label={t('operations.cle_ouvrir')}
+            icon="check"
+            onPress={() => {
+              if (trimmed === '') return;
+              storeOpsKey(trimmed);
+              onKeySaved(trimmed);
+            }}
+          />
+        </View>
+        <Meta>{t('operations.cle_reste_ici')}</Meta>
+      </Panel>
+    </PageBureau>
+  );
+}
+
+/**
+ * BOUTIK-R2 phase 4a — the desk's page, on the pack's tokens (the Commandes
+ * page's own frame, phase 3a): the name of the room he chose, with « Actualiser »
+ * beside it when there is something to refresh, then the work.
+ */
+function PageBureau({ titre, outil, children }: { titre: string; outil?: ReactNode; children: ReactNode }) {
+  const { width } = useWindowDimensions();
+  const large = width >= LAYOUT.breakpointDesktop;
+  return (
+    <ScrollView contentContainerStyle={{ padding: large ? SP.x8 : SP.x4, paddingBottom: SP.x16 }} showsVerticalScrollIndicator={false}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: SP.x3 }}>
+        <PageHead title={titre} wide={large} />
+        {outil}
+      </View>
+      {children}
     </ScrollView>
   );
 }
@@ -409,10 +410,16 @@ function SBoard({ zone, service, opsKey, onBadKeyReset }: {
   /** Founder choice 2 (batch 21) — he admits a supplier by NAME; the book gives the number. */
   /** One admission, one command: kept — whatever name is in the field — until the book answers definitely. */
   const admission = useRef<string | null>(null);
+  /** BOUTIK-R2 phase 4a — where the last code act was asked (null: the add page), so its refusal is said there only. */
+  const [mintPour, setMintPour] = useState<string | null>(null);
+  /** The zone as it is NOW, for an answer that arrives after he moved on. */
+  const zoneActuelle = useRef(zone);
+  zoneActuelle.current = zone;
   const admettre = async (nom: string): Promise<void> => {
     if (service === null) return;
     const started = mintStart(codesUi);
     if (started === null) return;
+    setMintPour(null);
     setCodesUi(started);
     let result;
     try {
@@ -425,6 +432,9 @@ function SBoard({ zone, service, opsKey, onBadKeyReset }: {
     if (result.ok || result.reason !== 'unreachable') admission.current = null;
     if (result.ok) setCodeDraft('');
     await settleCodes(mintSettled(result));
+    // F-89 — admitted: his own page, under the code to hand over — if he is
+    // still in Fournisseurs (the code card waits there for him either way).
+    if (result.ok && zoneActuelle.current === 'fournisseurs') ouvrirPageF({ id: result.supplierId });
   };
 
   /** « Changer son code » and « Redonner un code »: a new code for a number already on his list. */
@@ -432,6 +442,7 @@ function SBoard({ zone, service, opsKey, onBadKeyReset }: {
     if (service === null) return;
     const started = mintStart(codesUi);
     if (started === null) return;
+    setMintPour(supplierId);
     // A stored number that cannot travel to Séra is refused HERE, in words, and nothing is sent.
     if (!numeroConvient(supplierId)) {
       await settleCodes(mintSettled({ ok: false, reason: 'numero_refuse' }));
@@ -467,12 +478,36 @@ function SBoard({ zone, service, opsKey, onBadKeyReset }: {
   const [photosEnCours, setPhotosEnCours] = useState(false);
   /** The refusal to SAY, per supplier — « il a des commandes » is an answer he
    *  must read, not a silent no-op. */
-  const [effacerEchec, setEffacerEchec] = useState<{ id: string; raison: 'commandes' | 'partiel' | 'inacheve' | 'paiement' | 'autre' } | null>(null);
+  const [effacerEchec, setEffacerEchec] = useState<{ id: string; raison: RaisonEffacer } | null>(null);
+  /** The supplier (or card) whose erase is on its way: one act at a time, said on his page. */
+  const [effacerEnCours, setEffacerEnCours] = useState<string | null>(null);
 
   const [carteEffacee, setCarteEffacee] = useState<string | null>(null);
+  /** BOUTIK-R2 phase 4a — which page of Fournisseurs is open: the list, « Ajouter », or one supplier. */
+  const [pageF, setPageF] = useState<PageFournisseurs>(null);
+  /** Changing page disarms the one-way door and drops a refusal said for another page. */
+  const ouvrirPageF = (page: PageFournisseurs): void => {
+    setAEffacer(null);
+    setEffacerEchec(null);
+    setPageF(page);
+  };
+  // The menu's « Fournisseurs » lands on the list: leaving the zone closes the
+  // page he was on (a live code stays — it is the board's, above every page).
+  useEffect(() => {
+    if (zone !== 'fournisseurs') ouvrirPageF(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [zone]);
   /** True when the book erased the supplier whole. */
   const effacerFournisseur = async (supplierId: string): Promise<boolean> => {
-    if (service === null) return false;
+    if (service === null || effacerEnCours !== null) return false;
+    setEffacerEnCours(supplierId);
+    try {
+      return await effacerUnFournisseur(service, supplierId);
+    } finally {
+      setEffacerEnCours(null);
+    }
+  };
+  const effacerUnFournisseur = async (service: OperationsServicePort, supplierId: string): Promise<boolean> => {
     setAEffacer(null);
     setEffacerEchec(null);
     setCarteEffacee(null);
@@ -525,6 +560,9 @@ function SBoard({ zone, service, opsKey, onBadKeyReset }: {
     // The list is re-read so the row he just erased actually leaves the screen —
     // a destructive act that appears to do nothing is how a founder taps twice.
     await loadCodes();
+    // Erased whole: his page has nothing left to show; the list says the rest
+    // (only if his page is still the one open).
+    if (res.ok) setPageF((p) => (p !== null && p !== 'nouveau' && p.id === supplierId ? null : p));
     return res.ok;
   };
 
@@ -586,6 +624,21 @@ function SBoard({ zone, service, opsKey, onBadKeyReset }: {
     await settleCodes(revealSettled(supplierId, result));
   };
 
+  /** F-38 — his card for a supplier, on the port Commandes already uses; the list re-reads to the stored card. */
+  const enregistrerCarte = async (card: SupplierContact): Promise<'ok' | 'echec' | 'malformee' | 'cle'> => {
+    if (service === null) return 'echec';
+    const r = await service.saveSupplierContact(opsKey, card).catch(() => ({ ok: false, reason: 'unreachable' } as const));
+    if (r.ok) {
+      await loadCodes();
+      return 'ok';
+    }
+    if (r.reason === 'bad_key') {
+      setRead({ kind: 'bad_key' });
+      return 'cle';
+    }
+    return r.reason === 'malformed' ? 'malformee' : 'echec';
+  };
+
   useEffect(() => {
     void load();
     void loadCodes();
@@ -603,19 +656,16 @@ function SBoard({ zone, service, opsKey, onBadKeyReset }: {
   const view = operationsView(read, nowMs);
 
   return (
-    <ScrollView contentContainerStyle={SCROLL.tabs} showsVerticalScrollIndicator={false}>
-      <Colonne>
-        {/* ═══ THE MASTHEAD — one identity, one clock, one refresh ═══ */}
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-          <View style={{ flex: 1, paddingRight: 12 }}>
-            <Overline>{t('console.surtitre')}</Overline>
-            <PageTitle>{t(TITRE_ZONE[zone])}</PageTitle>
-          </View>
-          {(view.kind === 'board' || view.kind === 'empty') && (
-            <BtnGhost label={t('operations.actualiser')} onPress={() => { void load(); }} />
-          )}
-        </View>
-        <Text style={[role({ f: 'IS', w: 400, s: 12 }, P.sub), { marginTop: 4 }]}>{t('console.auto')}</Text>
+    <PageBureau
+      titre={t(TITRE_ZONE[zone])}
+      outil={view.kind === 'board' || view.kind === 'empty'
+        ? <Btn kind="quiet" icon="retry" label={t('operations.actualiser')} onPress={() => { void load(); }} />
+        : undefined}
+    >
+      {/* One reading column, left under the title: a console reads like a
+          bank document, never like text poured across a living-room screen. */}
+      <View style={{ width: '100%', maxWidth: LAYOUT.maxReading }}>
+        <Meta>{t('console.auto')}</Meta>
 
         <SAlertesSera />
         <SAlertesVues />
@@ -627,40 +677,36 @@ function SBoard({ zone, service, opsKey, onBadKeyReset }: {
         </SectionPlusTard>
 
         {view.kind === 'loading' && (
-          <View style={{ marginTop: 16 }}>
-            <Text style={role({ f: 'IS', w: 400, s: 13 }, P.sub)}>{t(view.message)}</Text>
+          <View style={{ marginTop: SP.x4 }}>
+            <Meta>{t(view.message)}</Meta>
           </View>
         )}
 
         {view.kind === 'not_configured' && (
-          <View style={{ marginTop: 16 }}>
-            <Banner tone="info">{t(view.message)}</Banner>
+          <View style={{ marginTop: SP.x4 }}>
+            <Notice tone="info">{t(view.message)}</Notice>
           </View>
         )}
 
         {view.kind === 'bad_key' && (
-          <View style={{ marginTop: 16 }}>
-            <Banner tone="warn">{t(view.message)}</Banner>
-            <View style={{ marginTop: 14 }}>
-              <C07BtnPrimary label={t('operations.cle_ressaisir')} icon="retry" onPress={onBadKeyReset} />
-            </View>
+          <View style={{ marginTop: SP.x4, gap: SP.x3, alignItems: 'flex-start' }}>
+            <Notice tone="warning">{t(view.message)}</Notice>
+            <Btn label={t('operations.cle_ressaisir')} icon="retry" onPress={onBadKeyReset} />
           </View>
         )}
 
         {view.kind === 'failed' && (
-          <View style={{ marginTop: 16 }}>
-            <Banner tone="warn">{t(view.message)}</Banner>
-            <View style={{ marginTop: 14 }}>
-              <C07BtnPrimary label={t('operations.reessayer')} icon="retry" onPress={() => { void load(); }} />
-            </View>
+          <View style={{ marginTop: SP.x4, gap: SP.x3, alignItems: 'flex-start' }}>
+            <Notice tone="warning">{t(view.message)}</Notice>
+            <Btn label={t('operations.reessayer')} icon="retry" onPress={() => { void load(); }} />
           </View>
         )}
 
         {/* CROISSANCE-1 — the page cap stopped the read: what is shown is
             true, and it is said that it is not everything. */}
         {read.kind === 'ok' && read.incomplet === true && (
-          <View style={{ marginTop: 14 }}>
-            <Banner tone="warn">{t('operations.carnet_partiel')}</Banner>
+          <View style={{ marginTop: SP.x3 }}>
+            <Notice tone="warning">{t('operations.carnet_partiel')}</Notice>
           </View>
         )}
 
@@ -668,33 +714,19 @@ function SBoard({ zone, service, opsKey, onBadKeyReset }: {
             work lives in the app's Commandes TAB now. The line stays as a
             fact (it still reads from the same board), pointing him there. */}
         {view.kind === 'board' && view.relancer.length > 0 && (
-          <View style={{ marginTop: 14 }}>
-            <Banner tone="warn">{t('console.urgent_onglet').replace('{n}', String(view.relancer.length))}</Banner>
+          <View style={{ marginTop: SP.x3 }}>
+            <Notice tone="warning">{t('console.urgent_onglet').replace('{n}', String(view.relancer.length))}</Notice>
           </View>
         )}
 
-        {/* RB-1 (founder order 2026-08-08): the Commandes board and the
-            Livraisons zone moved to the app's Commandes TAB — real data, same
-            flow. The board READ above stays: the codes zone's mint pre-flight
-            still speaks from it. */}
-        {zone === 'fournisseurs' && photosRestantes.length > 0 && (
-          <View style={{ marginTop: 16 }}>
-            <Banner tone="warn">
-              {photosRestantes.length === 1
-                ? t('photos.restantes_une')
-                : t('photos.restantes_n').replace('{n}', String(photosRestantes.length))}
-            </Banner>
-            <View style={{ marginTop: 10 }}>
-              <BtnSoft
-                label={t(photosEnCours ? 'photos.effacement_encours' : 'photos.reessayer')}
-                icon="retry"
-                onPress={() => { void reessayerPhotos(); }}
-              />
-            </View>
-          </View>
-        )}
+        {/* BOUTIK-R2 phase 4a — Fournisseurs: the list, « Ajouter un
+            fournisseur », each supplier's own page. Every state and act
+            stays HERE (a zone switch hides pixels, never facts); the file
+            below only draws them. */}
         {zone === 'fournisseurs' && (
-          <SCodes
+          <ZoneFournisseurs
+            page={pageF}
+            onPage={ouvrirPageF}
             read={codesRead}
             ui={codesUi}
             draft={codeDraft}
@@ -702,6 +734,8 @@ function SBoard({ zone, service, opsKey, onBadKeyReset }: {
             onDraft={setCodeDraft}
             onCreer={() => { void admettre(codeDraft.trim()); }}
             onRedonner={(supplierId) => { void nouveauCode(supplierId); }}
+            mintPour={mintPour}
+            effacerEnCours={effacerEnCours}
             arme={aEffacer}
             clePhotosPresente={clePhotos !== null}
             onArmer={setAEffacer}
@@ -717,12 +751,18 @@ function SBoard({ zone, service, opsKey, onBadKeyReset }: {
             onEffacerCarte={(supplierId) => {
               void effacerFournisseur(supplierId).then((fait) => { if (fait) setCarteEffacee(supplierId); });
             }}
+            onEnregistrerCarte={enregistrerCarte}
+            photosRestantes={photosRestantes.length}
+            photosEnCours={photosEnCours}
+            onReessayerPhotos={() => { void reessayerPhotos(); }}
           />
         )}
-        {zone === 'fournisseurs' && service !== null && (
+        {/* His switch and his photo key stay under the list until Paramètres
+            has its own page (phase 4b). */}
+        {zone === 'fournisseurs' && pageF === null && service !== null && (
           <SLimiteProvisoire service={service} opsKey={opsKey} onCleRefusee={() => setRead({ kind: 'bad_key' })} />
         )}
-        {zone === 'fournisseurs' && (
+        {zone === 'fournisseurs' && pageF === null && (
           <SClePhotos
             cle={clePhotos}
             onEnregistree={(k) => { storeClePhotos(k); setClePhotos(k); }}
@@ -773,26 +813,17 @@ function SBoard({ zone, service, opsKey, onBadKeyReset }: {
         {/* F-70 — HIS OPERATOR KEY, SAID AND REMOVABLE, at the foot of every
             zone: what it is, where it is kept, and the one act that removes it
             from this device (a borrowed or shared browser must not keep it). */}
-        <TeteSection titre={t('operations.cle_libelle')} sens={t('operations.cle_reste_ici')} marge={36} />
-        <View style={{ marginTop: 10, alignItems: 'flex-start' }}>
-          <BtnGhost label={t('console.oublier_cle')} onPress={onBadKeyReset} />
+        <View style={{ marginTop: SP.x8, gap: SP.x2, alignItems: 'flex-start' }}>
+          <SectionTitle>{t('operations.cle_libelle')}</SectionTitle>
+          <Meta>{t('operations.cle_reste_ici')}</Meta>
+          <Btn kind="quiet" label={t('console.oublier_cle')} onPress={onBadKeyReset} />
         </View>
-
-      </Colonne>
-    </ScrollView>
+      </View>
+    </PageBureau>
   );
 }
 
 
-/* ───────────────── CONSOLE-3 — the code inventory section ────────────────── */
-
-/**
- * The founder's door registry, on the board he already trusts. Calm registers:
- * a fresh code is a HANDOVER moment — it renders big, with the one sentence
- * that matters (give it now; it can be shown again here), and leaves only when
- * he says so.
- * One write at a time, nothing shown as done before the book answers.
- */
 /* ─────────── BC-1c — the dispatch section (Shop+ read, key C) ─────────── */
 
 /**
@@ -1381,13 +1412,15 @@ function SClePhotos({ cle, onEnregistree, onOubliee }: {
 }) {
   const [draft, setDraft] = useState('');
   return (
-    <View>
-      <TeteSection titre={t('operations.photos_titre')} sens={t('operations.photos_sens')} marge={32} />
+    <Panel style={{ marginTop: SP.x4, gap: SP.x3 }}>
+      <SectionTitle>{t('operations.photos_titre')}</SectionTitle>
+      <Meta>{t('operations.photos_sens')}</Meta>
       {cle === null ? (
-        <Card variant="Llg" style={{ marginTop: 12 }}>
-          <Input label={t('operations.photos_titre')} value={draft} onChangeText={setDraft} />
-          <View style={{ marginTop: 12 }}>
-            <BtnSoft
+        <>
+          <Field label={t('operations.photos_titre')} value={draft} onChangeText={setDraft} />
+          <View style={{ alignItems: 'flex-start' }}>
+            <Btn
+              kind="secondary"
               label={t('operations.photos_enregistrer')}
               icon="check"
               onPress={() => {
@@ -1398,14 +1431,14 @@ function SClePhotos({ cle, onEnregistree, onOubliee }: {
               }}
             />
           </View>
-        </Card>
+        </>
       ) : (
-        <View style={{ marginTop: 10, gap: 8, alignItems: 'flex-start' }}>
-          <PilluleEtat label={t('operations.photos_enregistree')} tone="ok" />
-          <BtnGhost label={t('console.oublier_cle')} onPress={onOubliee} />
+        <View style={{ gap: SP.x2, alignItems: 'flex-start' }}>
+          <Chip tone="success" label={t('operations.photos_enregistree')} />
+          <Btn kind="quiet" label={t('console.oublier_cle')} onPress={onOubliee} />
         </View>
       )}
-    </View>
+    </Panel>
   );
 }
 
@@ -1437,11 +1470,9 @@ function SLimiteProvisoire({ service, opsKey, onCleRefusee }: {
   if (etat.kind === 'lecture') return null;
   if (etat.kind === 'echec') {
     return (
-      <View style={{ marginTop: 14 }}>
-        <Banner tone="warn">{t('operations.limite_lecture_echec')}</Banner>
-        <View style={{ marginTop: 8 }}>
-          <BtnSoft label={t('operations.reessayer')} icon="retry" onPress={() => { void lire(); }} />
-        </View>
+      <View style={{ marginTop: SP.x4, gap: SP.x2, alignItems: 'flex-start' }}>
+        <Notice tone="warning">{t('operations.limite_lecture_echec')}</Notice>
+        <Btn kind="secondary" icon="retry" label={t('operations.reessayer')} onPress={() => { void lire(); }} />
       </View>
     );
   }
@@ -1456,317 +1487,15 @@ function SLimiteProvisoire({ service, opsKey, onCleRefusee }: {
     else setRate(true);
   };
   return (
-    <Card variant="Llg" style={{ marginTop: 14 }}>
-      <Text style={role({ f: 'IS', w: 600, s: 13 }, P.ink)}>
+    <Panel style={{ marginTop: SP.x4, gap: SP.x3 }}>
+      <Text style={ty(TY.denseStrong, R.ink)}>
         {t('operations.limite_ligne').replace('{etat}', t(etat.actif ? 'operations.limite_actif' : 'operations.limite_inactif'))}
       </Text>
-      <View style={{ marginTop: 10 }}>
-        <BtnSoft label={t(etat.actif ? 'operations.limite_desactiver' : 'operations.limite_activer')} onPress={() => { void tourner(); }} />
+      <View style={{ alignItems: 'flex-start' }}>
+        <Btn kind="secondary" label={t(etat.actif ? 'operations.limite_desactiver' : 'operations.limite_activer')} onPress={() => { void tourner(); }} />
       </View>
-      {rate ? <Text style={[role({ f: 'IS', w: 600, s: 12 }, P.warnFg), { marginTop: 6 }]}>{t('operations.limite_echec')}</Text> : null}
-    </Card>
-  );
-}
-
-/** « F-0013 · Awa Ouédraogo » — the number the book gave, and the name on his own card when there is one. */
-function libelleFournisseur(supplierId: string, contacts: readonly SupplierContact[]): string {
-  const nom = contacts.find((c) => c.supplierId === supplierId)?.name ?? '';
-  return nom === '' ? supplierId : `${supplierId} · ${nom}`;
-}
-
-function SCodes({ read, ui, draft, contacts, onDraft, onCreer, onRedonner, arme, clePhotosPresente, onArmer, onEffacer, echecEffacer, onCouper, onFinir, inacheves, onVoir, onVu, onRetry, carteEffacee, onEffacerCarte }: {
-  read: CodesRead;
-  ui: CodesUi;
-  draft: string;
-  /** His contact cards — the name beside each number, for him alone. */
-  contacts: readonly SupplierContact[];
-  onDraft: (v: string) => void;
-  /** Admits the supplier whose NAME is typed in the field; the book gives the number. */
-  onCreer: () => void;
-  /** RETRAIT-ACCÈS — a new code for a supplier ALREADY on the list: « Redonner
-   *  un code » on a cut row (which lifts it) and « Changer son code » on a live
-   *  one. Distinct from `onCreer` on purpose: that one admits whoever is typed
-   *  in the field, this one names a number already given, and conflating them
-   *  would let a stray draft value ride a row's button. */
-  onRedonner: (supplierId: string) => void;
-  /** PURGE-FOURNISSEUR — which row is ARMED (null = none), who arms it, and the
-   *  refusal to show. Held by the screen, not the row, so only ever ONE row is
-   *  one tap from a one-way door. */
-  arme: string | null;
-  /** CLE-FONDATEUR-1 — the erase destroys photographs, so it arms only when
-   *  the photo key is on this device; otherwise the row says so. */
-  clePhotosPresente: boolean;
-  onArmer: (supplierId: string | null) => void;
-  onEffacer: (supplierId: string) => void;
-  echecEffacer: { id: string; raison: 'commandes' | 'partiel' | 'inacheve' | 'paiement' | 'autre' } | null;
-  onCouper: (supplierId: string) => void;
-  onFinir: (supplierId: string) => void;
-  inacheves: readonly Inacheve[];
-  onVoir: (supplierId: string) => void;
-  onVu: () => void;
-  onRetry: () => void;
-  /** The leftover card the book last erased, said until the next act. */
-  carteEffacee: string | null;
-  /** Erases a card left with no supplier row, on the same erase road. */
-  onEffacerCarte: (supplierId: string) => void;
-}) {
-  const vue = codesView(read);
-  if (vue === null) return null; // bad_key escalated the whole board already
-  // A card whose supplier has no code row any more: only reachable here.
-  const restees = read.kind === 'ok' ? contacts.filter((c) => !read.codes.some((r) => r.supplierId === c.supplierId)) : [];
-  return (
-    <View>
-      <TeteSection titre={t('operations.codes_titre')} sens={t('operations.codes_sens')} marge={24} />
-      {/* RETRAIT-ACCÈS (founder 2026-08-11) — CAUSE AND EFFECT, IN PLAIN WORDS,
-          BEFORE THE TAP. Cutting a code now also takes that supplier's products
-          off sale and off Produits; an act with a consequence this large must
-          not be silent about it (§5, the trust test), and the second sentence is
-          what keeps it calm rather than frightening: it is reversible.
-          ONCE, not per row (verifier MINOR): it governs the whole list, and the
-          same sentence repeated beside thirteen suppliers is noise, not care. */}
-      <Text style={[role({ f: 'IS', w: 400, s: 12 }, P.sub), { marginTop: 8 }]}>
-        {t('operations.code_couper_effet')}
-      </Text>
-
-      {vue.kind === 'loading' && (
-        <View style={{ marginTop: 10 }}>
-          <Text style={role({ f: 'IS', w: 400, s: 13 }, P.sub)}>{t(vue.message)}</Text>
-        </View>
-      )}
-      {vue.kind === 'failed' && (
-        <View style={{ marginTop: 10 }}>
-          <Banner tone="warn">{t(vue.message)}</Banner>
-          <View style={{ marginTop: 8 }}>
-            <BtnSoft label={t('operations.reessayer')} icon="retry" onPress={onRetry} />
-          </View>
-        </View>
-      )}
-      {vue.kind === 'empty' && (
-        <View style={{ marginTop: 10 }}>
-          <Banner tone="info">{t(vue.message)}</Banner>
-        </View>
-      )}
-      {vue.kind === 'liste' &&
-        vue.codes.map((c) => (
-          <Card key={c.supplierId} variant="Llist" style={{ marginTop: 10 }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <View style={{ flex: 1, paddingRight: 12 }}>
-                <Text style={role({ f: 'BG', w: 700, s: 15 }, P.ink)} numberOfLines={1}>{libelleFournisseur(c.supplierId, contacts)}</Text>
-                {/* RETRAIT-ACCÈS — A CUT-OFF SUPPLIER STAYS ON THIS SCREEN,
-                    MARKED (founder 2026-08-11: « the supplier's name and
-                    everything is gone, there is no way to remint code under the
-                    same supplier again »). His line says WHAT HAPPENED and WHEN,
-                    not when a dead code was made — and « ses produits ne sont
-                    plus en vente » is the consequence stated where he reads the
-                    cause. */}
-                <Text style={[role({ f: 'IS', w: 400, s: 12 }, P.sub), { marginTop: 3 }]}>
-                  {c.revokedAt === undefined
-                    ? t('operations.code_cree_le').replace('{d}', c.mintedAt.slice(0, 10))
-                    : t('operations.code_coupe_le').replace('{d}', c.revokedAt.slice(0, 10))}
-                </Text>
-                {/* CODE-REVU: a pre-ruling code SAYS why there is no « Voir
-                    le code » — never a silently missing button. A cut-off
-                    supplier has no code to reread at all, so the sentence would
-                    be answering a question nobody asked. */}
-                {!c.revelable && c.revokedAt === undefined && (
-                  <Text style={[role({ f: 'IS', w: 400, s: 12 }, P.sub), { marginTop: 3 }]}>{t('operations.code_anterieur')}</Text>
-                )}
-                {/* REMBOURSABLE-1 (F-02) — the buyers still waiting on him, said
-                    on HIS row, before the cut and after it. Cutting him closes
-                    his own refusal door; these orders then depend on « Annuler
-                    et rembourser » in Commandes. It informs, never blocks: a
-                    leaked code must always be killable at once. */}
-                {c.commandesOuvertes !== undefined && c.commandesOuvertes > 0 && (
-                  <Text style={[role({ f: 'IS', w: 600, s: 12 }, P.warnFg), { marginTop: 3 }]}>
-                    {c.commandesOuvertes === 1
-                      ? t('operations.code_ouvertes_une')
-                      : t('operations.code_ouvertes_n').replace('{n}', String(c.commandesOuvertes))}
-                  </Text>
-                )}
-              </View>
-              {ui.busy === `revoke:${c.supplierId}` ? (
-                <Text style={role({ f: 'IS', w: 600, s: 12 }, P.sub)}>{t('operations.code_coupure_encours')}</Text>
-              ) : ui.busy === `reveal:${c.supplierId}` ? (
-                // The reveal's wait is NOT a « coupure » — a reading must
-                // never announce itself as a cut (CODE-REVU verifier MINOR-2).
-                <Text style={role({ f: 'IS', w: 600, s: 12 }, P.sub)}>{t('operations.code_voir_encours')}</Text>
-              ) : ui.nouveau !== null ? (
-                // a live one-time code blocks every other act — in words, never
-                // a dead tap (verifier MAJOR-1)
-                <Text style={role({ f: 'IS', w: 400, s: 12 }, P.sub)}>{t('operations.code_noter_dabord')}</Text>
-              ) : (
-                <View style={{ gap: 6, alignItems: 'flex-end' }}>
-                  {c.revokedAt !== undefined ? (
-                    <>
-                      {/* THE WAY BACK, one tap. Minting is what lifts the
-                          tombstone server-side, so this is the ordinary mint —
-                          and it restores exactly the products this act retired. */}
-                      <BtnSoft label={t('operations.code_redonner')} onPress={() => onRedonner(c.supplierId)} />
-                      {/* PURGE-FOURNISSEUR — THE ONE-WAY DOOR, and it never
-                          fires on its first press. Armed, it states what will
-                          happen and offers the way out FIRST, because the
-                          dangerous act must never be the easy one. Only offered
-                          on a supplier already cut off: erasing is a second,
-                          deliberate step. */}
-                      {!clePhotosPresente ? (
-                        <Text style={[role({ f: 'IS', w: 400, s: 11.5 }, P.sub), { maxWidth: 240, textAlign: 'right' }]}>
-                          {t('operations.supprimer_def_cle_photos')}
-                        </Text>
-                      ) : arme === c.supplierId ? (
-                        <View style={{ gap: 6, alignItems: 'flex-end' }}>
-                          <Text style={[role({ f: 'IS', w: 400, s: 11.5 }, P.sub), { maxWidth: 240, textAlign: 'right' }]}>
-                            {t('operations.supprimer_def_avert')}
-                          </Text>
-                          <BtnSoft label={t('operations.supprimer_def_annuler')} onPress={() => onArmer(null)} />
-                          <BtnSoft label={t('operations.supprimer_def_confirmer')} onPress={() => onEffacer(c.supplierId)} />
-                        </View>
-                      ) : (
-                        <BtnSoft label={t('operations.supprimer_def')} onPress={() => onArmer(c.supplierId)} />
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      {/* CODE-REVU (founder 2026-08-09): tap and SEE AGAIN the
-                          code already given — only for codes the book can show
-                          back (minted after the ruling). */}
-                      {c.revelable ? (
-                        <BtnSoft label={t('operations.code_voir')} onPress={() => onVoir(c.supplierId)} />
-                      ) : null}
-                      {/* The same number, a new code: the old one opens nothing from that instant. */}
-                      <BtnSoft label={t('operations.code_changer')} onPress={() => onRedonner(c.supplierId)} />
-                      <BtnSoft label={t('operations.code_couper')} onPress={() => onCouper(c.supplierId)} />
-                    </>
-                  )}
-                </View>
-              )}
-            </View>
-            {/* PURGE-FOURNISSEUR — a REFUSAL he can read. « Il a des
-                commandes » is an answer, not an error, and it says what stays
-                true rather than only what failed. */}
-            {echecEffacer?.id === c.supplierId && (
-              <View style={{ marginTop: 6 }}>
-                <Text style={role({ f: 'IS', w: 600, s: 12 }, P.warnFg)}>
-                  {t(
-                    echecEffacer.raison === 'commandes'
-                      ? 'operations.supprimer_def_commandes'
-                      : echecEffacer.raison === 'paiement'
-                        ? 'operations.supprimer_def_paiement'
-                        : echecEffacer.raison === 'partiel'
-                        ? 'operations.supprimer_def_partiel'
-                        : echecEffacer.raison === 'inacheve'
-                        ? 'operations.supprimer_def_inacheve'
-                        : 'operations.supprimer_def_echec',
-                  )}
-                </Text>
-              </View>
-            )}
-            {ui.echec === `revoke:${c.supplierId}` && (
-              <View style={{ marginTop: 6 }}>
-                <Text style={role({ f: 'IS', w: 600, s: 12 }, P.warnFg)}>{t('operations.code_coupure_echec')}</Text>
-              </View>
-            )}
-            {/* CATALOGUE-PAGES-1 — the door act stood, its product walk did
-                not reach the end. Said here, with the one act that finishes it. */}
-            {inacheves.some((e) => e.supplierId === c.supplierId) && (
-              <View style={{ marginTop: 6, gap: 6, alignItems: 'flex-start' }}>
-                <Text style={role({ f: 'IS', w: 600, s: 12 }, P.warnFg)}>
-                  {t(inacheves.find((e) => e.supplierId === c.supplierId)!.acte === 'revoke' ? 'operations.produits_coupe_inacheve' : 'operations.produits_rendu_inacheve')}
-                </Text>
-                {ui.busy === `finir:${c.supplierId}` ? (
-                  <Text style={role({ f: 'IS', w: 600, s: 12 }, P.sub)}>{t('operations.produits_finir_encours')}</Text>
-                ) : ui.nouveau === null ? (
-                  <BtnSoft label={t('operations.produits_finir')} onPress={() => onFinir(c.supplierId)} />
-                ) : null}
-              </View>
-            )}
-            {ui.echec === `reveal:${c.supplierId}` && (
-              <View style={{ marginTop: 6 }}>
-                <Text style={role({ f: 'IS', w: 600, s: 12 }, P.warnFg)}>{t('operations.code_voir_echec')}</Text>
-              </View>
-            )}
-            {ui.echec === `anterieur:${c.supplierId}` && (
-              <View style={{ marginTop: 6 }}>
-                <Text style={role({ f: 'IS', w: 400, s: 12 }, P.sub)}>{t('operations.code_anterieur')}</Text>
-              </View>
-            )}
-          </Card>
-        ))}
-
-      {(restees.length > 0 || carteEffacee !== null) && (
-        <View style={{ marginTop: 18 }}>
-          <Text style={role({ f: 'BG', w: 700, s: 15 }, P.ink)}>{t('operations.cartes_restees_titre')}</Text>
-          <Text style={[role({ f: 'IS', w: 400, s: 12 }, P.sub), { marginTop: 4 }]}>{t('operations.cartes_restees_sens')}</Text>
-          {carteEffacee !== null && (
-            <View style={{ marginTop: 8 }}>
-              <Banner tone="success">{t('operations.carte_effacee')}</Banner>
-            </View>
-          )}
-          {restees.map((c) => (
-            <Card key={c.supplierId} variant="Llist" style={{ marginTop: 10 }}>
-              <Text style={role({ f: 'BG', w: 700, s: 15 }, P.ink)} numberOfLines={1}>{c.name}</Text>
-              <Text style={[role({ f: 'IS', w: 400, s: 12 }, P.sub), { marginTop: 2 }]}>{c.supplierId}</Text>
-              <View style={{ marginTop: 8, gap: 6, alignItems: 'flex-start' }}>
-                {/* The same two taps as the supplier erase, with nothing about products: a card has none. */}
-                {arme === c.supplierId ? (
-                  <>
-                    <BtnSoft label={t('operations.supprimer_def_annuler')} onPress={() => onArmer(null)} />
-                    <BtnSoft label={t('operations.supprimer_def_confirmer')} onPress={() => onEffacerCarte(c.supplierId)} />
-                  </>
-                ) : (
-                  <BtnSoft label={t('operations.carte_effacer')} onPress={() => onArmer(c.supplierId)} />
-                )}
-              </View>
-              {echecEffacer?.id === c.supplierId && (
-                <Text style={[role({ f: 'IS', w: 600, s: 12 }, P.warnFg), { marginTop: 6 }]}>{t('operations.supprimer_def_echec')}</Text>
-              )}
-            </Card>
-          ))}
-        </View>
-      )}
-
-      {ui.nouveau !== null && (
-        <CarteCodeUnique
-          pour={t(ui.nouveau.revele === true ? 'operations.code_revu_pour' : 'operations.code_nouveau_pour').replace('{id}', ui.nouveau.supplierId)}
-          code={ui.nouveau.code}
-          // A REREAD code is not « il ne s'affichera plus » — he can come
-          // back. Same card, its own true sentence.
-          note={t(ui.nouveau.revele === true ? 'operations.code_revu_note' : 'operations.code_nouveau_note')}
-          vuLabel={t('operations.code_nouveau_vu')}
-          onVu={onVu}
-        />
-      )}
-
-      <Card variant="Llg" style={{ marginTop: 14 }}>
-        <Input label={t('operations.code_saisie')} value={draft} onChangeText={onDraft} />
-        <Text style={[role({ f: 'IS', w: 400, s: 12 }, P.sub), { marginTop: 6 }]}>{t('operations.code_saisie_aide')}</Text>
-        <View style={{ marginTop: 12 }}>
-          {ui.busy === 'mint' ? (
-            <Text style={role({ f: 'IS', w: 600, s: 13 }, P.sub)}>{t('operations.code_creation_encours')}</Text>
-          ) : ui.nouveau !== null ? (
-            <Text style={role({ f: 'IS', w: 400, s: 13 }, P.sub)}>{t('operations.code_noter_dabord')}</Text>
-          ) : (
-            <BtnSoft
-              label={t('operations.code_creer')}
-              icon="check"
-              onPress={() => {
-                if (draft.trim() === '') return;
-                onCreer();
-              }}
-            />
-          )}
-          {ui.echec === 'mint' && (
-            <View style={{ marginTop: 6 }}>
-              <Text style={role({ f: 'IS', w: 600, s: 12 }, P.warnFg)}>{t('operations.code_creation_echec')}</Text>
-            </View>
-          )}
-          {ui.echec === 'numero' && (
-            <View style={{ marginTop: 6 }}>
-              <Text style={role({ f: 'IS', w: 600, s: 12 }, P.warnFg)}>{t('operations.code_numero_refuse')}</Text>
-            </View>
-          )}
-        </View>
-      </Card>
-    </View>
+      {rate ? <Text style={ty(TY.denseStrong, R.warningText)}>{t('operations.limite_echec')}</Text> : null}
+    </Panel>
   );
 }
 

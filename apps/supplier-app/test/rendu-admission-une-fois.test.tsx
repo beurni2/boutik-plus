@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route } from './rendu';
+import { pageAjout, retourListe } from './fournisseurs-nav';
 import { SOperations } from '../src/operations/screen';
 
 /**
  * ═══ RENDU-RÉEL — ONE ADMISSION PER TAP, EVEN WHEN THE ANSWER IS LOST ═══
  *
- * « Créer le code » admits a supplier by name and the book gives the number.
+ * « Créer cet accès fournisseur » (phase 4a: on its own page, « Ajouter un
+ * fournisseur ») admits a supplier by name and the book gives the number.
  * When the request reaches the book but its answer never comes back, the
  * console says « Réessayez » — and the retry must be the SAME admission, not a
  * second supplier with a second number for one person. So each admission
@@ -28,7 +30,7 @@ import { SOperations } from '../src/operations/screen';
 const OPS = 'cle-ops-admission';
 const OPS_SLOT = 'boutik.operateur.cle';
 const CHAMP = 'Nom du fournisseur';
-const CREER = 'Créer le code';
+const CREER = 'Créer cet accès fournisseur';
 const ECHEC = "La création n'est pas passée. Réessayez.";
 const VU = "C'est noté";
 
@@ -94,7 +96,12 @@ function perdreReponses(n: { restant: number }): void {
   };
 }
 
-const monter = () => mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+/** Phase 4a — admitting a supplier is its own page: « Ajouter un fournisseur » first. */
+const monter = async () => {
+  const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+  await pageAjout(screen);
+  return screen;
+};
 
 beforeEach(() => {
   wiredEnv();
@@ -104,7 +111,7 @@ afterEach(() => {
   delete (globalThis as { fetch?: unknown }).fetch;
 });
 
-describe('« Créer le code » admits once, however many times the answer is lost', () => {
+describe('« Créer cet accès fournisseur » admits once, however many times the answer is lost', () => {
   it('the admission carries a command id; a lost answer and « Réessayez » send the SAME id and name, and the book holds ONE supplier', async () => {
     const b = livre();
     const w = wire([b.route, ...autourBoard(b)]);
@@ -142,6 +149,9 @@ describe('« Créer le code » admits once, however many times the answer is los
     await screen.press(CREER);
     await screen.settle();
     await screen.press(VU);
+    // Admitted, he stands on her page: back to the list, then a new admission.
+    await retourListe(screen);
+    await pageAjout(screen);
     await screen.type('Fatou Sawadogo', CHAMP);
     await screen.press(CREER);
     await screen.settle();
@@ -178,7 +188,12 @@ describe('« Créer le code » admits once, however many times the answer is los
     expect(screen.shows('Nouveau code pour F-0007'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     await screen.press(VU);
     await screen.settle();
-    expect(screen.texts(), `on screen: ${JSON.stringify(screen.texts())}`).toContain('F-0007 · Awa Ouédraogo');
+    // Admitted, her own page opens under the name the book holds…
+    expect(screen.texts(), `on screen: ${JSON.stringify(screen.texts())}`).toEqual(expect.arrayContaining(['Awa Ouédraogo', 'F-0007']));
+    expect(screen.texts().some((x) => x.includes('Awa Ouedraogo')), 'her page shows the edited name, not the book\'s').toBe(false);
+    // …and so does his list.
+    await retourListe(screen);
+    expect(screen.texts(), `on screen: ${JSON.stringify(screen.texts())}`).toEqual(expect.arrayContaining(['Awa Ouédraogo', 'F-0007']));
     expect(screen.texts().some((x) => x.includes('Awa Ouedraogo')), 'his list shows the edited name, not the book\'s').toBe(false);
     screen.unmount();
   });
