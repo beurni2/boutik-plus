@@ -1,15 +1,13 @@
-import { useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
-import { P } from '../ui/v2/palette';
-import { role } from '../ui/v2/styles';
 import { t } from '../i18n';
-import { BtnGhost } from '../v2/components';
+import { Btn, Meta } from '../ui/r2/kit';
+import { R, SP, TY, ty } from '../ui/r2/tokens';
 import { mintCommandId } from '../offline/commandId';
 import { readStoredOpsKey, resolveOperationsService } from '../operations/service';
 import { resolveCoursiersService } from './service';
 
-const CORPS = role({ f: 'IS', w: 400, s: 13 }, P.sub);
-const PETIT = role({ f: 'IS', w: 400, s: 12 }, P.sub);
+const CORPS = ty(TY.dense, R.ink);
 
 /**
  * « LE COURSIER NE REVIENT PAS » — the founder's way out when the first rider
@@ -86,6 +84,34 @@ export function oublierLivre(orderId: string): readonly string[] {
 /** Séra's answers that settle the act: anything else may not have reached it. */
 const DEFINITIVES = new Set(['pickup_not_verified', 'custody_begun', 'custody_refused', 'malformed']);
 
+/**
+ * WHERE THE ACT STANDS, remembered by the page, not by a screen.
+ *
+ * The riders desk shows this act on a course's page and under a tab; he can
+ * leave either while Séra's half is on the wire or unanswered. Its command id
+ * must outlive that screen: a fresh id after a lost answer is a second act,
+ * whose « nothing was checked » would hide the book's half. So, per order,
+ * only what is still pending: a call on the wire, or Séra's half unanswered
+ * with the id its retry must carry. A screen that opens again reads it, and
+ * every screen showing the order hears each answer.
+ */
+type SurLeFil = { readonly id: string | null; readonly etat: 'encours' | 'echec' };
+const fils = new Map<string, SurLeFil>();
+const ecoutes = new Set<(orderId: string, etat: Etat | null) => void>();
+
+/** Keep (or end) what is pending for this order, and tell every screen on it what to show: `dit`, or where it now stands. */
+function poser(orderId: string, f: SurLeFil | null, dit?: Etat): void {
+  if (f === null) fils.delete(orderId);
+  else fils.set(orderId, f);
+  const etat = dit ?? surLaPage(orderId);
+  for (const ecoute of [...ecoutes]) ecoute(orderId, etat);
+}
+
+/** What a screen opening on this order shows first, or null when nothing of the act is pending. */
+function surLaPage(orderId: string): Etat | null {
+  return fils.get(orderId)?.etat ?? (livresEnAttente().includes(orderId) ? 'livre_echec' : null);
+}
+
 export function CoursierAbsent({
   cle,
   orderId,
@@ -102,20 +128,30 @@ export function CoursierAbsent({
   onChangee: () => void;
   onCleRefusee: () => void;
 }) {
-  // An order whose book half is still owed opens on that half alone.
-  const [etat, setEtat] = useState<Etat>(() => (livresEnAttente().includes(orderId) ? 'livre_echec' : 'pret'));
-  const commande = useRef<string | null>(null);
+  // An order whose act is on the wire, unanswered or owed by his book opens where it stands; a question he armed does not wait for him.
+  const [etat, setEtat] = useState<Etat>(() => surLaPage(orderId) ?? 'pret');
+  useEffect(() => {
+    const ecoute = (o: string, e: Etat | null): void => {
+      if (o === orderId && e !== null) setEtat(e);
+    };
+    ecoutes.add(ecoute);
+    return () => {
+      ecoutes.delete(ecoute);
+    };
+  }, [orderId]);
 
   const livre = async (): Promise<void> => {
-    setEtat('encours');
+    poser(orderId, { id: null, etat: 'encours' });
     const ops = resolveOperationsService();
     const cleOps = readStoredOpsKey();
     const r = ops !== null && cleOps !== null ? await ops.annulerRemise(cleOps, orderId) : null;
     if (r === null || (!r.ok && (r.reason === 'unreachable' || r.reason === 'bad_key'))) {
-      setEtat('livre_echec');
+      // Still owed: every screen on this order offers the book's half again.
+      poser(orderId, null);
       return;
     }
     oublierLivre(orderId);
+    poser(orderId, null);
     if (r.ok) onFait();
     else onChangee();
   };
@@ -126,41 +162,50 @@ export function CoursierAbsent({
       setEtat('echec');
       return;
     }
-    const id = commande.current ?? mintCommandId();
-    commande.current = id;
-    setEtat('encours');
+    const id = fils.get(orderId)?.id ?? mintCommandId();
+    poser(orderId, { id, etat: 'encours' });
     const a = await service.coursierAbsent(orderId, id);
     if (a.kind === 'bad_key') {
+      // Refused at the door: Séra did nothing with this id.
+      poser(orderId, null);
       onCleRefusee();
       return;
     }
-    if (a.kind === 'ok' || (a.kind === 'refused' && DEFINITIVES.has(a.reason))) commande.current = null;
     if (a.kind === 'ok') {
       noterLivre(orderId);
       await livre();
+    } else if (a.kind === 'refused' && a.reason === 'pickup_not_verified') {
+      poser(orderId, null);
+      onRien();
     }
-    else if (a.kind === 'refused' && a.reason === 'pickup_not_verified') onRien();
     // Sealed meanwhile: the parcel is his rider's now; the « déjà vérifié » line above stays alone.
-    else if (a.kind === 'refused' && a.reason === 'custody_begun') setEtat('scelle');
-    else setEtat('echec');
+    else if (a.kind === 'refused' && a.reason === 'custody_begun') poser(orderId, null, 'scelle');
+    // A definite refusal starts afresh next time; an unanswered call keeps its id for the retry.
+    else if (a.kind === 'refused' && DEFINITIVES.has(a.reason)) poser(orderId, null, 'echec');
+    else poser(orderId, { id, etat: 'echec' });
   };
 
   if (etat === 'scelle') return null;
   return (
-    <View style={{ gap: 8 }}>
+    <View style={{ gap: SP.x2 }}>
       {/* After Séra's yes the check is annulled already: only the book's half is left to offer. */}
-      {etat === 'livre_echec' ? null : <Text style={PETIT}>{t('coursiers.absent_pointeur')}</Text>}
-      {etat === 'echec' || etat === 'livre_echec' ? <Text style={PETIT}>{t('coursiers.acte_echoue')}</Text> : null}
+      {etat === 'livre_echec' ? null : <Meta>{t('coursiers.absent_pointeur')}</Meta>}
+      {etat === 'echec' || etat === 'livre_echec' ? <Meta>{t('coursiers.acte_echoue')}</Meta> : null}
       {etat === 'confirmer' || etat === 'encours' ? <Text style={CORPS}>{t('coursiers.absent_confirmer')}</Text> : null}
       {etat === 'encours' ? null : etat === 'livre_echec' ? (
-        <BtnGhost label={t('coursiers.reessayer')} onPress={() => void livre()} />
+        <View style={{ alignSelf: 'flex-start' }}>
+          <Btn kind="secondary" icon="retry" label={t('coursiers.reessayer')} onPress={() => void livre()} />
+        </View>
       ) : etat === 'confirmer' ? (
-        <>
-          <BtnGhost label={t('coursiers.absent_bouton')} onPress={() => void confirmer()} />
-          <BtnGhost label={t('nav.retour')} onPress={() => setEtat('pret')} />
-        </>
+        // Pack F-53: its own named confirmation, then « Annuler », which sends nothing.
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x2 }}>
+          <Btn kind="danger" label={t('coursiers.absent_bouton')} onPress={() => void confirmer()} />
+          <Btn kind="quiet" label={t('coursiers.retrait_annuler')} onPress={() => setEtat('pret')} />
+        </View>
       ) : (
-        <BtnGhost label={t('coursiers.absent_bouton')} onPress={() => setEtat('confirmer')} />
+        <View style={{ alignSelf: 'flex-start' }}>
+          <Btn kind="secondary" label={t('coursiers.absent_bouton')} onPress={() => setEtat('confirmer')} />
+        </View>
       )}
     </View>
   );

@@ -5,6 +5,7 @@ import { SZoneCoursiers } from '../src/coursiers/zone';
 import { ConfierCoursier } from '../src/commandes/confier';
 import type { PaidOrderRow } from '../src/operations/service';
 import type { LivraisonRow } from '../src/operations/dispatch-service';
+import { ongletCourses, pageCourse, pageCoursier } from './livraisons-nav';
 
 /**
  * ═══ RENDU-RÉEL — « Le coursier ne revient pas », driven ═══
@@ -207,8 +208,9 @@ afterEach(() => {
   delete (globalThis as { fetch?: unknown }).fetch;
 });
 
-/** The desk's road to the « déjà vérifié » state: retire refused (paid), « Reprendre », his answer, Séra's refusal. */
+/** The desk's road to the « déjà vérifié » state: the course's page, retire refused (paid), « Reprendre », his answer, Séra's refusal. */
 async function jusquaVerifie(screen: Screen): Promise<void> {
+  await pageCourse(screen, 'ord-paye');
   await screen.press('Retirer cette course');
   await screen.press('Oui, retirer');
   await screen.press('Reprendre');
@@ -228,12 +230,16 @@ async function retourApresPanne(): Promise<Screen> {
   screen.unmount();
   const retour = await mountEcran(<SZoneCoursiers />);
   await retour.settle();
+  await ongletCourses(retour);
+  await retour.settle();
   return retour;
 }
 
 /** The desk opened afresh: nothing of « le coursier ne revient pas » waits on it. */
 async function plusRienEnAttente(): Promise<void> {
   const encore = await mountEcran(<SZoneCoursiers />);
+  await encore.settle();
+  await ongletCourses(encore);
   await encore.settle();
   expect(encore.shows(ECHEC), `On screen: ${JSON.stringify(encore.texts())}`).toBe(false);
   expect(encore.shows(BOUTON)).toBe(false);
@@ -255,7 +261,7 @@ describe('« Le coursier ne revient pas » on the riders desk', () => {
     await screen.press(BOUTON);
     expect(seraAbs().length, 'the first tap asks; it sends nothing').toBe(0);
     expect(screen.shows(CONFIRMER)).toBe(true);
-    expect(screen.canPress('Retour')).toBe(true);
+    expect(screen.canPress('Annuler')).toBe(true);
 
     const lectures = w.calls.filter((c) => c.path === '/ops/board').length;
     await screen.press(BOUTON);
@@ -268,18 +274,19 @@ describe('« Le coursier ne revient pas » on the riders desk', () => {
     expect(screen.shows(FAIT), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(w.calls.filter((c) => c.path === '/ops/board').length, 'the BOARD is asked again').toBeGreaterThan(lectures);
     expect(screen.shows('Aucune course sur le tableau.'), 'the course is off the rider').toBe(true);
+    expect(screen.shows("Cette course n'est plus sur le tableau."), 'his own act already said what happened').toBe(false);
     expect(screen.shows(ECHEC)).toBe(false);
     screen.unmount();
   });
 
-  it('« Retour » at the confirm step sends nothing and brings the button back', async () => {
+  it('« Annuler » at the confirm step sends nothing and brings the button back', async () => {
     const { routes } = sera({ absent: ['annule'], confiee: true });
     const w = wire([...routes, carnet(['ok'])]);
     const screen = await mountEcran(<SZoneCoursiers />);
     await screen.settle();
     await jusquaVerifie(screen);
     await screen.press(BOUTON);
-    await screen.press('Retour');
+    await screen.press('Annuler');
     expect(w.calls.filter((c) => c.path === '/ops/course/coursier-absent' || c.path === '/fulfillment/order/coursier-absent').length).toBe(0);
     expect(screen.shows(CONFIRMER)).toBe(false);
     expect(screen.canPress(BOUTON)).toBe(true);
@@ -343,6 +350,32 @@ describe('« Le coursier ne revient pas » on the riders desk', () => {
     expect(ids.length).toBe(2);
     expect(ids[1], 'one command id per confirm until a definite answer').toBe(ids[0]);
     expect(screen.shows(FAIT)).toBe(true);
+    screen.unmount();
+  });
+
+  it('Séra\'s answer is lost and he leaves the course for another tab: back on its page the act says it did not go through, and the retry carries the SAME command id', async () => {
+    const { routes } = sera({ absent: ['muet', 'annule'], confiee: true });
+    const w = wire([...routes, carnet(['ok'])]);
+    const screen = await mountEcran(<SZoneCoursiers />);
+    await screen.settle();
+    await jusquaVerifie(screen);
+    await screen.press(BOUTON);
+    await screen.press(BOUTON);
+    await screen.settle();
+    expect(screen.shows(ECHEC), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    // He goes elsewhere on the desk, then back to the course: its page was closed in between.
+    await screen.press('Retour');
+    await screen.press('Coursiers');
+    await pageCourse(screen, 'ord-paye');
+    expect(screen.shows(VERIFIE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(ECHEC), 'the unanswered act is still said').toBe(true);
+    await screen.press(BOUTON);
+    await screen.press(BOUTON);
+    await screen.settle();
+    const ids = w.calls.filter((c) => c.path === '/ops/course/coursier-absent').map((c) => c.body?.['command_id']);
+    expect(ids.length).toBe(2);
+    expect(ids[1], 'one command id until Séra answers for sure, whatever screen he left').toBe(ids[0]);
+    expect(screen.shows(FAIT), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     screen.unmount();
   });
 
@@ -442,7 +475,10 @@ describe('the « Livraisons » desk: a code change while the rider carries', () 
     const w = wire(roster({ status: 409, json: { ok: false, reason: 'rider_carrying' } }, '/ops/rider-code/revoke'));
     const screen = await mountEcran(<SZoneCoursiers />);
     await screen.settle();
+    await pageCoursier(screen, 'Awa');
     await screen.press('Retirer le code');
+    expect(w.calls.filter((c) => c.path === '/ops/rider-code/revoke').length, 'the first tap only asks').toBe(0);
+    await screen.press('Oui, retirer le code');
     await screen.settle();
     expect(w.calls.filter((c) => c.path === '/ops/rider-code/revoke').length).toBe(1);
     expect(screen.shows(EN_COURSE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
@@ -454,6 +490,7 @@ describe('the « Livraisons » desk: a code change while the rider carries', () 
     wire(roster({ status: 409, json: { ok: false, reason: 'rider_carrying' } }, '/ops/rider-code/mint'));
     const screen = await mountEcran(<SZoneCoursiers />);
     await screen.settle();
+    await pageCoursier(screen, 'Awa');
     await screen.press('Donner un nouveau code');
     await screen.settle();
     expect(screen.shows(EN_COURSE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
@@ -463,6 +500,7 @@ describe('the « Livraisons » desk: a code change while the rider carries', () 
     wire(roster({ status: 503, json: { ok: false, reason: 'custody_unverifiable' } }, '/ops/rider-code/mint'));
     const encore = await mountEcran(<SZoneCoursiers />);
     await encore.settle();
+    await pageCoursier(encore, 'Awa');
     await encore.press('Donner un nouveau code');
     await encore.settle();
     expect(encore.shows(ECHEC)).toBe(true);
@@ -545,6 +583,8 @@ describe('Confier: the course was checked at the supplier and not sealed', () =>
     screen.unmount();
 
     const bureau = await mountEcran(<SZoneCoursiers />);
+    await bureau.settle();
+    await ongletCourses(bureau);
     await bureau.settle();
     expect(bureau.shows(BOUTON), `On screen: ${JSON.stringify(bureau.texts())}`).toBe(true);
     expect(bureau.canPress(BOUTON)).toBe(false);

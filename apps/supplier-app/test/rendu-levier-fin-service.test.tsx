@@ -56,9 +56,23 @@ function brancher(): LivreLeviers {
   return livre;
 }
 
+/**
+ * BOUTIK-R2 phase 3b (pack F-61): the lever lives on the rider's own page.
+ * Awa carries a parcel and her page offers it; Issa's, with nothing in hand,
+ * does not. The walk ends on Awa's page.
+ */
 async function ouvrir(): Promise<Screen> {
   const s = await mountEcran(<SZoneCoursiers />);
-  await attendre(s, () => s.shows('Issa') && s.canPress(LEVIER), 'the riders and the lever on the desk');
+  await s.settle();
+  await s.press('Coursiers');
+  await attendre(s, () => s.shows('Issa') && s.canPress('Awa'), 'the riders on the desk');
+  await s.press('Awa');
+  await attendre(s, () => s.canPress(LEVIER), 'the lever on the carrying rider\'s page');
+  await s.press('Retour');
+  await s.press('Issa');
+  expect(s.shows(LEVIER), 'a rider with nothing in hand is offered the lever').toBe(false);
+  await s.press('Retour');
+  await s.press('Awa');
   return s;
 }
 
@@ -89,6 +103,7 @@ describe('« Autoriser la fin de service avec le colis » on the riders desk', (
     await s.press(LEVIER);
     expect(s.shows(QUESTION), 'he is asked first').toBe(true);
     expect(s.shows(AIDE)).toBe(true);
+    expect(s.shows("Colis qu'il garde : pkg-f"), 'pack F-61: the question names what he holds').toBe(true);
     expect(s.canPress(BASE)).toBe(true);
     expect(s.canPress(AUTRE)).toBe(true);
     expect(b.appels, 'nothing is sent at the first press').toEqual([]);

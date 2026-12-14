@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { P } from '../ui/v2/palette';
-import { role } from '../ui/v2/styles';
 import { t } from '../i18n';
-import { Banner, BtnGhost, C07BtnPrimary, Card, Input } from '../v2/components';
+import { Btn, Chip, Field, Meta, Notice, Panel, SectionTitle } from '../ui/r2/kit';
+import { LAYOUT, R, SP, TY, ty } from '../ui/r2/tokens';
+import { Onglets } from '../v2/formulaire-r2';
+import { Icon } from '../v2/components';
+import { useCouche } from '../ui/retour-web';
 import { mintCommandId } from '../offline/commandId';
 import {
   RETRAIT_IDLE,
@@ -55,30 +57,34 @@ import {
 export { RenvoiAnnulee } from '../alertes/renvoi';
 
 /**
- * SE-LIVE-4e-B+ — the « Coursiers » zone of the founder's console.
+ * SE-LIVE-4e-B+ — the « Livraisons » desk of the founder's console.
  *
  * FOUNDER ORDER (2026-08-06, standing): « i do not want a separate url for
- * that, put in boutik+'s ops console ». I first built this desk in the Séra
- * dispatch console — a local app he has never run — and he asked twice where
- * it was. This is where it belongs. The REGISTRY does not move: this console is
- * a second client of the logistics Worker's key-gated door, exactly as the
- * Fonds zone is a second client of `protection-service`.
+ * that, put in boutik+'s ops console ». The REGISTRY does not move: this
+ * console is a second client of the logistics Worker's key-gated door, exactly
+ * as the Fonds zone is a second client of `protection-service`.
  *
- * THE 5-SECOND TEST for its owner: one question answered first — « qui peut
- * entrer dans Séra ? » Each card names a rider and whether they hold a live
- * code; the one primary act is giving one.
- *
- * SAME DISCIPLINE AS EVERY ZONE (CONSOLE-GT-1): kit components and palette
- * tokens only; the pure decisions live in ./view.ts; the impure substance
- * (service, reads, the key) lives here; every state is designed and TRUE.
+ * BOUTIK-R2 phase 3b (pack F-48 to F-61) — the desk on four tabs, one Séra
+ * read each: « À régler » (locked codes and passages to fix — his live rescue
+ * work, first as it always was), « Courses » (Séra's board, each course on its
+ * own page), « Coursiers » (the roster, each rider on his own page, and the
+ * sign-up page) and « Restrictions » (« ne porte jamais », read when he opens
+ * it). Every act keeps its rules, its question and its Séra door; only where
+ * it is drawn changed. Kit and R2 tokens only; the pure decisions live in
+ * ./view.ts and ./leviers-vue.ts.
  */
 
-const TITRE = role({ f: 'BG', w: 800, s: 17 }, P.ink);
-const CORPS = role({ f: 'IS', w: 400, s: 13 }, P.sub);
-const NOM = role({ f: 'BG', w: 800, s: 15 }, P.ink);
-const PETIT = role({ f: 'IS', w: 400, s: 12 }, P.sub);
+const NOM = ty(TY.section, R.ink);
+const CORPS = ty(TY.dense, R.ink);
+const PETIT = ty(TY.meta, R.muted);
 /** The one-time code: read at arm's length, or down a phone line. */
-const CODE = role({ f: 'BG', w: 800, s: 26 }, P.ink);
+const CODE = ty(TY.stat, R.ink);
+/** Two acts side by side, wrapping on a narrow phone. */
+const ACTES = { flexDirection: 'row', flexWrap: 'wrap', gap: SP.x2 } as const;
+const TON = { ok: 'success', attente: 'warning' } as const;
+
+type Onglet = 'regler' | 'courses' | 'coursiers' | 'restrictions';
+type Page = { readonly kind: 'course'; readonly id: string } | { readonly kind: 'coursier'; readonly id: string } | { readonly kind: 'inscrire' };
 
 export function SZoneCoursiers() {
   const [cle, setCle] = useState<string | null>(() => readStoredCleCoursiers());
@@ -88,9 +94,9 @@ export function SZoneCoursiers() {
   const base = process.env.EXPO_PUBLIC_SERA_LOGISTICS_BASE;
   if (typeof base !== 'string' || base.trim() === '') {
     return (
-      <View style={{ marginTop: 16 }}>
-        <Banner tone="info">{t('coursiers.pas_relie')}</Banner>
-        <Text style={[CORPS, { marginTop: 8 }]}>{t('coursiers.pas_relie_aide')}</Text>
+      <View style={{ marginTop: SP.x4, gap: SP.x2 }}>
+        <Notice tone="info">{t('coursiers.pas_relie')}</Notice>
+        <Meta>{t('coursiers.pas_relie_aide')}</Meta>
       </View>
     );
   }
@@ -115,22 +121,41 @@ function PorteCoursiers({ onOuverte }: { onOuverte: (cle: string) => void }) {
   const [draft, setDraft] = useState('');
   const trimmed = draft.trim();
   return (
-    <Card variant="Llg" style={{ marginTop: 16 }}>
-      <Text style={TITRE}>{t('coursiers.cle_titre')}</Text>
-      <Text style={[CORPS, { marginTop: 6 }]}>{t('coursiers.cle_aide')}</Text>
-      <View style={{ marginTop: 16 }}>
-        <Input label={t('coursiers.cle_placeholder')} value={draft} onChangeText={setDraft} />
-      </View>
-      <View style={{ marginTop: 16 }}>
-        <C07BtnPrimary
-          label={t('coursiers.cle_entrer')}
-          icon="check"
-          onPress={() => {
-            if (trimmed !== '') onOuverte(trimmed);
-          }}
-        />
-      </View>
-    </Card>
+    <Panel style={{ marginTop: SP.x4, gap: SP.x3, maxWidth: LAYOUT.maxReading }}>
+      <SectionTitle>{t('coursiers.cle_titre')}</SectionTitle>
+      <Text style={CORPS}>{t('coursiers.cle_aide')}</Text>
+      <Field label={t('coursiers.cle_placeholder')} value={draft} onChangeText={setDraft} />
+      <Btn
+        label={t('coursiers.cle_entrer')}
+        icon="check"
+        onPress={() => {
+          if (trimmed !== '') onOuverte(trimmed);
+        }}
+      />
+    </Panel>
+  );
+}
+
+/**
+ * A page one step down inside Livraisons: « Retour » to the tab he came from,
+ * then what the page is about. The desk's own title stays above it, with
+ * Séra's alerts.
+ */
+function TeteDePage({ titre, sous, onRetour }: { titre: string; sous?: string | undefined; onRetour: () => void }) {
+  return (
+    <View style={{ gap: SP.x1 }}>
+      <Pressable
+        onPress={onRetour}
+        accessibilityRole="button"
+        accessibilityLabel={t('nav.retour')}
+        style={{ minHeight: LAYOUT.minTarget, flexDirection: 'row', alignItems: 'center', gap: SP.x1, alignSelf: 'flex-start' }}
+      >
+        <Icon name="chevronLeft" size={SP.x5} stroke={R.brand} />
+        <Text style={ty(TY.bodyStrong, R.brand)}>{t('nav.retour')}</Text>
+      </Pressable>
+      <Text accessibilityRole="header" style={NOM}>{titre}</Text>
+      {sous !== undefined && <Meta>{sous}</Meta>}
+    </View>
   );
 }
 
@@ -138,13 +163,22 @@ function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () =
   const [read, setRead] = useState<CoursiersRead>({ kind: 'chargement' });
   const [ui, setUi] = useState<CoursiersUi>(COURSIERS_IDLE);
   const [avis, setAvis] = useState<string | null>(null);
-  /** Séra's named refusal of the last code act (mint or revoke), said in the banner. */
+  /** Séra's named refusal of the last code act (mint or revoke), said in the notice. */
   const [motifActe, setMotifActe] = useState<string | null>(null);
   const [nouvelId, setNouvelId] = useState('');
   const [nouveauNom, setNouveauNom] = useState('');
   const [nouveauTel, setNouveauTel] = useState('');
   /** Founder choice 12 — the four rescue buttons, read off Séra's board. */
   const leviers = useLeviers(cle, onCleRefusee);
+  const [onglet, setOnglet] = useState<Onglet>('regler');
+  const [page, setPage] = useState<Page | null>(null);
+  /** The page closed by itself because its course or rider left Séra's lists: said on the list. */
+  const [partie, setPartie] = useState<'course' | 'coursier' | null>(null);
+  const [nCourses, setNCourses] = useState<number | undefined>(undefined);
+  /** « Restrictions » reads only once he opens it, then stays as he left it. */
+  const [restrictionsVues, setRestrictionsVues] = useState(false);
+  /** The rider whose « Retirer le code » question is open (pack F-56: its own confirmation). */
+  const [questionCode, setQuestionCode] = useState<string | null>(null);
 
   const charger = useCallback(async (): Promise<void> => {
     const service: CoursiersServicePort | null = resolveCoursiersService(cle);
@@ -152,6 +186,7 @@ function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () =
       setRead({ kind: 'echec' });
       return;
     }
+    // A re-read blanks the roster: a page never offers an act on a rider Séra has not just confirmed.
     setRead({ kind: 'chargement' });
     const answer = await service.liste();
     if (answer.kind === 'bad_key') {
@@ -167,6 +202,36 @@ function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () =
     void charger();
   }, [charger]);
 
+  const fermerLevier = leviers.fermerQuestion;
+  /**
+   * Leaving a page or a tab closes what it had open: its questions (nothing
+   * armed waits for his return; an act on the wire keeps its own) and the
+   * roster's sentences, which were said about the place he leaves.
+   */
+  const quitter = useCallback((): void => {
+    setQuestionCode(null);
+    setAvis(null);
+    setMotifActe(null);
+    setUi((prev) => {
+      const sansQuestion = prev.demandeRetrait !== null ? retraitCoursierAnnule(prev) : prev;
+      return sansQuestion.echec === null ? sansQuestion : { ...sansQuestion, echec: null };
+    });
+    fermerLevier();
+  }, [fermerLevier]);
+  const fermerPage = useCallback((): void => {
+    setPage(null);
+    quitter();
+  }, [quitter]);
+  // A page is a layer: the browser's Back closes it first.
+  useCouche(page === null ? null : page.kind === 'inscrire' ? 'livraisons:inscrire' : `livraisons:${page.kind}:${page.id}`, fermerPage);
+  // A rider Séra no longer lists has no page to stay on: back to the list, which says so.
+  useEffect(() => {
+    if (page?.kind === 'coursier' && read.kind === 'ok' && !read.coursiers.some((c) => c.riderId === page.id)) {
+      fermerPage();
+      setPartie('coursier');
+    }
+  }, [page, read, fermerPage]);
+
   /** One act at a time — and nothing runs while a one-time code is on screen. */
   const lancer = useCallback(
     async (
@@ -175,17 +240,18 @@ function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () =
       appel: (
         s: CoursiersServicePort,
       ) => Promise<{ ok: boolean; code?: string | undefined; revele?: boolean; badKey?: boolean; motif?: string | undefined }>,
-    ): Promise<void> => {
+    ): Promise<boolean> => {
       const refus = refuserActe(ui);
       if (refus !== null) {
         setAvis(t(refus));
-        return;
+        return false;
       }
       const service = resolveCoursiersService(cle);
-      if (service === null) return;
+      if (service === null) return false;
       const started = acteDemarre(ui, acte);
-      if (started === null) return;
+      if (started === null) return false;
       setUi(started);
+      setQuestionCode(null);
       setAvis(null);
       setMotifActe(null);
       const r = await appel(service);
@@ -193,7 +259,7 @@ function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () =
         setUi(COURSIERS_IDLE);
         setRead({ kind: 'cle_refusee' });
         onCleRefusee();
-        return;
+        return false;
       }
       setMotifActe(!r.ok && r.motif !== undefined ? r.motif : null);
       setUi((prev) =>
@@ -212,6 +278,7 @@ function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () =
       );
       // The roster reflects the server only AFTER the server answered.
       if (r.ok) await charger();
+      return r.ok;
     },
     [ui, cle, charger, onCleRefusee],
   );
@@ -220,397 +287,504 @@ function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () =
   const roster = read.kind === 'ok' ? read.coursiers : [];
 
   /**
-   * THE ONE-TIME CODE IS THE WHOLE SCREEN — not a card on top of a busy one.
+   * THE ONE-TIME CODE IS THE WHOLE DESK — not a card on top of a busy one.
    *
    * FOUNDER REPORT (2026-08-08): « after i generate the code the screen becomes
-   * confusing. » He was right, and the cause was mine. The code card used to
-   * render ABOVE the live roster, whose « Donner un code » is styled exactly as
-   * loud as « C'est noté » — two full-width primary greens on one screen — and
-   * every one of those buttons was SILENTLY DEAD, because each `onPress` began
-   * with an early return on the blocked flag. A guard that protects the code by
-   * making buttons LIE is worse than no guard: he taps, nothing happens, nothing
-   * explains why, and the one thing that actually matters — write this down, it
-   * never comes back — competes for attention with a row of traps.
+   * confusing. » The code card used to render ABOVE the live roster, whose
+   * « Donner un code » was as loud as « C'est noté », and every one of those
+   * buttons was SILENTLY DEAD behind an early return. A guard that protects the
+   * code by making buttons LIE is worse than no guard.
    *
-   * So the desk steps aside. One primary action per screen, ruthlessly: note the
-   * code, tap « C'est noté », and the roster returns. Nothing can be mis-tapped
-   * because nothing else is offered — the block is now a fact of the LAYOUT,
-   * not a rule the buttons pretend to follow. `refuserActe` keeps the same rule
-   * in the pure logic (defence in depth, still tested); the UI simply no longer
-   * puts the trap on screen.
+   * So the desk steps aside — its tabs and pages with it. One primary action:
+   * note the code, tap « C'est noté », and the desk returns where he was.
+   * `refuserActe` keeps the same rule in the pure logic (defence in depth).
+   * The board's courses and the restrictions stay mounted underneath, drawing
+   * nothing, so an act of theirs on the wire keeps its answer.
    */
-  if (ui.nouveau !== null) {
-    return (
-      <View style={{ marginTop: 16 }}>
-        <Text style={TITRE}>{t('coursiers.zone')}</Text>
-        <Card variant="Llg" style={{ marginTop: 16 }}>
-          {/* CODE-REVU: a REREAD code keeps the same whole-screen treatment
-              but its own sentence; a fresh mint says he can see it again too
-              (CLE-FONDATEUR-1 corrected « il ne s'affiche qu'une fois »). */}
-          <Text style={TITRE}>{t(ui.nouveau.revele === true ? 'coursiers.revu_titre' : 'coursiers.nouveau_titre')}</Text>
-          <Text style={[PETIT, { marginTop: 4 }]}>{ui.nouveau.riderId}</Text>
-          <Text style={[CODE, { marginTop: 10 }]}>{ui.nouveau.code}</Text>
-          <Text style={[CORPS, { marginTop: 10 }]}>{t(ui.nouveau.revele === true ? 'coursiers.revu_aide' : 'coursiers.nouveau_aide')}</Text>
-          <View style={{ marginTop: 16 }}>
-            <C07BtnPrimary
-              label={t('coursiers.note')}
-              icon="check"
-              onPress={() => {
-                setUi((prev) => oublierCode(prev));
-                setAvis(null);
-              }}
-            />
-          </View>
-        </Card>
-      </View>
+  const libre = ui.nouveau === null;
+  const carteCode: ReactNode =
+    ui.nouveau === null ? null : (
+      <Panel style={{ gap: SP.x3, maxWidth: LAYOUT.maxReading }}>
+        {/* CODE-REVU: a REREAD code keeps the same whole-desk treatment but
+            its own sentence; a fresh mint says he can see it again too
+            (CLE-FONDATEUR-1 corrected « il ne s'affiche qu'une fois »). */}
+        <SectionTitle>{t(ui.nouveau.revele === true ? 'coursiers.revu_titre' : 'coursiers.nouveau_titre')}</SectionTitle>
+        <Meta>{ui.nouveau.riderId}</Meta>
+        <Text style={CODE} selectable>{ui.nouveau.code}</Text>
+        <Text style={CORPS}>{t(ui.nouveau.revele === true ? 'coursiers.revu_aide' : 'coursiers.nouveau_aide')}</Text>
+        <Btn
+          label={t('coursiers.note')}
+          icon="check"
+          onPress={() => {
+            setUi((prev) => oublierCode(prev));
+            setAvis(null);
+          }}
+        />
+      </Panel>
     );
-  }
+
+  /**
+   * The roster's sentences — a refusal of « un seul geste à la fois », or a
+   * code act that did not go through. Said on the riders' tab and pages only.
+   *
+   * A failed REREAD names itself (CODE-REVU verifier MINOR-5). A failed
+   * REMOVAL is not here at all (verifier MAJOR): it speaks next to the rider
+   * it concerns, in its own words — one failure, one sentence, where the tap
+   * was.
+   */
+  const avisCodes: ReactNode = (
+    <>
+      {avis !== null && <Notice tone="warning">{avis}</Notice>}
+      {ui.echec !== null && !ui.echec.startsWith('retire:') && (
+        <Notice tone="warning">
+          {t(
+            ui.echec.startsWith('reveal:')
+              ? 'coursiers.voir_echec'
+              : motifActe === 'rider_carrying' && (ui.echec === 'mint' || ui.echec.startsWith('revoke:'))
+                ? 'coursiers.code_en_course'
+                : motifActe === 'rider_id_retired' && ui.echec === 'mint'
+                  ? 'coursiers.id_retire'
+                  : 'coursiers.acte_echoue',
+          )}
+        </Notice>
+      )}
+    </>
+  );
+
+  const choisir = (o: Onglet): void => {
+    quitter();
+    setPartie(null);
+    setOnglet(o);
+    if (o === 'restrictions') setRestrictionsVues(true);
+  };
+  const ouvrir = (p: Page): void => {
+    quitter();
+    setPartie(null);
+    setPage(p);
+  };
+  const tableau = leviers.lecture.kind === 'ok' ? leviers.lecture.tableau : null;
+  const ligne = page?.kind === 'coursier' ? roster.find((c) => c.riderId === page.id) : undefined;
 
   return (
-    <View style={{ marginTop: 16 }}>
-      <Text style={TITRE}>{t('coursiers.zone')}</Text>
-      <Text style={[CORPS, { marginTop: 6 }]}>{t('coursiers.intro')}</Text>
-
-      {avis !== null ? (
-        <View style={{ marginTop: 12 }}>
-          <Banner tone="warn">{avis}</Banner>
-        </View>
-      ) : null}
-      {ui.echec !== null && !ui.echec.startsWith('retire:') ? (
-        <View style={{ marginTop: 12 }}>
-          {/* A failed REREAD names itself (« pas de réponse, réessayez ») —
-              the generic sentence would leave the founder guessing whether
-              the code itself is gone (CODE-REVU verifier MINOR-5).
-
-              ⚠ AND A FAILED REMOVAL IS NOT HERE AT ALL (verifier MAJOR). It
-              speaks on its own card, next to the rider it concerns, in its own
-              words. This banner used to fire alongside it: « Ça n'a pas
-              marché. Réessayez. » at the top of the screen, over « Ce coursier
-              a un colis. Terminez la course avant de le retirer. » at the
-              bottom — the loud one telling him to do the exact thing that
-              cannot work. One failure, one sentence, where the tap was. */}
-          <Banner tone="warn">
-            {t(
-              ui.echec.startsWith('reveal:')
-                ? 'coursiers.voir_echec'
-                : motifActe === 'rider_carrying' && (ui.echec === 'mint' || ui.echec.startsWith('revoke:'))
-                  ? 'coursiers.code_en_course'
-                  : motifActe === 'rider_id_retired' && ui.echec === 'mint'
-                    ? 'coursiers.id_retire'
-                    : 'coursiers.acte_echoue',
-            )}
-          </Banner>
-        </View>
-      ) : null}
+    <View style={{ marginTop: SP.x4, gap: SP.x4 }}>
+      {carteCode}
+      {libre && page === null && (
+        <Onglets
+          items={[
+            {
+              cle: 'regler',
+              label: t('coursiers.onglet_regler'),
+              n: tableau === null ? undefined : tableau.bloques.length + tableau.aFixer.length + tableau.deuxiemes.length,
+              actif: onglet === 'regler',
+              onPress: () => choisir('regler'),
+            },
+            { cle: 'courses', label: t('coursiers.onglet_courses'), n: nCourses, actif: onglet === 'courses', onPress: () => choisir('courses') },
+            {
+              cle: 'coursiers',
+              label: t('coursiers.onglet_coursiers'),
+              n: read.kind === 'ok' ? read.coursiers.length : undefined,
+              actif: onglet === 'coursiers',
+              onPress: () => choisir('coursiers'),
+            },
+            { cle: 'restrictions', label: t('coursiers.onglet_restrictions'), actif: onglet === 'restrictions', onPress: () => choisir('restrictions') },
+          ]}
+        />
+      )}
+      {libre && page === null && partie !== null && (
+        <Notice tone="info">{t(partie === 'course' ? 'reprog.refus_no_active_course' : 'coursiers.retrait_inconnu')}</Notice>
+      )}
 
       {/* Live rescue work first: a locked code or a parcel waiting for its next passage. */}
-      <LeviersCartes l={leviers} />
+      {libre && page === null && onglet === 'regler' && <LeviersCartes l={leviers} />}
 
-      {vue !== null && vue.kind !== 'liste' ? (
-        <Card variant="Llg" style={{ marginTop: 16 }}>
-          <Text style={CORPS}>{t(vue.message)}</Text>
-          {vue.kind === 'echec' ? (
-            <View style={{ marginTop: 12 }}>
-              <BtnGhost label={t('coursiers.reessayer')} onPress={() => void charger()} />
+      {/* ── PURGE-ESSAI-COURSES — Séra's board, each course on its own page.
+             Always mounted, so a removal or a sweep on the wire keeps its
+             sentence when he looks at another tab. ── */}
+      <CoursesDuTableau
+        cle={cle}
+        onCleRefusee={onCleRefusee}
+        visible={libre && (page?.kind === 'course' || (page === null && onglet === 'courses'))}
+        ouverte={page?.kind === 'course' ? page.id : null}
+        onOuvrir={(id) => ouvrir({ kind: 'course', id })}
+        onFermer={fermerPage}
+        onPartie={() => {
+          fermerPage();
+          setPartie('course');
+        }}
+        onCompte={setNCourses}
+      />
+
+      {/* ── The roster (pack F-54): one primary, then one row per rider. ── */}
+      {libre && page === null && onglet === 'coursiers' && (
+        <>
+          {avisCodes}
+          <View style={{ alignSelf: 'flex-start' }}>
+            <Btn label={t('coursiers.inscrire_titre')} icon="plus" onPress={() => ouvrir({ kind: 'inscrire' })} />
+          </View>
+          {vue !== null && vue.kind !== 'liste' && (
+            <Panel style={{ gap: SP.x2 }}>
+              <Text style={CORPS}>{t(vue.message)}</Text>
+              {vue.kind === 'echec' && (
+                <View style={{ alignSelf: 'flex-start' }}>
+                  <Btn kind="secondary" icon="retry" label={t('coursiers.reessayer')} onPress={() => void charger()} />
+                </View>
+              )}
+              {vue.kind === 'vide' && <Meta>{t('coursiers.vide_aide')}</Meta>}
+            </Panel>
+          )}
+          {vue !== null && vue.kind === 'liste' && (
+            <View style={{ gap: SP.x3 }}>
+              {vue.coursiers.map((c) => (
+                <RangeeCoursier key={c.riderId} c={c} onOuvrir={() => ouvrir({ kind: 'coursier', id: c.riderId })} />
+              ))}
             </View>
-          ) : null}
-          {vue.kind === 'vide' ? (
-            <Text style={[PETIT, { marginTop: 6 }]}>{t('coursiers.vide_aide')}</Text>
-          ) : null}
-        </Card>
-      ) : null}
+          )}
+        </>
+      )}
 
-      {vue !== null && vue.kind === 'liste'
-        ? vue.coursiers.map((c) => {
-            const pill = codePillule(c);
-            const etat = etatPillule(c);
-            /**
-             * ONE PRIMARY PER CARD, IN PROCESS ORDER (founder reports
-             * 2026-08-08): « when I tap donner un code and got the code it
-             * comes back again donner un code » — a full-green « Donner un
-             * code » over a rider whose code is already ACTIVE reads as « it
-             * did not work », and tapping it destroys the live code. And his
-             * rider could never take a course because certification had NO
-             * button anywhere. So: not-certified → « Certifier » is the one
-             * primary; certified without a code → « Donner un code »; a live
-             * code → both code acts whisper, and the loud slot stays empty.
-             */
-            const mint = (): void => {
-              // No silent early return: `lancer` refuses an act while one is
-              // in flight and SAYS SO (« un seul geste à la fois »).
-              void lancer('mint', c.riderId, async (s) => {
-                const a = await s.donnerCode(c.riderId);
-                return {
-                  ok: a.kind === 'ok',
-                  code: a.kind === 'ok' ? a.value : undefined,
-                  badKey: a.kind === 'bad_key',
-                  ...(a.kind === 'refused' ? { motif: a.reason } : {}),
-                };
-              });
-            };
-            return (
-              <Card key={c.riderId} variant="Llg" style={{ marginTop: 12 }}>
-                <Text style={NOM}>{c.displayName}</Text>
-                <Text style={[PETIT, { marginTop: 2 }]}>{c.riderId}</Text>
-                <View style={{ marginTop: 8 }}>
-                  <Banner tone={pill.ton === 'ok' ? 'success' : 'info'}>
-                    {c.mintedAt !== undefined
-                      ? `${t(pill.label)} · ${t('coursiers.depuis')} ${c.mintedAt.slice(0, 10)}`
-                      : t(pill.label)}
-                  </Banner>
+      {/* ── One rider (pack F-56): what his code and his certification are,
+             then the acts, then his removal, each with its own question. ── */}
+      {libre && page?.kind === 'coursier' && (
+        <>
+          <TeteDePage titre={ligne?.displayName ?? page.id} sous={page.id} onRetour={fermerPage} />
+          {avisCodes}
+          {ligne === undefined ? (
+            <Panel style={{ gap: SP.x2 }}>
+              <Text style={CORPS}>{t(vue !== null && vue.kind !== 'liste' ? vue.message : 'coursiers.chargement')}</Text>
+              {read.kind === 'echec' && (
+                <View style={{ alignSelf: 'flex-start' }}>
+                  <Btn kind="secondary" icon="retry" label={t('coursiers.reessayer')} onPress={() => void charger()} />
                 </View>
-                <View style={{ marginTop: 8 }}>
-                  <Banner tone={etat.ton === 'ok' ? 'success' : 'info'}>{t(etat.label)}</Banner>
-                </View>
-                <FinDeService l={leviers} riderId={c.riderId} />
-                {!c.certified ? (
-                  <View style={{ marginTop: 12 }}>
-                    <C07BtnPrimary
-                      label={t('coursiers.certifier')}
-                      icon="check"
-                      onPress={() => {
-                        void lancer(`certify:${c.riderId}`, c.riderId, async (s) => {
-                          const a = await s.certifier(c.riderId);
-                          return { ok: a.kind === 'ok', badKey: a.kind === 'bad_key' };
-                        });
-                      }}
-                    />
-                  </View>
-                ) : null}
-                {c.hasCode ? (
-                  <>
-                    {/* CODE-REVU (founder 2026-08-09): tap and SEE AGAIN the
-                        code already given. Only codes minted after the ruling
-                        can answer; older ones say so in one honest line. */}
-                    {c.revelable ? (
-                      <View style={{ marginTop: 10 }}>
-                        <BtnGhost
-                          label={t('coursiers.voir')}
-                          onPress={() => {
-                            void lancer(`reveal:${c.riderId}`, c.riderId, async (s) => {
-                              const a = await s.voirCode(c.riderId);
-                              if (a.kind === 'refused' && a.reason === 'code_anterieur') {
-                                // Stale list: the roster refresh below hides
-                                // the button; the sentence says why.
-                                setAvis(t('coursiers.code_anterieur'));
-                                return { ok: true, badKey: false };
-                              }
-                              return {
-                                ok: a.kind === 'ok',
-                                code: a.kind === 'ok' ? a.value : undefined,
-                                revele: true,
-                                badKey: a.kind === 'bad_key',
-                              };
-                            });
-                          }}
-                        />
-                      </View>
-                    ) : (
-                      <Text style={[PETIT, { marginTop: 10 }]}>{t('coursiers.code_anterieur')}</Text>
-                    )}
-                    <Text style={[PETIT, { marginTop: 10 }]}>{t('coursiers.remplace_note')}</Text>
-                    <View style={{ marginTop: 8 }}>
-                      <BtnGhost label={t('coursiers.donner_nouveau')} onPress={mint} />
-                    </View>
-                  </>
-                ) : (
-                  <View style={{ marginTop: 12 }}>
-                    {c.certified ? (
-                      <C07BtnPrimary label={t('coursiers.donner')} icon="check" onPress={mint} />
-                    ) : (
-                      <BtnGhost label={t('coursiers.donner')} onPress={mint} />
-                    )}
-                  </View>
-                )}
-                {c.hasCode ? (
-                  <View style={{ marginTop: 8 }}>
-                    <BtnGhost
-                      label={t('coursiers.retirer')}
-                      onPress={() => {
-                        void lancer(`revoke:${c.riderId}`, c.riderId, async (s) => {
-                          const a = await s.retirerCode(c.riderId);
-                          return { ok: a.kind === 'ok', badKey: a.kind === 'bad_key', ...(a.kind === 'refused' ? { motif: a.reason } : {}) };
-                        });
-                      }}
-                    />
-                  </View>
-                ) : null}
+              )}
+            </Panel>
+          ) : (
+            <PageCoursier
+              c={ligne}
+              ui={ui}
+              questionCode={questionCode === ligne.riderId}
+              setQuestionCode={(o) => setQuestionCode(o ? ligne.riderId : null)}
+              finDeService={<FinDeService l={leviers} riderId={ligne.riderId} />}
+              lancer={lancer}
+              setAvis={setAvis}
+              setUi={setUi}
+            />
+          )}
+        </>
+      )}
 
-                {/* ⚠ RETIRER LE COURSIER — off the roster, not just locked out
-                    Founder, 2026-08-12. The SECOND destructive act on this row and
-                    the heavier one: « Retirer le code » above keeps the rider and
-                    kills their key; this erases the row and the key with it. Same
-                    two-tap grammar as the Commandes retire, deliberately — a
-                    destructive control is the last place to grow a second dialect.
-                    The refusal is NAMED on screen: a rider carrying a parcel is
-                    told to end the course, never just « ça n'a pas marché ». */}
-                {ui.busy === `retire:${c.riderId}` ? (
-                  /* IN FLIGHT, SAID OUT LOUD — same as the course retire below.
-                     The armed question is gone by now (`acteDemarre`), so there
-                     is no « Oui, le retirer » left to tap into silence. */
-                  <Text style={[PETIT, { marginTop: 8 }]}>{t('coursiers.retrait_encours')}</Text>
-                ) : ui.demandeRetrait === c.riderId ? (
-                  <View style={{ marginTop: 8, gap: 8 }}>
-                    <Text style={CORPS}>{t('coursiers.retrait_question')}</Text>
-                    {/* ⚠ THE CUSTODY BOUND, ASKED BEFORE THE TAP — not assumed
-                        by the server, which cannot see it. Séra's board is not
-                        custody truth (SE-I04): clear the board and a rider on
-                        the road with a sealed parcel becomes invisible to the
-                        « il a un colis » refusal. So the question is put to the
-                        one person who knows, in words, at the moment of the
-                        decision — and « Oui, le retirer » IS the answer. */}
-                    <Banner tone="warn">{t('coursiers.retrait_question_colis')}</Banner>
-                    <BtnGhost
-                      label={t('coursiers.retrait_oui')}
-                      onPress={() => {
-                        void lancer(`retire:${c.riderId}`, c.riderId, async (s) => {
-                          const a = await s.retirerCoursier(c.riderId);
-                          return {
-                            ok: a.kind === 'ok',
-                            badKey: a.kind === 'bad_key',
-                            ...(a.kind === 'refused' ? { motif: a.reason } : {}),
-                          };
-                        });
-                      }}
-                    />
-                    <BtnGhost
-                      label={t('coursiers.retrait_annuler')}
-                      onPress={() => setUi(retraitCoursierAnnule(ui))}
-                    />
-                  </View>
-                ) : (
-                  <View style={{ marginTop: 8 }}>
-                    <BtnGhost
-                      label={t('coursiers.retrait_bouton')}
-                      onPress={() => {
-                        const asked = retraitCoursierDemande(ui, c.riderId);
-                        if (asked === null) {
-                          const refus = refuserActe(ui);
-                          if (refus !== null) setAvis(t(refus));
-                          return void 0;
-                        }
-                        setUi(asked);
-                      }}
-                    />
-                  </View>
-                )}
-                {ui.echec === `retire:${c.riderId}` ? (
-                  <Text style={[PETIT, { marginTop: 6 }]}>
-                    {t(motifRefusRetrait(ui.motifRetrait ?? ''))}
-                  </Text>
-                ) : null}
-              </Card>
-            );
-          })
-        : null}
+      {/* ── Sign up a rider (pack F-55). ── */}
+      {libre && page?.kind === 'inscrire' && (
+        <>
+          <TeteDePage titre={t('coursiers.inscrire_titre')} onRetour={fermerPage} />
+          {avisCodes}
+          <Panel style={{ gap: SP.x3, maxWidth: LAYOUT.maxReading }}>
+            <Field label={t('coursiers.champ_id')} value={nouvelId} onChangeText={setNouvelId} />
+            <Field label={t('coursiers.champ_nom')} value={nouveauNom} onChangeText={setNouveauNom} />
+            <Field label={t('coursiers.champ_tel')} hint={t('coursiers.champ_tel_aide')} value={nouveauTel} onChangeText={setNouveauTel} />
+            {/* The warning follows what he types, BEFORE the tap — « this rider
+                already has a code and the new one kills it now » is a fact he
+                needs first, not a refusal afterwards. */}
+            {nouvelId.trim() !== '' ? <Text style={CORPS}>{t(avisCodeKey(avisCode(roster, nouvelId)))}</Text> : null}
+            <Btn
+              label={t('coursiers.inscrire')}
+              icon="check"
+              onPress={() => {
+                const riderId = nouvelId.trim();
+                const displayName = nouveauNom.trim();
+                const phoneAlias = nouveauTel.trim();
+                if (riderId === '' || displayName === '' || phoneAlias === '') return;
+                void lancer('mint', riderId, async (s) => {
+                  const reg = await s.inscrire({ riderId, displayName, phoneAlias });
+                  if (reg.kind === 'bad_key') return { ok: false, badKey: true };
+                  if (reg.kind === 'unreachable') return { ok: false };
+                  // An id a removed rider used is never given again: no code, and he chooses another.
+                  if (reg.kind === 'refused' && reg.reason === 'rider_id_retired') return { ok: false, motif: reg.reason };
+                  // `already_registered` is not a failure to mint — fall through
+                  // and give the existing rider a code, which is what he came for.
+                  const a = await s.donnerCode(riderId);
+                  // Cleared ONLY on a code that actually came back: a form still
+                  // holding the name he just registered reads as « it did not
+                  // work » and invites a second submit — which would destroy the
+                  // code he is holding. A failure keeps what he typed.
+                  if (a.kind === 'ok') {
+                    setNouvelId('');
+                    setNouveauNom('');
+                    setNouveauTel('');
+                  }
+                  return {
+                    ok: a.kind === 'ok',
+                    code: a.kind === 'ok' ? a.value : undefined,
+                    badKey: a.kind === 'bad_key',
+                    ...(a.kind === 'refused' ? { motif: a.reason } : {}),
+                  };
+                }).then((ok) => {
+                  // After « C'est noté », his new rider's page: certifying him is the next step.
+                  // The roster was read again before this line, so the page finds him.
+                  if (ok) setPage({ kind: 'coursier', id: riderId });
+                });
+              }}
+            />
+          </Panel>
+        </>
+      )}
 
-      {/* ── Founder choice 10 — « ne porte jamais pour ce fournisseur » ── */}
-      <NePorteJamaisPli cle={cle} coursiers={roster} onCleRefusee={onCleRefusee} />
-
-      {/* ── PURGE-ESSAI-COURSES — le tableau Séra, et de quoi le vider ──── */}
-      <CoursesDuTableau cle={cle} onCleRefusee={onCleRefusee} />
-
-      {/* ── inscrire ────────────────────────────────────────────────────── */}
-      <Card variant="Llg" style={{ marginTop: 16 }}>
-        <Text style={TITRE}>{t('coursiers.inscrire_titre')}</Text>
-        <View style={{ marginTop: 12 }}>
-          <Input label={t('coursiers.champ_id')} value={nouvelId} onChangeText={setNouvelId} />
-        </View>
-        <View style={{ marginTop: 12 }}>
-          <Input label={t('coursiers.champ_nom')} value={nouveauNom} onChangeText={setNouveauNom} />
-        </View>
-        <View style={{ marginTop: 12 }}>
-          <Input label={t('coursiers.champ_tel')} value={nouveauTel} onChangeText={setNouveauTel} />
-        </View>
-        {/* The warning follows what he types, BEFORE the tap — « this rider
-            already has a code and the new one kills it now » is a fact he needs
-            first, not a refusal afterwards. */}
-        {nouvelId.trim() !== '' ? (
-          <Text style={[CORPS, { marginTop: 10 }]}>{t(avisCodeKey(avisCode(roster, nouvelId)))}</Text>
-        ) : null}
-        <View style={{ marginTop: 16 }}>
-          <C07BtnPrimary
-            label={t('coursiers.inscrire')}
-            icon="check"
-            onPress={() => {
-              const riderId = nouvelId.trim();
-              const displayName = nouveauNom.trim();
-              const phoneAlias = nouveauTel.trim();
-              if (riderId === '' || displayName === '' || phoneAlias === '') return;
-              void lancer('mint', riderId, async (s) => {
-                const reg = await s.inscrire({ riderId, displayName, phoneAlias });
-                if (reg.kind === 'bad_key') return { ok: false, badKey: true };
-                if (reg.kind === 'unreachable') return { ok: false };
-                // An id a removed rider used is never given again: no code, and he chooses another.
-                if (reg.kind === 'refused' && reg.reason === 'rider_id_retired') return { ok: false, motif: reg.reason };
-                // `already_registered` is not a failure to mint — fall through
-                // and give the existing rider a code, which is what he came for.
-                const a = await s.donnerCode(riderId);
-                // Cleared ONLY on a code that actually came back: a form still
-                // holding the name he just registered reads as « it did not
-                // work » and invites a second submit — which would destroy the
-                // code he is holding. A failure keeps what he typed.
-                if (a.kind === 'ok') {
-                  setNouvelId('');
-                  setNouveauNom('');
-                  setNouveauTel('');
-                }
-                return {
-                  ok: a.kind === 'ok',
-                  code: a.kind === 'ok' ? a.value : undefined,
-                  badKey: a.kind === 'bad_key',
-                  ...(a.kind === 'refused' ? { motif: a.reason } : {}),
-                };
-              });
-            }}
-          />
-        </View>
-      </Card>
+      {/* ── Founder choice 10 — « ne porte jamais pour ce fournisseur » (pack F-57). ── */}
+      {restrictionsVues && (
+        <Restrictions cle={cle} coursiers={roster} onCleRefusee={onCleRefusee} visible={libre && page === null && onglet === 'restrictions'} />
+      )}
 
       {/* F-70 — the Séra key, removable from this device where it was typed. */}
-      <Text style={[TITRE, { marginTop: 32 }]}>{t('coursiers.cle_titre')}</Text>
-      <Text style={[CORPS, { marginTop: 6 }]}>{t('coursiers.cle_aide')}</Text>
-      <View style={{ marginTop: 10, alignItems: 'flex-start' }}>
-        <BtnGhost label={t('console.oublier_cle')} onPress={onCleRefusee} />
-      </View>
+      {libre && page === null && (
+        <View style={{ marginTop: SP.x4, gap: SP.x2 }}>
+          <SectionTitle>{t('coursiers.cle_titre')}</SectionTitle>
+          <Meta>{t('coursiers.cle_aide')}</Meta>
+          <View style={{ alignSelf: 'flex-start' }}>
+            <Btn kind="secondary" label={t('console.oublier_cle')} onPress={onCleRefusee} />
+          </View>
+        </View>
+      )}
     </View>
   );
 }
 
-/** Founder choice 10 — the section and its reads load when he opens it, never with the desk. */
+/** One rider in the roster (pack F-54): who, his id, whether he holds a code, and whether he can take a course. */
+function RangeeCoursier({ c, onOuvrir }: { c: CoursierRow; onOuvrir: () => void }) {
+  const pill = codePillule(c);
+  const etat = etatPillule(c);
+  return (
+    <Pressable onPress={onOuvrir} accessibilityRole="button">
+      {({ pressed }) => (
+        <Panel style={[{ gap: SP.x1 }, pressed ? { backgroundColor: R.brandSoft } : null]}>
+          <Text style={NOM} numberOfLines={1}>{c.displayName}</Text>
+          <Meta>{c.riderId}</Meta>
+          <Chip tone={TON[pill.ton]} label={t(pill.label)} />
+          <Text style={CORPS}>{t(etat.label)}</Text>
+        </Panel>
+      )}
+    </Pressable>
+  );
+}
+
+/**
+ * One rider on his own page (pack F-56): his code and whether he can take a
+ * course, then the acts, then his removal.
+ *
+ * ONE PRIMARY, IN PROCESS ORDER (founder reports 2026-08-08): « when I tap
+ * donner un code and got the code it comes back again donner un code » — a
+ * full-green « Donner un code » over a rider whose code is already ACTIVE
+ * reads as « it did not work », and tapping it destroys the live code. And his
+ * rider could never take a course because certification had NO button. So:
+ * not certified → « Certifier » is the one primary; certified without a code →
+ * « Donner un code »; a live code → every code act is secondary.
+ */
+function PageCoursier({ c, ui, questionCode, setQuestionCode, finDeService, lancer, setAvis, setUi }: {
+  c: CoursierRow;
+  ui: CoursiersUi;
+  questionCode: boolean;
+  setQuestionCode: (ouverte: boolean) => void;
+  finDeService: ReactNode;
+  lancer: (
+    acte: 'mint' | `revoke:${string}` | `certify:${string}` | `reveal:${string}` | `retire:${string}`,
+    riderId: string,
+    appel: (s: CoursiersServicePort) => Promise<{ ok: boolean; code?: string | undefined; revele?: boolean; badKey?: boolean; motif?: string | undefined }>,
+  ) => Promise<boolean>;
+  setAvis: (a: string | null) => void;
+  setUi: (u: CoursiersUi) => void;
+}) {
+  const pill = codePillule(c);
+  const etat = etatPillule(c);
+  const mint = (): void => {
+    // No silent early return: `lancer` refuses an act while one is in flight
+    // and SAYS SO (« un seul geste à la fois »).
+    void lancer('mint', c.riderId, async (s) => {
+      const a = await s.donnerCode(c.riderId);
+      return {
+        ok: a.kind === 'ok',
+        code: a.kind === 'ok' ? a.value : undefined,
+        badKey: a.kind === 'bad_key',
+        ...(a.kind === 'refused' ? { motif: a.reason } : {}),
+      };
+    });
+  };
+  return (
+    <>
+      <Panel style={{ gap: SP.x2 }}>
+        <Chip
+          tone={TON[pill.ton]}
+          label={c.mintedAt !== undefined ? `${t(pill.label)} · ${t('coursiers.depuis')} ${c.mintedAt.slice(0, 10)}` : t(pill.label)}
+        />
+        <Chip tone={TON[etat.ton]} label={t(etat.label)} />
+      </Panel>
+
+      <Panel style={{ gap: SP.x3 }}>
+        {!c.certified && (
+          <Btn
+            label={t('coursiers.certifier')}
+            icon="check"
+            onPress={() => {
+              void lancer(`certify:${c.riderId}`, c.riderId, async (s) => {
+                const a = await s.certifier(c.riderId);
+                return { ok: a.kind === 'ok', badKey: a.kind === 'bad_key' };
+              });
+            }}
+          />
+        )}
+        {c.hasCode ? (
+          <>
+            {/* CODE-REVU (founder 2026-08-09): tap and SEE AGAIN the code
+                already given. Only codes minted after the ruling can answer;
+                older ones say so in one honest line. */}
+            {c.revelable ? (
+              <Btn
+                kind="secondary"
+                label={t('coursiers.voir')}
+                onPress={() => {
+                  void lancer(`reveal:${c.riderId}`, c.riderId, async (s) => {
+                    const a = await s.voirCode(c.riderId);
+                    if (a.kind === 'refused' && a.reason === 'code_anterieur') {
+                      // Stale list: the roster refresh hides the button; the sentence says why.
+                      setAvis(t('coursiers.code_anterieur'));
+                      return { ok: true, badKey: false };
+                    }
+                    return {
+                      ok: a.kind === 'ok',
+                      code: a.kind === 'ok' ? a.value : undefined,
+                      revele: true,
+                      badKey: a.kind === 'bad_key',
+                    };
+                  });
+                }}
+              />
+            ) : (
+              <Meta>{t('coursiers.code_anterieur')}</Meta>
+            )}
+            <Meta>{t('coursiers.remplace_note')}</Meta>
+            <Btn kind="secondary" label={t('coursiers.donner_nouveau')} onPress={mint} />
+            {/* Pack F-56 — taking the code away is destructive (he can no
+                longer enter Séra): its own question, its own second tap. */}
+            {questionCode ? (
+              <View style={{ gap: SP.x2 }}>
+                <Text style={CORPS}>{t('coursiers.code_retrait_question')}</Text>
+                <View style={ACTES}>
+                  <Btn
+                    kind="danger"
+                    label={t('coursiers.code_retrait_oui')}
+                    onPress={() => {
+                      setQuestionCode(false);
+                      void lancer(`revoke:${c.riderId}`, c.riderId, async (s) => {
+                        const a = await s.retirerCode(c.riderId);
+                        return { ok: a.kind === 'ok', badKey: a.kind === 'bad_key', ...(a.kind === 'refused' ? { motif: a.reason } : {}) };
+                      });
+                    }}
+                  />
+                  <Btn kind="quiet" label={t('coursiers.retrait_annuler')} onPress={() => setQuestionCode(false)} />
+                </View>
+              </View>
+            ) : (
+              <Btn kind="quiet" label={t('coursiers.retirer')} onPress={() => setQuestionCode(true)} />
+            )}
+          </>
+        ) : (
+          <Btn kind={c.certified ? 'primary' : 'secondary'} label={t('coursiers.donner')} onPress={mint} />
+        )}
+      </Panel>
+
+      {finDeService}
+
+      {/* ⚠ RETIRER LE COURSIER — off the roster, not just locked out.
+          Founder, 2026-08-12. « Retirer le code » keeps the rider and kills his
+          key; this erases the row and the key with it. Same two-tap grammar as
+          the course removal — a destructive control is the last place to grow
+          a second dialect. A refusal is NAMED: a rider carrying a parcel is
+          told to end the course, never just « ça n'a pas marché ». */}
+      <Panel style={{ gap: SP.x2 }}>
+        {ui.busy === `retire:${c.riderId}` ? (
+          /* IN FLIGHT, SAID OUT LOUD. The armed question is gone by now
+             (`acteDemarre`), so there is no « Oui, le retirer » left to tap
+             into silence. */
+          <Meta>{t('coursiers.retrait_encours')}</Meta>
+        ) : ui.demandeRetrait === c.riderId ? (
+          <>
+            <Text style={CORPS}>{t('coursiers.retrait_question')}</Text>
+            {/* ⚠ THE CUSTODY BOUND, ASKED BEFORE THE TAP — not assumed by the
+                server, which cannot see it. Séra's board is not custody truth
+                (SE-I04): so the question is put to the one person who knows,
+                in words, at the moment of the decision — and « Oui, le
+                retirer » IS the answer. */}
+            <Notice tone="warning">{t('coursiers.retrait_question_colis')}</Notice>
+            <View style={ACTES}>
+              <Btn
+                kind="danger"
+                label={t('coursiers.retrait_oui')}
+                onPress={() => {
+                  void lancer(`retire:${c.riderId}`, c.riderId, async (s) => {
+                    const a = await s.retirerCoursier(c.riderId);
+                    return {
+                      ok: a.kind === 'ok',
+                      badKey: a.kind === 'bad_key',
+                      ...(a.kind === 'refused' ? { motif: a.reason } : {}),
+                    };
+                  });
+                }}
+              />
+              <Btn kind="quiet" label={t('coursiers.retrait_annuler')} onPress={() => setUi(retraitCoursierAnnule(ui))} />
+            </View>
+          </>
+        ) : (
+          <Btn
+            kind="quiet"
+            label={t('coursiers.retrait_bouton')}
+            onPress={() => {
+              const asked = retraitCoursierDemande(ui, c.riderId);
+              if (asked === null) {
+                const refus = refuserActe(ui);
+                if (refus !== null) setAvis(t(refus));
+                return void 0;
+              }
+              setUi(asked);
+            }}
+          />
+        )}
+        {ui.echec === `retire:${c.riderId}` ? <Text style={CORPS}>{t(motifRefusRetrait(ui.motifRetrait ?? ''))}</Text> : null}
+      </Panel>
+    </>
+  );
+}
+
+/** Founder choice 10 — the section and its reads load when he opens the tab, never with the desk. */
 const sectionExclusions = (): Promise<typeof import('./exclusions')> => import('./exclusions');
 
-function NePorteJamaisPli({ cle, coursiers, onCleRefusee }: {
+function Restrictions({ cle, coursiers, onCleRefusee, visible }: {
   cle: string;
   coursiers: readonly CoursierRow[];
   onCleRefusee: () => void;
+  visible: boolean;
 }) {
-  const [section, setSection] = useState<Awaited<ReturnType<typeof sectionExclusions>> | 'chargement' | 'echec' | null>(null);
-  const basculer = (): void => {
-    if (section !== null && section !== 'echec') {
-      setSection(null);
-      return;
-    }
+  const [section, setSection] = useState<Awaited<ReturnType<typeof sectionExclusions>> | 'chargement' | 'echec'>('chargement');
+  const demander = useCallback((): void => {
     setSection('chargement');
     void sectionExclusions().then(setSection, () => setSection('echec'));
-  };
+  }, []);
+  useEffect(() => {
+    demander();
+  }, [demander]);
+  // Hidden, it takes no room and draws nothing, while the section under it stays mounted with what he chose and what is on the wire.
   return (
-    <Card variant="Llg" style={{ marginTop: 16 }}>
-      <Pressable onPress={basculer} accessibilityRole="button">
-        <Text style={TITRE}>{t('coursiers.exclu_titre')}</Text>
-      </Pressable>
-      <Text style={[CORPS, { marginTop: 6 }]}>{t('coursiers.exclu_sens')}</Text>
-      {section === 'chargement' ? (
-        <Text style={[CORPS, { marginTop: 12 }]}>{t('coursiers.chargement')}</Text>
+    <View style={visible ? { gap: SP.x3 } : { display: 'none' }}>
+      {visible && <SectionTitle>{t('coursiers.exclu_titre')}</SectionTitle>}
+      {visible && <Meta>{t('coursiers.exclu_sens')}</Meta>}
+      {!visible ? null : section === 'chargement' ? (
+        <Meta>{t('coursiers.chargement')}</Meta>
       ) : section === 'echec' ? (
-        <View style={{ marginTop: 12, gap: 8 }}>
-          <Text style={CORPS}>{t('coursiers.acte_echoue')}</Text>
-          <BtnGhost label={t('coursiers.reessayer')} onPress={basculer} />
-        </View>
-      ) : section !== null ? (
-        <section.NePorteJamais cle={cle} coursiers={coursiers} onCleRefusee={onCleRefusee} />
+        <>
+          <Notice tone="warning">{t('coursiers.acte_echoue')}</Notice>
+          <View style={{ alignSelf: 'flex-start' }}>
+            <Btn kind="secondary" icon="retry" label={t('coursiers.reessayer')} onPress={demander} />
+          </View>
+        </>
       ) : null}
-    </Card>
+      {typeof section === 'object' && <section.NePorteJamais cle={cle} coursiers={coursiers} onCleRefusee={onCleRefusee} visible={visible} />}
+    </View>
   );
 }
 
@@ -622,15 +796,27 @@ function NePorteJamaisPli({ cle, coursiers, onCleRefusee }: {
  * no console). The retire door lives in `logistics-service`; this desk is a
  * second client of the SAME key-gated door it already opens for the roster.
  *
- * WHY IT IS HERE AND NOT IN SÉRA'S OWN CONSOLE: that console has no deploy
- * workflow — built and browser-tested in CI, published nowhere — so a button
- * there had no screen to appear on. He chose this desk. No authority moves:
- * logistics remains the only book that owns a course.
- *
  * ITS OWN READ, DELIBERATELY: the roster read beside it must not be delayed,
  * blanked or failed by a board that is slow. Each desk answers for itself.
+ *
+ * BOUTIK-R2 phase 3b (pack F-48, F-51 to F-53) — one row per course, and each
+ * course on its own page holding the acts its card held, under the same rules.
+ * It stays mounted when another tab shows (`visible`), so an act on the wire
+ * keeps its answer (« le coursier ne revient pas » keeps its own, per order);
+ * it tells the tab its count and closes the page when Séra no longer lists
+ * the course.
  */
-function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: () => void }) {
+function CoursesDuTableau({ cle, onCleRefusee, visible, ouverte, onOuvrir, onFermer, onPartie, onCompte }: {
+  cle: string;
+  onCleRefusee: () => void;
+  visible: boolean;
+  /** The course whose page is open, or null for the list. */
+  ouverte: string | null;
+  onOuvrir: (orderId: string) => void;
+  onFermer: () => void;
+  onPartie: () => void;
+  onCompte: (n: number | undefined) => void;
+}) {
   const [read, setRead] = useState<CoursesRead>({ kind: 'chargement' });
   const [ui, setUi] = useState<RetraitUi>(RETRAIT_IDLE);
   /** AUDIT-B+2 F-64 — the row whose one-article retire Séra refused
@@ -643,7 +829,7 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
    *  out), his « he has it » (`gardee`), or how Séra answered. */
   const [reprise, setReprise] = useState<{ orderId: string; etape: 'question' | 'gardee' | 'verifie' | 'chez_lui' | 'echec' | 'rien' } | null>(null);
   const [repriseBusy, setRepriseBusy] = useState(false);
-  /** How Séra answered the take-back, said on the card once the row has left
+  /** How Séra answered the take-back, said once the row has changed or left
    *  the board: the course taken back, or a course that had already changed. */
   const [avisCarte, setAvisCarte] = useState<string | null>(null);
   /** The orders the last sweep left on the board because their buyer paid. */
@@ -670,6 +856,35 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
   useEffect(() => {
     void charger();
   }, [charger]);
+
+  useEffect(() => {
+    onCompte(read.kind === 'ok' ? read.courses.length : undefined);
+  }, [read, onCompte]);
+  // A course Séra no longer lists has no page to stay on: back to the list. When
+  // his own act on the page already said what happened, that sentence is the one
+  // he reads there; otherwise the list says the course has left.
+  useEffect(() => {
+    if (ouverte !== null && read.kind === 'ok' && !read.courses.some((c) => c.orderId === ouverte)) {
+      if (avisCarte !== null) onFermer();
+      else onPartie();
+    }
+  }, [ouverte, read, onPartie, onFermer, avisCarte]);
+  // A page opens without another course's sentence on it. Leaving a page closes
+  // the questions it had open; an act on the wire keeps its own.
+  useEffect(() => {
+    if (ouverte !== null) {
+      setAvisCarte(null);
+      return;
+    }
+    setUi((prev) => (prev.demande !== null ? retraitAnnule(prev) : prev));
+    if (!repriseBusy) setReprise((prev) => (prev?.etape === 'question' ? null : prev));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ouverte]);
+  // The sweep's question belongs to the list he sees: opening a course or another tab closes it.
+  useEffect(() => {
+    if (visible && ouverte === null) return;
+    setUi((prev) => (prev.sweep.kind === 'demande' ? sweepAnnule(prev) : prev));
+  }, [visible, ouverte]);
 
   /** ONE named call, then the BOARD is asked again — never this screen's hope
    *  that a row is gone. A package a rider carries leaves only whole
@@ -729,10 +944,11 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
     if (answer.kind !== 'unreachable') void charger();
   };
 
-  /** Each owed book half, named by its act and its order, with the act's own
+  /** An owed book half, named by its act and its order, with the act's own
    *  retry: his book alone, never Séra again. Shown whatever the board read
-   *  gave, since his book does not need Séra to answer. */
-  const enAttente = livres.map((orderId) => {
+   *  gave, since his book does not need Séra to answer — on the list, or on
+   *  its own course's page, never both. */
+  const livreDu = (orderId: string): ReactNode => {
     const fini = (avis: string) => {
       setPayee((p) => (p === orderId ? null : p));
       setReprise((r) => (r?.orderId === orderId ? null : r));
@@ -740,9 +956,9 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
       void charger();
     };
     return (
-      <View key={`livre-${orderId}`} style={{ marginTop: 14, borderTopWidth: 1, borderTopColor: P.divider, paddingTop: 12, gap: 8 }}>
+      <Panel key={`livre-${orderId}`} style={{ gap: SP.x2 }}>
         <Text style={CORPS}>{t('coursiers.absent_bouton')}</Text>
-        <Text style={CORPS} numberOfLines={1}>{orderId}</Text>
+        <Meta>{orderId}</Meta>
         <CoursierAbsent
           cle={cle}
           orderId={orderId}
@@ -751,94 +967,70 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
           onChangee={() => fini(t('coursiers.course_reprise_changee'))}
           onCleRefusee={onCleRefusee}
         />
-      </View>
+      </Panel>
     );
-  });
+  };
 
-  if (read.kind === 'chargement') {
-    return (
-      <Card variant="Llg" style={{ marginTop: 16 }}>
-        <Text style={TITRE}>{t('coursiers.courses_titre')}</Text>
-        <Text style={[CORPS, { marginTop: 8 }]}>{t('coursiers.courses_chargement')}</Text>
-      </Card>
-    );
-  }
-  if (read.kind === 'echec') {
-    return (
-      <Card variant="Llg" style={{ marginTop: 16 }}>
-        <Text style={TITRE}>{t('coursiers.courses_titre')}</Text>
-        <Text style={[CORPS, { marginTop: 8 }]}>{t('coursiers.courses_echec')}</Text>
-        <View style={{ marginTop: 10 }}>
-          <BtnGhost label={t('coursiers.reessayer')} onPress={() => { void charger(); }} />
-        </View>
-        {enAttente}
-      </Card>
-    );
-  }
+  if (!visible) return null;
 
-  const sweep = ui.sweep;
+  const reessayer = (
+    <View style={{ alignSelf: 'flex-start' }}>
+      <Btn kind="secondary" icon="retry" label={t('coursiers.reessayer')} onPress={() => { void charger(); }} />
+    </View>
+  );
+  const enMainsEntier = (c: CourseRow): boolean => c.confiee && c.colis !== undefined;
+  const statut = (c: CourseRow): string => (c.confiee ? t('coursiers.course_confiee').replace('{n}', c.coursier ?? '') : t('coursiers.course_attente'));
   /** One question at a time: the row whose custody question is open, or whose
    *  take-back is out. Its retire lever and the sweep wait for it. */
-  const ouverte = reprise?.etape === 'question' ? reprise.orderId : null;
-  const enMainsEntier = (c: CourseRow): boolean => c.confiee && c.colis !== undefined;
-  const confiees = read.courses.filter((c) => c.confiee).length;
-  return (
-    <Card variant="Llg" style={{ marginTop: 16 }}>
-      <Text style={TITRE}>{t('coursiers.courses_titre')}</Text>
-      {avisCarte !== null ? <Text style={[CORPS, { marginTop: 8 }]}>{avisCarte}</Text> : null}
-      {enAttente}
-      {read.courses.length === 0 ? (
-        <Text style={[CORPS, { marginTop: 8 }]}>{t('coursiers.courses_vide')}</Text>
-      ) : (
-        <>
-          {read.courses.map((c) => (
-            <View key={c.orderId} style={{ marginTop: 14, borderTopWidth: 1, borderTopColor: P.divider, paddingTop: 12 }}>
-              <Text style={[CORPS, { marginTop: 0 }]} numberOfLines={1}>{c.orderId}</Text>
-              <Text style={[PETIT, { marginTop: 2 }]}>
-                {c.confiee
-                  ? t('coursiers.course_confiee').replace('{n}', c.coursier ?? '')
-                  : t('coursiers.course_attente')}
-              </Text>
-              {c.controle !== undefined ? (
-                <Text style={[PETIT, { marginTop: 2 }]}>
-                  {t('coursiers.controle_ligne')
-                    .replace('{libelle}', t('coursiers.controle_ramassage'))
-                    .replace('{ref}', c.orderId)
-                    .replace('{n}', String(c.controle.dwellSec))
-                    .replace('{cible}', t(c.controle.withinTarget ? 'coursiers.controle_dans_cible' : 'coursiers.controle_hors_cible'))}
-                </Text>
-              ) : null}
-              {ui.busy === c.orderId ? (
-                <Text style={[PETIT, { marginTop: 8 }]}>{t('coursiers.course_encours')}</Text>
-              ) : ui.demande === c.orderId ? (
-                <View style={{ marginTop: 8, gap: 8 }}>
-                  {enMainsEntier(c) && c.colis !== undefined ? (
-                    <>
-                      <Text style={CORPS}>
-                        {t('coursiers.course_question_colis').replace('{n}', String(c.colis.length))}
-                      </Text>
-                      <Text style={PETIT}>
-                        {t('coursiers.course_colis_articles').replace('{ids}', c.colis.join(' · '))}
-                      </Text>
-                    </>
-                  ) : (
-                    <Text style={CORPS}>{t('coursiers.course_question')}</Text>
-                  )}
-                  {/* COLIS-2 — one article of a waiting package leaves alone;
-                      the board files the course under this one, so the others
-                      go back to be composed again. */}
-                  {!c.confiee && c.colis !== undefined ? (
-                    <Text style={PETIT}>
-                      {t('coursiers.course_colis_attente').replace('{n}', String(c.colis.length))}
-                    </Text>
-                  ) : null}
-                  {/* A CARRIED COURSE IS THE DANGEROUS ONE — say it here, at
-                      the moment of the decision (AUDIT-B+2 F-65: what Séra
-                      actually does, the same sentence everywhere). */}
-                  {c.confiee ? (
-                    <Banner tone="warn">{t('coursiers.course_garde')}</Banner>
-                  ) : null}
-                  <BtnGhost
+  const questionOuverte = reprise?.etape === 'question' ? reprise.orderId : null;
+
+  // ── One course on its own page (pack F-51): what it is, then its acts. ──
+  if (ouverte !== null) {
+    const c = read.kind === 'ok' ? read.courses.find((x) => x.orderId === ouverte) : undefined;
+    return (
+      <View style={{ gap: SP.x4 }}>
+        <TeteDePage titre={ouverte} sous={c === undefined ? undefined : statut(c)} onRetour={onFermer} />
+        {avisCarte !== null && <Notice tone="info">{avisCarte}</Notice>}
+        {livres.includes(ouverte) && livreDu(ouverte)}
+        {c === undefined ? (
+          <Panel style={{ gap: SP.x2 }}>
+            <Text style={CORPS}>{t('coursiers.courses_echec')}</Text>
+            {reessayer}
+          </Panel>
+        ) : (
+          <Panel style={{ gap: SP.x3 }}>
+            {c.colis !== undefined && <Meta>{t('coursiers.course_colis_articles').replace('{ids}', c.colis.join(' · '))}</Meta>}
+            {c.controle !== undefined ? (
+              <Meta>
+                {t('coursiers.controle_ligne')
+                  .replace('{libelle}', t('coursiers.controle_ramassage'))
+                  .replace('{ref}', c.orderId)
+                  .replace('{n}', String(c.controle.dwellSec))
+                  .replace('{cible}', t(c.controle.withinTarget ? 'coursiers.controle_dans_cible' : 'coursiers.controle_hors_cible'))}
+              </Meta>
+            ) : null}
+            {ui.busy === c.orderId ? (
+              <Meta>{t('coursiers.course_encours')}</Meta>
+            ) : ui.demande === c.orderId ? (
+              <View style={{ gap: SP.x2 }}>
+                {enMainsEntier(c) && c.colis !== undefined ? (
+                  <Text style={CORPS}>{t('coursiers.course_question_colis').replace('{n}', String(c.colis.length))}</Text>
+                ) : (
+                  <Text style={CORPS}>{t('coursiers.course_question')}</Text>
+                )}
+                {/* COLIS-2 — one article of a waiting package leaves alone;
+                    the board files the course under this one, so the others
+                    go back to be composed again. */}
+                {!c.confiee && c.colis !== undefined ? (
+                  <Text style={CORPS}>{t('coursiers.course_colis_attente').replace('{n}', String(c.colis.length))}</Text>
+                ) : null}
+                {/* A CARRIED COURSE IS THE DANGEROUS ONE — said here, at the
+                    moment of the decision (AUDIT-B+2 F-65: what Séra actually
+                    does, the same sentence everywhere). */}
+                {c.confiee ? <Notice tone="warning">{t('coursiers.course_garde')}</Notice> : null}
+                <View style={ACTES}>
+                  <Btn
+                    kind="danger"
                     label={t('coursiers.course_oui')}
                     onPress={() => {
                       const started = retraitStart(ui, c.orderId);
@@ -848,7 +1040,7 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
                         if (r === 'bad_key') onCleRefusee();
                         else if (r === 'ok' || r === 'colis_en_course') void charger();
                         // RETOUR-NOMMÉ-1 — kept by Séra because the buyer paid:
-                        // said under the row, and the board asked again.
+                        // said on the page, and the board asked again.
                         else if (r === 'payee') {
                           setPayee(c.orderId);
                           void charger();
@@ -856,117 +1048,140 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
                       });
                     }}
                   />
-                  <BtnGhost label={t('coursiers.course_annuler')} onPress={() => setUi(retraitAnnule(ui))} />
+                  <Btn kind="quiet" label={t('coursiers.course_annuler')} onPress={() => setUi(retraitAnnule(ui))} />
                 </View>
-              ) : ouverte === c.orderId ? null : (
-                <View style={{ marginTop: 8 }}>
-                  <BtnGhost
-                    label={t(enMainsEntier(c) ? 'coursiers.course_retirer_colis' : 'coursiers.course_retirer')}
-                    onPress={() => {
-                      const asked = retraitDemande(ui, c.orderId);
-                      if (asked === null) return void 0;
-                      if (!repriseBusy) setReprise(null);
-                      setUi(asked);
-                    }}
-                  />
-                </View>
-              )}
-              {ui.echec === c.orderId ? (
-                <Text style={[PETIT, { marginTop: 6 }]}>{t('coursiers.course_echec')}</Text>
-              ) : enMains === c.orderId ? (
-                <Text style={[PETIT, { marginTop: 6 }]}>{t('coursiers.course_colis_en_mains')}</Text>
-              ) : payee === c.orderId ? (
-                <View style={{ marginTop: 6, gap: 8 }}>
-                  <Text style={PETIT}>{t('coursiers.course_payee')}</Text>
-                  {/* « Reprendre » only while Séra's board still shows the
-                      stall stop ahead: nobody holds the parcel yet. After
-                      « Oui, il l'a pris » the course stays with its rider.
-                      Séra's refusal because he already has it is said here
-                      even once the board read again drops the stall stop. */}
-                  {reprise?.orderId === c.orderId && reprise.etape === 'chez_lui' ? (
-                    <Text style={PETIT}>{t('coursiers.course_reprise_chez_lui')}</Text>
-                  ) : c.reprendre === undefined || (reprise?.orderId === c.orderId && reprise.etape === 'gardee') ? null : reprise?.orderId === c.orderId && reprise.etape === 'verifie' ? (
-                    // Its book half owed: offered once, above the list, never twice.
-                    livres.includes(c.orderId) ? null : (
-                      <>
-                        <Text style={PETIT}>{t('coursiers.course_reprise_verifie')}</Text>
-                        <CoursierAbsent
-                          cle={cle}
-                          orderId={c.orderId}
-                          onFait={() => {
-                            setPayee(null);
-                            setReprise(null);
-                            setAvisCarte(t('coursiers.absent_fait'));
-                            void charger();
-                          }}
-                          onRien={() => setReprise({ orderId: c.orderId, etape: 'rien' })}
-                          onChangee={() => {
-                            setPayee(null);
-                            setReprise(null);
-                            setAvisCarte(t('coursiers.course_reprise_changee'));
-                            void charger();
-                          }}
-                          onCleRefusee={onCleRefusee}
-                        />
-                      </>
-                    )
-                  ) : ouverte === c.orderId ? (
+              </View>
+            ) : questionOuverte === c.orderId ? null : (
+              <View style={{ alignSelf: 'flex-start' }}>
+                <Btn
+                  kind="secondary"
+                  label={t(enMainsEntier(c) ? 'coursiers.course_retirer_colis' : 'coursiers.course_retirer')}
+                  onPress={() => {
+                    const asked = retraitDemande(ui, c.orderId);
+                    if (asked === null) return void 0;
+                    if (!repriseBusy) setReprise(null);
+                    setUi(asked);
+                  }}
+                />
+              </View>
+            )}
+            {ui.echec === c.orderId ? (
+              <Text style={CORPS}>{t('coursiers.course_echec')}</Text>
+            ) : enMains === c.orderId ? (
+              <Text style={CORPS}>{t('coursiers.course_colis_en_mains')}</Text>
+            ) : payee === c.orderId ? (
+              <View style={{ gap: SP.x2 }}>
+                <Text style={CORPS}>{t('coursiers.course_payee')}</Text>
+                {/* « Reprendre » only while Séra's board still shows the stall
+                    stop ahead: nobody holds the parcel yet. After « Oui, il
+                    l'a pris » the course stays with its rider. Séra's refusal
+                    because he already has it is said here even once the board
+                    read again drops the stall stop. */}
+                {reprise?.orderId === c.orderId && reprise.etape === 'chez_lui' ? (
+                  <Text style={CORPS}>{t('coursiers.course_reprise_chez_lui')}</Text>
+                ) : c.reprendre === undefined || (reprise?.orderId === c.orderId && reprise.etape === 'gardee') ? null : reprise?.orderId === c.orderId && reprise.etape === 'verifie' ? (
+                  // Its book half owed: offered once, at the top of the page, never twice.
+                  livres.includes(c.orderId) ? null : (
                     <>
-                      {c.colis !== undefined ? (
-                        <Text style={PETIT}>{t('coursiers.course_colis_articles').replace('{ids}', c.colis.join(' · '))}</Text>
-                      ) : null}
-                      <Text style={CORPS}>{t('coursiers.course_reprendre_question')}</Text>
-                      {repriseBusy ? (
-                        <Text style={PETIT}>{t('coursiers.course_reprise_encours')}</Text>
-                      ) : (
-                        <>
-                          <BtnGhost
-                            label={t('coursiers.course_reprendre_non')}
-                            onPress={() => {
-                              if (c.reprendre !== undefined) void reprendre(c.orderId, c.reprendre, c.colis ?? [c.orderId]);
-                            }}
-                          />
-                          <BtnGhost
-                            label={t('coursiers.course_reprendre_oui')}
-                            onPress={() => setReprise({ orderId: c.orderId, etape: 'gardee' })}
-                          />
-                        </>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      {reprise?.orderId === c.orderId && reprise.etape === 'echec' ? (
-                        <Text style={PETIT}>{t('coursiers.course_reprise_echec')}</Text>
-                      ) : reprise?.orderId === c.orderId && reprise.etape === 'rien' ? (
-                        <Text style={PETIT}>{t('coursiers.absent_rien')}</Text>
-                      ) : (
-                        <Text style={PETIT}>{t('coursiers.course_payee_reprendre')}</Text>
-                      )}
-                      <BtnGhost
-                        label={t('coursiers.course_reprendre')}
-                        onPress={() => setReprise({ orderId: c.orderId, etape: 'question' })}
+                      <Text style={CORPS}>{t('coursiers.course_reprise_verifie')}</Text>
+                      <CoursierAbsent
+                        cle={cle}
+                        orderId={c.orderId}
+                        onFait={() => {
+                          setPayee(null);
+                          setReprise(null);
+                          setAvisCarte(t('coursiers.absent_fait'));
+                          void charger();
+                        }}
+                        onRien={() => setReprise({ orderId: c.orderId, etape: 'rien' })}
+                        onChangee={() => {
+                          setPayee(null);
+                          setReprise(null);
+                          setAvisCarte(t('coursiers.course_reprise_changee'));
+                          void charger();
+                        }}
+                        onCleRefusee={onCleRefusee}
                       />
                     </>
-                  )}
-                </View>
-              ) : null}
-            </View>
+                  )
+                ) : questionOuverte === c.orderId ? (
+                  <>
+                    {/* The articles it carries are named at the top of the page. */}
+                    <Text style={CORPS}>{t('coursiers.course_reprendre_question')}</Text>
+                    {repriseBusy ? (
+                      <Meta>{t('coursiers.course_reprise_encours')}</Meta>
+                    ) : (
+                      <View style={ACTES}>
+                        <Btn
+                          kind="secondary"
+                          label={t('coursiers.course_reprendre_non')}
+                          onPress={() => {
+                            if (c.reprendre !== undefined) void reprendre(c.orderId, c.reprendre, c.colis ?? [c.orderId]);
+                          }}
+                        />
+                        <Btn kind="secondary" label={t('coursiers.course_reprendre_oui')} onPress={() => setReprise({ orderId: c.orderId, etape: 'gardee' })} />
+                      </View>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {reprise?.orderId === c.orderId && reprise.etape === 'echec' ? (
+                      <Text style={CORPS}>{t('coursiers.course_reprise_echec')}</Text>
+                    ) : reprise?.orderId === c.orderId && reprise.etape === 'rien' ? (
+                      <Text style={CORPS}>{t('coursiers.absent_rien')}</Text>
+                    ) : (
+                      <Meta>{t('coursiers.course_payee_reprendre')}</Meta>
+                    )}
+                    <View style={{ alignSelf: 'flex-start' }}>
+                      <Btn kind="secondary" label={t('coursiers.course_reprendre')} onPress={() => setReprise({ orderId: c.orderId, etape: 'question' })} />
+                    </View>
+                  </>
+                )}
+              </View>
+            ) : null}
+          </Panel>
+        )}
+      </View>
+    );
+  }
+
+  if (read.kind === 'chargement') return <Meta>{t('coursiers.courses_chargement')}</Meta>;
+  if (read.kind === 'echec') {
+    return (
+      <View style={{ gap: SP.x3 }}>
+        <Notice tone="warning">{t('coursiers.courses_echec')}</Notice>
+        {reessayer}
+        {livres.map(livreDu)}
+      </View>
+    );
+  }
+
+  const sweep = ui.sweep;
+  const confiees = read.courses.filter((c) => c.confiee).length;
+  return (
+    <View style={{ gap: SP.x3 }}>
+      {avisCarte !== null && <Notice tone="info">{avisCarte}</Notice>}
+      {livres.map(livreDu)}
+      {read.courses.length === 0 ? (
+        <Meta>{t('coursiers.courses_vide')}</Meta>
+      ) : (
+        <>
+          {read.courses.map((c) => (
+            <RangeeCourse key={c.orderId} c={c} statut={statut(c)} enPause={sweep.kind === 'encours'} onOuvrir={() => onOuvrir(c.orderId)} />
           ))}
 
           {/* The sweep, under the list: one question for the set, the ids it
               named carried inside it, one call per course. */}
-          <View style={{ marginTop: 18, paddingTop: 12, borderTopWidth: 1, borderTopColor: P.divider, gap: 8 }}>
+          <View style={{ marginTop: SP.x2, paddingTop: SP.x3, borderTopWidth: 1, borderTopColor: R.border, gap: SP.x2 }}>
             {sweep.kind === 'encours' ? (
-              <Text style={PETIT}>
+              <Meta>
                 {t('coursiers.courses_balayage_encours')
                   .replace('{n}', String(sweep.faits))
                   .replace('{t}', String(sweep.total))}
-              </Text>
+              </Meta>
             ) : sweep.kind === 'demande' ? (
               <>
-                <Text style={CORPS}>
-                  {t('coursiers.courses_balayage_question').replace('{n}', String(sweep.orderIds.length))}
-                </Text>
+                <Text style={CORPS}>{t('coursiers.courses_balayage_question').replace('{n}', String(sweep.orderIds.length))}</Text>
                 {/* AUDIT-B+2 F-65 — the sweep retired carried courses without a
                     word; it now says how many, and what that does. */}
                 {confiees > 0 ? (
@@ -976,7 +1191,7 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
                         ? t('coursiers.courses_balayage_une_confiee')
                         : t('coursiers.courses_balayage_confiees').replace('{c}', String(confiees))}
                     </Text>
-                    <Banner tone="warn">{t('coursiers.course_garde')}</Banner>
+                    <Notice tone="warning">{t('coursiers.course_garde')}</Notice>
                   </>
                 ) : null}
                 {/* Slice 10 verifier — a waiting package leaves by its first
@@ -985,73 +1200,95 @@ function CoursesDuTableau({ cle, onCleRefusee }: { cle: string; onCleRefusee: ()
                 {read.courses.some((c) => !c.confiee && c.colis !== undefined) ? (
                   <Text style={CORPS}>{t('coursiers.courses_balayage_colis')}</Text>
                 ) : null}
-                <BtnGhost
-                  label={t('coursiers.courses_balayage_oui')}
-                  onPress={() => {
-                    if (ouverte !== null) return void 0;
-                    const started = sweepStart(ui);
-                    if (started === null) return void 0;
-                    setUi(started.ui);
-                    setGardees([]);
-                    void (async () => {
-                      let vivant = started.ui;
-                      let faits = 0;
-                      let echecs = 0;
-                      const restees: string[] = [];
-                      let cleRefusee = false;
-                      for (const orderId of started.orderIds) {
-                        // A bag a rider carries is ONE call for the whole bag —
-                        // one article of it would be refused every time.
-                        const ligne = read.courses.find((c) => c.orderId === orderId);
-                        const r = await retirer(orderId, ligne !== undefined && enMainsEntier(ligne));
-                        if (r === 'ok') faits += 1;
-                        // RETOUR-NOMMÉ-1 — kept by Séra because the buyer
-                        // paid: neither retired nor failed, named at the end.
-                        else if (r === 'payee') restees.push(orderId);
-                        else {
-                          echecs += 1;
-                          if (r === 'bad_key') cleRefusee = true;
+                <View style={ACTES}>
+                  <Btn
+                    kind="danger"
+                    label={t('coursiers.courses_balayage_oui')}
+                    disabled={questionOuverte !== null}
+                    onPress={() => {
+                      if (questionOuverte !== null) return void 0;
+                      const started = sweepStart(ui);
+                      if (started === null) return void 0;
+                      setUi(started.ui);
+                      setGardees([]);
+                      void (async () => {
+                        let vivant = started.ui;
+                        let faits = 0;
+                        let echecs = 0;
+                        const restees: string[] = [];
+                        let cleRefusee = false;
+                        for (const orderId of started.orderIds) {
+                          // A bag a rider carries is ONE call for the whole bag —
+                          // one article of it would be refused every time.
+                          const rangee = read.courses.find((c) => c.orderId === orderId);
+                          const r = await retirer(orderId, rangee !== undefined && enMainsEntier(rangee));
+                          if (r === 'ok') faits += 1;
+                          // RETOUR-NOMMÉ-1 — kept by Séra because the buyer
+                          // paid: neither retired nor failed, named at the end.
+                          else if (r === 'payee') restees.push(orderId);
+                          else {
+                            echecs += 1;
+                            if (r === 'bad_key') cleRefusee = true;
+                          }
+                          vivant = sweepAvance(vivant);
+                          setUi(vivant);
+                          if (cleRefusee) break;
                         }
-                        vivant = sweepAvance(vivant);
-                        setUi(vivant);
-                        if (cleRefusee) break;
-                      }
-                      setUi(sweepFini(vivant, faits, echecs));
-                      setGardees(restees);
-                      if (cleRefusee) onCleRefusee();
-                      else void charger();
-                    })();
-                  }}
-                />
-                <BtnGhost label={t('coursiers.course_annuler')} onPress={() => setUi(sweepAnnule(ui))} />
+                        setUi(sweepFini(vivant, faits, echecs));
+                        setGardees(restees);
+                        if (cleRefusee) onCleRefusee();
+                        else void charger();
+                      })();
+                    }}
+                  />
+                  <Btn kind="quiet" label={t('coursiers.course_annuler')} onPress={() => setUi(sweepAnnule(ui))} />
+                </View>
               </>
             ) : sweep.kind === 'fini' ? (
               <>
-                <Text style={PETIT}>
+                <Meta>
                   {sweep.echecs === 0
                     ? t('coursiers.courses_balayage_fini').replace('{n}', String(sweep.faits))
                     : t('coursiers.courses_balayage_reste')
                         .replace('{n}', String(sweep.faits))
                         .replace('{e}', String(sweep.echecs))}
-                </Text>
-                {gardees.length > 0 ? (
-                  <Text style={PETIT}>{t('coursiers.courses_balayage_payees').replace('{ids}', gardees.join(' · '))}</Text>
-                ) : null}
+                </Meta>
+                {gardees.length > 0 ? <Meta>{t('coursiers.courses_balayage_payees').replace('{ids}', gardees.join(' · '))}</Meta> : null}
               </>
             ) : (
-              <BtnGhost
-                label={t('coursiers.courses_balayage')}
-                onPress={() => {
-                  if (ouverte !== null) return void 0;
-                  const asked = sweepDemande(ui, read.courses.map((c) => c.orderId));
-                  if (asked === null) return void 0;
-                  setUi(asked);
-                }}
-              />
+              <View style={{ alignSelf: 'flex-start' }}>
+                <Btn
+                  kind="quiet"
+                  label={t('coursiers.courses_balayage')}
+                  // A take-back still on the wire holds its question: the sweep waits, said by a button that cannot be pressed.
+                  disabled={questionOuverte !== null}
+                  onPress={() => {
+                    if (questionOuverte !== null) return void 0;
+                    const asked = sweepDemande(ui, read.courses.map((c) => c.orderId));
+                    if (asked === null) return void 0;
+                    setUi(asked);
+                  }}
+                />
+              </View>
             )}
           </View>
         </>
       )}
-    </Card>
+    </View>
+  );
+}
+
+/** One course on Séra's board (pack F-48): which order, who carries it, and what it holds. The whole row opens its page. */
+function RangeeCourse({ c, statut, enPause, onOuvrir }: { c: CourseRow; statut: string; enPause: boolean; onOuvrir: () => void }) {
+  return (
+    <Pressable onPress={onOuvrir} disabled={enPause} accessibilityRole="button">
+      {({ pressed }) => (
+        <Panel style={[{ gap: SP.x1 }, pressed ? { backgroundColor: R.brandSoft } : null]}>
+          <Text style={NOM} numberOfLines={1}>{c.orderId}</Text>
+          <Chip tone={c.confiee ? 'info' : 'neutral'} label={statut} />
+          {c.colis !== undefined && <Text style={PETIT}>{t('coursiers.course_colis_articles').replace('{ids}', c.colis.join(' · '))}</Text>}
+        </Panel>
+      )}
+    </Pressable>
   );
 }

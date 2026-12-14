@@ -1,6 +1,7 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route } from './rendu';
+import { ongletCourses, pageCourse } from './livraisons-nav';
 import { SZoneCoursiers } from '../src/coursiers/zone';
 
 /**
@@ -230,6 +231,7 @@ describe('RETOUR-NOMMÉ-1 — a paid course on the riders desk: Séra keeps it o
     const w = wire(routes);
     const screen = await mountEcran(<SZoneCoursiers />);
     await screen.settle();
+    await pageCourse(screen, 'ord-paye');
     const reprises = () => w.calls.filter((c) => c.path === '/ops/assignment/take-back');
 
     expect(screen.shows('ord-paye')).toBe(true);
@@ -270,6 +272,7 @@ describe('RETOUR-NOMMÉ-1 — a paid course on the riders desk: Séra keeps it o
     const w = wire(routes);
     const screen = await mountEcran(<SZoneCoursiers />);
     await screen.settle();
+    await pageCourse(screen, 'ord-paye');
     await screen.press('Retirer cette course');
     await screen.press('Oui, retirer');
     await screen.press('Reprendre');
@@ -289,6 +292,7 @@ describe('RETOUR-NOMMÉ-1 — a paid course on the riders desk: Séra keeps it o
     const w = wire(routes);
     const screen = await mountEcran(<SZoneCoursiers />);
     await screen.settle();
+    await pageCourse(screen, 'ord-paye');
     await screen.press('Retirer cette course');
     await screen.press('Oui, retirer');
     expect(screen.shows(PAYEE)).toBe(true);
@@ -303,6 +307,7 @@ describe('RETOUR-NOMMÉ-1 — a paid course on the riders desk: Séra keeps it o
     const w = wire(routes);
     const screen = await mountEcran(<SZoneCoursiers />);
     await screen.settle();
+    await pageCourse(screen, 'ord-paye');
     await screen.press('Retirer cette course');
     await screen.press('Oui, retirer');
     await screen.press('Reprendre');
@@ -320,6 +325,7 @@ describe('RETOUR-NOMMÉ-1 — a paid course on the riders desk: Séra keeps it o
     const w = wire(routes);
     const screen = await mountEcran(<SZoneCoursiers />);
     await screen.settle();
+    await pageCourse(screen, 'ord-paye');
     await screen.press('Retirer cette course');
     await screen.press('Oui, retirer');
     await screen.press('Reprendre');
@@ -337,6 +343,7 @@ describe('RETOUR-NOMMÉ-1 — a paid course on the riders desk: Séra keeps it o
       const w = wire(routes);
       const screen = await mountEcran(<SZoneCoursiers />);
       await screen.settle();
+      await pageCourse(screen, 'ord-paye');
       await screen.press('Retirer cette course');
       await screen.press('Oui, retirer');
       await screen.press('Reprendre');
@@ -365,6 +372,7 @@ describe('RETOUR-NOMMÉ-1 — a paid course on the riders desk: Séra keeps it o
     const w = wire(routes);
     const screen = await mountEcran(<SZoneCoursiers />);
     await screen.settle();
+    await pageCourse(screen, 'ord-c-a');
     await screen.press('Retirer tout le colis');
     await screen.press('Oui, retirer');
     expect(w.calls.filter((c) => c.path === '/ops/order/retirer').map((c) => c.body?.['colisEntier'])).toEqual([true]);
@@ -402,6 +410,7 @@ describe('RETOUR-NOMMÉ-1 — a paid course on the riders desk: Séra keeps it o
     };
     const screen = await mountEcran(<SZoneCoursiers />);
     await screen.settle();
+    await pageCourse(screen, 'ord-paye');
     await screen.press('Retirer cette course');
     await screen.press('Oui, retirer');
     await screen.press('Reprendre');
@@ -412,6 +421,12 @@ describe('RETOUR-NOMMÉ-1 — a paid course on the riders desk: Séra keeps it o
     expect(screen.shows(NON), '« Non » cannot be sent twice').toBe(false);
     expect(screen.shows(OUI), '« Oui » cannot contradict a call already sent').toBe(false);
     expect(screen.shows('Course reprise')).toBe(false);
+    // He leaves the page while it is out: the sweep waits for Séra's answer,
+    // said by a button he cannot press, and the question is still on the wire.
+    await screen.press('Retour');
+    expect(screen.canPress("Retirer les courses d'essai"), 'the sweep waits for the take-back on the wire').toBe(false);
+    await screen.press('ord-paye');
+    expect(screen.shows(ENCOURS), 'the take-back on the wire keeps its line').toBe(true);
     lacher();
     await screen.settle();
     await screen.settle();
@@ -421,7 +436,7 @@ describe('RETOUR-NOMMÉ-1 — a paid course on the riders desk: Séra keeps it o
     screen.unmount();
   });
 
-  it('one question at a time: while the custody question is open the row has no retire lever and the sweep does nothing; the retire lever of another row closes the question', async () => {
+  it('one question at a time: while the custody question is open its page has no retire lever; leaving the page closes the question and sends nothing; the sweep under the list is his again', async () => {
     const { routes } = livre({
       queued: [file('ord-attente', 'task-a')],
       assignments: [affectation('ord-paye', 'task-p', 'asg-p')],
@@ -430,23 +445,51 @@ describe('RETOUR-NOMMÉ-1 — a paid course on the riders desk: Séra keeps it o
     const w = wire(routes);
     const screen = await mountEcran(<SZoneCoursiers />);
     await screen.settle();
-    const leviers = () => screen.texts().filter((x) => x === 'Retirer cette course').length;
-    expect(leviers(), 'one lever per row').toBe(2);
-    await screen.press('Retirer cette course', 1);
+    // BOUTIK-R2 phase 3b (pack F-51/F-52): each course on its own page, one question on it at a time.
+    await pageCourse(screen, 'ord-paye');
+    expect(screen.canPress('Retirer cette course'), 'the page has its retire lever').toBe(true);
+    await screen.press('Retirer cette course');
     await screen.press('Oui, retirer');
     expect(w.calls.filter((c) => c.path === '/ops/order/retirer').map((c) => c.body?.['orderId'])).toEqual(['ord-paye']);
     await screen.press('Reprendre');
     expect(screen.shows(QUESTION)).toBe(true);
-    expect(leviers(), 'the paid row has no retire lever while its question is open').toBe(1);
+    expect(screen.canPress('Retirer cette course'), 'no retire lever while its question is open').toBe(false);
 
+    await screen.press('Retour');
+    expect(screen.shows(QUESTION), 'leaving the page closes its question').toBe(false);
     await screen.press("Retirer les courses d'essai");
-    expect(screen.canPress('Oui, tout retirer'), 'the sweep waits for the question').toBe(false);
-    expect(w.calls.filter((c) => c.path === '/ops/order/retirer').length, 'and retired nothing').toBe(1);
-    expect(screen.shows(QUESTION), 'the question is still his').toBe(true);
+    expect(screen.canPress('Oui, tout retirer'), 'no question waits: the sweep is his').toBe(true);
+    await screen.press('Annuler');
+    expect(w.calls.filter((c) => c.path === '/ops/order/retirer').length, 'the sweep asked first, and retired nothing').toBe(1);
 
-    await screen.press('Retirer cette course');
-    expect(screen.shows(QUESTION), 'another act on the desk closes the question').toBe(false);
+    await screen.press('ord-paye');
+    expect(screen.shows(QUESTION), 'the question did not wait on the page for his return').toBe(false);
+    expect(screen.shows(PAYEE), 'what Séra said about the course stays said').toBe(true);
+    expect(screen.canPress('Reprendre'), 'and the way to take it back is still his').toBe(true);
     expect(w.calls.filter((c) => c.path === '/ops/assignment/take-back').length, 'nothing was taken back').toBe(0);
+    screen.unmount();
+  });
+
+  it('what Séra said about one course stays with it: the next course\'s page opens without that sentence', async () => {
+    const { routes } = livre({
+      queued: [file('ord-attente', 'task-a')],
+      assignments: [affectation('ord-paye', 'task-p', 'asg-p')],
+      payees: ['ord-paye'],
+    });
+    wire(routes);
+    const screen = await mountEcran(<SZoneCoursiers />);
+    await screen.settle();
+    await pageCourse(screen, 'ord-paye');
+    await screen.press('Retirer cette course');
+    await screen.press('Oui, retirer');
+    await screen.press('Reprendre');
+    await screen.press(NON);
+    await screen.settle();
+    expect(screen.shows('Course reprise : ord-paye.'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.canPress('Retour'), 'the course left the board: back on the list, with his act\'s sentence').toBe(false);
+    await screen.press('ord-attente');
+    expect(screen.canPress('Retirer cette course'), 'on the next course\'s page').toBe(true);
+    expect(screen.shows('Course reprise'), 'another course\'s sentence is not on this page').toBe(false);
     screen.unmount();
   });
 
@@ -459,6 +502,7 @@ describe('RETOUR-NOMMÉ-1 — a paid course on the riders desk: Séra keeps it o
     const w = wire(routes);
     const screen = await mountEcran(<SZoneCoursiers />);
     await screen.settle();
+    await ongletCourses(screen);
     await screen.press("Retirer les courses d'essai");
     await screen.press('Oui, tout retirer');
     expect(w.calls.filter((c) => c.path === '/ops/order/retirer').map((c) => c.body?.['orderId']).sort()).toEqual(['ord-attente', 'ord-paye', 'ord-porte']);

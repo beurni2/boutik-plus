@@ -271,10 +271,14 @@ async function attendre(screen: Screen, fait: () => boolean, quoi: string): Prom
   expect(fait(), `${quoi} never happened. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
 }
 
-/** The desk opened, the paid course's retire refused by Séra, the custody question asked. */
+/** The desk opened on the course's page, the paid course's retire refused by Séra, the custody question asked. */
 async function jusquALaQuestion(orderId: string): Promise<Screen> {
   const screen = await mountEcran(<SZoneCoursiers />);
-  await attendre(screen, () => screen.shows(orderId) && screen.canPress('Retirer cette course'), 'the desk read the board');
+  // BOUTIK-R2 phase 3b: the board on its tab, the course on its own page.
+  await attendre(screen, () => screen.canPress('Courses'), 'the desk');
+  await screen.press('Courses');
+  await attendre(screen, () => screen.canPress(orderId), 'the desk read the board');
+  await screen.press(orderId);
   await screen.press('Retirer cette course');
   await screen.press('Oui, retirer');
   await attendre(screen, () => screen.shows(PAYEE) && screen.canPress('Reprendre'), 'Séra kept the paid course and the desk offered « Reprendre »');

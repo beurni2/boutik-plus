@@ -189,9 +189,9 @@ async function attendre(screen: Screen, fait: () => boolean, quoi: string): Prom
   expect(fait(), `${quoi} never happened. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
 }
 
-/** Opens the section on its title, and waits for its code to come and Séra's list to be read. */
+/** Opens « Restrictions » (BOUTIK-R2 phase 3b, pack F-57), and waits for its code to come and Séra's list to be read. */
 async function ouvrir(screen: Screen, livre: { etat: { lectures: number } }): Promise<void> {
-  await screen.press(TITRE);
+  await screen.press('Restrictions');
   await attendre(screen, () => livre.etat.lectures > 0 && !screen.shows('Un instant…'), 'the list read from Séra');
 }
 
@@ -202,10 +202,11 @@ describe('« Ne porte jamais pour ce fournisseur » on the riders desk', () => {
     wire([livre.route, ...roster.routes, ...rosterSera([BOSS])]);
     const screen = await mountEcran(<SZoneCoursiers />);
     await screen.settle();
-    expect(screen.shows(TITRE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
-    expect(screen.shows(SENS)).toBe(true);
+    expect(screen.canPress('Restrictions'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(livre.etat.lectures + roster.etat.lectures, 'read before he opened it').toBe(0);
     await ouvrir(screen, livre);
+    expect(screen.shows(TITRE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(SENS)).toBe(true);
     expect(screen.shows(VIDE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(livre.etat.lectures, 'the list was never asked of Séra').toBe(1);
     screen.unmount();
@@ -241,6 +242,13 @@ describe('« Ne porte jamais pour ce fournisseur » on the riders desk', () => {
     await screen.press('Issa');
     expect(screen.canPress('Ajouter'), '« Ajouter » before a supplier is chosen').toBe(false);
     await screen.press('F-0003');
+    // BOUTIK-R2 phase 3b — another tab and back: what he chose is still chosen, and nothing is read again.
+    await screen.press('Coursiers');
+    expect(screen.shows(TITRE), 'one tab at a time').toBe(false);
+    expect(screen.shows('F-0003') || screen.canPress('Ajouter'), 'nothing of it is drawn on another tab').toBe(false);
+    await screen.press('Restrictions');
+    expect(screen.canPress('Ajouter'), 'his two choices waited for him').toBe(true);
+    expect(livre.etat.lectures, 'the list is not read again for a tab').toBe(1);
     await screen.press('Ajouter');
     await screen.settle();
 
@@ -379,6 +387,9 @@ describe('« Inscrire un coursier » with the id of a removed rider', () => {
     const w = wire([inscrire, livreExclusions([], []).route, ...rosterSera([])]);
     const screen = await mountEcran(<SZoneCoursiers />);
     await screen.settle();
+    // BOUTIK-R2 phase 3b (pack F-55): the sign-up has its own page, from the riders' tab.
+    await screen.press('Coursiers');
+    await screen.press('Inscrire un coursier');
 
     await screen.type('rider-ancien', 'Identifiant');
     await screen.type('Moussa', 'Nom du coursier');

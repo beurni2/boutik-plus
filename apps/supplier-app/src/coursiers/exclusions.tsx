@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
-import { P } from '../ui/v2/palette';
-import { role } from '../ui/v2/styles';
 import { t } from '../i18n';
-import { Banner, BtnGhost, BtnSoft, ChipCategory } from '../v2/components';
+import { Btn, Meta, Notice, Panel } from '../ui/r2/kit';
+import { R, SP, TY, ty } from '../ui/r2/tokens';
+import { Choix, ChoixListe } from '../v2/formulaire-r2';
 import { lireFournisseurs, type FournisseursRead } from '../v2/lister-pour-choix';
 import { readStoredOpsKey, resolveOperationsService } from '../operations/service';
 import { resolveCoursiersService, type CoursierRow, type ExclusionRow } from './service';
@@ -21,20 +21,25 @@ import { resolveCoursiersService, type CoursierRow, type ExclusionRow } from './
  * card where one exists. No ops key on this device, or a roster that did not
  * come, is said in its own words, and « Ajouter » shows only over a list.
  *
- * Loaded with its code only when he opens the section (zone.tsx), so neither
- * its reads nor its weight reach the desk before then.
+ * Loaded with its code only when he opens « Restrictions » (zone.tsx), so
+ * neither its reads nor its weight reach the desk before then.
+ *
+ * BOUTIK-R2 phase 3b (pack F-57): each pair Séra holds on its own row with its
+ * one act, then the rider and the supplier to choose, each under its name.
  */
 
-const CORPS = role({ f: 'IS', w: 400, s: 13 }, P.sub);
-const LIGNE = role({ f: 'IS', w: 700, s: 14 }, P.ink);
+const LIGNE = ty(TY.bodyStrong, R.ink);
+const ETIQUETTE = ty(TY.denseStrong, R.ink);
 
 type ListeRead = { readonly kind: 'chargement' } | { readonly kind: 'echec' } | { readonly kind: 'ok'; readonly rows: readonly ExclusionRow[] };
 
-export function NePorteJamais({ cle, coursiers, onCleRefusee }: {
+export function NePorteJamais({ cle, coursiers, onCleRefusee, visible = true }: {
   cle: string;
   /** The desk's roster, as Séra last gave it: whom he can choose, and their names. */
   coursiers: readonly CoursierRow[];
   onCleRefusee: () => void;
+  /** Another tab is showing: it draws nothing and keeps what he chose and what is on the wire. */
+  visible?: boolean;
 }) {
   const [liste, setListe] = useState<ListeRead>({ kind: 'chargement' });
   const [fournisseurs, setFournisseurs] = useState<FournisseursRead>({ kind: 'chargement' });
@@ -110,65 +115,80 @@ export function NePorteJamais({ cle, coursiers, onCleRefusee }: {
   const nomFournisseur = (supplierId: string): string => noms.get(supplierId) ?? supplierId;
   const ids = fournisseurs.kind === 'liste' ? [...new Set(fournisseurs.ids)].sort((a, b) => a.localeCompare(b, 'fr')) : [];
 
+  if (!visible) return null;
   return (
-    <View style={{ marginTop: 12, gap: 10 }}>
+    <View style={{ gap: SP.x3 }}>
       {avis !== null ? (
-        <Banner tone={avis === 'echec' ? 'warn' : 'success'}>
+        <Notice tone={avis === 'echec' ? 'warning' : 'success'} check={avis !== 'echec'}>
           {t(avis === 'ajoute' ? 'coursiers.exclu_ajoute' : avis === 'retire' ? 'coursiers.exclu_retire' : 'coursiers.acte_echoue')}
-        </Banner>
+        </Notice>
       ) : null}
 
       {liste.kind === 'chargement' ? (
-        <Text style={CORPS}>{t('coursiers.chargement')}</Text>
+        <Meta>{t('coursiers.chargement')}</Meta>
       ) : liste.kind === 'echec' ? (
-        <View style={{ gap: 8 }}>
-          <Text style={CORPS}>{t('coursiers.echec')}</Text>
-          <BtnGhost label={t('coursiers.reessayer')} onPress={() => void lireListe()} />
+        <View style={{ gap: SP.x2 }}>
+          <Notice tone="warning">{t('coursiers.echec')}</Notice>
+          <View style={{ alignSelf: 'flex-start' }}>
+            <Btn kind="secondary" icon="retry" label={t('coursiers.reessayer')} onPress={() => void lireListe()} />
+          </View>
         </View>
       ) : liste.rows.length === 0 ? (
-        <Text style={CORPS}>{t('coursiers.exclu_vide')}</Text>
+        <Meta>{t('coursiers.exclu_vide')}</Meta>
       ) : (
         liste.rows.map((r) => (
-          <View key={`${r.riderId}|${r.supplierId}`} style={{ gap: 6 }}>
+          <Panel key={`${r.riderId}|${r.supplierId}`} style={{ gap: SP.x2 }}>
             <Text style={LIGNE}>
               {t('coursiers.exclu_ligne').replace('{coursier}', nomCoursier(r.riderId)).replace('{fournisseur}', nomFournisseur(r.supplierId))}
             </Text>
-            <BtnGhost label={t('coursiers.exclu_retirer')} onPress={() => void agir(r.riderId, r.supplierId, false)} />
-          </View>
+            <View style={{ alignSelf: 'flex-start' }}>
+              <Btn kind="secondary" label={t('coursiers.exclu_retirer')} onPress={() => void agir(r.riderId, r.supplierId, false)} />
+            </View>
+          </Panel>
         ))
       )}
 
       {coursiers.length > 0 ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 9, marginTop: 6 }}>
-          {coursiers.map((c) => (
-            <ChipCategory key={c.riderId} label={c.displayName} active={coursier === c.riderId} onPress={() => setCoursier(c.riderId)} />
-          ))}
+        <View style={{ gap: SP.x2, marginTop: SP.x2 }}>
+          <Text style={ETIQUETTE}>{t('coursiers.exclu_quel_coursier')}</Text>
+          <ChoixListe>
+            {coursiers.map((c) => (
+              <Choix key={c.riderId} label={c.displayName} actif={coursier === c.riderId} onPress={() => setCoursier(c.riderId)} />
+            ))}
+          </ChoixListe>
         </View>
       ) : null}
 
-      {fournisseurs.kind === 'chargement' ? (
-        <Text style={CORPS}>{t('publier.pour_chargement_hint')}</Text>
-      ) : fournisseurs.kind === 'sans_cle' ? (
-        <Text style={CORPS}>{t('coursiers.exclu_sans_liste')}</Text>
-      ) : fournisseurs.kind === 'echec' ? (
-        <View style={{ gap: 8 }}>
-          <Text style={CORPS}>{t('coursiers.exclu_liste_echec')}</Text>
-          <BtnGhost label={t('publier.pour_reessayer')} onPress={() => void lireRoster()} />
-        </View>
-      ) : ids.length === 0 ? (
-        <Text style={CORPS}>{t('publier.pour_liste_vide_hint')}</Text>
-      ) : (
-        <>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 9 }}>
-            {ids.map((id) => (
-              <ChipCategory key={id} label={nomFournisseur(id)} active={fournisseur === id} onPress={() => setFournisseur(id)} />
-            ))}
+      <View style={{ gap: SP.x2 }}>
+        <Text style={ETIQUETTE}>{t('coursiers.exclu_quel_fournisseur')}</Text>
+        {fournisseurs.kind === 'chargement' ? (
+          <Meta>{t('publier.pour_chargement_hint')}</Meta>
+        ) : fournisseurs.kind === 'sans_cle' ? (
+          <Meta>{t('coursiers.exclu_sans_liste')}</Meta>
+        ) : fournisseurs.kind === 'echec' ? (
+          <View style={{ gap: SP.x2 }}>
+            <Notice tone="warning">{t('coursiers.exclu_liste_echec')}</Notice>
+            <View style={{ alignSelf: 'flex-start' }}>
+              <Btn kind="secondary" icon="retry" label={t('publier.pour_reessayer')} onPress={() => void lireRoster()} />
+            </View>
           </View>
-          {coursier !== null && fournisseur !== null ? (
-            <BtnSoft label={t('coursiers.exclu_ajouter')} onPress={() => void agir(coursier, fournisseur, true)} />
-          ) : null}
-        </>
-      )}
+        ) : ids.length === 0 ? (
+          <Meta>{t('publier.pour_liste_vide_hint')}</Meta>
+        ) : (
+          <>
+            <ChoixListe>
+              {ids.map((id) => (
+                <Choix key={id} label={nomFournisseur(id)} actif={fournisseur === id} onPress={() => setFournisseur(id)} />
+              ))}
+            </ChoixListe>
+            {coursier !== null && fournisseur !== null ? (
+              <View style={{ alignSelf: 'flex-start' }}>
+                <Btn label={t('coursiers.exclu_ajouter')} icon="plus" onPress={() => void agir(coursier, fournisseur, true)} />
+              </View>
+            ) : null}
+          </>
+        )}
+      </View>
     </View>
   );
 }

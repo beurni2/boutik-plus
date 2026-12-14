@@ -274,19 +274,30 @@ describe('the one-time code takes the whole screen (founder: « the screen becom
     return i;
   };
 
-  it('returns early on a live code, before the roster or the form can render', () => {
+  it('a live code takes the whole desk: the roster, the form, the tabs and the pages wait behind it', () => {
     // The founder minted a code and got a screen with TWO full-width primary
     // greens: « C'est noté » and, right under it, « Donner un code » — which
     // would have destroyed the code he was holding. Now the desk steps aside.
-    const early = at('if (ui.nouveau !== null) {');
+    // BOUTIK-R2 phase 3b: it no longer RETURNS early — the board's courses and
+    // the restrictions stay mounted underneath, drawing nothing, so an act of
+    // theirs on the wire keeps its answer. Every part he could read or press
+    // is behind `libre`; the walks prove nothing else is pressable beside it.
+    const libre = at('const libre = ui.nouveau === null;');
+    const carte = at('const carteCode');
     const noteButton = at("t('coursiers.note')");
-    const roster = at('vue.coursiers.map(');
-    const form = at("t('coursiers.inscrire_titre')");
-
-    expect(zone.slice(early, early + 200), 'the guard must RETURN, not merely branch').toContain('return (');
-    expect(noteButton, 'the code card belongs inside the early return').toBeGreaterThan(early);
-    expect(roster, 'the roster must not render beside a live code').toBeGreaterThan(noteButton);
-    expect(form, 'the registration form must not render beside a live code').toBeGreaterThan(noteButton);
+    expect(carte, 'the card is built where the desk knows a code is live').toBeGreaterThan(libre);
+    expect(noteButton, 'the code card holds « C\'est noté »').toBeGreaterThan(carte);
+    for (const garde of [
+      'libre && page === null && (\n        <Onglets',
+      "libre && page === null && onglet === 'coursiers' && (",
+      "libre && page?.kind === 'coursier' && (",
+      "libre && page?.kind === 'inscrire' && (",
+      "libre && page === null && onglet === 'regler' && <LeviersCartes",
+      "visible={libre && (page?.kind === 'course'",
+      "visible={libre && page === null && onglet === 'restrictions'}",
+    ]) {
+      at(garde);
+    }
   });
 
   it('no button dies in silence: the refusal is spoken, never an early return', () => {
