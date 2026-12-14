@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route, type Screen } from './rendu';
 import { ajouterFournisseur, pageFournisseur } from './fournisseurs-nav';
 import { bureauRevendeuses } from './revendeuses-nav';
+import { bureauParametres } from './parametres-nav';
 import { SListerReal, type ListingSession } from '../src/v2/lister-real';
 import type { CaptureSet } from '../src/v2/studio-real';
 import { SProduitsReal } from '../src/v2/produits-real';
@@ -284,7 +285,7 @@ describe('PRODUITS — his list and his delete on his key', () => {
     await screen.press('Pagne wax');
 
     expect(screen.shows('Supprimer ce produit')).toBe(false);
-    expect(screen.shows("Pour supprimer ce produit et ses photos, enregistrez d'abord la clé des photos dans Fournisseurs.")).toBe(true);
+    expect(screen.shows("Pour supprimer ce produit et ses photos, enregistrez d'abord la clé des photos dans Paramètres.")).toBe(true);
     // The fiche is alive: the way back works.
     expect(sansFetch(w, '/offers/delete')).toBe(true);
     screen.unmount();
@@ -305,7 +306,7 @@ describe('PRODUITS — his list and his delete on his key', () => {
     expect(revokes.every((c) => c.headers['x-write-key'] === 'mauvaise-cle-photos'), 'the TYPED key, not a bundled one').toBe(true);
     // The product is gone — and the two photos that were not are SAID, with a way out.
     expect(screen.texts().join(' ')).not.toContain('Pagne wax');
-    expect(screen.shows("2 photos ou vidéos n'ont pas pu être effacées. Vérifiez le réseau et la clé des photos dans Fournisseurs, puis réessayez.")).toBe(true);
+    expect(screen.shows("2 photos ou vidéos n'ont pas pu être effacées. Vérifiez le réseau et la clé des photos dans Paramètres, puis réessayez.")).toBe(true);
     expect(screen.canPress("Réessayer d'effacer les photos")).toBe(true);
 
     // He does what the sentence says (verifier BLOCKER): he LEAVES for
@@ -353,7 +354,7 @@ describe('PRODUITS — MEDIA-PORTE-1 (AUDIT-B+2 F-42): the clip goes with the pr
     await screen.press('Supprimer ce produit');
     await screen.press('Oui, supprimer');
     await screen.settle();
-    expect(screen.shows("2 photos ou vidéos n'ont pas pu être effacées. Vérifiez le réseau et la clé des photos dans Fournisseurs, puis réessayez.")).toBe(true);
+    expect(screen.shows("2 photos ou vidéos n'ont pas pu être effacées. Vérifiez le réseau et la clé des photos dans Paramètres, puis réessayez.")).toBe(true);
     store.set(PHOTOS_SLOT, PHOTOS);
     await screen.press("Réessayer d'effacer les photos");
     await screen.settle();
@@ -368,7 +369,7 @@ describe('PRODUITS — MEDIA-PORTE-1 (AUDIT-B+2 F-42): the clip goes with the pr
     const screen = await monterProduits();
     await screen.press('Pagne wax');
     expect(screen.shows('Supprimer ce produit')).toBe(false);
-    expect(screen.shows("Pour supprimer ce produit et ses photos, enregistrez d'abord la clé des photos dans Fournisseurs.")).toBe(true);
+    expect(screen.shows("Pour supprimer ce produit et ses photos, enregistrez d'abord la clé des photos dans Paramètres.")).toBe(true);
     expect(sansFetch(w, '/offers/delete')).toBe(true);
     screen.unmount();
   });
@@ -405,18 +406,26 @@ const coupe = { supplierId: COUPE, mintedAt: '2026-07-02T08:00:00.000Z', revelab
 describe('OPÉRATIONS — the photo key door, and every key can be forgotten here', () => {
   it('the photo key: typed, kept on this device, and « Oublier la clé sur cet appareil » really removes it', async () => {
     const store = storage({ [OPS_SLOT]: OPS });
-    wire(autourBoard([]));
-    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    wire([(path) => (path === '/fulfillment/limite-provisoire' ? { status: 200, json: { ok: true, actif: false } } : null), ...autourBoard([])]);
+    // BOUTIK-R2 phase 4c (pack F-79): the photo key is typed in Paramètres
+    // › « Accès et sécurité », on its own row; it left the suppliers' list.
+    const fournisseurs = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    expect(fournisseurs.shows('Clé des photos'), 'no longer under the suppliers').toBe(false);
+    fournisseurs.unmount();
+    const screen = await mountEcran(<SOperations zone="parametres" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    await bureauParametres(screen);
 
     expect(screen.shows('Clé des photos')).toBe(true);
     await screen.type(PHOTOS, 'Clé des photos');
     await screen.press('Enregistrer la clé');
     expect(store.get(PHOTOS_SLOT)).toBe(PHOTOS);
-    expect(screen.shows('Enregistrée sur cet appareil.')).toBe(true);
+    // Kept: its row says it cannot be checked from here, and offers its forget.
+    expect(screen.shows('Pas de vérification possible : le service des photos n’a qu’une porte, et elle efface.')).toBe(true);
+    expect(screen.canPress('Enregistrer la clé')).toBe(false);
 
-    // Two forget buttons now: the photo key's own (first, in its section) and
-    // the operator key's at the foot of the board. The first is this door's.
-    await screen.press('Oublier la clé sur cet appareil', 0);
+    // Two forget buttons on « Accès et sécurité »: the operator key's row
+    // first (the pack's order), the photo key's row last. The second is this door's.
+    await screen.press('Oublier la clé sur cet appareil', 1);
     expect(store.has(PHOTOS_SLOT), 'forgotten means gone from the device').toBe(false);
     expect(store.get(OPS_SLOT), 'and ONLY that key').toBe(OPS);
     expect(screen.canPress('Enregistrer la clé'), 'and the door is back').toBe(true);
@@ -429,7 +438,7 @@ describe('OPÉRATIONS — the photo key door, and every key can be forgotten her
     const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     await pageFournisseur(screen, COUPE);
     expect(screen.shows('Supprimer définitivement')).toBe(false);
-    expect(screen.shows("Pour supprimer, enregistrez d'abord la clé des photos, sous la liste des fournisseurs.")).toBe(true);
+    expect(screen.shows("Pour supprimer, enregistrez d'abord la clé des photos dans Paramètres.")).toBe(true);
     expect(screen.canPress('Redonner un code'), 'the rest of the row still works').toBe(true);
     expect(sansFetch(w, '/fulfillment/supplier/effacer')).toBe(true);
     screen.unmount();
@@ -453,7 +462,7 @@ describe('OPÉRATIONS — the photo key door, and every key can be forgotten her
 
     expect(w.calls.filter((c) => c.path === '/media/revoke')).toHaveLength(2);
     // Erased whole, his page closes: the list says what is left to do.
-    expect(screen.shows("2 photos ou vidéos n'ont pas pu être effacées. Vérifiez le réseau et la clé des photos dans Fournisseurs, puis réessayez.")).toBe(true);
+    expect(screen.shows("2 photos ou vidéos n'ont pas pu être effacées. Vérifiez le réseau et la clé des photos dans Paramètres, puis réessayez.")).toBe(true);
     expect(screen.canPress('Ajouter un fournisseur'), 'back on the list').toBe(true);
 
     // Leaving the board and coming back loses nothing (the device remembers).
@@ -485,7 +494,7 @@ describe('OPÉRATIONS — the photo key door, and every key can be forgotten her
     await screen.press('Oui, tout effacer');
     await screen.settle();
     expect(screen.shows("Les produits sont effacés, mais le fournisseur est resté. Appuyez encore pour l'enlever.")).toBe(true);
-    expect(screen.shows("1 photo ou vidéo n'a pas pu être effacée. Vérifiez le réseau et la clé des photos dans Fournisseurs, puis réessayez.")).toBe(true);
+    expect(screen.shows("1 photo ou vidéo n'a pas pu être effacée. Vérifiez le réseau et la clé des photos dans Paramètres, puis réessayez.")).toBe(true);
     screen.unmount();
   });
 

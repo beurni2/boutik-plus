@@ -146,7 +146,7 @@ describe('F-69 — opening the console reads no buyer\'s contact', () => {
     await bureauRevendeuses(screen);
     await screen.settle();
     expect(w.calls.some((c) => c.path === '/checkout/dispatch'), 'the console pulled every buyer\'s contact').toBe(false);
-    expect(screen.canPress('Aider une cliente'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.canPress('Ventes'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     screen.unmount();
   });
 

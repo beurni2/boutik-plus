@@ -151,8 +151,8 @@ export function AppV2({ startTab, startView }: { startTab?: Tab; startView?: Mac
     d({ t: 'TAB', tab: c.tab });
   };
   // A page that sends him to type his key lands in Fournisseurs, where the
-  // operator key and the photo key are typed — never in whichever room was
-  // open last.
+  // operator key is typed — never in whichever room was open last. (The
+  // photo key is typed in Paramètres since phase 4c.)
   const dPages = (a: A): void => {
     if (a.t === 'TAB' && a.tab === 'operations') setZoneOps('fournisseurs');
     d(a);

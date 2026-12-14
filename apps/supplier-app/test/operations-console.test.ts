@@ -67,6 +67,8 @@ import { catalog } from '../src/i18n';
 /** BOUTIK-R2 phase 4b — the Revendeuses desk is drawn by its own file, loaded with the room. */
 const revendeusesSource = (): string =>
   readFileSync(join(import.meta.dirname, '..', 'src/operations/revendeuses.tsx'), 'utf8');
+const parametresSource = (): string =>
+  readFileSync(join(import.meta.dirname, '..', 'src/operations/parametres.tsx'), 'utf8');
 
 const NOW = Date.parse('2026-08-01T12:00:00.000Z');
 
@@ -1213,7 +1215,7 @@ describe('RESELLER-ACCOUNTS — [source-text checks] the sections load when the 
 
   it('every comptes.* and suivi.* key the console renders exists in the catalog', () => {
     const keys = new Set(catalog.map((e) => e.key));
-    const used = [...revendeusesSource().matchAll(/t\('((?:comptes|suivi|clientes|revendeuses)\.[a-z_]+)'\)/g)].map((m) => m[1]!);
+    const used = [...(revendeusesSource() + parametresSource()).matchAll(/t\('((?:comptes|suivi|clientes|revendeuses|parametres)\.[a-z_]+)'\)/g)].map((m) => m[1]!);
     expect(used.length).toBeGreaterThan(12);
     for (const k of used) expect(keys.has(k), `${k} rendered but not in catalog`).toBe(true);
   });
@@ -1247,7 +1249,7 @@ describe('CONSOLE-GT-1 — one column, one masthead, four zones', () => {
 
   it('every console.* key the screen renders exists in the catalog', () => {
     const keys = new Set(catalog.map((e) => e.key));
-    const used = [...(screenSource() + revendeusesSource()).matchAll(/t\('(console\.[a-z_]+)'\)/g)].map((m) => m[1]!);
+    const used = [...(screenSource() + revendeusesSource() + parametresSource()).matchAll(/t\('(console\.[a-z_]+)'\)/g)].map((m) => m[1]!);
     expect(used.length).toBeGreaterThan(5); // the extraction itself must see the masthead + nav
     for (const k of used) expect(keys.has(k), `${k} rendered but not in catalog`).toBe(true);
   });
@@ -1273,9 +1275,10 @@ describe('CONSOLE-GT-1 — one column, one masthead, four zones', () => {
   it('SLivraisons stays mounted across zones — it hides itself, it is never unmounted', () => {
     const source = screenSource();
     // RB-1: the livraisons arm retired with its zone; the guard names only
-    // the room that remains. The unconditional mount below is the claim that
-    // matters and it is UNCHANGED.
-    expect(source).toContain("if (zone !== 'revendeuses') return null;");
+    // the rooms it draws (BOUTIK-R2 phase 4c: Paramètres shares key C and the
+    // live codes). The unconditional mount below is the claim that matters
+    // and it is UNCHANGED.
+    expect(source).toContain("if (zone !== 'revendeuses' && zone !== 'parametres') return null;");
     // THE WHOLE LINE, anchored — a mutation run proved a substring match lets
     // `zone !== 'commandes' && …` ride in front of the gate unseen, and that
     // one word is the code-destroyer this pin exists to refuse.
@@ -1286,8 +1289,10 @@ describe('CONSOLE-GT-1 — one column, one masthead, four zones', () => {
     // refresh turns any network fault into `failed`, which unmounted this
     // component and the live one-time code inside it. The mount now carries NO
     // condition at all, which is a STRICTER claim than the one this line made
-    // before — nothing may ride in front of it, zone or view.
-    expect(source).toMatch(/^\s*<SLivraisons zone=\{zone\} \/>$/m);
+    // before — nothing may ride in front of it, zone or view. (Phase 4c: its
+    // props run onto the next lines; the tag still opens a line of its own.)
+    expect(source).toMatch(/^\s*<SLivraisons\n\s+zone=\{zone\}\n/m);
+    expect([...source.matchAll(/<SLivraisons\b/g)].length).toBe(1);
   });
 
   it("the roster is FREED from the dispatch list's read — only bad_key still silences the zone", () => {
@@ -1296,19 +1301,33 @@ describe('CONSOLE-GT-1 — one column, one masthead, four zones', () => {
     // — stands before the accounts and the board. A failed livraisons read and
     // an unread roster are different questions on the same key.
     const source = screenSource();
-    const garde = source.indexOf("if (zone !== 'revendeuses') return null;");
+    const garde = source.indexOf("if (zone !== 'revendeuses' && zone !== 'parametres') return null;");
     expect(garde).toBeGreaterThan(-1);
-    expect(source.slice(garde)).toMatch(/^if \(zone !== 'revendeuses'\) return null;\n\n  const oublierCleC[\s\S]{0,900}?<SectionPlusTard\n\s+charger=\{sectionRevendeuses\}/);
-    // The desk's drawing comes with the room, never with the console's first
-    // load (the signed size limit): only its types are imported up front.
-    expect(source).toContain("import('./revendeuses')");
-    expect(source).not.toMatch(/^import (?!type )[^;]*from '\.\/revendeuses';/m);
+    expect(source.slice(garde)).toMatch(/^if \(zone !== 'revendeuses' && zone !== 'parametres'\) return null;\n\n  const oublierCleC[\s\S]{0,3200}?<SectionPlusTard\n\s+charger=\{sectionBureauShop\}\n[^\n]*\n\s+titre=\{t\('console.zone_revendeuses'\)\}/);
+    // Each desk's drawing comes with its room, never with the console's first
+    // load (the signed size limit): only their types are imported up front,
+    // and both come in ONE late file — two late files sharing Revendeuses'
+    // parts would have the web build move those parts into the first load.
+    expect(source).toContain("import('./bureau-shop')");
+    expect(source).not.toMatch(/import\('\.\/(revendeuses|parametres)'\)/);
+    for (const f of ['revendeuses', 'parametres', 'bureau-shop']) {
+      expect(source).not.toMatch(new RegExp(`^import (?!type )[^;]*from '\\./${f}';`, 'm'));
+    }
+    const barrel = readFileSync(join(import.meta.dirname, '..', 'src/operations/bureau-shop.ts'), 'utf8');
+    expect(barrel).toContain("export { ZoneRevendeuses } from './revendeuses';");
+    expect(barrel).toContain("export { ZoneParametres } from './parametres';");
     const desk = revendeusesSource();
     const corps = desk.slice(desk.indexOf('export function ZoneRevendeuses('), desk.indexOf("  const { onglet, compte } = p.page;"));
-    // the two returns before the desk are the door and the refused key, and nothing else
-    expect([...corps.matchAll(/\breturn\b/g)].length).toBe(2);
-    expect(corps).toContain('if (p.cleC === null) return <PorteCleC');
-    expect(corps).toContain('if (p.cleRefusee) {');
+    // the one return before the desk is key C's door or its refusal, and nothing else
+    expect([...corps.matchAll(/\breturn\b/g)].length).toBe(1);
+    // (phase 4c review) the live codes stay drawn above the door or its refusal
+    expect(corps).toContain('const porte = porteShop(p);\n  // The live codes stay above key C\'s door: a refusal never hides one.\n  if (porte !== null) return <><CartesCodes {...p} />{porte}</>;');
+    const porte = desk.slice(desk.indexOf('export function porteShop('), desk.indexOf('export function CartesCodes('));
+    expect(porte).toContain('if (p.cleC === null) return <PorteCleC');
+    expect(porte).toContain('if (!p.cleRefusee) return null;');
+    // « Ressaisir la clé » forgets key C: held, and said, under the same rule as every forget of it
+    expect(porte).toContain(': <Btn label={t(\'livraisons.cle_ressaisir\')} icon="retry" onPress={p.onOublierCle} />}');
+    expect(porte).toContain('const attente = attenteOubliC(p);');
     expect(desk).not.toContain('listLivraisons');
   });
 
@@ -1322,18 +1341,23 @@ describe('CONSOLE-GT-1 — one column, one masthead, four zones', () => {
    * result as « confusing and mixed up » twice.
    */
   it('each of the three sections renders behind its OWN choice — never stacked', () => {
-    // BOUTIK-R2 phase 4b: the three choices are the desk's three tabs, always
-    // in view, and ONE body is drawn — the tab's, or her page. He lands on the
-    // accounts, the pack's root page, with the other two one tap away.
+    // BOUTIK-R2 phase 4b: the choices are the desk's tabs, always in view,
+    // and ONE body is drawn — the tab's, or her page. He lands on the
+    // accounts, the pack's root page. Phase 4c: the third choice, « Aider une
+    // cliente », is a tab of Paramètres now, on the same key C.
     const desk = revendeusesSource();
     expect(desk).toContain('if (compte !== null) corps = <PageCompte key={compte} {...p} id={compte} />;');
     expect(desk).toContain("else if (onglet === 'ventes') corps = <Ventes {...p} />;");
-    expect(desk).toContain("else if (onglet === 'clientes') corps = <Clientes {...p} />;");
     expect(desk).toContain('else corps = <ListeComptes {...p} />;');
     expect([...desk.matchAll(/\{corps\}/g)].length).toBe(1);
-    for (const o of ['comptes', 'ventes', 'clientes']) {
+    for (const o of ['comptes', 'ventes']) {
       expect(desk, `the « ${o} » tab`).toContain(`onPress: () => p.onPage({ onglet: '${o}', compte: null })`);
     }
+    expect(desk).not.toContain("onglet: 'clientes'");
+    const reglages = parametresSource();
+    expect(reglages).toContain('corps = porteShop(p) ?? <AiderCliente {...p} />;');
+    expect([...reglages.matchAll(/\{corps\}/g)].length).toBe(1);
+    for (const o of ['acces', 'clientes', 'limite', 'services']) expect(reglages, `the « ${o} » tab`).toMatch(new RegExp(`onglet\\('${o}', t\\(`));
     // CODES-RETIRES-1 — the old codes desk stays retired
     expect(desk).not.toContain("onglet: 'acces'");
     expect(screenSource()).toContain("const PAGE_REV_DEPART: PageRevendeuses = { onglet: 'comptes', compte: null };");
@@ -1392,11 +1416,11 @@ describe('CONSOLE-GT-1 — one column, one masthead, four zones', () => {
   });
 
   it('each tab opens with its section OWN sentence — nothing new to learn between the tap and the screen', () => {
-    const desk = revendeusesSource();
-    for (const [fn, k] of [['ListeComptes', 'comptes.sens'], ['Ventes', 'suivi.sens'], ['Clientes', 'clientes.sens']] as const) {
-      const debut = desk.indexOf(`function ${fn}(p: ZoneRevendeusesProps) {`);
+    const desk = revendeusesSource() + parametresSource();
+    for (const [fn, k] of [['ListeComptes', 'comptes.sens'], ['Ventes', 'suivi.sens'], ['AiderCliente', 'clientes.sens']] as const) {
+      const debut = desk.search(new RegExp(`function ${fn}\\(p: Zone(Revendeuses|Parametres)Props\\) \\{`));
       expect(debut, fn).toBeGreaterThan(-1);
-      expect(desk.slice(debut, debut + 400), `${k} opens its tab`).toContain(`<Meta>{t('${k}')}</Meta>`);
+      expect(desk.slice(debut, debut + 900), `${k} opens its tab`).toContain(`<Meta>{t('${k}')}</Meta>`);
     }
   });
 
@@ -1438,7 +1462,7 @@ describe('CONSOLE-GT-1 — one column, one masthead, four zones', () => {
     const source = screenSource();
     // the mount carries NO view.kind condition — whole-line anchored, because a
     // substring match would let a reintroduced guard ride in front of it unseen
-    expect(source).toMatch(/^\s*<SLivraisons zone=\{zone\} \/>$/m);
+    expect(source).toMatch(/^\s*<SLivraisons\n\s+zone=\{zone\}\n/m);
     expect(source).not.toMatch(/view\.kind === '(board|empty)'[^\n]*<SLivraisons/);
     // the zone chips survive the same failure — doors that lock when the board
     // is unreachable would strand him in whichever room he was standing in

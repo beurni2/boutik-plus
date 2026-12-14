@@ -175,5 +175,7 @@ if (isMainModule) runScanGate({
     { file: 'apps/supplier-app/test/bundle-voisin.ts', pattern: 'storefront', ruling: 'names the Shop+ service (and its bundle command) the Revendeuses desk walk runs on (BOUTIK-R2 phase 4b)' },
     { file: 'apps/supplier-app/test/rendu-revendeuses-r2.e2e.test.tsx', pattern: 'storefront', ruling: 'the Shop+ Worker’s own Durable Object binding name, wired as its config declares, in the Revendeuses desk walk (BOUTIK-R2 phase 4b)' },
     { file: 'apps/supplier-app/test/rendu-revendeuses-r2.e2e.test.tsx', pattern: 'checkout-route', ruling: 'the Shop+ Worker’s own Durable Object binding name, wired as its config declares, in the Revendeuses desk walk (BOUTIK-R2 phase 4b)' },
+    { file: 'apps/supplier-app/test/rendu-parametres-r2.e2e.test.tsx', pattern: 'storefront', ruling: 'the Shop+ Worker’s own Durable Object binding name, wired as its config declares, in the Paramètres desk walk (BOUTIK-R2 phase 4c)' },
+    { file: 'apps/supplier-app/test/rendu-parametres-r2.e2e.test.tsx', pattern: 'checkout-route', ruling: 'the Shop+ Worker’s own Durable Object binding name, wired as its config declares, in the Paramètres desk walk (BOUTIK-R2 phase 4c)' },
   ],
 });

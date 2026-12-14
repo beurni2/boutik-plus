@@ -191,7 +191,7 @@ describe('F-35 / F-37 — the list opens a page per supplier, and « Retour » b
     expect(screen.canPress(COUPER)).toBe(false);
     // No erase without the photo key on this device: said, not offered.
     expect(screen.canPress('Supprimer définitivement')).toBe(false);
-    expect(screen.shows("Pour supprimer, enregistrez d'abord la clé des photos, sous la liste des fournisseurs.")).toBe(true);
+    expect(screen.shows("Pour supprimer, enregistrez d'abord la clé des photos dans Paramètres.")).toBe(true);
     screen.unmount();
   });
 });

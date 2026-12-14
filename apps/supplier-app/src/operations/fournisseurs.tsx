@@ -50,7 +50,7 @@ export interface ZoneFournisseursProps {
   effacerEnCours: string | null;
   /** PURGE-FOURNISSEUR — which supplier is one tap from being erased (null = none). */
   arme: string | null;
-  /** CLE-FONDATEUR-1 — the erase destroys photographs: it arms only with the photo key here. */
+  /** CLE-FONDATEUR-1 — the erase destroys photographs: it arms only with the photo key on this device (typed in Paramètres). */
   clePhotosPresente: boolean;
   onArmer: (supplierId: string | null) => void;
   onEffacer: (supplierId: string) => void;

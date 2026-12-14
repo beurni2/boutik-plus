@@ -3,12 +3,15 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route, type Screen } from './rendu';
 import { SOperations, type ZoneConsole } from '../src/operations/screen';
 import { bureauRevendeuses, ongletVentes, pageRevendeuse } from './revendeuses-nav';
+import { bureauParametres, onglet } from './parametres-nav';
 
 /**
  * ═══ RENDU-RÉEL — BOUTIK-R2 phase 4b, « Revendeuses » (pack F-43 to F-47) ═══
  *
- * The desk he lands on: three tabs, the accounts as a list, her own page with
- * the acts of her state, the sales board whose lines open her page. The four
+ * The desk he lands on: two tabs, the accounts as a list, her own page with
+ * the acts of her state, the sales board whose lines open her page. (Phase 4c:
+ * « Aider une cliente », once its third tab, is a tab of Paramètres; the one-
+ * code-at-a-time law is walked here ACROSS the two rooms.) The four
  * questions, on his own taps: the tree survives every one · each act is
  * present, pressable and reaches the door with her id on key C · an act that
  * cannot be taken back quietly asks first, and its « Annuler » sends nothing ·
@@ -130,11 +133,29 @@ function tenir(chemin: string): () => void {
 
 const ecran = (zone: ZoneConsole = 'revendeuses') => <SOperations zone={zone} opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />;
 
-async function bureau(): Promise<Screen> {
-  const screen = await mountEcran(ecran());
-  await bureauRevendeuses(screen);
+async function bureau(zone: ZoneConsole = 'revendeuses'): Promise<Screen> {
+  const screen = await mountEcran(ecran(zone));
+  if (zone === 'parametres') await bureauParametres(screen);
+  else await bureauRevendeuses(screen);
   await screen.settle();
   return screen;
+}
+
+/** He walks to another room of the desk through the menu, as the console does it. */
+async function vers(screen: Screen, zone: 'revendeuses' | 'parametres'): Promise<void> {
+  await screen.rerender(ecran(zone));
+  await screen.settle();
+  if (zone === 'parametres') await bureauParametres(screen);
+  else await bureauRevendeuses(screen);
+}
+
+/** Paramètres › « Aider une cliente »: her number, « Créer le code », his yes. */
+async function codeCliente(screen: Screen): Promise<void> {
+  await onglet(screen, 'Aider une cliente');
+  await screen.type('70 12 34 56', 'Numéro de la cliente');
+  await screen.press('Créer le code');
+  await screen.press('Oui, créer le code');
+  await screen.settle();
 }
 
 const envoyes = (w: { calls: { path: string; body: Record<string, unknown> | null }[] }, chemin: string) =>
@@ -149,11 +170,12 @@ afterEach(() => {
   delete (globalThis as { fetch?: unknown }).fetch;
 });
 
-describe('F-43 — he lands on the accounts: three tabs, one row per account, no act on the list', () => {
-  it('the three choices are on screen at once, the list says who, her state, when and whether a code waits', async () => {
+describe('F-43 — he lands on the accounts: two tabs, one row per account, no act on the list', () => {
+  it('both choices are on screen at once, the list says who, her state, when and whether a code waits', async () => {
     wire(livre(etatDepart()));
     const screen = await bureau();
-    for (const o of ['Comptes', 'Ventes', 'Aider une cliente']) expect(screen.canPress(o), o).toBe(true);
+    for (const o of ['Comptes', 'Ventes']) expect(screen.canPress(o), o).toBe(true);
+    expect(screen.canPress('Aider une cliente'), 'its door lives in Paramètres now').toBe(false);
     expect(screen.shows('Chaque compte, son état.')).toBe(true);
     for (const n of ['Awa', 'Fati', 'Mariam', 'Salif']) expect(screen.canPress(n), n).toBe(true);
     expect(screen.shows('Accès ouvert')).toBe(true);
@@ -368,14 +390,12 @@ describe('F-47 — the sales board: exact counts in the board\'s order, each lin
 describe('one code at a time — hers or a buyer\'s — and one act at a time', () => {
   it('a buyer\'s code on screen holds every act on her page; « C\'est fait » frees them', async () => {
     const w = wire(livre(etatDepart()));
-    const screen = await bureau();
-    await screen.press('Aider une cliente');
-    await screen.type('70 12 34 56', 'Numéro de la cliente');
-    await screen.press('Créer le code');
-    await screen.settle();
+    const screen = await bureau('parametres');
+    await codeCliente(screen);
     expect(screen.shows(CODE_CLIENTE)).toBe(true);
+    await vers(screen, 'revendeuses');
+    expect(screen.shows(CODE_CLIENTE), 'the buyer\'s code rides above the other desk too').toBe(true);
     expect(screen.texts().filter((x) => x === 'Oublier la clé sur cet appareil').length, 'key C\'s foot hides while a code is on screen').toBe(1);
-    await screen.press('Comptes');
     await pageRevendeuse(screen, 'Salif');
     expect(screen.shows(CODE_CLIENTE), 'the buyer\'s code stays above her page').toBe(true);
     expect(screen.canPress('Donner son code'), 'no second code while one is on screen').toBe(false);
@@ -396,7 +416,9 @@ describe('one code at a time — hers or a buyer\'s — and one act at a time', 
     await screen.settle();
     expect(screen.shows('SPA-RS-0004-0001')).toBe(true);
     await screen.press('Retour');
-    await screen.press('Aider une cliente');
+    await vers(screen, 'parametres');
+    expect(screen.shows('SPA-RS-0004-0001'), 'her code rides above Paramètres too').toBe(true);
+    await onglet(screen, 'Aider une cliente');
     await screen.type('70 12 34 56', 'Numéro de la cliente');
     expect(screen.canPress('Créer le code'), 'no second code while one is on screen').toBe(false);
     expect(screen.shows("Notez d'abord le code")).toBe(true);
@@ -422,7 +444,8 @@ describe('one code at a time — hers or a buyer\'s — and one act at a time', 
     expect(screen.canPress('Donner son code'), 'another account waits too').toBe(false);
     expect(screen.shows('Un instant…')).toBe(true);
     await screen.press('Retour');
-    await screen.press('Aider une cliente');
+    await vers(screen, 'parametres');
+    await onglet(screen, 'Aider une cliente');
     await screen.type('70 12 34 56', 'Numéro de la cliente');
     expect(screen.canPress('Créer le code'), 'a buyer\'s code waits too').toBe(false);
     expect(screen.shows('Un instant…')).toBe(true);
@@ -454,22 +477,19 @@ describe('one code at a time — hers or a buyer\'s — and one act at a time', 
 
   it('what he typed for a buyer and the buyer\'s code both survive another room', async () => {
     const w = wire(livre(etatDepart()));
-    const screen = await bureau();
-    await screen.press('Aider une cliente');
+    const screen = await bureau('parametres');
+    await onglet(screen, 'Aider une cliente');
     await screen.type('70 12 34 56', 'Numéro de la cliente');
     const champ = () => screen.tree.root.findAll((n) => typeof n.type === 'string' && n.props['value'] === '70 12 34 56');
     const revenir = async (): Promise<void> => {
       await screen.rerender(ecran('fournisseurs'));
       await screen.settle();
-      await screen.rerender(ecran('revendeuses'));
-      for (let i = 0; i < 50 && !screen.canPress('Comptes') && !screen.shows(CODE_CLIENTE); i += 1) {
-        await new Promise((r) => setTimeout(r, 5));
-        await screen.settle();
-      }
+      await vers(screen, 'parametres');
     };
     await revenir();
-    expect(champ().length, 'her number is still typed').toBe(1);
+    expect(champ().length, 'her number is still typed, on the tab he left').toBe(1);
     await screen.press('Créer le code');
+    await screen.press('Oui, créer le code');
     await screen.settle();
     expect(envoyes(w, '/buyer/accounts/recovery-code')).toEqual([{ phone: '70 12 34 56' }]);
     await revenir();
