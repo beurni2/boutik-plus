@@ -2,6 +2,7 @@ import React, { useCallback, useRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route, type Screen } from './rendu';
 import { act } from 'react-test-renderer';
+import { formatF } from '../src/v2/money';
 import { armerManipulateur } from './doubles/expo-image-manipulator';
 import { armerLectureDataUri, desarmerLecture } from './doubles/expo-file-system';
 import { armerSelecteur, desarmerSelecteur } from './doubles/expo-image-picker';
@@ -14,7 +15,7 @@ import { SOffreFiche } from '../src/v2/screens1';
 import { FicheVideo } from '../src/v2/fiche-video';
 import { StudioShoot as StudioShootWeb } from '../src/v2/studio-shoot.web';
 import { BtnSoft, C07BtnPrimary } from '../src/v2/components';
-import { initialState, reduce, type A, type S } from '../src/v2/machine';
+import { ETAPE, initialState, reduce, type A, type S } from '../src/v2/machine';
 import { bytesToBase64 } from '../src/studio/normalization';
 import { t } from '../src/i18n';
 import type { SupplierOfferRow } from '../src/supply/service';
@@ -173,8 +174,8 @@ function Coquille({ depart }: { depart: (s: S) => S }) {
   return null;
 }
 
-/** He filled steps 0–2: a name, a code, his price and commission. */
-const rempli = (s: S): S => ({ ...s, wiz: { ...s.wiz, step: 3, name: 'Sac en raphia', code: 'SAC-RAPH-01', B: 12_000, C: 1_000, stock: 3 } });
+/** He filled « Informations » and « Offre »: a name, a code, his price and commission. */
+const rempli = (s: S): S => ({ ...s, wiz: { ...s.wiz, step: ETAPE.medias, name: 'Sac en raphia', code: 'SAC-RAPH-01', B: 12_000, C: 1_000, stock: 3 } });
 
 const PUBLIER = "Publier — c'est gratuit";
 const CONFIRMATION = 'Aucun prix, aucun numéro, aucune enseigne sur les photos';
@@ -228,7 +229,7 @@ afterEach(() => {
 describe('PRIX & COMMISSION — he types them himself (F-98), and a box never goes below zero (F-48)', () => {
   it('a new listing opens with BOTH boxes empty; « Continuer » waits, and a calm line says what to type — no warning', async () => {
     wire([roster, livre().route]);
-    const screen = await mountEcran(<Coquille depart={(s) => ({ ...s, wiz: { ...s.wiz, step: 2, name: 'Sac', code: 'SAC-1' } })} />);
+    const screen = await mountEcran(<Coquille depart={(s) => ({ ...s, wiz: { ...s.wiz, step: ETAPE.offre, name: 'Sac', code: 'SAC-1' } })} />);
     const [b, c] = champs(screen);
     expect(b?.props['value'], 'the price box opened on a demo value').toBe('');
     expect(c?.props['value'], 'the commission box opened on a demo value').toBe('');
@@ -252,8 +253,12 @@ describe('PRIX & COMMISSION — he types them himself (F-98), and a box never go
 
   it('a commission of 50 and « − » gives 0, never −50, and no false « nombre entier »', async () => {
     wire([roster, livre().route]);
-    const screen = await mountEcran(<Coquille depart={(s) => ({ ...s, wiz: { ...s.wiz, step: 2, name: 'Sac', code: 'SAC-1', B: 12_000, C: 50 } })} />);
-    await screen.press('−', 1);
+    const screen = await mountEcran(<Coquille depart={(s) => ({ ...s, wiz: { ...s.wiz, step: ETAPE.offre, name: 'Sac', code: 'SAC-1', B: 12_000, C: 50 } })} />);
+    // The « − » is a drawn icon: his screen reader names it by its field.
+    const moins = parNom(screen, `${t('publier.ligne_commission')} — ${t('nav.moins')}`);
+    expect(moins, 'one « − » for the commission').toHaveLength(1);
+    await act(async () => { (moins[0]!.props['onPress'] as () => void)(); });
+    await screen.settle();
     expect(champs(screen)[1]?.props['value']).toBe('0');
     expect(screen.shows(t('publier.err_commission'))).toBe(false);
     expect(etat.st?.wiz.C).toBe(0);
@@ -268,17 +273,16 @@ const parNom = (screen: Screen, nom: string) =>
   screen.tree.root.findAll((n) => typeof n.type === 'string' && typeof n.props['onPress'] === 'function' && n.props['accessibilityLabel'] === nom);
 
 describe('F-50 — a screen reader can name every control of the listing, and the boxes say what they are', () => {
-  it('steps 0–2: nothing nameless; the stock and money boxes are named by their field, and so are their − and ＋', async () => {
+  it('« Informations » and « Offre »: nothing nameless; the stock and money boxes are named by their field, and so are their − and ＋', async () => {
     wire([roster, livre().route]);
     const screen = await mountEcran(<Coquille depart={(s) => s} />);
-    expect(screen.sansNom(), 'step 0').toEqual([]);
-    await screen.press('Continuer');
+    expect(screen.sansNom(), '« Informations », empty').toEqual([]);
     await screen.type('Sac en raphia', 'Nom du produit');
-    expect(screen.sansNom(), 'step 1').toEqual([]);
+    expect(screen.sansNom(), '« Informations », named').toEqual([]);
+    await screen.press('Continuer');
     for (const b of [t('nav.moins'), t('nav.plus')]) {
       expect(parNom(screen, `${t('publier.ligne_stock')} — ${b}`), `the stock « ${b} » has no name`).toHaveLength(1);
     }
-    await screen.press('Continuer');
 
     // He finds the boxes by the words a screen reader says — the field, never the number in it.
     await screen.type('12000', t('publier.champ_prix'));
@@ -288,7 +292,7 @@ describe('F-50 — a screen reader can name every control of the listing, and th
     for (const champ of [t('publier.champ_prix'), t('publier.ligne_commission')]) {
       for (const b of [t('nav.moins'), t('nav.plus')]) expect(parNom(screen, `${champ} — ${b}`)).toHaveLength(1);
     }
-    expect(screen.sansNom(), 'step 2').toEqual([]);
+    expect(screen.sansNom(), '« Offre »').toEqual([]);
     screen.unmount();
   });
 
@@ -306,7 +310,7 @@ describe('F-50 — a screen reader can name every control of the listing, and th
     await screen.press(t('studio.continuer'));
     await screen.settle();
 
-    expect(screen.sansNom(), 'the photo step').toEqual([]);
+    expect(screen.sansNom(), '« Médias »').toEqual([]);
     await screen.press('Continuer');
     // The recap is where he gives each photo its role: every picture there is named.
     expect(screen.sansNom(), 'the recap').toEqual([]);
@@ -322,7 +326,7 @@ describe('F-50 — a screen reader can name every control of the listing, and th
 /* ────────────────────────────── F-46 · F-47 ────────────────────────────── */
 
 describe('PHOTOS — no unchecked promise (F-46), his own confirmation, and « Changer les photos » (F-47)', () => {
-  it('step 3 promises no check; after the studio no « sans prix » claim; the recap asks HIM to confirm before « Publier »', async () => {
+  it('« Médias » promises no check; after the studio no « sans prix » claim; the recap asks HIM to confirm before « Publier »', async () => {
     const book = livre();
     wire([roster, book.route, media().route]);
     const screen = await mountEcran(<Coquille depart={rempli} />);
@@ -363,8 +367,103 @@ describe('PHOTOS — no unchecked promise (F-46), his own confirmation, and « C
 
     await pressRetour(screen);
     expect(etat.st?.view?.s, 'back from the Studio lands on his wizard, not on the home tab').toBe('add');
-    expect(etat.st?.wiz).toMatchObject({ step: 3, name: 'Sac en raphia', B: 12_000, C: 1_000, photos: true });
+    expect(etat.st?.wiz).toMatchObject({ step: ETAPE.medias, name: 'Sac en raphia', B: 12_000, C: 1_000, photos: true });
     expect(screen.canPress('Continuer')).toBe(true);
+    screen.unmount();
+  });
+});
+
+/* ─────────────────── BOUTIK-R2 phase 2b · four sections ─────────────────── */
+
+/**
+ * His card (2026-12-14 00:01 UTC « Yes, four sections as in the pack »): the
+ * full statement on « Vérification » has a way back to each section, and the
+ * sections he has passed open again in one tap from the top. A section AHEAD
+ * waits for « Continuer », which holds the checks — a tap must never skip one.
+ */
+describe('QUATRE SECTIONS — « Modifier » and the passed sections lead back; a section ahead waits', () => {
+  it('from « Vérification », « Modifier » opens the section it names, with what he typed still there', async () => {
+    wire([roster, livre().route]);
+    const screen = await mountEcran(<Coquille depart={(s) => ({ ...rempli(s), wiz: { ...rempli(s).wiz, step: ETAPE.verification, photos: true } })} />);
+    const offre = parNom(screen, `${t('publier.modifier')} — ${t('publier.section_offre')}`);
+    expect(offre, 'the Offre group has its named way back').toHaveLength(1);
+    await act(async () => { (offre[0]!.props['onPress'] as () => void)(); });
+    await screen.settle();
+    expect(etat.st?.wiz.step).toBe(ETAPE.offre);
+    expect(etat.st?.wiz).toMatchObject({ B: 12_000, C: 1_000, name: 'Sac en raphia' });
+    expect(champs(screen)[0]?.props['value'], 'his price is still in its box').toBe('12000');
+    // what comes off his price says so (phase 2b review)
+    expect(screen.shows(`−${formatF(1_000)}`), 'the commission is shown as taken off').toBe(true);
+
+    // « Retour » brings him back to « Vérification », everything kept — never
+    // one section back, never out of the form (phase 2b review)
+    await pressRetour(screen);
+    expect(etat.st?.view).toEqual({ s: 'add' });
+    expect(etat.st?.wiz).toMatchObject({ step: ETAPE.verification, B: 12_000, C: 1_000, name: 'Sac en raphia', photos: true });
+    const medias = parNom(screen, `${t('publier.modifier')} — ${t('publier.section_medias')}`);
+    expect(medias).toHaveLength(1);
+    await act(async () => { (medias[0]!.props['onPress'] as () => void)(); });
+    await screen.settle();
+    expect(etat.st?.wiz.step).toBe(ETAPE.medias);
+    screen.unmount();
+  });
+
+  it('« Informations » waits for his product’s name: « Continuer » is not pressable until he types one', async () => {
+    wire([roster, livre().route]);
+    const screen = await mountEcran(<Coquille depart={(s) => s} />);
+    expect(etat.st?.wiz.step).toBe(ETAPE.informations);
+    expect(screen.canPress('Continuer'), 'no name, no next section').toBe(false);
+    await screen.type('Sac en raphia', t('publier.champ_nom'));
+    expect(screen.canPress('Continuer')).toBe(true);
+    await screen.press('Continuer');
+    expect(etat.st?.wiz.step).toBe(ETAPE.offre);
+    screen.unmount();
+  });
+
+  it('gone back to « Informations », he can go forward again to a section he had reached; an emptied name holds him', async () => {
+    wire([roster, livre().route]);
+    const screen = await mountEcran(<Coquille depart={(s) => ({ ...rempli(s), wiz: { ...rempli(s).wiz, step: ETAPE.verification, photos: true } })} />);
+    const info = parNom(screen, `${t('publier.modifier')} — ${t('publier.section_informations')}`);
+    await act(async () => { (info[0]!.props['onPress'] as () => void)(); });
+    await screen.settle();
+    expect(etat.st?.wiz.step).toBe(ETAPE.informations);
+    expect(screen.canPress(t('publier.section_medias')), 'a section he had reached opens again').toBe(true);
+    // he empties the name: no section ahead, and « Retour » does not carry him
+    // past the check
+    await screen.type('', t('publier.champ_nom'));
+    expect(screen.canPress(t('publier.section_medias'))).toBe(false);
+    expect(screen.canPress(t('publier.section_verification'))).toBe(false);
+    await screen.type('Sac tressé', t('publier.champ_nom'));
+    await screen.press(t('publier.section_medias'));
+    expect(etat.st?.wiz).toMatchObject({ step: ETAPE.medias, name: 'Sac tressé', B: 12_000 });
+    await pressRetour(screen);
+    expect(etat.st?.wiz.step, 'Retour goes back to where he was').toBe(ETAPE.verification);
+    screen.unmount();
+  });
+
+  it('gone back to « Offre », a price that leaves him nothing holds him there: « Retour » never carries it to « Vérification »', async () => {
+    wire([roster, livre().route]);
+    const screen = await mountEcran(<Coquille depart={(s) => ({ ...rempli(s), wiz: { ...rempli(s).wiz, step: ETAPE.verification, photos: true } })} />);
+    const offre = parNom(screen, `${t('publier.modifier')} — ${t('publier.section_offre')}`);
+    await act(async () => { (offre[0]!.props['onPress'] as () => void)(); });
+    await screen.settle();
+    await tape(screen, 1, '20000'); // a commission above his price: no net
+    await pressRetour(screen);
+    expect(etat.st?.wiz.step, 'not past the check').not.toBe(ETAPE.verification);
+    screen.unmount();
+  });
+
+  it('a passed section opens in one tap from the top; a section ahead is not pressable', async () => {
+    wire([roster, livre().route]);
+    const screen = await mountEcran(<Coquille depart={(s) => ({ ...rempli(s), wiz: { ...rempli(s).wiz, step: ETAPE.offre } })} />);
+    expect(screen.canPress(t('publier.section_verification')), 'a tap must not skip the checks').toBe(false);
+    expect(screen.canPress(t('publier.section_medias'))).toBe(false);
+    await screen.press(t('publier.section_informations'));
+    expect(etat.st?.wiz.step).toBe(ETAPE.informations);
+    expect(screen.shows(t('publier.champ_nom'))).toBe(true);
+    // Offre, where he came from, opens again; Médias, never reached, waits
+    expect(screen.canPress(t('publier.section_offre')), 'the section he came from').toBe(true);
+    expect(screen.canPress(t('publier.section_medias')), 'a section he never reached').toBe(false);
     screen.unmount();
   });
 });
@@ -376,7 +475,7 @@ describe('PUBLIER — a lost answer and lost photos are said as they are (F-45)'
     const book = livre();
     const w = wire([roster, book.route]);
     perdreReponses({ restant: 1 });
-    const screen = await mountEcran(<Coquille depart={(s) => ({ ...rempli(s), wiz: { ...rempli(s).wiz, step: 4, photos: true } })} />);
+    const screen = await mountEcran(<Coquille depart={(s) => ({ ...rempli(s), wiz: { ...rempli(s).wiz, step: ETAPE.verification, photos: true } })} />);
     await screen.press(CONFIRMATION);
     await screen.press(PUBLIER);
     await screen.settle();
@@ -493,10 +592,10 @@ describe('PUBLIER — a lost answer and lost photos are said as they are (F-45)'
 describe('PUBLIÉ — the phone\'s Back leaves the result the way its one exit does (F-57)', () => {
   afterEach(() => retirerHistorique());
 
-  it('one Back from « C\'est publié » lands on Produits — never four invisible wizard steps, never out of the page', async () => {
+  it('one Back from « C\'est publié » lands on Produits — never three invisible section steps, never out of the page', async () => {
     const nav = installerHistorique();
     wire([roster, livre().route]);
-    const screen = await mountEcran(<Coquille depart={(s) => ({ ...rempli(s), wiz: { ...rempli(s).wiz, step: 4, photos: true } })} />);
+    const screen = await mountEcran(<Coquille depart={(s) => ({ ...rempli(s), wiz: { ...rempli(s).wiz, step: ETAPE.verification, photos: true } })} />);
     await screen.press(CONFIRMATION);
     await screen.press(PUBLIER);
     await screen.settle();
@@ -521,7 +620,7 @@ describe('PUBLIÉ — the phone\'s Back leaves the result the way its one exit d
   it('the header\'s « Retour » on « C\'est publié » steps back ONCE for both layers; his next Back is the browser\'s', async () => {
     const nav = installerHistorique();
     wire([roster, livre().route]);
-    const screen = await mountEcran(<Coquille depart={(s) => ({ ...rempli(s), wiz: { ...rempli(s).wiz, step: 4, photos: true } })} />);
+    const screen = await mountEcran(<Coquille depart={(s) => ({ ...rempli(s), wiz: { ...rempli(s).wiz, step: ETAPE.verification, photos: true } })} />);
     await screen.press(CONFIRMATION);
     await screen.press(PUBLIER);
     await screen.settle();
@@ -550,7 +649,7 @@ describe('PUBLIÉ — the phone\'s Back leaves the result the way its one exit d
     const nav = installerHistorique();
     wire([roster, livre().route]);
     perdreReponses({ restant: 2 });
-    const screen = await mountEcran(<Coquille depart={(s) => ({ ...rempli(s), wiz: { ...rempli(s).wiz, step: 4, photos: true } })} />);
+    const screen = await mountEcran(<Coquille depart={(s) => ({ ...rempli(s), wiz: { ...rempli(s).wiz, step: ETAPE.verification, photos: true } })} />);
     await screen.press(CONFIRMATION);
     await screen.press(PUBLIER);
     await screen.settle();

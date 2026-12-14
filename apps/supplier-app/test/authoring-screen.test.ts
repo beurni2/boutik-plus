@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { bloc } from './_region.js';
-import { initialState, reduce } from '../src/v2/machine';
+import { ETAPE, initialState, reduce } from '../src/v2/machine';
 import { SUPPLIER_ZONE } from '../src/supply/service';
 import { catalog } from '../src/i18n';
 
@@ -114,24 +114,26 @@ describe('ONE PATH, HIS — the wizard is the flow and the new screen is gone', 
 
   it('the verify step details every value he typed, each on its own labelled row', () => {
     // LISTER-VRAI-1 (F-91): the row labels are catalog keys now, not inline French.
-    for (const cle of ['publier.etape_categorie', 'publier.champ_code', 'publier.ligne_stock', 'publier.champ_prix']) {
-      expect(screens2, `verify row missing: ${cle}`).toContain(`tr('${cle}')`);
+    // BOUTIK-R2 phase 2b: the recap rows are `Ligne`s, one fact each, in the
+    // pack's « Vérification » groups.
+    for (const cle of ['publier.champ_categorie', 'publier.champ_code', 'publier.ligne_stock', 'publier.champ_prix']) {
+      expect(screens2, `verify row missing: ${cle}`).toContain(`<Ligne label={tr('${cle}')}`);
     }
     // EVOLVED TWICE (CAPTURE-PAR-CATEGORIE-1 → RAYONS-1): the detail rows
     // carry no literal labels — the recap maps ONE ROW PER detail question
     // over the same `detailChamps(w.cat)` list the step-1 fields render from,
     // so recap and fields can never disagree about what the answers mean.
-    expect(screens2, 'verify detail rows are not category-aware').toContain(
-      '...detailChamps(w.cat).map((c, i): readonly [string, string] =>',
+    expect(screens2, 'verify detail rows are not category-aware').toMatch(
+      /\{detailChamps\(w\.cat\)\.map\(\(c, i\) => \(\s*<Ligne key=\{`\$\{c\.labelKey\}-\$\{i\}`\} label=\{tr\(c\.labelKey\)\}/,
     );
     // AND the step-1 FIELDS wear the same category labels + their examples
     // (verifier N1: pinning only the recap left « recap agrees with the field »
     // half-tested — a state where the two disagree was green).
-    expect(screens2, 'step-1 detail fields are not category-aware').toContain(
-      'label={tr(c.labelKey)}',
-    );
-    expect(screens2, 'step-1 detail examples are not category-aware').toContain(
-      'tr(c.exempleKey)',
+    // Anchored on the FIELD itself (phase 2b review): the recap's `Ligne`
+    // carries the same `label={tr(c.labelKey)}`, so a bare search would pass
+    // with the fields gone.
+    expect(screens2, '« Informations » detail fields are not category-aware').toMatch(
+      /<Field\s+key=\{`\$\{c\.labelKey\}-\$\{i\}`\}\s+label=\{tr\(c\.labelKey\)\}\s+hint=\{tr\(c\.exempleKey\)\}/,
     );
     // AND the REAL publish composes the same answers into the canon note —
     // the call site in formFromWiz. (LISTER-VRAI-1, AUDIT-B+2 F-15: the old
@@ -147,28 +149,27 @@ describe('ONE PATH, HIS — the wizard is the flow and the new screen is gone', 
 });
 
 describe('THE INTERCEPTOR — the real publish, and the frozen rules never reached', () => {
-  it('WIZ_NEXT at step 4 runs the REAL publish and never reaches the machine (no demo board write)', () => {
-    expect(lister).toMatch(/a\.t === 'WIZ_NEXT' && st\.wiz\.step === 4/);
+  it('WIZ_NEXT on « Vérification » runs the REAL publish and never reaches the machine (no demo board write)', () => {
+    expect(lister).toMatch(/a\.t === 'WIZ_NEXT' && st\.wiz\.step === ETAPE\.verification/);
     expect(lister).toMatch(/void onPublish\(\);\s*\/\/ the REAL write/);
   });
 
-  it('the machine still gates step 1 on an EMPTY NAME and EMPTY ZONE — §9.5 unreachable via the footer', () => {
+  it('the machine still gates « Informations » on an EMPTY NAME and EMPTY ZONE — §9.5 unreachable via the footer', () => {
     // BY VALUE, not by source shape (device incident 2026-07-26: the old
     // source regex asserted zone INSIDE the gate while the screen had lost the
     // only way to fill it — a Continue that could never enable, green in CI).
-    // Drive the real reducer: name alone must open step 1; no zone anywhere.
+    // Drive the real reducer: the name alone opens « Offre »; no zone anywhere.
+    // (BOUTIK-R2 phase 2b: category and name share « Informations ».)
     let s = reduce(initialState(), { t: 'OPEN_WIZ' }).s;
-    s = reduce(s, { t: 'WIZ_NEXT' }).s; // step 0 → 1 (category has a default)
-    expect(s.wiz.step).toBe(1);
+    expect(s.wiz.step).toBe(ETAPE.informations);
     s = reduce(s, { t: 'WIZ_SET', patch: { name: 'Pagne jolie' } }).s;
     expect(s.wiz.zone.trim()).toBe(''); // the screen can no longer set it
     s = reduce(s, { t: 'WIZ_NEXT' }).s;
-    expect(s.wiz.step).toBe(2); // Continue works WITHOUT a zone
-    // and the name requirement still gates: an empty name stays on step 1
+    expect(s.wiz.step).toBe(ETAPE.offre); // Continue works WITHOUT a zone
+    // and the name requirement still gates: an empty name stays on « Informations »
     let bare = reduce(initialState(), { t: 'OPEN_WIZ' }).s;
     bare = reduce(bare, { t: 'WIZ_NEXT' }).s;
-    bare = reduce(bare, { t: 'WIZ_NEXT' }).s;
-    expect(bare.wiz.step).toBe(1);
+    expect(bare.wiz.step).toBe(ETAPE.informations);
     // …and the frozen rule itself is UNEDITED
     expect(machine).toMatch(/'Robe brodée bogolan'/);
   });
@@ -198,7 +199,7 @@ describe('WIZARD STEP 1 — the founder-ruled fields, inside his step, no sixth 
   it('collects the product code (derived, visible, editable) with the aide line', () => {
     expect(screens2).toMatch(/tr\('publier\.champ_code'\)/);
     expect(screens2).toMatch(/tr\('publier\.champ_code_aide'\)/);
-    expect(screens2).toMatch(/patch: \{ code: t \}/);
+    expect(screens2).toMatch(/patch: \{ code: v \}/);
   });
 
   /**
@@ -209,7 +210,7 @@ describe('WIZARD STEP 1 — the founder-ruled fields, inside his step, no sixth 
    */
   it('does NOT ask for the Quartier — it is boutique data, not per-product data', () => {
     expect(screens2).not.toMatch(/tr\('publier\.champ_zone'\)/);
-    expect(screens2).not.toMatch(/patch: \{ zone: t \}/);
+    expect(screens2).not.toMatch(/patch: \{ zone: [tv] \}/);
   });
 
   it('and the published record still CARRIES a zone — canon requires one, so it comes from the seller', () => {
@@ -217,9 +218,12 @@ describe('WIZARD STEP 1 — the founder-ruled fields, inside his step, no sixth 
     expect(SUPPLIER_ZONE.trim().length).toBeGreaterThan(0);
   });
 
-  it('the wizard still has FIVE steps — nothing grew', () => {
-    expect(screens2).toMatch(/wizardCounter=\{`\$\{w\.step \+ 1\}\/5`\}/);
-    expect(screens2).toMatch(/<ProgressDots total=\{5\} step=\{w\.step\} \/>/);
+  // BOUTIK-R2 phase 2b (founder card 2026-12-14, « four sections as in the
+  // pack »): the same fields in FOUR sections — nothing grew, nothing was lost.
+  it('the form has FOUR sections — nothing grew', () => {
+    expect(screens2).toMatch(/\.replace\('\{total\}', String\(SECTIONS\.length\)\)/);
+    expect([...screens2.matchAll(/\{ etape: ETAPE\.\w+, cle: 'publier\.section_\w+' \}/g)]).toHaveLength(4);
+    expect(Object.values(ETAPE)).toEqual([0, 1, 2, 3]);
   });
 });
 
@@ -293,7 +297,7 @@ describe('PHOTOGRAPHS — honest all the way through', () => {
     expect(before.wiz.photos).toBe(false);
     const after = reduce(before, { t: 'STUDIO_APPROVE' }).s;
     expect(after.wiz.photos).toBe(true);
-    expect(after.wiz.step).toBe(3);
+    expect(after.wiz.step).toBe(ETAPE.medias);
     expect(after.view).toEqual({ s: 'add' });
   });
 
@@ -373,7 +377,7 @@ describe('every user-facing string on the new surfaces is catalog-backed', () =>
     // typed here » (with its one-tap way to Opérations) or « not wired » — and
     // the walk in rendu-cle-fondateur.test.tsx proves which one he reads.
     expect(lister).toMatch(
-      /if \(offerService === null\) \{[\s\S]{0,900}<Banner tone="info">\{t\(sansCle \? 'publier\.sans_cle' : 'publier\.non_configure'\)\}<\/Banner>/,
+      /if \(offerService === null\) \{[\s\S]{0,900}<Notice tone="info">\{t\(sansCle \? 'publier\.sans_cle' : 'publier\.non_configure'\)\}<\/Notice>/,
     );
   });
 });

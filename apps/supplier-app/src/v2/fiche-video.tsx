@@ -1,7 +1,5 @@
 import { Text, View } from 'react-native';
-import { P } from '../ui/v2/palette';
-import { GEO } from '../ui/v2/tokens';
-import { role } from '../ui/v2/styles';
+import { R, RAD, SP, TY, ty } from '../ui/r2/tokens';
 import { t as tr } from '../i18n';
 
 /**
@@ -25,8 +23,8 @@ export function FicheVideo({
 }): React.ReactElement | null {
   if (src === undefined || src === '') return null;
   return (
-    <View style={{ marginTop: 14, flexDirection: 'row', alignItems: 'center', gap: 9, borderRadius: GEO.r.banner, paddingVertical: 12, paddingHorizontal: 16, backgroundColor: P.successBg }}>
-      <Text style={[role({ f: 'IS', w: 400, s: 13, lh: 1.55 }, P.successFg), { flex: 1 }]}>
+    <View style={{ marginTop: SP.x3, flexDirection: 'row', alignItems: 'center', gap: SP.x2, borderRadius: RAD.control, padding: SP.x3, backgroundColor: R.successBg }}>
+      <Text style={[ty(TY.dense, R.successText), { flex: 1 }]}>
         {tr('produits.video_presente')}
       </Text>
     </View>

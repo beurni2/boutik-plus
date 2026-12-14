@@ -198,25 +198,30 @@ describe('OPTION (b) — Produits holds NO BINDING to seed data [source-text CAP
   });
 });
 
-describe('THE TILE DROPPED EVERY FIELD WITH NO REAL SOURCE [source-text check]', () => {
-  it('OfferTile takes no glyph, no gradient, no paused — and the demo ProductTile is gone', () => {
-    const components = readFileSync(join(appDir, 'src/v2/components.tsx'), 'utf8');
-    const start = components.indexOf('export function OfferTile');
-    const body = components.slice(start, components.indexOf('export function', start + 10));
+describe('THE ROW DROPPED EVERY FIELD WITH NO REAL SOURCE [source-text check]', () => {
+  // BOUTIK-R2 phase 2b: the big OfferTile became the pack's Produits row
+  // (`RangeeProduit`, screens1.tsx). The same three promises moved with it.
+  const rangee = (): string => {
+    const start = screens1.indexOf('function RangeeProduit');
+    expect(start, 'the row component moved — re-anchor this pin').toBeGreaterThan(-1);
+    return screens1.slice(start, screens1.indexOf('export function', start + 10));
+  };
+
+  it('the row takes no glyph, no gradient, no paused — and the demo ProductTile and the old OfferTile are gone', () => {
+    const body = rangee();
     expect(body.length, 'the sliced body must contain the whole component').toBeGreaterThan(500);
     for (const dead of ['glyph', 'bg:', 'paused', 'mod']) {
-      expect(body, `OfferTile must not take ${dead}`).not.toContain(dead);
+      expect(body, `the row must not take ${dead}`).not.toContain(dead);
     }
+    const components = readFileSync(join(appDir, 'src/v2/components.tsx'), 'utf8');
     // LISTER-VRAI-1 (« make room »): the demo tile had zero call sites and is
-    // deleted with the rest of the demo board.
+    // deleted with the demo board; the old OfferTile left with phase 2b.
     expect(components).not.toContain('ProductTile');
+    expect(components).not.toContain('OfferTile');
   });
 
-  it('the tile renders the SLOT it is handed — it decides no photo sentence itself', () => {
-    const components = readFileSync(join(appDir, 'src/v2/components.tsx'), 'utf8');
-    const start = components.indexOf('export function OfferTile');
-    const body = components.slice(start, components.indexOf('export function', start + 10));
-    expect(body.length, 'the sliced body must contain the whole component').toBeGreaterThan(500);
+  it('the row renders the SLOT it is handed — it decides no photo sentence itself', () => {
+    const body = rangee();
     // no hardcoded key: it states `photo.message`, chosen by `photoSlot`
     expect(body).toMatch(/tr\(photo\.kind === 'photo' \? 'produits\.photo_non_configure' : photo\.message\)/);
     expect(body).not.toMatch(/tr\('produits\.sans_photo'\)/);
@@ -445,7 +450,7 @@ describe('OFFER-DELETE-1 — the fiche’s confirm walk [source-text checks; hou
 
   it('« Garder ce produit » is UNREACHABLE while pending — no cancel mid-delete', () => {
     // the cancel button renders only under the not-pending guard
-    expect(screens1).toMatch(/del !== 'pending' && \(\s*<BtnGhost label=\{tr\('produits\.supprimer_non'\)\}/);
+    expect(screens1).toMatch(/del !== 'pending' && \(\s*<Btn label=\{tr\('produits\.supprimer_non'\)\} kind="secondary"/);
   });
 
   it('no service ⇒ NO delete UI: the fiche gates the whole block on onDelete presence', () => {

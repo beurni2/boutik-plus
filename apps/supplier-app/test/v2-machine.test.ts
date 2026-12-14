@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  initialState, reduce, bootEffect, MS, disabled,
+  initialState, reduce, bootEffect, MS, disabled, ETAPE,
   type A, type Effect, type S,
 } from '../src/v2/machine';
 
@@ -43,11 +43,12 @@ describe('THE DEMO BOARD IS GONE — the machine boots with nothing invented', (
 });
 
 describe('T04/T18/T19 — wizard: §4.4 gates, §9.5 name fallback, moderation 6000ms', () => {
-  it('THE EMPTY-NAME BLOCK: step 1 refuses continue until a name exists — the §9.5 fallback is unreachable via the footer', () => {
-    let { s } = run(initialState(), { t: 'BOOT_DONE' }, { t: 'OPEN_WIZ' }, { t: 'WIZ_NEXT' }); // → step 1
-    expect(s.wiz.step).toBe(1);
+  it('THE EMPTY-NAME BLOCK: « Informations » refuses continue until a name exists — the §9.5 fallback is unreachable via the footer', () => {
+    // BOUTIK-R2 phase 2b: category and name share the first of four sections.
+    let { s } = run(initialState(), { t: 'BOOT_DONE' }, { t: 'OPEN_WIZ' });
+    expect(s.wiz.step).toBe(ETAPE.informations);
     expect(disabled.wizContinue(s)).toBe(true); // empty name
-    expect(reduce(s, { t: 'WIZ_NEXT' }).s.wiz.step).toBe(1); // gated — the fallback cannot be reached this way
+    expect(reduce(s, { t: 'WIZ_NEXT' }).s.wiz.step).toBe(ETAPE.informations); // gated — the fallback cannot be reached this way
     expect(disabled.wizContinue(reduce(s, { t: 'WIZ_SET', patch: { name: '   ' } }).s)).toBe(true); // whitespace is not a name
     ({ s } = run(s, { t: 'WIZ_SET', patch: { name: 'Pagne' } }));
     // NAME ALONE OPENS THE STEP (founder ruling 2026-07-26 — Quartier left the
@@ -55,20 +56,21 @@ describe('T04/T18/T19 — wizard: §4.4 gates, §9.5 name fallback, moderation 6
     expect(disabled.wizContinue(s)).toBe(false);
   });
 
-  it('step 4/5 blocks without photos; publish creates np1 mod:true then approves at +6000ms', () => {
+  it('« Médias » blocks without photos; publish creates np1 mod:true then approves at +6000ms', () => {
     let { s } = run(initialState(), { t: 'BOOT_DONE' }, { t: 'OPEN_WIZ' });
     // F-98 (founder 2026-09-30): the price and the commission open EMPTY — he types them.
     expect(s.wiz).toMatchObject({ step: 0, cat: 'Mode femme', B: null, C: null, stock: 5, photos: false });
-    ({ s } = run(s, { t: 'WIZ_NEXT' }, { t: 'WIZ_SET', patch: { name: 'Robe wax' } }, { t: 'WIZ_NEXT' },
-      { t: 'WIZ_SET', patch: { B: 10_000, C: 1_000 } }, { t: 'WIZ_NEXT' })); // → step 3 (Photos), name and prices set
-    expect(s.wiz.step).toBe(3);
+    ({ s } = run(s, { t: 'WIZ_SET', patch: { name: 'Robe wax' } }, { t: 'WIZ_NEXT' },
+      { t: 'WIZ_SET', patch: { B: 10_000, C: 1_000 } }, { t: 'WIZ_NEXT' })); // → « Médias », name and prices set
+    expect(s.wiz.step).toBe(ETAPE.medias);
     expect(disabled.wizContinue(s)).toBe(true);
-    expect(reduce(s, { t: 'WIZ_NEXT' }).s.wiz.step).toBe(3); // gated
+    expect(reduce(s, { t: 'WIZ_NEXT' }).s.wiz.step).toBe(ETAPE.medias); // gated
     ({ s } = run(s, { t: 'OPEN_STUDIO' }, { t: 'STUDIO_APPROVE' }));
     expect(s.wiz.photos).toBe(true);
     // F-46: approval claims nothing about the photographs — nothing checked them.
     expect(s.toasts).toEqual([]);
-    ({ s } = run(s, { t: 'WIZ_NEXT' })); // → 4 (recap)
+    ({ s } = run(s, { t: 'WIZ_NEXT' })); // → « Vérification »
+    expect(s.wiz.step).toBe(ETAPE.verification);
     const r = reduce(s, { t: 'WIZ_NEXT' }); // T19 publish
     s = r.s;
     expect(s.tab).toBe('produits');
@@ -82,11 +84,12 @@ describe('T04/T18/T19 — wizard: §4.4 gates, §9.5 name fallback, moderation 6
   });
 
   it('§9.5 STAYS LITERALLY INTACT — the fallback still fires if a future path jumps the guard (the journaled caveat, pinned)', () => {
-    // Drive the reducer to step 4 WITH a name (the lawful route), then blank the
-    // name — the exact shape of a future action that skips the step-1 predicate.
+    // Drive the reducer to « Vérification » WITH a name (the lawful route), then
+    // blank the name — the shape of a future action that skips the name predicate.
     let { s } = run(initialState(), { t: 'BOOT_DONE' }, { t: 'OPEN_WIZ' },
-      { t: 'WIZ_NEXT' }, { t: 'WIZ_SET', patch: { name: 'x' } }, { t: 'WIZ_NEXT' }, { t: 'WIZ_NEXT' });
+      { t: 'WIZ_SET', patch: { name: 'x' } }, { t: 'WIZ_NEXT' }, { t: 'WIZ_NEXT' });
     ({ s } = run(s, { t: 'OPEN_STUDIO' }, { t: 'STUDIO_APPROVE' }, { t: 'WIZ_NEXT' }));
+    expect(s.wiz.step).toBe(ETAPE.verification);
     s = reduce(s, { t: 'WIZ_SET', patch: { name: '' } }).s; // the guard is a FOOTER gate, not a state invariant
     const r = reduce(s, { t: 'WIZ_NEXT' });
     expect(r.s.products['np1']).toMatchObject({ name: 'Robe brodée bogolan' }); // §9.5, unedited — frozen

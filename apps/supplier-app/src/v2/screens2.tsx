@@ -1,468 +1,352 @@
 /**
- * WO-FP-PIXEL §5 — the five-step wizard (S20–S25). Composition only, styles
- * from styles.ts, machine-driven; `SListerReal` wraps it with the real writes.
+ * BOUTIK-R2 phase 2b — the product form in FOUR sections (founder card
+ * 2026-12-14, « Yes, four sections as in the pack »; pack F-09 to F-12):
+ * Informations · Offre · Médias · Vérification. It replaces his five-step
+ * wizard with the SAME fields, the SAME publish and the SAME checks; only the
+ * grouping and the look change. Composition only, machine-driven;
+ * `SListerReal` wraps it with the real writes.
  *
- * LISTER-VRAI-1 (founder 2026-09-30, « make room »): the demo sheets (S17/S19),
- * the demo Studio (S26–S31, replaced by the real one), Argent (S32), the
- * « Notre engagement » trust screen (S33), the sign-up walkthrough (S34–S39)
- * and the célébration (S40) are gone. S33 and S34 were the last two reachable
- * from his console; he chose to unlink them — nothing untrue is shown.
+ * LISTER-VRAI-1 (founder 2026-09-30, « make room »): the demo sheets, the demo
+ * Studio, Argent, the trust screen, the sign-up walkthrough and the célébration
+ * are gone; nothing untrue is shown.
  */
-import { useState } from 'react';
-import { Image, ScrollView, Text, View } from 'react-native';
-import { P, TILE_GRADIENT } from '../ui/v2/palette';
-import { GEO } from '../ui/v2/tokens';
-import { C21, C43, SCROLL, TNUM, role } from '../ui/v2/styles';
+import { useState, type ReactNode } from 'react';
+import { Image, Pressable, Text, View } from 'react-native';
+import { LAYOUT, R, RAD, SP, TY, ty } from '../ui/r2/tokens';
+import { Btn, Field, Meta, Notice, Panel, SectionTitle } from '../ui/r2/kit';
 import { formatF, montantSaisi } from './money';
 import { RAYONS, detailChamps } from './categorie-details';
 import { chipChoisi, pourFournisseurHintKey, type ChoixFournisseur, type FournisseursRead } from './lister-pour-choix';
 import type { SellerNetLine } from '../supply/preview';
-import { disabled, type A, type S } from './machine';
+import { ETAPE, disabled, type A, type S, type Wiz } from './machine';
 import { t as tr } from '../i18n';
 import { looksLikeContactNumber } from '@platform/contracts';
-import {
-  Banner, BtnSoft, C07BtnPrimary, Card, ChipCategory, HeaderStacked, PhotoViewer,
-  Icon, IconTile, Input, MoneyBreakdown, Overline,
-  ProgressDots, Stepper, WizardFooter,
-} from './components';
+import { PhotoViewer } from './components';
 import { CartePhotos, CochePhotos } from './carte-photos';
+import { Choix, ChoixListe, Compteur, Ligne, PageRetour } from './formulaire-r2';
 
 type D = (a: A) => void;
 
 /** VIDEO-PRODUIT-1c — the picked clip's three honest states, decided by the
- *  wrapper (`supply/video.ts`); this frozen screen renders what it is handed. */
+ *  wrapper (`supply/video.ts`); this screen renders what it is handed. */
 export type VideoEtat =
   | { readonly kind: 'aucune' }
   | { readonly kind: 'choisie'; readonly durationSec: number }
   | { readonly kind: 'refusee'; readonly key: string };
-const wizScroll = SCROLL.wizard;
 
-// ── S20–S25 Wizard ────────────────────────────────────────────────────────────
-// RAYONS-1: the flat eight-chip list became the aisled picker — the shelves
-// and their categories live in categorie-details.ts (RAYONS), beside the
-// per-category detail fields they decide.
-// `heroUri` is ADDITIVE (combined slice, verifier finding): on the REAL flow the
-// step-4 « Aperçu » card shows the REAL heroSquare instead of the demo glyph
-// tile — frozen demo chrome must not make a claim about a listing that now has
-// three real photographs. Undefined renders the frozen glyph tile, as before.
-//
+const SECTIONS: readonly { readonly etape: Wiz['step']; readonly cle: string }[] = [
+  { etape: ETAPE.informations, cle: 'publier.section_informations' },
+  { etape: ETAPE.offre, cle: 'publier.section_offre' },
+  { etape: ETAPE.medias, cle: 'publier.section_medias' },
+  { etape: ETAPE.verification, cle: 'publier.section_verification' },
+];
+
 // `money` IS REQUIRED, NOT OPTIONAL (founder rounding ruling 2026-07-25). The
-// figures shown on steps 2 and 4 are the seller's own net on a listing he is
-// about to publish for real, so they come from the CANON waterfall
-// (`supply/preview.ts` → RoundingLaw v1 floor), computed by the caller. It is
-// required rather than defaulted so that a caller which forgets it FAILS TO
-// COMPILE instead of silently falling back to the frozen demo `Math.round`
-// math — a silent fallback to non-canon rounding on a money screen is precisely
-// the divergence this ruling closes. `v2/money.ts` §3.4 is untouched; its
-// `fee`/`net` have NO consumer left since the demo seed was deleted
-// (LISTER-VRAI-1) — they stay as his FRAIS-ZERO construction.
-// `money` CARRIES EITHER A FIGURE OR A NAMED REFUSAL (founder rulings
-// 2026-07-25, two axes, neither of them an option I had offered).
+// figures are the seller's own net on a listing he is about to publish for
+// real, so they come from the CANON waterfall (`supply/preview.ts`), computed
+// by the caller; a caller that forgets it fails to compile instead of falling
+// back to non-canon rounding.
 //
-// AXIS ONE — the price floor. The B stepper keeps its FULL designed range down
-// to 500; his chrome is not changed. But the publish floor is 5 000, so the
-// nine positions beneath it describe an offer that cannot exist.
+// It carries EITHER a figure OR a named refusal (founder rulings 2026-07-25):
+// below the publish floor, or a commission that leaves a net of zero or less,
+// no net is stated — the reason is shown and « Continuer » waits. F-98: until
+// he has typed both, `vide` is a calm line, never a warning.
 //
-// AXIS TWO — the commission. C is unbounded above and there is no ceiling
-// anywhere, so B = 5 000 with C = 4 800 left a seller net of −50. The threshold
-// is NON-POSITIVE, not negative (founder, explicitly): a net of exactly zero is
-// as meaningless to publish as −50 and would slip a strictly-negative test.
+// `photosConfirmees` — HIS CONFIRMATION (LISTER-VRAI-1, F-46; founder
+// 2026-09-30, « Add the line »): nothing on this path checks a photograph, so
+// HE states it; « Publier » waits for it.
 //
-// Both printed a net in the large green type this app reserves for money he
-// RECEIVES — arithmetically true, commercially meaningless.
-//
-// The rule, one sentence: when no net may be stated, STATE NONE, show the
-// reason, and block continue. Not a fabricated value, not a hidden control.
-// The union rather than a number is how the absence is carried, so a screen
-// cannot accidentally print one — and the reason travels with it, so this
-// screen never has to assume which rule refused.
-//
-// `photosConfirmees` — HIS CONFIRMATION (LISTER-VRAI-1, AUDIT-B+2 F-46;
-// founder 2026-09-30, « Add the line »: « one sentence on the photo check step
-// that you confirm before going on »). Canon B+I-02 keeps product images free
-// of prices and supplier contact, and B2.1 names a « seller confirmation »;
-// nothing on this path checks a photograph, so the three sentences that
-// promised a check are gone and HE states it instead. The wrapper holds the
-// answer; « Publier » waits for it.
+// `fournisseur` — WHOM THIS PUBLICATION IS FOR (LISTER-POUR-1b/2, founder
+// 2026-08-02). With the four sections it sits in « Informations », in the
+// pack's reading order (F-09), and the full statement on « Vérification »
+// restates it with a way back to change it. When the roster read succeeded the
+// choice is one tap per supplier, « Vous » first; every other read state falls
+// back to the typed field under an honestly named hint, never an empty picker.
+// The typed field stays UNCONTROLLED (`defaultValue`), and the marking is
+// COMPUTED from that same value (`chipChoisi`), never from a second copy.
 export function S20Wizard({ st, d, money, heroUri, photos, photosHint, fournisseur, video, photosConfirmees }: { st: S; d: D; money: SellerNetLine; heroUri?: string | undefined; photos?: readonly { readonly label: string; readonly uri: string; readonly onRole?: (() => void) | undefined }[] | undefined; photosHint?: string | undefined; fournisseur?: { readonly value: string; readonly onChange: (v: string) => void; readonly read: FournisseursRead; readonly chips: readonly ChoixFournisseur[]; readonly onRetry: () => void; readonly sienId: string } | undefined; video?: { readonly etat: VideoEtat; readonly onPick: () => void; readonly onRetirer: () => void } | undefined; photosConfirmees?: { readonly faite: boolean; readonly basculer: () => void } | undefined }) {
   const w = st.wiz;
-  // The wrapper owns the publish rules AND the predicate (`authoring.ts`
-  // `netLineRefusal`), so this frozen screen learns no product rule and no
-  // threshold — it renders what it is handed and states the key it is given.
-  //
-  // TWO SPELLINGS OF ONE CONDITION — and the honest reason (CORRECTED after a
-  // second verifier run). An earlier version of this comment claimed the render
-  // sites MUST use the direct comparison because TypeScript narrows only from
-  // it. That is false: TS 4.4+ aliased-condition narrowing handles `noNet` too
-  // — measured with `tsc --strict`, not assumed.
-  //
-  // The real reason is readability at the point of use: the JSX branches read
-  // better naming the case they render, while the footer reads better naming
-  // the state it disables on. The union DID grow a third case (`vide`, F-98),
-  // so `noNet` now names what it always meant — no figure to state — rather
-  // than one of the ways there can be none.
   const noNet = money.kind !== 'figure';
   /** An amount he typed, or « — » for a box he has not filled (F-98). */
   const montant = (v: number | null): string => (v === null ? '—' : formatF(v));
-  /** The verify step's full-screen photo inspection (founder ruling 2026-07-26). */
+  /** The full-screen photo inspection (founder ruling 2026-07-26). */
   const [viewing, setViewing] = useState<{ uri: string; label: string } | null>(null);
-  const footerLabel = tr(w.step === 4 ? 'publier.bouton_publier' : w.step === 3 && !w.photos ? 'publier.photos_requises' : 'publier.continuer');
-  return (
-    <View style={{ flex: 1 }}>
-      <View style={{ paddingTop: 16, paddingHorizontal: 20 }}>
-        <HeaderStacked title={tr('publier.titre')} wizardCounter={`${w.step + 1}/5`} onBack={() => d({ t: 'BACK' })} />
-        <ProgressDots total={5} step={w.step} />
-      </View>
-      <ScrollView contentContainerStyle={wizScroll} showsVerticalScrollIndicator={false}>
-        {w.step === 0 && (
-          <>
-            <Text style={C43.titleStep}>{tr('publier.etape_categorie')}</Text>
-            {/* RAYONS-1 (founder order 2026-08-23): the categories read like a
-                real store — one shelf per rayon, his products' shelves first.
-                The rayon is GROUPING only; what publishes is the category
-                string, free by canon, exactly as before. */}
-            {RAYONS.map((r) => (
-              <View key={r.titre}>
-                <Overline style={{ marginTop: 18 }}>{r.titre}</Overline>
-                <View style={{ marginTop: 10, flexDirection: 'row', flexWrap: 'wrap', gap: 9 }}>
-                  {r.categories.map((c) => (
-                    <ChipCategory key={c} label={c} active={w.cat === c} onPress={() => d({ t: 'WIZ_SET', patch: { cat: c } })} />
-                  ))}
-                </View>
-              </View>
-            ))}
-          </>
-        )}
-        {w.step === 1 && (
-          <>
-            <Text style={C43.titleStep}>{tr('publier.etape_details')}</Text>
-            {/* The chosen category, restated — on a multi-diverse catalog the
-                fields below CHANGE with it, so the screen says which product
-                type it is asking about. Data, not a sentence. */}
-            <Text style={[role({ f: 'IS', w: 600, s: 13 }, P.sub), { marginTop: 6 }]}>{w.cat}</Text>
-            <View style={{ marginTop: 18 }}>
-              <Input label={tr('publier.champ_nom')} value={w.name} onChangeText={(t) => d({ t: 'WIZ_SET', patch: { name: t } })} />
-              {/* A warning only: the product can still be published; Shop+ leaves it out of the shops. */}
-              {looksLikeContactNumber(w.name) && (
-                <View style={{ marginTop: 8 }}>
-                  <Banner tone="warn">{tr('publier.nom_numero')}</Banner>
-                </View>
-              )}
-            </View>
-            {/* COMBINED SLICE — the product code, DERIVED from the name and
-                EDITABLE here (founder option (a)): the suggestion fills as he
-                types the name on this same step, and stops the moment he edits
-                it (the wrapper owns that logic; this is just his Input). */}
-            <View style={{ marginTop: 16 }}>
-              <Input label={tr('publier.champ_code')} value={w.code} onChangeText={(t) => d({ t: 'WIZ_SET', patch: { code: t } })} />
-              <Text style={[role({ f: 'IS', w: 400, s: 12.5, lh: 1.55 }, P.sub), { marginTop: 6 }]}>{tr('publier.champ_code_aide')}</Text>
-            </View>
-            {/* QUARTIER REMOVED FROM THE LISTING FLOW (founder device ruling
-                2026-07-26). It is a property of his BOUTIQUE, not of each
-                product, and asking it once per listing was a tax on every
-                product he adds. Canon still requires a zone on the
-                ProductVersion, so the wrapper now supplies the seller-level
-                value — see `SUPPLIER_ZONE` in `supply/service.ts`. */}
-            {/* RAYONS-1 (extends CAPTURE-PAR-CATEGORIE-1) — the details are the
-                CATEGORY'S OWN QUESTIONS: a car seat asks age/weight, brand and
-                colours; a crib asks dimensions and material; the legacy eight
-                keep their single shipped field. Free text in every field: the
-                answers compose into the ONE canon `variantsNote`, no schema
-                invented, nothing refused. */}
-            {detailChamps(w.cat).map((c, i) => (
-              <View key={`${c.labelKey}-${i}`} style={{ marginTop: 16 }}>
-                <Input
-                  label={tr(c.labelKey)}
-                  value={w.details[i] ?? ''}
-                  onChangeText={(t) => d({ t: 'WIZ_SET', patch: { details: detailChamps(w.cat).map((_, j) => (j === i ? t : w.details[j] ?? '')) } })}
-                />
-                <Text style={[role({ f: 'IS', w: 400, s: 12.5, lh: 1.55 }, P.sub), { marginTop: 6 }]}>{tr(c.exempleKey)}</Text>
-              </View>
-            ))}
-            <Overline style={{ marginTop: 16 }}>{tr('publier.ligne_stock')}</Overline>
-            <View style={{ marginTop: 8 }}>
-              <Stepper
-                label={tr('publier.ligne_stock')}
-                value={tr('publier.stock_unites').replace('{n}', String(w.stock))}
-                onMinus={() => !disabled.wizStock(w) && d({ t: 'WIZ_SET', patch: { stock: w.stock - 1 } })}
-                onPlus={() => d({ t: 'WIZ_SET', patch: { stock: w.stock + 1 } })}
-              />
-            </View>
-          </>
-        )}
-        {w.step === 2 && (
-          <>
-            <Text style={C43.titleStep}>{tr('publier.etape_prix')}</Text>
-            <Overline style={{ marginTop: 18 }}>{tr('publier.champ_prix_aide')}</Overline>
-            <View style={{ marginTop: 8 }}>
-              {/* F-48: « − » clamps at 0 — a typed amount below one step can
-                  never become a negative box. F-98: an empty box stays empty. */}
-              <Stepper
-                label={tr('publier.champ_prix')}
-                value={w.B === null ? '' : String(w.B)}
-                onChangeText={(text) => d({ t: 'WIZ_SET', patch: { B: montantSaisi(text) } })}
-                onMinus={() => !disabled.wizB(w) && d({ t: 'WIZ_SET', patch: { B: Math.max(0, (w.B ?? 0) - 500) } })}
-                onPlus={() => d({ t: 'WIZ_SET', patch: { B: (w.B ?? 0) + 500 } })}
-              />
-            </View>
-            <Overline style={{ marginTop: 16 }}>{tr('publier.champ_commission_aide')}</Overline>
-            <View style={{ marginTop: 8 }}>
-              <Stepper
-                label={tr('publier.ligne_commission')}
-                value={w.C === null ? '' : String(w.C)}
-                onChangeText={(text) => d({ t: 'WIZ_SET', patch: { C: montantSaisi(text) } })}
-                onMinus={() => !disabled.wizC(w) && d({ t: 'WIZ_SET', patch: { C: Math.max(0, (w.C ?? 0) - 100) } })}
-                onPlus={() => d({ t: 'WIZ_SET', patch: { C: (w.C ?? 0) + 100 } })}
-              />
-            </View>
-            <View style={{ marginTop: 16 }}>
-              {money.kind === 'refused' ? (
-                // The refusal takes the card's place rather than emptying it: a
-                // breakdown with B and C but no fee and no total would be a
-                // half-statement about an offer that cannot exist. C19
-                // MoneyBreakdown is untouched — it is simply not rendered here.
-                // The reason comes from the wrapper, so this screen states which
-                // rule refused rather than assuming there is only one.
-                <Banner tone="warn">{tr(money.reasonKey)}</Banner>
-              ) : money.kind === 'vide' ? (
-                // F-98: nothing typed yet is not an error — a calm line, no warning.
-                <Text style={role({ f: 'IS', w: 400, s: 14, lh: 1.55 }, P.inkSoft)}>{tr('publier.prix_a_saisir')}</Text>
-              ) : (
-                <MoneyBreakdown
-                  B={montant(w.B)}
-                  C={montant(w.C)}
-                  {...(money.net.sellerPlatformFeeFcfa !== 0 ? { fee: formatF(money.net.sellerPlatformFeeFcfa) } : {})}
-                  netV={formatF(money.net.sellerNetFcfa)}
-                  netSize="XL"
-                />
-              )}
-            </View>
-            <Text style={[role({ f: 'IS', w: 400, s: 12.5, lh: 1.55 }, P.sub), { marginTop: 10 }]}>
-              {tr('fp.cliente_paie_explication')}
-            </Text>
-          </>
-        )}
-        {w.step === 3 && (
-          <>
-            <Text style={C43.titleStep}>{tr('publier.etape_photos')}</Text>
-            {/* F-46: the « nettes, honnêtes et sans prix incrusté » guide is
-                gone — the web Studio gives no such guidance, so the sentence
-                promised a check that never ran. */}
-            {w.photos ? (
-              <>
-                <View style={{ marginTop: 14, flexDirection: 'row', alignItems: 'flex-start', gap: 9, borderRadius: GEO.r.banner, paddingVertical: 14, paddingHorizontal: 16, backgroundColor: P.successBg }}>
-                  <Icon name="check" size={17} stroke={P.successFg} strokeWidth={2.2} />
-                  <Text style={[role({ f: 'IS', w: 400, s: 13, lh: 1.55 }, P.successFg), { flex: 1 }]}>
-                    {tr('publier.photos_validees')}
-                  </Text>
-                </View>
-                {/* F-47: a wrong photo no longer means starting the listing
-                    over — the same Studio, and its back returns here. */}
-                <View style={{ marginTop: 10 }}>
-                  <BtnSoft label={tr('publier.photos_changer')} icon="camera" onPress={() => d({ t: 'OPEN_STUDIO' })} />
-                </View>
-              </>
-            ) : (
-              <View style={{ marginTop: 14 }}>
-                <C07BtnPrimary label={tr('publier.ouvrir_studio')} icon="camera" onPress={() => d({ t: 'OPEN_STUDIO' })} />
-              </View>
-            )}
-            {/* VIDEO-PRODUIT-1c (founder order 2026-08-02: « a short video of
-                like 6 second max ») — the OPTIONAL clip lives on the media
-                step with the photos. Three honest states, decided by the
-                wrapper: none yet (the quiet add control — photos stay the
-                primary act of this screen), chosen (the calm « prête » — no
-                number: the stored `durationSec` is canon's CEILING, and saying
-                « 6 s » about a 5,3 s clip is a false measure — verifier minor
-                2026-08-03), refused (the reason's own sentence and the control
-                to try another). */}
-            {video !== undefined && (
-              <View style={{ marginTop: 18 }}>
-                <Overline>{tr('publier.video_titre')}</Overline>
-                {video.etat.kind === 'choisie' ? (
-                  <>
-                    <View style={{ marginTop: 10, flexDirection: 'row', alignItems: 'center', gap: 9, borderRadius: GEO.r.banner, paddingVertical: 12, paddingHorizontal: 16, backgroundColor: P.successBg }}>
-                      <Icon name="check" size={17} stroke={P.successFg} strokeWidth={2.2} />
-                      <Text style={[role({ f: 'IS', w: 400, s: 13, lh: 1.55 }, P.successFg), { flex: 1 }]}>
-                        {tr('publier.video_prete')}
-                      </Text>
-                    </View>
-                    <View style={{ marginTop: 10 }}>
-                      <BtnSoft label={tr('publier.video_retirer')} onPress={video.onRetirer} />
-                    </View>
-                  </>
-                ) : (
-                  <>
-                    {video.etat.kind === 'refusee' && (
-                      <View style={{ marginTop: 10 }}>
-                        <Banner tone="warn">{tr(video.etat.key)}</Banner>
-                      </View>
-                    )}
-                    <View style={{ marginTop: 10 }}>
-                      <BtnSoft label={tr('publier.video_ajouter')} onPress={video.onPick} />
-                    </View>
-                    <Text style={[role({ f: 'IS', w: 400, s: 12.5, lh: 1.55 }, P.sub), { marginTop: 8 }]}>
-                      {tr('publier.video_hint')}
-                    </Text>
-                  </>
-                )}
-              </View>
-            )}
-          </>
-        )}
-        {w.step === 4 && (
-          <>
-            <Text style={C43.titleStep}>{tr('publier.etape_verifier')}</Text>
-            {/* EVERYTHING WELL DETAILED (founder device ruling 2026-07-26).
-                Every value he typed, on its own labelled row, so the last thing
-                before publishing is a full statement rather than a summary. */}
-            <Card style={{ marginTop: 16 }}>
-              <Text style={role({ f: 'BG', w: 700, s: 16 }, P.ink)}>{w.name.trim() === '' ? '—' : w.name}</Text>
-              <View style={{ height: 1, backgroundColor: P.borderCard, marginVertical: 13 }} />
-              {([
-                [tr('publier.etape_categorie'), w.cat],
-                [tr('publier.champ_code'), w.code.trim() === '' ? '—' : w.code],
-                // One recap row PER detail question — « everything well
-                // detailed » (founder ruling 2026-07-26) now that a category
-                // can ask several.
-                ...detailChamps(w.cat).map((c, i): readonly [string, string] => [
-                  tr(c.labelKey),
-                  (w.details[i] ?? '').trim() === '' ? '—' : (w.details[i] ?? '').trim(),
-                ]),
-                [tr('publier.ligne_stock'), `${w.stock}`],
-                [tr('publier.champ_prix'), montant(w.B)],
-              ] as readonly (readonly [string, string])[]).map(([label, value]) => (
-                <View key={label} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5, gap: 12 }}>
-                  <Text style={role({ f: 'IS', w: 400, s: 14 }, P.sub)}>{label}</Text>
-                  <Text style={[role({ f: 'IS', w: 700, s: 14 }, P.ink), TNUM, { flexShrink: 1, textAlign: 'right' }]} numberOfLines={2}>{value}</Text>
-                </View>
-              ))}
-              <View style={{ height: 1, backgroundColor: P.borderCard, marginVertical: 13 }} />
-              {/* Unreachable when no net may be stated — continue is blocked on
-                  step 2 — but the type makes the case explicit rather than
-                  letting a number be printed for an offer that cannot exist. */}
-              {money.kind === 'figure' ? (
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5 }}>
-                  <Text style={role({ f: 'IS', w: 400, s: 14 }, P.ink)}>{tr('publier.recoit_vente')}</Text>
-                  <Text style={[role({ f: 'BG', w: 800, s: 16 }, P.greenDeep), TNUM]}>{formatF(money.net.sellerNetFcfa)}</Text>
-                </View>
-              ) : (
-                <Banner tone="warn">{tr(money.kind === 'refused' ? money.reasonKey : 'publier.prix_a_saisir')}</Banner>
-              )}
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5 }}>
-                <Text style={role({ f: 'IS', w: 400, s: 14 }, P.sub)}>{tr('publier.ligne_commission')}</Text>
-                <Text style={[role({ f: 'IS', w: 700, s: 14 }, P.sub), TNUM]}>{montant(w.C)}</Text>
-              </View>
-              {/* The canon's fee, said beside the commission whenever the rate is not zero. */}
-              {money.kind === 'figure' && money.net.sellerPlatformFeeFcfa !== 0 ? (
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5 }}>
-                  <Text style={role({ f: 'IS', w: 400, s: 14 }, P.sub)}>{tr('gains.frais_fournisseur')}</Text>
-                  <Text style={[role({ f: 'IS', w: 700, s: 14 }, P.sub), TNUM]}>{formatF(money.net.sellerPlatformFeeFcfa)}</Text>
-                </View>
-              ) : null}
-            </Card>
-            {/* LISTER-POUR-1b/2 — WHOM THIS PUBLICATION IS FOR (founder orders
-                2026-08-02: « I want to be the one listing the products for
-                other suppliers », then « show the list of the available active
-                fournisseur and I select the one I want »). On the RECAP step
-                deliberately: aiming a product at another supplier is part of
-                « vérifiez », the last full statement before publishing.
-                When the roster READ succeeded the choice is CHIPS — « Vous »
-                first, one per other active supplier; every other read state
-                falls back to the 1b typed field under an honestly NAMED hint
-                (no key here / list unreadable / still loading), never an empty
-                picker pretending there are no suppliers, and « n'a pas pu être
-                lue » now carries its own RETRY rather than naming a failure he
-                cannot act on. The typed field stays UNCONTROLLED
-                (`defaultValue`) — it seeds from the wrapper's value and reports
-                every keystroke up — and the MARKING is COMPUTED from that same
-                value (`chipChoisi`), never from a second copy: that mismatch,
-                where a typed id published under a « Vous » chip, is the
-                verifier's BLOCKER of 2026-08-02. A wrong id cannot land in any
-                case: the service refuses an unknown supplier by name
-                (LISTER-POUR-1a'), shown in his words. */}
-            {fournisseur !== undefined && (
-              <Card style={{ marginTop: 12, padding: 16 }}>
-                {fournisseur.read.kind === 'liste' ? (
-                  <>
-                    <Overline>{tr('publier.pour_fournisseur_label')}</Overline>
-                    <View style={{ marginTop: 10, flexDirection: 'row', flexWrap: 'wrap', gap: 9 }}>
-                      {fournisseur.chips.map((c) => (
-                        <ChipCategory
-                          key={c.id === '' ? '(vous)' : c.id}
-                          label={c.labelKey !== null ? tr(c.labelKey) : c.id}
-                          active={chipChoisi(fournisseur.value, fournisseur.sienId) === c.id}
-                          onPress={() => fournisseur.onChange(c.id)}
-                        />
-                      ))}
-                    </View>
-                  </>
-                ) : (
-                  <Input
-                    label={tr('publier.pour_fournisseur_label')}
-                    defaultValue={fournisseur.value}
-                    onChangeText={fournisseur.onChange}
-                  />
-                )}
-                <Text style={[role({ f: 'IS', w: 400, s: 12.5, lh: 1.55 }, P.sub), { marginTop: 6 }]}>
-                  {tr(pourFournisseurHintKey(fournisseur.read, fournisseur.chips.length - 1, fournisseur.sienId))}
-                </Text>
-                {fournisseur.read.kind === 'echec' && (
-                  <View style={{ marginTop: 12 }}>
-                    <BtnSoft label={tr('publier.pour_reessayer')} onPress={fournisseur.onRetry} />
-                  </View>
-                )}
-              </Card>
-            )}
-            {/* ALL THREE PHOTOGRAPHS, not just the hero (founder device ruling
-                2026-07-26: *"able to see all photos taken"*). These are the
-                SHIPPED bytes — the same data URIs the Studio previewed — so
-                what he checks here is what uploads. The honest empty when the
-                Studio has not run is the placeholder tile below. */}
-            {photos !== undefined && photos.length > 0 && <CartePhotos photos={photos} photosHint={photosHint} setViewing={setViewing} />}
-            <Card style={{ marginTop: 12, padding: 16 }}>
-              <Overline level="card">{tr('publier.apercu')}</Overline>
-              <View style={{ marginTop: 11, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                {heroUri !== undefined ? (
-                  <Image source={{ uri: heroUri }} style={{ width: C21.preview.size, height: C21.preview.size, borderRadius: C21.preview.r }} resizeMode="cover" />
-                ) : (
-                  <IconTile bg={TILE_GRADIENT.nouveau} glyph={'\u{1F9E5}'} size={C21.preview.size} radius={C21.preview.r} glyphSize={C21.preview.glyph} />
-                )}
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={role({ f: 'IS', w: 700, s: 14 }, P.ink)}>{w.name.trim() === '' ? '—' : w.name}</Text>
-                  {/* F-46: « photo premium, sans prix incrusté » was a claim nothing checked. */}
-                  <Text style={[role({ f: 'IS', w: 400, s: 12 }, P.sub), { marginTop: 2 }]}>{w.cat}</Text>
-                  <Text style={[role({ f: 'IS', w: 700, s: 12.5 }, P.greenDeep), TNUM, { marginTop: 3 }]}>{tr('publier.commission_montant').replace('{montant}', montant(w.C))}</Text>
-                </View>
-              </View>
-            </Card>
-            {/* F-46: the moderation note is gone — authoring self-approves, so
-                « la modération vérifie … avant mise en ligne » never happened.
-                In its place, HIS confirmation, pressed before « Publier ». */}
-            {photosConfirmees !== undefined && <CochePhotos photosConfirmees={photosConfirmees} />}
-          </>
-        )}
-      </ScrollView>
+  /** The section's own checks, as its « Continuer » holds them. */
+  const tenue = !(disabled.wizContinue(st) || (w.step === ETAPE.offre && noNet));
+  /** The furthest section he left to come back here (« Modifier », a tab). */
+  const loin = Math.max(w.retour ?? w.step, w.step) as Wiz['step'];
+  // Back to fix something: « Retour » brings him to where he was (machine).
+  // Forward again, to a section he had reached: only through this section's
+  // checks, and the sections between keep what they held.
+  const aller = (etape: Wiz['step']): void =>
+    d({ t: 'WIZ_SET', patch: { step: etape, retour: etape < loin ? loin : null } });
+  const derniere = w.step === ETAPE.verification;
+  const footerLabel = tr(derniere ? 'publier.bouton_publier' : w.step === ETAPE.medias && !w.photos ? 'publier.photos_requises' : 'publier.continuer');
+  const nomPour = fournisseur === undefined
+    ? null
+    : ((c) => (c === undefined ? (fournisseur.value.trim() === '' ? tr('publier.pour_chips_vous') : fournisseur.value.trim()) : c.labelKey !== null ? tr(c.labelKey) : c.id))(
+        fournisseur.chips.find((c) => c.id === chipChoisi(fournisseur.value, fournisseur.sienId)),
+      );
+  /** A section's name with its way back to it (pack F-12 « Modifier »). */
+  const enTete = (etape: Wiz['step'], cle: string) => (
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SP.x2 }}>
+      <SectionTitle>{tr(cle)}</SectionTitle>
+      <Btn kind="quiet" label={tr('publier.modifier')} a11y={`${tr('publier.modifier')} — ${tr(cle)}`} onPress={() => aller(etape)} />
+    </View>
+  );
+  /** A group of the full statement, with its way back to the section that holds it. */
+  const groupe = (etape: Wiz['step'], cle: string, lignes: ReactNode) => (
+    <Panel style={{ gap: SP.x2 }}>
+      {enTete(etape, cle)}
+      {lignes}
+    </Panel>
+  );
+  const pied = (
+    <>
       <PhotoViewer photo={viewing} onClose={() => setViewing(null)} />
-      <WizardFooter>
-        {/* THE BLOCK LIVES HERE, NOT IN THE REDUCER. `disabled.wizContinue` is
-            the machine's own §4 predicate and stays untouched: the floor is a
-            REAL-FLOW product rule, and putting it in machine.ts would put it
-            inside the frozen §4 machine, which it has nothing to do with. This
-            footer is the only dispatcher of WIZ_NEXT, so a disabled button here
-            makes step 3 unreachable below the floor — and the core refuses it
-            independently anyway (`base_price_below_floor`), which is the two
-            independent refusals the empty-name block established.
-            The label stays « Continuer »: the reason is stated in full, in his
-            own existing words, in the card directly above — a long sentence
-            crammed into a button truncates on a low-end Android and would say
-            less, not more. */}
-        <C07BtnPrimary
+      <View style={{ padding: SP.x4, backgroundColor: R.surface, borderTopWidth: 1, borderTopColor: R.border }}>
+        {/* THE BLOCK LIVES HERE, NOT IN THE REDUCER: this footer is the only
+            dispatcher of WIZ_NEXT, so a disabled button keeps the next section
+            unreachable below the floor — and the core refuses it independently
+            anyway (`base_price_below_floor`). The reason is stated in full
+            above; a long sentence in a button would truncate on a small phone. */}
+        <Btn
           label={footerLabel}
-          disabled={disabled.wizContinue(st) || (w.step === 2 && noNet) || (w.step === 4 && photosConfirmees !== undefined && !photosConfirmees.faite)}
+          disabled={disabled.wizContinue(st) || (w.step === ETAPE.offre && noNet) || (derniere && photosConfirmees !== undefined && !photosConfirmees.faite)}
           onPress={() => d({ t: 'WIZ_NEXT' })}
         />
-      </WizardFooter>
-    </View>
+      </View>
+    </>
+  );
+  return (
+    <PageRetour
+      titre={tr('publier.titre')}
+      sous={tr('publier.etape_sur').replace('{n}', String(w.step + 1)).replace('{total}', String(SECTIONS.length))}
+      onRetour={() => d({ t: 'BACK' })}
+      // The four sections, the open one stated. A section already passed
+      // opens again in one tap; one ahead opens only if he had reached it and
+      // this section holds its checks, otherwise it waits for « Continuer ».
+      entete={
+        <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x1 }}>
+          {SECTIONS.map((s) => {
+            const actif = s.etape === w.step;
+            const passee = s.etape < w.step || (s.etape <= loin && s.etape > w.step && tenue);
+            return (
+              <Pressable
+                key={s.cle}
+                onPress={passee ? () => aller(s.etape) : undefined}
+                disabled={!passee}
+                accessibilityRole="tab"
+                aria-selected={actif}
+                aria-disabled={!passee && !actif}
+                style={{ minHeight: LAYOUT.minTarget, justifyContent: 'center', paddingHorizontal: SP.x3, borderBottomWidth: SP.x1, borderBottomColor: actif ? R.brand : 'transparent' }}
+              >
+                <Text style={ty(actif ? TY.bodyStrong : TY.body, actif ? R.ink : passee ? R.brand : R.muted)}>{tr(s.cle)}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      }
+      pied={pied}
+    >
+      {w.step === ETAPE.informations && (
+        <>
+          <Field label={tr('publier.champ_nom')} value={w.name} onChangeText={(v) => d({ t: 'WIZ_SET', patch: { name: v } })} />
+          {/* A warning only: the product can still be published; Shop+ leaves it out of the shops. */}
+          {looksLikeContactNumber(w.name) && <Notice tone="warning">{tr('publier.nom_numero')}</Notice>}
+          {/* COMBINED SLICE — the product code, DERIVED from the name and
+              EDITABLE (founder option (a)): the wrapper fills it as he types
+              the name and stops the moment he edits it. */}
+          <Field label={tr('publier.champ_code')} hint={tr('publier.champ_code_aide')} value={w.code} onChangeText={(v) => d({ t: 'WIZ_SET', patch: { code: v } })} />
+          {/* RAYONS-1 (founder order 2026-08-23): one shelf per rayon. The
+              rayon is GROUPING only; what publishes is the category string. */}
+          <SectionTitle>{tr('publier.champ_categorie')}</SectionTitle>
+          {RAYONS.map((r) => (
+            <View key={r.titre} style={{ gap: SP.x2 }}>
+              <Meta strong>{r.titre}</Meta>
+              <ChoixListe>
+                {r.categories.map((c) => (
+                  <Choix key={c} label={c} actif={w.cat === c} onPress={() => d({ t: 'WIZ_SET', patch: { cat: c } })} />
+                ))}
+              </ChoixListe>
+            </View>
+          ))}
+          {/* RAYONS-1 — the CATEGORY'S OWN QUESTIONS, free text, composed
+              into the ONE canon `variantsNote`. The chosen category is
+              restated: the questions change with it. */}
+          <Meta strong>{w.cat}</Meta>
+          {detailChamps(w.cat).map((c, i) => (
+            <Field
+              key={`${c.labelKey}-${i}`}
+              label={tr(c.labelKey)}
+              hint={tr(c.exempleKey)}
+              value={w.details[i] ?? ''}
+              onChangeText={(v) => d({ t: 'WIZ_SET', patch: { details: detailChamps(w.cat).map((_, j) => (j === i ? v : w.details[j] ?? '')) } })}
+            />
+          ))}
+          {fournisseur !== undefined && (
+            <Panel style={{ gap: SP.x2 }}>
+              {fournisseur.read.kind === 'liste' ? (
+                <>
+                  <Text style={ty(TY.denseStrong, R.ink)}>{tr('publier.pour_fournisseur_label')}</Text>
+                  <ChoixListe>
+                    {fournisseur.chips.map((c) => (
+                      <Choix
+                        key={c.id === '' ? '(vous)' : c.id}
+                        label={c.labelKey !== null ? tr(c.labelKey) : c.id}
+                        actif={chipChoisi(fournisseur.value, fournisseur.sienId) === c.id}
+                        onPress={() => fournisseur.onChange(c.id)}
+                      />
+                    ))}
+                  </ChoixListe>
+                </>
+              ) : (
+                <Field label={tr('publier.pour_fournisseur_label')} defaultValue={fournisseur.value} onChangeText={fournisseur.onChange} />
+              )}
+              <Meta>{tr(pourFournisseurHintKey(fournisseur.read, fournisseur.chips.length - 1, fournisseur.sienId))}</Meta>
+              {fournisseur.read.kind === 'echec' && <Btn kind="secondary" icon="retry" label={tr('publier.pour_reessayer')} onPress={fournisseur.onRetry} />}
+            </Panel>
+          )}
+        </>
+      )}
+      {w.step === ETAPE.offre && (
+        <>
+          {/* F-48: « − » clamps at 0; F-98: an empty box stays empty. */}
+          <Compteur
+            label={tr('publier.champ_prix')}
+            value={w.B === null ? '' : String(w.B)}
+            onChangeText={(v) => d({ t: 'WIZ_SET', patch: { B: montantSaisi(v) } })}
+            onMinus={() => !disabled.wizB(w) && d({ t: 'WIZ_SET', patch: { B: Math.max(0, (w.B ?? 0) - 500) } })}
+            onPlus={() => d({ t: 'WIZ_SET', patch: { B: (w.B ?? 0) + 500 } })}
+          />
+          <Meta>{tr('publier.champ_prix_aide')}</Meta>
+          <Compteur
+            label={tr('publier.ligne_commission')}
+            value={w.C === null ? '' : String(w.C)}
+            onChangeText={(v) => d({ t: 'WIZ_SET', patch: { C: montantSaisi(v) } })}
+            onMinus={() => !disabled.wizC(w) && d({ t: 'WIZ_SET', patch: { C: Math.max(0, (w.C ?? 0) - 100) } })}
+            onPlus={() => d({ t: 'WIZ_SET', patch: { C: (w.C ?? 0) + 100 } })}
+          />
+          <Meta>{tr('publier.champ_commission_aide')}</Meta>
+          {money.kind === 'refused' ? (
+            // The refusal takes the figures' place: B and C with no net would
+            // be a half-statement about an offer that cannot exist.
+            <Notice tone="warning">{tr(money.reasonKey)}</Notice>
+          ) : money.kind === 'vide' ? (
+            <Meta>{tr('publier.prix_a_saisir')}</Meta>
+          ) : (
+            <Panel style={{ gap: SP.x1 }}>
+              {/* « − »: what comes off his price. */}
+              <Ligne label={tr('publier.champ_prix')} valeur={montant(w.B)} />
+              <Ligne label={tr('publier.ligne_commission')} valeur={`−${montant(w.C)}`} />
+              {/* The canon's fee, said whenever its rate is not zero. */}
+              {money.net.sellerPlatformFeeFcfa !== 0 && <Ligne label={tr('gains.frais_fournisseur')} valeur={`−${formatF(money.net.sellerPlatformFeeFcfa)}`} />}
+              <Ligne label={tr('publier.recoit_vente')} valeur={formatF(money.net.sellerNetFcfa)} fort />
+            </Panel>
+          )}
+          <Meta>{tr('fp.cliente_paie_explication')}</Meta>
+          <Compteur
+            label={tr('publier.ligne_stock')}
+            value={tr('publier.stock_unites').replace('{n}', String(w.stock))}
+            onMinus={() => !disabled.wizStock(w) && d({ t: 'WIZ_SET', patch: { stock: w.stock - 1 } })}
+            onPlus={() => d({ t: 'WIZ_SET', patch: { stock: w.stock + 1 } })}
+          />
+        </>
+      )}
+      {w.step === ETAPE.medias && (
+        <>
+          <SectionTitle>{tr('publier.etape_photos')}</SectionTitle>
+          {w.photos ? (
+            <>
+              <Notice tone="success" check>{tr('publier.photos_validees')}</Notice>
+              {/* F-47: a wrong photo no longer means starting over — the same
+                  Studio, and its back returns here. */}
+              <Btn kind="secondary" icon="camera" label={tr('publier.photos_changer')} onPress={() => d({ t: 'OPEN_STUDIO' })} />
+            </>
+          ) : (
+            <Btn icon="camera" label={tr('publier.ouvrir_studio')} onPress={() => d({ t: 'OPEN_STUDIO' })} />
+          )}
+          {/* VIDEO-PRODUIT-1c (founder order 2026-08-02) — the OPTIONAL clip,
+              beside the photos. Three honest states: none yet, ready (no
+              number: the stored duration is canon's ceiling), refused (its
+              own sentence and the way to try another). */}
+          {video !== undefined && (
+            <Panel style={{ gap: SP.x3 }}>
+              <SectionTitle>{tr('publier.video_titre')}</SectionTitle>
+              {video.etat.kind === 'choisie' ? (
+                <>
+                  <Notice tone="success" check>{tr('publier.video_prete')}</Notice>
+                  <Btn kind="secondary" label={tr('publier.video_retirer')} onPress={video.onRetirer} />
+                </>
+              ) : (
+                <>
+                  {video.etat.kind === 'refusee' && <Notice tone="warning">{tr(video.etat.key)}</Notice>}
+                  <Btn kind="secondary" label={tr('publier.video_ajouter')} onPress={video.onPick} />
+                  <Meta>{tr('publier.video_hint')}</Meta>
+                </>
+              )}
+            </Panel>
+          )}
+        </>
+      )}
+      {w.step === ETAPE.verification && (
+        <>
+          {/* EVERYTHING WELL DETAILED (founder device ruling 2026-07-26):
+              every value he typed on its own row, grouped by the section
+              that holds it, each with its way back (pack F-12). */}
+          <SectionTitle>{tr('publier.etape_verifier')}</SectionTitle>
+          {groupe(ETAPE.informations, 'publier.section_informations', (
+            <>
+              <Ligne label={tr('publier.champ_nom')} valeur={w.name.trim() === '' ? '—' : w.name} />
+              <Ligne label={tr('publier.champ_code')} valeur={w.code.trim() === '' ? '—' : w.code} />
+              <Ligne label={tr('publier.champ_categorie')} valeur={w.cat} />
+              {detailChamps(w.cat).map((c, i) => (
+                <Ligne key={`${c.labelKey}-${i}`} label={tr(c.labelKey)} valeur={(w.details[i] ?? '').trim() === '' ? '—' : (w.details[i] ?? '').trim()} />
+              ))}
+              {nomPour !== null && <Ligne label={tr('publier.pour_fournisseur_label')} valeur={nomPour} />}
+            </>
+          ))}
+          {groupe(ETAPE.offre, 'publier.section_offre', (
+            <>
+              <Ligne label={tr('publier.champ_prix')} valeur={montant(w.B)} />
+              <Ligne label={tr('publier.ligne_commission')} valeur={montant(w.C)} />
+              {money.kind === 'figure' && money.net.sellerPlatformFeeFcfa !== 0 && <Ligne label={tr('gains.frais_fournisseur')} valeur={formatF(money.net.sellerPlatformFeeFcfa)} />}
+              {/* Unreachable with no net — « Continuer » waits on « Offre » —
+                  but the type makes the case explicit. */}
+              {money.kind === 'figure' ? (
+                <Ligne label={tr('publier.recoit_vente')} valeur={formatF(money.net.sellerNetFcfa)} fort />
+              ) : (
+                <Notice tone="warning">{tr(money.kind === 'refused' ? money.reasonKey : 'publier.prix_a_saisir')}</Notice>
+              )}
+              <Ligne label={tr('publier.ligne_stock')} valeur={`${w.stock}`} />
+            </>
+          ))}
+          {/* ALL THREE PHOTOGRAPHS (founder device ruling 2026-07-26) — the
+              SHIPPED bytes, each with its role chosen here; « Modifier »
+              reopens « Médias » (the Studio, the clip). */}
+          {enTete(ETAPE.medias, 'publier.section_medias')}
+          {photos !== undefined && photos.length > 0 && <CartePhotos photos={photos} photosHint={photosHint} setViewing={setViewing} />}
+          {video?.etat.kind === 'choisie' && <Notice tone="success" check>{tr('publier.video_prete')}</Notice>}
+          <Panel style={{ gap: SP.x3 }}>
+            <SectionTitle>{tr('publier.apercu')}</SectionTitle>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: SP.x3 }}>
+              {heroUri !== undefined ? (
+                <Image source={{ uri: heroUri }} style={{ width: SP.x16, height: SP.x16, borderRadius: RAD.control }} resizeMode="cover" />
+              ) : (
+                <View style={{ width: SP.x16, height: SP.x16, borderRadius: RAD.control, backgroundColor: R.canvas, borderWidth: 1, borderColor: R.border }} />
+              )}
+              <View style={{ flex: 1, minWidth: 0, gap: SP.x1 }}>
+                <Text style={ty(TY.bodyStrong, R.ink)}>{w.name.trim() === '' ? '—' : w.name}</Text>
+                <Meta>{w.cat}</Meta>
+                <Meta strong color={R.brand}>{tr('publier.commission_montant').replace('{montant}', montant(w.C))}</Meta>
+              </View>
+            </View>
+          </Panel>
+          {/* F-46: authoring self-approves, so no moderation note — HIS
+              confirmation, pressed before « Publier ». */}
+          {photosConfirmees !== undefined && <CochePhotos photosConfirmees={photosConfirmees} />}
+        </>
+      )}
+    </PageRetour>
   );
 }

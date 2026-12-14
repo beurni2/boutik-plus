@@ -16,11 +16,12 @@ export function Btn({ label, onPress, kind = 'primary', icon, disabled, a11y }: 
    *  this button from its neighbours (« Ouvrir » on each row). */
   a11y?: string;
   onPress: () => void;
-  kind?: 'primary' | 'secondary' | 'quiet';
+  /** `danger`: the second, deliberate tap of a destruction — never the first. */
+  kind?: 'primary' | 'secondary' | 'quiet' | 'danger';
   icon?: IconName;
   disabled?: boolean;
 }) {
-  const fg = kind === 'primary' ? R.surface : R.brand;
+  const fg = kind === 'primary' ? R.surface : kind === 'danger' ? R.dangerText : R.brand;
   return (
     <Pressable
       onPress={onPress}
@@ -35,8 +36,8 @@ export function Btn({ label, onPress, kind = 'primary', icon, disabled, a11y }: 
         alignItems: 'center',
         justifyContent: kind === 'quiet' ? 'flex-start' : 'center',
         gap: SP.x2,
-        backgroundColor: kind === 'primary' ? (pressed ? R.brandHover : R.brand) : kind === 'secondary' ? (pressed ? R.brandSoft : R.surface) : 'transparent',
-        borderWidth: kind === 'secondary' ? 1 : 0,
+        backgroundColor: kind === 'primary' ? (pressed ? R.brandHover : R.brand) : kind === 'quiet' ? 'transparent' : pressed ? (kind === 'danger' ? R.dangerBg : R.brandSoft) : R.surface,
+        borderWidth: kind === 'secondary' || kind === 'danger' ? 1 : 0,
         borderColor: R.controlBorder,
         opacity: disabled === true ? 0.5 : 1,
       })}
@@ -90,13 +91,17 @@ export function Meta({ children, strong, color }: { children: ReactNode; strong?
   return <Text style={ty(strong === true ? TY.metaStrong : TY.meta, color ?? R.muted)}>{children}</Text>;
 }
 
-export function Field({ label, hint, value, onChangeText, code }: {
+export function Field({ label, hint, value, defaultValue, onChangeText, code, chiffres }: {
   label: string;
   hint?: string;
-  value: string;
+  value?: string;
+  /** Uncontrolled: seeds the box once and reports every keystroke up. */
+  defaultValue?: string;
   onChangeText: (v: string) => void;
   /** A code: capitals, no correction — a phone's autocorrect turns a right code into a refused one. */
   code?: boolean;
+  /** A count: the phone opens its number pad. */
+  chiffres?: boolean;
 }) {
   return (
     <View style={{ gap: SP.x1 }}>
@@ -105,10 +110,12 @@ export function Field({ label, hint, value, onChangeText, code }: {
       <TextInput
         accessibilityLabel={label}
         value={value}
+        defaultValue={defaultValue}
         onChangeText={onChangeText}
         autoCapitalize={code === true ? 'characters' : undefined}
         autoCorrect={code === true ? false : undefined}
         spellCheck={code === true ? false : undefined}
+        keyboardType={chiffres === true ? 'number-pad' : undefined}
         style={{
           ...ty(TY.body, R.ink),
           minHeight: LAYOUT.minTarget,

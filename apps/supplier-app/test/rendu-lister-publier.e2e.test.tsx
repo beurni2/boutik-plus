@@ -216,7 +216,7 @@ describe('F-15 — « Publier » on the real wizard reaches the real product ser
     appels.length = 0;
 
     const screen = await mountEcran(<Coquille />);
-    await screen.press('Continuer'); // the first rayon's first category
+    // « Informations » opens on the first rayon's first category; he types his name
     await screen.type(NOM, t('publier.champ_nom'));
     await screen.press('Continuer');
     await screen.type('12000', t('publier.champ_prix'));
@@ -319,7 +319,7 @@ async function clipsStockes(): Promise<number> {
 
 /** His path to the final check, by the words on the screen (as the walk above). */
 async function jusquAuControle(screen: Screen, nom: string): Promise<void> {
-  await screen.press('Continuer');
+  // « Informations » opens on the first rayon's first category; he types his name
   await screen.type(nom, t('publier.champ_nom'));
   await screen.press('Continuer');
   await screen.type('12000', t('publier.champ_prix'));
@@ -434,7 +434,7 @@ describe('photos légères — every photograph « Publier » sends fits its bud
 
     const nom = 'Sac en raphia, photos légères';
     const screen = await mountEcran(<Coquille />);
-    await screen.press('Continuer');
+    // « Informations » opens on the first rayon's first category; he types his name
     await screen.type(nom, t('publier.champ_nom'));
     await screen.press('Continuer');
     await screen.type('12000', t('publier.champ_prix'));

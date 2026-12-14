@@ -8,7 +8,7 @@ import { SOperations } from '../src/operations/screen';
 import { SAccueilReel } from '../src/accueil/screen';
 import { SZoneCoursiers } from '../src/coursiers/zone';
 import { SZoneFonds } from '../src/fonds/zone';
-import { initialState, reduce, type A, type S } from '../src/v2/machine';
+import { ETAPE, initialState, reduce, type A, type S } from '../src/v2/machine';
 import { garderPhotosRestantes, reessayerPhotosRestantes } from '../src/supply/media';
 import { porteOperateurOuverte } from '../src/operations/view';
 
@@ -120,12 +120,12 @@ afterEach(() => {
 /* ───────────────────────── the listing wizard ───────────────────────── */
 
 /** The shell in miniature: the REAL reduce behind SListerReal, parked on the
- *  recap step with a product he filled in (no studio photos — the photo path
+ *  « Vérification » with a product he filled in (no studio photos — the photo path
  *  has its own suites; this walk is about the KEY the publish carries). */
 function Lister({ actions }: { actions: A[] }) {
   const [st, setSt] = useState<S>(() => {
     const s = reduce(initialState(), { t: 'OPEN_WIZ' }).s;
-    return { ...s, wiz: { ...s.wiz, step: 4, name: 'Sac en raphia', code: 'SAC-RAPH-01', B: 10_000, C: 1_000, stock: 3, photos: true } };
+    return { ...s, wiz: { ...s.wiz, step: ETAPE.verification, name: 'Sac en raphia', code: 'SAC-RAPH-01', B: 10_000, C: 1_000, stock: 3, photos: true } };
   });
   const d = useCallback(
     (a: A) => {

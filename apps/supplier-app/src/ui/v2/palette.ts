@@ -25,7 +25,6 @@ export const V2_COLOUR_DOCKET = [
   { key: 'creamCaption', value: '#FFF6E8', where: '§1.1 `creamCaption` — légende du viseur Studio' },
   { key: 'scrim', value: 'rgba(24,18,11,.45)', where: '§1.1 `scrim` — voile derrière sheets' },
   { key: 'celebScrim', value: 'rgba(7,59,46,.95)', where: '§1.1 `celebScrim` — voile célébration' },
-  { key: 'pauseBadge', value: 'rgba(28,23,16,.72)', where: '§1.1 `pauseBadge` — badge « EN PAUSE » (flow-state, PHASE0-DELTAS Δ2)' },
 ] as const;
 
 const D = Object.fromEntries(V2_COLOUR_DOCKET.map((e) => [e.key, e.value])) as {
@@ -72,7 +71,6 @@ export const P = {
   creamCaption: D.creamCaption,
   scrim: D.scrim,
   celebScrim: D.celebScrim,
-  pauseBadge: D.pauseBadge,
 } as const;
 
 /** §1.4 shadow tokens — VERBATIM CSS strings (RN ≥0.76 boxShadow carries spread

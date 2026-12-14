@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
-import { P } from '../ui/v2/palette';
-import { SCROLL, role } from '../ui/v2/styles';
+import { ScrollView, View, useWindowDimensions } from 'react-native';
+import { LAYOUT, SP } from '../ui/r2/tokens';
+import { Btn, Meta, Notice, PageHead } from '../ui/r2/kit';
 import { t } from '../i18n';
-import { Banner, BtnSoft, C07BtnPrimary, PageTitle } from './components';
 import { S03Produits, SOffreFiche, type StockConfirme } from './screens1';
-import { ChipCategory } from './components';
+import { Choix, ChoixListe } from './formulaire-r2';
 import { offerBaseConfigured, resolveSupplyService, type SupplierOfferRow, type SupplyServicePort } from '../supply/service';
 import { mintCommandId } from '../offline/commandId';
 import { effacerPhotos, garderPhotosRestantes, photosRestantes as photosRestantesTenues, reessayerPhotosRestantes, resolveMediaBase, resolveMediaService } from '../supply/media';
@@ -471,16 +470,17 @@ export function SProduitsReal({ st, d, supplierId, cache }: {
   };
   const photosBanniere =
     photosRestantes.length === 0 ? null : (
-      <View style={{ marginTop: 12 }}>
-        <Banner tone="warn">
+      <View style={{ gap: SP.x3 }}>
+        <Notice tone="warning">
           {photosRestantes.length === 1
             ? t('photos.restantes_une')
             : t('photos.restantes_n').replace('{n}', String(photosRestantes.length))}
-        </Banner>
-        <View style={{ marginTop: 10 }}>
-          <BtnSoft
+        </Notice>
+        <View style={{ alignSelf: 'flex-start' }}>
+          <Btn
             label={t(photosEnCours ? 'photos.effacement_encours' : 'photos.reessayer')}
             icon="retry"
+            kind="secondary"
             onPress={() => { void reessayerPhotos(); }}
           />
         </View>
@@ -504,26 +504,22 @@ export function SProduitsReal({ st, d, supplierId, cache }: {
   const filtre = (
     <>
       {photosBanniere}
-      {inventaireRefuse ? (
-        <Banner tone="warn" style={{ marginTop: 12 }}>{t('produits.inventaire_refuse')}</Banner>
-      ) : null}
-      {inventairePartiel ? (
-        <Banner tone="warn" style={{ marginTop: 12 }}>{t('produits.inventaire_partiel')}</Banner>
-      ) : null}
+      {inventaireRefuse ? <Notice tone="warning">{t('produits.inventaire_refuse')}</Notice> : null}
+      {inventairePartiel ? <Notice tone="warning">{t('produits.inventaire_partiel')}</Notice> : null}
       {chips.length === 0 ? null : (
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 9, marginTop: 12 }}>
+      <ChoixListe>
         {chips.map((c) => (
-          <ChipCategory
+          <Choix
             key={c.id}
             label={c.labelKey !== null ? t(c.labelKey) : c.id}
-            active={choix === c.id}
+            actif={choix === c.id}
             onPress={() => {
               setChoix(c.id);
               void load(c.id);
             }}
           />
         ))}
-      </View>
+      </ChoixListe>
       )}
     </>
   );
@@ -546,18 +542,16 @@ export function SProduitsReal({ st, d, supplierId, cache }: {
 
   if (view.kind === 'failed') {
     return (
-      <Shell d={d}>
-        <Banner tone="warn">{t(view.message)}</Banner>
-        <View style={{ marginTop: 14 }}>
-          <C07BtnPrimary label={t('produits.reessayer')} icon="retry" onPress={() => { void load(); }} />
+      <Shell d={d} principal={false}>
+        <Notice tone="warning">{t(view.message)}</Notice>
+        <View style={{ alignSelf: 'flex-start' }}>
+          <Btn label={t('produits.reessayer')} icon="retry" onPress={() => { void load(); }} />
         </View>
         {view.staleRows !== null && view.staleMessage !== null && (
           // A stale list is shown ONLY with its label — never silently, and
           // never as if it were current.
           <>
-            <View style={{ marginTop: 16 }}>
-              <Banner tone="info">{t(view.staleMessage)}</Banner>
-            </View>
+            <Notice tone="info">{t(view.staleMessage)}</Notice>
             <S03Produits rows={view.staleRows} mediaBase={mediaBase} d={d} onOpen={setOpenOffer} />
           </>
         )}
@@ -568,7 +562,7 @@ export function SProduitsReal({ st, d, supplierId, cache }: {
   if (view.kind === 'loading') {
     return (
       <Shell d={d}>
-        <Text style={role({ f: 'IS', w: 400, s: 13 }, P.sub)}>{t(view.message)}</Text>
+        <Meta>{t(view.message)}</Meta>
       </Shell>
     );
   }
@@ -576,10 +570,10 @@ export function SProduitsReal({ st, d, supplierId, cache }: {
   if (view.kind === 'sans_cle' || view.kind === 'cle_refusee') {
     // CLE-FONDATEUR-1 — one step from working, and the step is one tap away.
     return (
-      <Shell d={d}>
-        <Banner tone={view.kind === 'sans_cle' ? 'info' : 'warn'}>{t(view.message)}</Banner>
-        <View style={{ marginTop: 14 }}>
-          <C07BtnPrimary label={t('console.ouvrir_operations')} onPress={() => d({ t: 'TAB', tab: 'operations' })} />
+      <Shell d={d} principal={false}>
+        <Notice tone={view.kind === 'sans_cle' ? 'info' : 'warning'}>{t(view.message)}</Notice>
+        <View style={{ alignSelf: 'flex-start' }}>
+          <Btn label={t('console.ouvrir_operations')} onPress={() => d({ t: 'TAB', tab: 'operations' })} />
         </View>
       </Shell>
     );
@@ -589,20 +583,29 @@ export function SProduitsReal({ st, d, supplierId, cache }: {
   // NEITHER reachable from a failed read (that is `produitsView`'s job).
   return (
     <Shell d={d}>
-      <Banner tone="info">{t(view.message)}</Banner>
-      {photosBanniere}
+      <Notice tone="info">{t(view.message)}</Notice>
+      {/* The supplier choice stays (pack F-07): a supplier with nothing
+          listed must never strand him away from the others. It carries the
+          photos notice with it. */}
+      {filtre}
     </Shell>
   );
 }
 
-/** The page chrome the non-list states share — one title, one primary action. */
-function Shell({ d, children }: { d: (a: A) => void; children: React.ReactNode }) {
+/**
+ * The page chrome the non-list states share — one title, one primary action.
+ * Where the state already offers its own way out (« Réessayer », the key),
+ * that is the primary and « Lister un produit » steps back to secondary.
+ */
+function Shell({ d, children, principal = true }: { d: (a: A) => void; children: React.ReactNode; principal?: boolean }) {
+  const { width } = useWindowDimensions();
+  const large = width >= LAYOUT.breakpointDesktop;
   return (
-    <ScrollView contentContainerStyle={SCROLL.tabs} showsVerticalScrollIndicator={false}>
-      <PageTitle>{t('nav.tab_produits')}</PageTitle>
-      <View style={{ marginTop: 14 }}>{children}</View>
-      <View style={{ marginTop: 16 }}>
-        <BtnSoft label={t('produits.lister')} icon="plus" onPress={() => d({ t: 'OPEN_WIZ' })} />
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: large ? SP.x8 : SP.x4, gap: SP.x4 }} showsVerticalScrollIndicator={false}>
+      <PageHead title={t('nav.tab_produits')} wide={large} />
+      {children}
+      <View style={{ alignSelf: 'flex-start' }}>
+        <Btn label={t('produits.lister')} icon="plus" kind={principal ? 'primary' : 'secondary'} onPress={() => d({ t: 'OPEN_WIZ' })} />
       </View>
     </ScrollView>
   );

@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import { describe, expect, it, afterAll } from 'vitest';
 import { C07_STYLES } from '../src/ui/v2/components/C07.styles';
 import { FP_FACES } from '../src/ui/fonts';
-import { catalog } from '../src/i18n';
 
 /**
  * WO-FP-PIXEL — the PRIMARY fidelity gate (founder order): property-for-property
@@ -113,7 +112,7 @@ describe('PROPERTY DIFF — C07 BtnPrimary vs values-table S02', () => {
 });
 
 // ─── batch: the §2 component library vs the table (data-driven) ──────────────
-import { C05, C06, C14, C18, C20, C25, C26, C44, STATUS_PILL } from '../src/ui/v2/styles';
+import { C05, C06, C14, C18, C20, C25, C44, STATUS_PILL } from '../src/ui/v2/styles';
 // The Phase-0 board predates the FCFA re-pin (founder order 2026-07-18): its
 // money strings carry U+202F groups + U+0020 + « F ». Table ANCHORS quote the
 // board's own frozen form via tableF; the APP renders money.currencySuffix
@@ -183,16 +182,8 @@ describe('PROPERTY DIFF — component library batch vs values-table', () => {
     check('C25', 'week', 'color', wk.props['color'], hexToRgb(C25.week.color));
   });
 
-  it('C26 ProductTile: TileName 13.5/700/−.01/1.25 + price BG800/14 greenDeep (S03 p1)', () => {
-    const name = find('S03', (e) => e.text === 'Robe brodée bogolan' && e.props['font-size'] === '13.5px');
-    check('C26', 'name', 'font-size', name.props['font-size'], px(C26.name.fontSize));
-    check('C26', 'name', 'weight', name.props['font-weight'], C26.name.fontWeight);
-    check('C26', 'name', 'ls', name.props['letter-spacing'], px(+(13.5 * -0.01).toFixed(3)));
-    const price = find('S03', (e) => e.text === tableF(10_000) && e.props['font-size'] === '14px');
-    check('C26', 'price', 'color', price.props['color'], hexToRgb(C26.price.color));
-    check('C26', 'price', 'font', (price.props['font-family'] ?? '').includes('Bricolage') ? 'BG' : '?', 'BG');
-    check('C26', 'price', 'weight', price.props['font-weight'], C26.price.fontWeight);
-  });
+  // C26 ProductTile retired by BOUTIK-R2 phase 2b: the Produits list is the
+  // pack's rows on the R2 tokens, held by r2-jetons.
 
   it('C14 ChipVerified: white pill, border ctl, green 13/600, chipHdr shadow (S02)', () => {
     const chip = find('S02', (e) => e.text === 'Vérifié' && e.props['height'] === '38px');
@@ -210,8 +201,8 @@ describe('PROPERTY DIFF — component library batch vs values-table', () => {
 // Rows collect WITHOUT throwing so property-diff.json always carries the whole
 // table; one closing assertion requires zero MISMATCH rows.
 import {
-  C04, C08, C09, C10, C11, C12, C13, C15, C16, C17, C19, C21, C22, C24, C27, C28, C29, C30,
-  C31, C32, C33, C34, C35, C36, C37, C38, C39, C40, C41, C43, C45, C46, C47, C48,
+  C04, C08, C09, C10, C11, C12, C13, C16, C17, C21, C22, C24, C27, C28, C29, C30,
+  C31, C34, C35, C36, C37, C38, C39, C40, C41, C43, C45, C46,
   S05L, S17L, SCROLL,
 } from '../src/ui/v2/styles';
 import { GEO } from '../src/ui/v2/tokens';
@@ -235,32 +226,10 @@ const qe = (sid: string, pred: (e: El) => boolean): El | undefined => TABLE.scre
 const pr = (el: El | undefined, prop: string): string | undefined => el?.props[prop];
 const missing = (caseId: string, elName: string) => rows.push({ case: caseId, el: elName, prop: 'anchor', expected: '(table element)', built: 'ANCHOR NOT FOUND', verdict: 'MISMATCH' });
 
-const SRC = {
-  screens1: readFileSync(join(appDir, 'src/v2/screens1.tsx'), 'utf8'),
-  screens2: readFileSync(join(appDir, 'src/v2/screens2.tsx'), 'utf8'),
-};
-/**
- * AUDIT-B+1 F17 — this pin asks "does this screen COMPOSE this sentence?".
- * That question is unchanged; the answer moved. Law 6 requires user-facing
- * French to live in `i18n/catalog.json` with a register tag, so a sentence
- * that used to sit inline in JSX is now a `t('key')` call.
- *
- * So a string counts as composed when EITHER the literal is still in source,
- * OR the catalog holds it under a key the file actually calls. Resolving
- * through the catalog keeps the pin as strict as it was: delete the sentence,
- * change its wording, or stop rendering the key, and this still goes red —
- * proven by the F17 migration itself, which turned this row ABSENT until the
- * lookup below was added.
- */
-const CATALOGUE_PAR_TEXTE = new Map(catalog.map((e) => [e.fr, e.key]));
-const composeLaChaine = (file: keyof typeof SRC, needle: string): boolean => {
-  if (SRC[file].includes(needle)) return true;
-  const key = CATALOGUE_PAR_TEXTE.get(needle);
-  if (key === undefined) return false;
-  return SRC[file].includes(`'${key}'`);
-};
-const srcHas = (caseId: string, file: keyof typeof SRC, needle: string) =>
-  sweep(caseId, file, `composition-string «${needle.slice(0, 32)}»`, 'present', composeLaChaine(file, needle) ? 'present' : 'ABSENT');
+// The screen-composition pins (« does this screen still compose this
+// sentence? ») ended with the last screen that held one: S03 moved to the R2
+// kit in BOUTIK-R2 phase 2b, after S20–S25. The style rows still sweep the
+// frozen table against the old tokens.
 
 describe('FINAL PASS — component library sweep (every C##)', () => {
   it('C04 PageTitle (S03 « Produits »)', () => {
@@ -377,27 +346,6 @@ describe('FINAL PASS — component library sweep (every C##)', () => {
     if (active) sweep('C13', 'chip', 'active-bg', pr(active, 'background-color'), hexToRgb(C13.active.backgroundColor));
   });
 
-  it('C15 Stepper (S22 buttons 52×52 + value + glyph Δ1)', () => {
-    const btn = qe('S22', (e) => e.text === '−' && e.tag === 'button');
-    if (!btn) return missing('C15', 'btn');
-    sweep('C15', 'btn', 'width', pr(btn, 'width'), px(C15.btn.width));
-    sweep('C15', 'btn', 'radius', pr(btn, 'border-top-left-radius'), px(GEO.r.pill));
-    sweepBorder('C15', 'btn', pr(btn, 'border-top-width'), C15.btn.borderWidth);
-    sweep('C15', 'btn', 'bg', pr(btn, 'background-color'), hexToRgb(C15.btn.backgroundColor));
-    sweep('C15', 'glyph', 'font-size', pr(btn, 'font-size'), px(C15.glyph.fontSize));
-    sweep('C15', 'glyph', 'font-weight', pr(btn, 'font-weight'), String(C15.glyph.fontWeight));
-    // Δ1 (PHASE0-DELTAS): computed family is the UA leak (Arial); built = IS600 per HANDOFF §2 — founder-ruled 2026-07-17
-    sweep('C15', 'glyph', 'font-family', pr(btn, 'font-family'), faceOf(C15.glyph.fontFamily).webFamily, 'Δ1 stepper UA font leak — IS600 per §2, founder-ruled 2026-07-17');
-    // Δ1 guard (verifier hardening): the freeze holds only while the table really reads Arial
-    sweep('C15', 'glyph', 'freeze-premise(UA Arial)', pr(btn, 'font-family'), 'Arial');
-    const val = qe('S22', (e) => e.props['padding-top'] === '13px' && e.props['text-align'] === 'center');
-    if (!val) return missing('C15', 'value');
-    sweep('C15', 'value', 'radius', pr(val, 'border-top-left-radius'), px(C15.value.borderRadius));
-    sweepBorder('C15', 'value', pr(val, 'border-top-width'), C15.value.borderWidth);
-    sweep('C15', 'value', 'font-size', pr(val, 'font-size'), px(C15.value.fontSize));
-    sweep('C15', 'value', 'font-weight', pr(val, 'font-weight'), String(C15.value.fontWeight));
-  });
-
   it('C16 Input (S21 name field)', () => {
     const el = qe('S21', (e) => e.tag === 'input');
     if (!el) return missing('C16', 'input');
@@ -418,36 +366,16 @@ describe('FINAL PASS — component library sweep (every C##)', () => {
     sweep('C17', 'L', 'shadow', normShadow(pr(el, 'box-shadow') ?? ''), normShadow(C17.L.boxShadow));
   });
 
-  it('C19 MoneyBreakdown (S05 lines + total)', () => {
-    const label = qe('S05', (e) => e.text === 'Vous recevez');
-    if (!label) return missing('C19', 'totalLabel');
-    sweep('C19', 'totalLabel', 'font-size', pr(label, 'font-size'), px(C19.totalLabel.fontSize));
-    sweep('C19', 'totalLabel', 'font-weight', pr(label, 'font-weight'), String(C19.totalLabel.fontWeight));
-    const line = qe('S05', (e) => e.text === C19.ORDER[0]);
-    if (!line) return missing('C19', 'line');
-    sweep('C19', 'line', 'font-size', pr(line, 'font-size'), px(C19.lineTxt.fontSize));
-    const netEl = qe('S05', (e) => e.text === tableF(8_500) && parseFloat(e.props['font-size'] ?? '0') >= 17);
-    if (!netEl) return missing('C19', 'totalValL');
-    sweep('C19', 'totalValL', 'font-size', pr(netEl, 'font-size'), px(C19.totalValL.fontSize));
-    sweep('C19', 'totalValL', 'color', pr(netEl, 'color'), hexToRgb(C19.totalValL.color));
-  });
-
-  it('C21 IconTile size table (todo 52 · order 48 · produitImg 108 · heroFiche 180 · viseur 230)', () => {
+  it('C21 IconTile size table (todo 52 · order 48 · heroFiche 180 · viseur 230)', () => {
     const todo = qe('S02', (e) => e.props['width'] === '52px' && e.props['height'] === '52px');
     if (todo) sweep('C21', 'todo', 'radius', pr(todo, 'border-top-left-radius'), px(C21.todo.r)); else missing('C21', 'todo');
     const order = qe('S07', (e) => e.props['width'] === '48px' && e.props['height'] === '48px');
     if (order) sweep('C21', 'order', 'radius', pr(order, 'border-top-left-radius'), px(C21.order.r)); else missing('C21', 'order');
-    const img = qe('S03', (e) => e.props['height'] === '108px');
-    sweep('C21', 'produitImg', 'height', img ? '108px' : '(absent)', px(C21.produitImg.h));
     const hero = qe('S05', (e) => e.props['height'] === '180px');
     if (hero) sweep('C21', 'heroFiche', 'radius', pr(hero, 'border-top-left-radius'), px(C21.heroFiche.r)); else missing('C21', 'heroFiche');
     const viseur = qe('S26', (e) => e.props['height'] === '230px');
     if (viseur) sweep('C21', 'viseur', 'radius', pr(viseur, 'border-top-left-radius'), px(C21.viseur.r)); else missing('C21', 'viseur');
-    // verifier finding: S25 DOES render the 56px preview tile (C48 row) — table-asserted, not prose
-    const prev = qe('S25', (e) => e.props['width'] === '56px' && e.props['height'] === '56px');
-    if (!prev) return missing('C21', 'preview');
-    sweep('C21', 'preview', 'size', pr(prev, 'width'), px(C21.preview.size));
-    sweep('C21', 'preview', 'radius', pr(prev, 'border-top-left-radius'), px(C21.preview.r));
+    // BOUTIK-R2 phase 2b: the 56px preview tile (S25, C48) left with the wizard.
   });
 
   it('C22 RowTodo (S02) + C23 RowOrder (S07)', () => {
@@ -543,23 +471,6 @@ describe('FINAL PASS — component library sweep (every C##)', () => {
     if (grabber) sweep('C31', 'grabber', 'bg', pr(grabber, 'background-color'), hexToRgb(C31.grabber.backgroundColor)); else missing('C31', 'grabber');
     const title = qe('S17', (e) => e.text === 'Confirmer « Produit prêt »');
     if (title) sweep('C31', 'title', 'font-size', pr(title, 'font-size'), px(C31.title.fontSize)); else missing('C31', 'title');
-  });
-
-  it('C32 ProgressDots (S22 done + idle segs)', () => {
-    const done = qe('S22', (e) => e.props['height'] === '4px' && e.props['background-color'] === hexToRgb(C32.segDone.backgroundColor));
-    if (!done) return missing('C32', 'segDone');
-    sweep('C32', 'segDone', 'radius', pr(done, 'border-top-left-radius'), px(GEO.r.pill));
-    sweep('C32', 'segDone', 'bg', pr(done, 'background-color'), hexToRgb(C32.segDone.backgroundColor));
-    const idle = qe('S22', (e) => e.props['height'] === '4px' && e.props['background-color'] === hexToRgb(C32.seg.backgroundColor));
-    sweep('C32', 'seg', 'idle-bg', idle ? pr(idle, 'background-color') : '(absent)', hexToRgb(C32.seg.backgroundColor));
-  });
-
-  it('C33 WizardFooter (S20 absolute 14/20/40)', () => {
-    const el = qe('S20', (e) => e.props['padding-bottom'] === '40px' && e.props['position'] === 'absolute');
-    if (!el) return missing('C33', 'footer');
-    sweep('C33', 'footer', 'pad-top', pr(el, 'padding-top'), px(C33.footer.paddingTop));
-    sweep('C33', 'footer', 'pad-h', pr(el, 'padding-left'), px(C33.footer.paddingHorizontal));
-    sweep('C33', 'footer', 'pad-bottom', pr(el, 'padding-bottom'), px(C33.footer.paddingBottom));
   });
 
   it('C34 Skeleton (S01 blocks + wrap)', () => {
@@ -711,20 +622,14 @@ describe('FINAL PASS — component library sweep (every C##)', () => {
     );
   });
 
-  it('C43 HeaderStacked (S05 title 19 · S22 counter · titleStep 26)', () => {
+  // BOUTIK-R2 phase 2b: the wizard's « n/5 » counter and its S22 step heading
+  // left with the five-step wizard; `titleStep` is still swept by the
+  // onboarding rows of the screen sweep below (LISTER-VRAI-1 table data).
+  it('C43 HeaderStacked (S05 title 19)', () => {
     const title = qe('S05', (e) => e.text === 'Robe brodée bogolan' && parseFloat(e.props['font-size'] ?? '0') >= 18);
     if (!title) return missing('C43', 'title');
     sweep('C43', 'title', 'font-size', pr(title, 'font-size'), px(C43.title.fontSize));
     sweep('C43', 'title', 'font-weight', pr(title, 'font-weight'), String(C43.title.fontWeight));
-    const counter = qe('S22', (e) => /^[0-9]\/5$/.test(e.text ?? ''));
-    if (!counter) return missing('C43', 'counter');
-    sweep('C43', 'counter', 'font-size', pr(counter, 'font-size'), px(C43.counter.fontSize));
-    sweep('C43', 'counter', 'color', pr(counter, 'color'), hexToRgb(C43.counter.color));
-    const step = qe('S22', (e) => e.text === 'Prix & commission');
-    if (!step) return missing('C43', 'titleStep');
-    sweep('C43', 'titleStep', 'font-size', pr(step, 'font-size'), px(C43.titleStep.fontSize));
-    sweep('C43', 'titleStep', 'font-weight', pr(step, 'font-weight'), String(C43.titleStep.fontWeight));
-    sweep('C43', 'titleStep', 'letter-spacing', pr(step, 'letter-spacing'), pxr(C43.titleStep.letterSpacing ?? 0));
   });
 
   it('C45 EcheanceRow (S02 time pill + label)', () => {
@@ -753,42 +658,14 @@ describe('FINAL PASS — component library sweep (every C##)', () => {
     sweep('C46', 'body', 'color', pr(body, 'color'), hexToRgb(C46.body.color));
   });
 
-  it('C47 RecapCard (S25 name + line + net)', () => {
-    const name = qe('S25', (e) => e.text === 'Robe brodée bogolan' && e.props['font-weight'] === '700');
-    if (!name) return missing('C47', 'name');
-    sweep('C47', 'name', 'font-size', pr(name, 'font-size'), px(C47.name.fontSize));
-    const line = qe('S25', (e) => e.text === 'Commission revendeuse');
-    if (line) sweep('C47', 'line', 'font-size', pr(line, 'font-size'), px(C47.lineTxt.fontSize)); else missing('C47', 'line');
-    const net = qe('S25', (e) => e.text === tableF(8_500));
-    if (!net) return missing('C47', 'net');
-    sweep('C47', 'net', 'font-size', pr(net, 'font-size'), px(C47.net.fontSize));
-    sweep('C47', 'net', 'color', pr(net, 'color'), hexToRgb(C47.net.color));
-  });
-
-  it('C48 PreviewRevendeuse (S25 overline + commission line)', () => {
-    const ov = qe('S25', (e) => (e.text ?? '').startsWith('Aperçu — ce que verront'));
-    if (!ov) return missing('C48', 'overline');
-    sweep('C48', 'overline', 'font-size', pr(ov, 'font-size'), px(C05.card.fontSize));
-    sweep('C48', 'overline', 'letter-spacing', pr(ov, 'letter-spacing'), pxr(C05.card.letterSpacing));
-    sweep('C48', 'overline', 'transform', pr(ov, 'text-transform'), C05.card.textTransform ?? '');
-    const comm = qe('S25', (e) => (e.text ?? '').startsWith('Commission revendeuse 1'));
-    if (!comm) return missing('C48', 'commission');
-    sweep('C48', 'commission', 'font-size', pr(comm, 'font-size'), px(C48.commission.fontSize));
-    sweep('C48', 'commission', 'font-weight', pr(comm, 'font-weight'), String(C48.commission.fontWeight));
-    sweep('C48', 'commission', 'color', pr(comm, 'color'), hexToRgb(C48.commission.color));
-  });
 });
 
 describe('FINAL PASS — screen sweep (every S##: container profile + title)', () => {
   type Profile = 'tabs' | 'stacked' | 'wizard' | 'none';
-  // LISTER-VRAI-1 (founder 2026-09-30, « make room »): S07, S17, S19, S26 (the
-  // demo studio), S32, S33 and S34–S39 no longer exist as code, so they carry
-  // no `src` — asking a file to compose a screen it no longer holds would only
-  // pass on a stray comment. Their style rows below still sweep the tokens.
-  const SCREENS: { sid: string; profile: Profile; title?: string; titleStyle?: 'page' | 'stacked' | 'step' | 'sheet' | 'amount'; src?: keyof typeof SRC }[] = [
+  const SCREENS: { sid: string; profile: Profile; title?: string; titleStyle?: 'page' | 'stacked' | 'step' | 'sheet' | 'amount' }[] = [
     { sid: 'S01', profile: 'none' }, // skeleton — C34.wrap asserted above
     { sid: 'S02', profile: 'tabs', title: 'Boutik+', titleStyle: 'page' }, // wordmark row — fs handled by C44
-    { sid: 'S03', profile: 'tabs', title: 'Produits', titleStyle: 'page', src: 'screens1' },
+    { sid: 'S03', profile: 'tabs', title: 'Produits', titleStyle: 'page' },
     { sid: 'S04', profile: 'tabs', title: 'Produits', titleStyle: 'page' },
     { sid: 'S05', profile: 'stacked', title: 'Robe brodée bogolan', titleStyle: 'stacked' },
     { sid: 'S06', profile: 'stacked', title: 'Robe brodée bogolan', titleStyle: 'stacked' },
@@ -805,12 +682,8 @@ describe('FINAL PASS — screen sweep (every S##: container profile + title)', (
     { sid: 'S17', profile: 'stacked', title: 'Confirmer « Produit prêt »', titleStyle: 'sheet' },
     { sid: 'S18', profile: 'stacked', title: 'Confirmer « Produit prêt »', titleStyle: 'sheet' },
     { sid: 'S19', profile: 'stacked', title: 'Ajuster le stock', titleStyle: 'sheet' },
-    { sid: 'S20', profile: 'wizard', title: 'Catégorie', titleStyle: 'step', src: 'screens2' },
-    { sid: 'S21', profile: 'wizard', title: 'Détails & stock', titleStyle: 'step', src: 'screens2' },
-    { sid: 'S22', profile: 'wizard', title: 'Prix & commission', titleStyle: 'step', src: 'screens2' },
-    { sid: 'S23', profile: 'wizard', title: 'Photos — Studio', titleStyle: 'step', src: 'screens2' },
-    { sid: 'S24', profile: 'wizard', title: 'Photos — Studio', titleStyle: 'step' },
-    { sid: 'S25', profile: 'wizard', title: 'Vérifiez, puis publiez', titleStyle: 'step', src: 'screens2' },
+    // S20–S25 (the five-step wizard) retired by BOUTIK-R2 phase 2b: the form
+    // is the pack's four sections on the R2 tokens, held by r2-jetons.
     { sid: 'S26', profile: 'stacked', title: 'Boutik+ Studio', titleStyle: 'stacked' },
     { sid: 'S27', profile: 'stacked', title: 'Boutik+ Studio', titleStyle: 'stacked' },
     { sid: 'S28', profile: 'stacked', title: 'Boutik+ Studio', titleStyle: 'stacked' },
@@ -866,7 +739,6 @@ describe('FINAL PASS — screen sweep (every S##: container profile + title)', (
           : C35.amount.fontSize;
         sweep(sc.sid, 'title', `font-size «${sc.title.slice(0, 24)}»`, pr(t, 'font-size'), px(wantFs));
       }
-      if (sc.src !== undefined && sc.title !== undefined) srcHas(sc.sid, sc.src, sc.title);
     }
   });
 });

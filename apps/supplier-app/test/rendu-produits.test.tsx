@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { act } from 'react-test-renderer';
 import { mountEcran, storage, wire, wiredEnv, type Route } from './rendu';
 import { SProduitsReal } from '../src/v2/produits-real';
 import { initialState } from '../src/v2/machine';
+import { formatF } from '../src/v2/money';
+import { phraseCachee } from '../src/supply/produits-view';
+import { t } from '../src/i18n';
 
 /**
  * ═══ RENDU-RÉEL — SUPPRIMER UN PRODUIT, INCLUDING ONE LISTED FOR ANOTHER
@@ -130,6 +134,70 @@ afterEach(() => {
   delete (globalThis as { fetch?: unknown }).fetch;
 });
 
+/**
+ * BOUTIK-R2 phase 2b (pack F-06) — THE ROWS. One row per product, read in the
+ * pack's order, and the two promises the old big cards kept: he sees at a
+ * glance which products carry a clip (founder report 2026-08-03), and a hidden
+ * product says why, never « En ligne ». Then the row is a real door: it opens
+ * the product's page, and « Retour » brings him back to the same list.
+ */
+describe('PRODUITS — the rows say what each product is, and open its page', () => {
+  const livre2 = () => {
+    const vivant = { ...row('offer-bazin', 'pv-bazin', 'Bazin brodé'), assetRefs: ['media/hero-bazin'], videoRef: 'media/clip-bazin' };
+    const cache = { ...row('offer-sac', 'pv-sac', 'Sac en raphia'), hiddenReason: 'stock_unconfirmed' };
+    // hidden AND with a clip: the tag still says « Vidéo », never « En ligne »
+    const cacheVideo = { ...row('offer-pagne', 'pv-pagne', 'Pagne tissé'), assetRefs: ['media/hero-pagne'], videoRef: 'media/clip-pagne', hiddenReason: 'stock_unconfirmed' };
+    return livre({ [MOI]: [vivant as never, cache as never, cacheVideo as never] });
+  };
+  const nb = (screen: { texts(): string[] }, mot: string): number => screen.texts().filter((x) => x === mot).length;
+
+  it('a product with a clip carries « Vidéo »; a live one « En ligne »; a hidden one its reason instead', async () => {
+    const svc = livre2();
+    wire(svc.routes);
+    const screen = await mountEcran(
+      <SProduitsReal st={initialState()} d={() => {}} supplierId={MOI} cache={{ current: { rows: null, asOf: null } }} />,
+    );
+    expect(screen.shows('Bazin brodé')).toBe(true);
+    expect(screen.shows('Sac en raphia')).toBe(true);
+    expect(nb(screen, t('produits.tag_video')), 'two clips, two tags').toBe(2);
+    expect(nb(screen, t('produits.tag_en_ligne')), 'one live product, one « En ligne »').toBe(1);
+    const p = phraseCachee({ hiddenReason: 'stock_unconfirmed' }, Date.now());
+    expect(screen.shows(t(p.key).replace('{date}', p.date)), 'the hidden row says why').toBe(true);
+    // base price and commission, the supplier's two numbers — never a buyer price
+    expect(screen.shows(`${formatF(10_000)} · ${t('publier.ligne_commission')} ${formatF(1_000)}`)).toBe(true);
+    expect(screen.shows(t('produits.stock_n').replace('{n}', '5'))).toBe(true);
+    screen.unmount();
+  });
+
+  it('no media base ⇒ no « Vidéo » tag: the list never names a clip it cannot reach', async () => {
+    delete process.env['EXPO_PUBLIC_MEDIA_BASE'];
+    const svc = livre2();
+    wire(svc.routes);
+    const screen = await mountEcran(
+      <SProduitsReal st={initialState()} d={() => {}} supplierId={MOI} cache={{ current: { rows: null, asOf: null } }} />,
+    );
+    expect(screen.shows('Bazin brodé')).toBe(true);
+    expect(nb(screen, t('produits.tag_video'))).toBe(0);
+    screen.unmount();
+  });
+
+  it('the row opens the product page, and « Retour » brings him back to the same list', async () => {
+    const svc = livre2();
+    wire(svc.routes);
+    const screen = await mountEcran(
+      <SProduitsReal st={initialState()} d={() => {}} supplierId={MOI} cache={{ current: { rows: null, asOf: null } }} />,
+    );
+    await screen.press('Bazin brodé');
+    expect(screen.canPress(t('nav.retour')), 'the page has its way back').toBe(true);
+    expect(screen.canPress(t('produits.stock_confirmer')), 'its principal act is there and pressable').toBe(true);
+    expect(screen.shows('Sac en raphia'), 'the list is gone while the page is open').toBe(false);
+    await screen.press(t('nav.retour'));
+    expect(screen.shows('Bazin brodé')).toBe(true);
+    expect(screen.shows('Sac en raphia')).toBe(true);
+    screen.unmount();
+  });
+});
+
 describe('PRODUITS — supprimer, his own and another supplier’s alike', () => {
   it('a product listed FOR ANOTHER SUPPLIER can be opened and DELETED, with ITS OWN ids on the wire', async () => {
     const book = {
@@ -167,6 +235,26 @@ describe('PRODUITS — supprimer, his own and another supplier’s alike', () =>
     // …and the screen re-read: the product is gone, HIS is untouched.
     expect(screen.texts().join(' '), 'the deleted product must leave the list').not.toContain('Sac de Aïcha');
     expect(screen.shows('Bazin du fondateur')).toBe(true);
+    screen.unmount();
+  });
+
+  it('two taps on « Oui, supprimer » in one frame send ONE delete (pack C15)', async () => {
+    const book = { [MOI]: [row('offer-moi', 'pv-moi', 'Bazin du fondateur')] };
+    const svc = livre(book);
+    const w = wire(svc.routes);
+    const screen = await mountEcran(
+      <SProduitsReal st={initialState()} d={() => {}} supplierId={MOI} cache={{ current: { rows: null, asOf: null } }} />,
+    );
+    await screen.press('Bazin du fondateur');
+    await screen.press('Supprimer ce produit');
+    const oui = screen.tree.root.findAll((n) => typeof n.type === 'string' && typeof n.props['onPress'] === 'function' && n.props['accessibilityLabel'] === 'Oui, supprimer');
+    expect(oui).toHaveLength(1);
+    await act(async () => {
+      (oui[0]!.props['onPress'] as () => void)();
+      (oui[0]!.props['onPress'] as () => void)();
+    });
+    await screen.settle();
+    expect(w.calls.filter((c) => c.path === '/offers/delete'), 'a double tap must not send twice').toHaveLength(1);
     screen.unmount();
   });
 
@@ -408,6 +496,14 @@ describe('L’INVENTAIRE EST SA LECTURE — the credential on the wire', () => {
     // not the one that exists for a few milliseconds.
     await screen.settle();
     expect(screen.shows(AUTRE), 'a door-holder with no products keeps his chip').toBe(true);
+    // …and choosing him never strands the founder (pack F-07, phase 2b
+    // review): the empty list keeps the supplier choice, « Tous » brings the
+    // others back.
+    await screen.press(AUTRE);
+    expect(screen.shows('Bazin du fondateur')).toBe(false);
+    expect(screen.canPress(t('produits.filtre_tous')), 'the way back to every supplier').toBe(true);
+    await screen.press(t('produits.filtre_tous'));
+    expect(screen.shows('Bazin du fondateur')).toBe(true);
     screen.unmount();
   });
 

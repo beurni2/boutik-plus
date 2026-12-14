@@ -44,13 +44,6 @@
    "valuePass": true
   },
   {
-   "case": "C26",
-   "total": 6,
-   "mismatches": 0,
-   "frozen": 0,
-   "valuePass": true
-  },
-  {
    "case": "C14",
    "total": 7,
    "mismatches": 0,
@@ -114,13 +107,6 @@
    "valuePass": true
   },
   {
-   "case": "C15",
-   "total": 12,
-   "mismatches": 0,
-   "frozen": 1,
-   "valuePass": true
-  },
-  {
    "case": "C16",
    "total": 6,
    "mismatches": 0,
@@ -135,15 +121,8 @@
    "valuePass": true
   },
   {
-   "case": "C19",
-   "total": 5,
-   "mismatches": 0,
-   "frozen": 0,
-   "valuePass": true
-  },
-  {
    "case": "C21",
-   "total": 7,
+   "total": 4,
    "mismatches": 0,
    "frozen": 0,
    "valuePass": true
@@ -200,20 +179,6 @@
   {
    "case": "C31",
    "total": 9,
-   "mismatches": 0,
-   "frozen": 0,
-   "valuePass": true
-  },
-  {
-   "case": "C32",
-   "total": 3,
-   "mismatches": 0,
-   "frozen": 0,
-   "valuePass": true
-  },
-  {
-   "case": "C33",
-   "total": 3,
    "mismatches": 0,
    "frozen": 0,
    "valuePass": true
@@ -283,7 +248,7 @@
   },
   {
    "case": "C43",
-   "total": 7,
+   "total": 2,
    "mismatches": 0,
    "frozen": 0,
    "valuePass": true
@@ -298,20 +263,6 @@
   {
    "case": "C46",
    "total": 5,
-   "mismatches": 0,
-   "frozen": 0,
-   "valuePass": true
-  },
-  {
-   "case": "C47",
-   "total": 4,
-   "mismatches": 0,
-   "frozen": 0,
-   "valuePass": true
-  },
-  {
-   "case": "C48",
-   "total": 6,
    "mismatches": 0,
    "frozen": 0,
    "valuePass": true
@@ -332,7 +283,7 @@
   },
   {
    "case": "S03",
-   "total": 5,
+   "total": 4,
    "mismatches": 0,
    "frozen": 0,
    "valuePass": true
@@ -445,48 +396,6 @@
   {
    "case": "S19",
    "total": 4,
-   "mismatches": 0,
-   "frozen": 0,
-   "valuePass": true
-  },
-  {
-   "case": "S20",
-   "total": 5,
-   "mismatches": 0,
-   "frozen": 0,
-   "valuePass": true
-  },
-  {
-   "case": "S21",
-   "total": 5,
-   "mismatches": 0,
-   "frozen": 0,
-   "valuePass": true
-  },
-  {
-   "case": "S22",
-   "total": 5,
-   "mismatches": 0,
-   "frozen": 0,
-   "valuePass": true
-  },
-  {
-   "case": "S23",
-   "total": 5,
-   "mismatches": 0,
-   "frozen": 0,
-   "valuePass": true
-  },
-  {
-   "case": "S24",
-   "total": 4,
-   "mismatches": 0,
-   "frozen": 0,
-   "valuePass": true
-  },
-  {
-   "case": "S25",
-   "total": 5,
    "mismatches": 0,
    "frozen": 0,
    "valuePass": true
@@ -996,54 +905,6 @@
    "prop": "color",
    "expected": "rgb(28, 23, 16)",
    "built": "rgb(28, 23, 16)",
-   "verdict": "pass"
-  },
-  {
-   "case": "C26",
-   "el": "name",
-   "prop": "font-size",
-   "expected": "13.5px",
-   "built": "13.5px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C26",
-   "el": "name",
-   "prop": "weight",
-   "expected": "700",
-   "built": "700",
-   "verdict": "pass"
-  },
-  {
-   "case": "C26",
-   "el": "name",
-   "prop": "ls",
-   "expected": "-0.135px",
-   "built": "-0.135px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C26",
-   "el": "price",
-   "prop": "color",
-   "expected": "rgb(7, 59, 46)",
-   "built": "rgb(7, 59, 46)",
-   "verdict": "pass"
-  },
-  {
-   "case": "C26",
-   "el": "price",
-   "prop": "font",
-   "expected": "BG",
-   "built": "BG",
-   "verdict": "pass"
-  },
-  {
-   "case": "C26",
-   "el": "price",
-   "prop": "weight",
-   "expected": "800",
-   "built": "800",
    "verdict": "pass"
   },
   {
@@ -1591,102 +1452,6 @@
    "verdict": "pass"
   },
   {
-   "case": "C15",
-   "el": "btn",
-   "prop": "width",
-   "expected": "52px",
-   "built": "52px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C15",
-   "el": "btn",
-   "prop": "radius",
-   "expected": "99px",
-   "built": "99px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C15",
-   "el": "btn",
-   "prop": "border-width",
-   "expected": "1px",
-   "built": "1px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C15",
-   "el": "btn",
-   "prop": "bg",
-   "expected": "rgb(255, 255, 255)",
-   "built": "rgb(255, 255, 255)",
-   "verdict": "pass"
-  },
-  {
-   "case": "C15",
-   "el": "glyph",
-   "prop": "font-size",
-   "expected": "20px",
-   "built": "20px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C15",
-   "el": "glyph",
-   "prop": "font-weight",
-   "expected": "600",
-   "built": "600",
-   "verdict": "pass"
-  },
-  {
-   "case": "C15",
-   "el": "glyph",
-   "prop": "font-family",
-   "expected": "Arial",
-   "built": "Instrument Sans",
-   "verdict": "FROZEN(Δ1 stepper UA font leak — IS600 per §2, founder-ruled 2026-07-17)"
-  },
-  {
-   "case": "C15",
-   "el": "glyph",
-   "prop": "freeze-premise(UA Arial)",
-   "expected": "Arial",
-   "built": "Arial",
-   "verdict": "pass"
-  },
-  {
-   "case": "C15",
-   "el": "value",
-   "prop": "radius",
-   "expected": "16px",
-   "built": "16px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C15",
-   "el": "value",
-   "prop": "border-width",
-   "expected": "1px",
-   "built": "1px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C15",
-   "el": "value",
-   "prop": "font-size",
-   "expected": "19px",
-   "built": "19px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C15",
-   "el": "value",
-   "prop": "font-weight",
-   "expected": "800",
-   "built": "800",
-   "verdict": "pass"
-  },
-  {
    "case": "C16",
    "el": "input",
    "prop": "pad-v",
@@ -1767,46 +1532,6 @@
    "verdict": "pass"
   },
   {
-   "case": "C19",
-   "el": "totalLabel",
-   "prop": "font-size",
-   "expected": "15px",
-   "built": "15px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C19",
-   "el": "totalLabel",
-   "prop": "font-weight",
-   "expected": "700",
-   "built": "700",
-   "verdict": "pass"
-  },
-  {
-   "case": "C19",
-   "el": "line",
-   "prop": "font-size",
-   "expected": "14px",
-   "built": "14px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C19",
-   "el": "totalValL",
-   "prop": "font-size",
-   "expected": "20px",
-   "built": "20px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C19",
-   "el": "totalValL",
-   "prop": "color",
-   "expected": "rgb(7, 59, 46)",
-   "built": "rgb(7, 59, 46)",
-   "verdict": "pass"
-  },
-  {
    "case": "C21",
    "el": "todo",
    "prop": "radius",
@@ -1824,14 +1549,6 @@
   },
   {
    "case": "C21",
-   "el": "produitImg",
-   "prop": "height",
-   "expected": "108px",
-   "built": "108px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C21",
    "el": "heroFiche",
    "prop": "radius",
    "expected": "22px",
@@ -1844,22 +1561,6 @@
    "prop": "radius",
    "expected": "22px",
    "built": "22px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C21",
-   "el": "preview",
-   "prop": "size",
-   "expected": "56px",
-   "built": "56px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C21",
-   "el": "preview",
-   "prop": "radius",
-   "expected": "14px",
-   "built": "14px",
    "verdict": "pass"
   },
   {
@@ -2212,54 +1913,6 @@
    "prop": "font-size",
    "expected": "20px",
    "built": "20px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C32",
-   "el": "segDone",
-   "prop": "radius",
-   "expected": "99px",
-   "built": "99px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C32",
-   "el": "segDone",
-   "prop": "bg",
-   "expected": "rgb(11, 91, 71)",
-   "built": "rgb(11, 91, 71)",
-   "verdict": "pass"
-  },
-  {
-   "case": "C32",
-   "el": "seg",
-   "prop": "idle-bg",
-   "expected": "rgb(229, 220, 201)",
-   "built": "rgb(229, 220, 201)",
-   "verdict": "pass"
-  },
-  {
-   "case": "C33",
-   "el": "footer",
-   "prop": "pad-top",
-   "expected": "14px",
-   "built": "14px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C33",
-   "el": "footer",
-   "prop": "pad-h",
-   "expected": "20px",
-   "built": "20px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C33",
-   "el": "footer",
-   "prop": "pad-bottom",
-   "expected": "40px",
-   "built": "40px",
    "verdict": "pass"
   },
   {
@@ -2759,46 +2412,6 @@
    "verdict": "pass"
   },
   {
-   "case": "C43",
-   "el": "counter",
-   "prop": "font-size",
-   "expected": "16px",
-   "built": "16px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C43",
-   "el": "counter",
-   "prop": "color",
-   "expected": "rgb(111, 99, 85)",
-   "built": "rgb(111, 99, 85)",
-   "verdict": "pass"
-  },
-  {
-   "case": "C43",
-   "el": "titleStep",
-   "prop": "font-size",
-   "expected": "26px",
-   "built": "26px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C43",
-   "el": "titleStep",
-   "prop": "font-weight",
-   "expected": "800",
-   "built": "800",
-   "verdict": "pass"
-  },
-  {
-   "case": "C43",
-   "el": "titleStep",
-   "prop": "letter-spacing",
-   "expected": "-0.52px",
-   "built": "-0.52px",
-   "verdict": "pass"
-  },
-  {
    "case": "C45",
    "el": "time",
    "prop": "font-size",
@@ -2895,86 +2508,6 @@
    "verdict": "pass"
   },
   {
-   "case": "C47",
-   "el": "name",
-   "prop": "font-size",
-   "expected": "16px",
-   "built": "16px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C47",
-   "el": "line",
-   "prop": "font-size",
-   "expected": "14px",
-   "built": "14px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C47",
-   "el": "net",
-   "prop": "font-size",
-   "expected": "16px",
-   "built": "16px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C47",
-   "el": "net",
-   "prop": "color",
-   "expected": "rgb(7, 59, 46)",
-   "built": "rgb(7, 59, 46)",
-   "verdict": "pass"
-  },
-  {
-   "case": "C48",
-   "el": "overline",
-   "prop": "font-size",
-   "expected": "10.5px",
-   "built": "10.5px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C48",
-   "el": "overline",
-   "prop": "letter-spacing",
-   "expected": "1.05px",
-   "built": "1.05px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C48",
-   "el": "overline",
-   "prop": "transform",
-   "expected": "uppercase",
-   "built": "uppercase",
-   "verdict": "pass"
-  },
-  {
-   "case": "C48",
-   "el": "commission",
-   "prop": "font-size",
-   "expected": "12.5px",
-   "built": "12.5px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C48",
-   "el": "commission",
-   "prop": "font-weight",
-   "expected": "700",
-   "built": "700",
-   "verdict": "pass"
-  },
-  {
-   "case": "C48",
-   "el": "commission",
-   "prop": "color",
-   "expected": "rgb(7, 59, 46)",
-   "built": "rgb(7, 59, 46)",
-   "verdict": "pass"
-  },
-  {
    "case": "S01",
    "el": "container",
    "prop": "pad-top",
@@ -3068,14 +2601,6 @@
    "prop": "font-size «Produits»",
    "expected": "28px",
    "built": "28px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S03",
-   "el": "screens1",
-   "prop": "composition-string «Produits»",
-   "expected": "present",
-   "built": "present",
    "verdict": "pass"
   },
   {
@@ -3588,238 +3113,6 @@
    "prop": "font-size «Ajuster le stock»",
    "expected": "20px",
    "built": "20px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S20",
-   "el": "container",
-   "prop": "pad-top",
-   "expected": "18px",
-   "built": "18px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S20",
-   "el": "container",
-   "prop": "pad-side",
-   "expected": "20px",
-   "built": "20px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S20",
-   "el": "container",
-   "prop": "pad-bottom",
-   "expected": "120px",
-   "built": "120px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S20",
-   "el": "title",
-   "prop": "font-size «Catégorie»",
-   "expected": "26px",
-   "built": "26px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S20",
-   "el": "screens2",
-   "prop": "composition-string «Catégorie»",
-   "expected": "present",
-   "built": "present",
-   "verdict": "pass"
-  },
-  {
-   "case": "S21",
-   "el": "container",
-   "prop": "pad-top",
-   "expected": "18px",
-   "built": "18px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S21",
-   "el": "container",
-   "prop": "pad-side",
-   "expected": "20px",
-   "built": "20px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S21",
-   "el": "container",
-   "prop": "pad-bottom",
-   "expected": "120px",
-   "built": "120px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S21",
-   "el": "title",
-   "prop": "font-size «Détails & stock»",
-   "expected": "26px",
-   "built": "26px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S21",
-   "el": "screens2",
-   "prop": "composition-string «Détails & stock»",
-   "expected": "present",
-   "built": "present",
-   "verdict": "pass"
-  },
-  {
-   "case": "S22",
-   "el": "container",
-   "prop": "pad-top",
-   "expected": "18px",
-   "built": "18px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S22",
-   "el": "container",
-   "prop": "pad-side",
-   "expected": "20px",
-   "built": "20px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S22",
-   "el": "container",
-   "prop": "pad-bottom",
-   "expected": "120px",
-   "built": "120px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S22",
-   "el": "title",
-   "prop": "font-size «Prix & commission»",
-   "expected": "26px",
-   "built": "26px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S22",
-   "el": "screens2",
-   "prop": "composition-string «Prix & commission»",
-   "expected": "present",
-   "built": "present",
-   "verdict": "pass"
-  },
-  {
-   "case": "S23",
-   "el": "container",
-   "prop": "pad-top",
-   "expected": "18px",
-   "built": "18px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S23",
-   "el": "container",
-   "prop": "pad-side",
-   "expected": "20px",
-   "built": "20px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S23",
-   "el": "container",
-   "prop": "pad-bottom",
-   "expected": "120px",
-   "built": "120px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S23",
-   "el": "title",
-   "prop": "font-size «Photos — Studio»",
-   "expected": "26px",
-   "built": "26px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S23",
-   "el": "screens2",
-   "prop": "composition-string «Photos — Studio»",
-   "expected": "present",
-   "built": "present",
-   "verdict": "pass"
-  },
-  {
-   "case": "S24",
-   "el": "container",
-   "prop": "pad-top",
-   "expected": "18px",
-   "built": "18px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S24",
-   "el": "container",
-   "prop": "pad-side",
-   "expected": "20px",
-   "built": "20px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S24",
-   "el": "container",
-   "prop": "pad-bottom",
-   "expected": "120px",
-   "built": "120px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S24",
-   "el": "title",
-   "prop": "font-size «Photos — Studio»",
-   "expected": "26px",
-   "built": "26px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S25",
-   "el": "container",
-   "prop": "pad-top",
-   "expected": "18px",
-   "built": "18px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S25",
-   "el": "container",
-   "prop": "pad-side",
-   "expected": "20px",
-   "built": "20px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S25",
-   "el": "container",
-   "prop": "pad-bottom",
-   "expected": "120px",
-   "built": "120px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S25",
-   "el": "title",
-   "prop": "font-size «Vérifiez, puis publiez»",
-   "expected": "26px",
-   "built": "26px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S25",
-   "el": "screens2",
-   "prop": "composition-string «Vérifiez, puis publiez»",
-   "expected": "present",
-   "built": "present",
    "verdict": "pass"
   },
   {
