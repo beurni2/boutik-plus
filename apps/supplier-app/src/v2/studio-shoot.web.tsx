@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, Text, View, type HostInstance } from 'react-native';
-import { P } from '../ui/v2/palette';
-import { GEO, SHADOW } from '../ui/v2/tokens';
-import { C21, role } from '../ui/v2/styles';
+import { Pressable, ScrollView, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
+import { LAYOUT, R, RAD, SP, TY, ty } from '../ui/r2/tokens';
+import { Btn, Meta, Notice, SectionTitle } from '../ui/r2/kit';
 import { t } from '../i18n';
-import { Banner, BtnSoft, C07BtnPrimary, HeaderStacked } from './components';
+import { EnteteRetour } from './formulaire-r2';
 import { decodeRefusalSentence, noPhotoSentenceKey } from '../studio/pick';
 import type { StudioShootProps } from './studio-shoot';
 
@@ -65,7 +64,10 @@ declare const URL: { createObjectURL(file: DomFile): string };
 
 export function StudioShoot({ banner, subtitle, onPick, onDropAssets, onBack, children, assezDePhotos }: StudioShootProps) {
   const paneRef = useRef<HostInstance | null>(null);
-  const [hover, setHover] = useState(false);
+  // `actif`: a file is held over the pane — it answers before the drop.
+  const [actif, setActif] = useState(false);
+  const { width } = useWindowDimensions();
+  const marge = width >= LAYOUT.breakpointDesktop ? SP.x8 : SP.x4;
 
   // The hint invites a DRAG, so it shows only where the pointer can hover.
   const pointerHovers =
@@ -80,12 +82,12 @@ export function StudioShoot({ banner, subtitle, onPick, onDropAssets, onBack, ch
     if (node === null || typeof node.addEventListener !== 'function') return;
     const over = (e: DomDragEvent) => {
       e.preventDefault(); // this is what makes the pane a drop target
-      setHover(true);
+      setActif(true);
     };
-    const leave = () => setHover(false);
+    const leave = () => setActif(false);
     const drop = (e: DomDragEvent) => {
       e.preventDefault(); // without this the browser navigates to the image
-      setHover(false);
+      setActif(false);
       const files = e.dataTransfer?.files;
       if (files === undefined || files === null) return; // a text/link drag — nothing to take
       const assets = [];
@@ -106,68 +108,62 @@ export function StudioShoot({ banner, subtitle, onPick, onDropAssets, onBack, ch
   }, [onDropAssets]);
 
   return (
-    <View style={{ flex: 1 }}>
-      <View style={{ paddingTop: GEO.screenPad.top, paddingHorizontal: GEO.screenPad.side }}>
-        <HeaderStacked title={t('studio.titre')} onBack={onBack} />
-        <Text style={role({ f: 'IS', w: 400, s: 12 }, P.sub)}>{t('studio.honnete_ia')}</Text>
-        <Text style={[role({ f: 'BG', w: 700, s: 20 }, P.ink), { marginTop: 14 }]}>{t('studio.vos_photos')}</Text>
-        {subtitle !== '' && (
-          <Text style={[role({ f: 'IS', w: 500, s: 13 }, P.sub), { marginTop: 4 }]}>{subtitle}</Text>
-        )}
-      </View>
+    <View style={{ flex: 1, backgroundColor: R.canvas }}>
+      <EnteteRetour titre={t('studio.titre')} sous={t('studio.honnete_ia')} onRetour={onBack} />
+      {/* The page scrolls: on a small phone the pane keeps its least height
+          and « Continuer avec ces photos » stays reachable below it. With
+          room to spare, the pane takes what is left, as before. */}
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, padding: marge, gap: SP.x3 }}>
+        <View style={{ gap: SP.x1 }}>
+          <SectionTitle>{t('studio.vos_photos')}</SectionTitle>
+          {subtitle !== '' && <Meta>{subtitle}</Meta>}
+        </View>
 
-      {/* the pane: same region the review pane and the native viewfinder use.
-          Pressing it does exactly what the primary button does — one ACTION,
-          two targets. The dashed frame is VISIBLE on the surface (the W2 note:
-          the guide-style inset was white-on-white); on hover-with-a-file it
-          answers in supply green. */}
-      <View style={{ flex: 1, marginTop: 13 }}>
+        {/* the pane: the room left over, as on the phone's viewfinder.
+            Pressing it does exactly what the button does — one ACTION, two
+            targets. The dashed frame shows on the white surface; with a file
+            held over it, it answers in the brand green. */}
         <Pressable
           ref={paneRef}
           onPress={onPick}
           accessibilityRole="button"
+          // On a touch screen the pane shows no words: the name is the act it shares with the button.
+          accessibilityLabel={pointerHovers ? t('studio.glisser_ici') : t('studio.depuis_telephone')}
           style={{
             flex: 1,
-            borderRadius: C21.viseur.r,
+            minHeight: LAYOUT.minTarget * 3,
+            borderRadius: RAD.card,
             overflow: 'hidden',
-            boxShadow: SHADOW.heroStudio,
-            backgroundColor: hover ? P.greenSoft : P.surface,
+            backgroundColor: actif ? R.brandSoft : R.surface,
             borderWidth: 1.5,
-            borderStyle: hover ? 'solid' : 'dashed',
-            borderColor: hover ? P.green : P.borderCtl,
+            borderStyle: actif ? 'solid' : 'dashed',
+            borderColor: actif ? R.brand : R.controlBorder,
             alignItems: 'center',
             justifyContent: 'center',
+            padding: SP.x4,
           }}
         >
           {pointerHovers && (
-            <Text style={role({ f: 'IS', w: 500, s: 13 }, hover ? P.green : P.sub)}>
+            <Text style={ty(TY.denseStrong, actif ? R.brand : R.muted)}>
               {t('studio.glisser_ici')}
             </Text>
           )}
         </Pressable>
-      </View>
 
-      <View style={{ paddingHorizontal: GEO.screenPad.side, paddingBottom: GEO.screenPad.top }}>
         {banner !== null && (
-          <Banner tone={banner.kind === 'decode' ? 'warn' : 'info'} style={{ marginTop: 12 }}>
+          <Notice tone={banner.kind === 'decode' ? 'warning' : 'info'}>
             {banner.kind === 'decode'
               ? decodeRefusalSentence(banner.refusal)
               : t(banner.kind === 'limite' ? 'studio.limite' : noPhotoSentenceKey())}
-          </Banner>
+          </Notice>
         )}
         {/* F-51: one primary action per screen — once « Continuer avec ces
-            photos » appears below, picking more steps back to a soft button. */}
-        <View style={{ marginTop: 12 }}>
-          {assezDePhotos ? (
-            <BtnSoft label={t('studio.depuis_telephone')} onPress={onPick} />
-          ) : (
-            <C07BtnPrimary label={t('studio.depuis_telephone')} onPress={onPick} />
-          )}
-        </View>
+            photos » appears below, picking more steps back. */}
+        <Btn kind={assezDePhotos ? 'secondary' : 'primary'} label={t('studio.depuis_telephone')} onPress={onPick} />
         {/* the COLLECTION — thumbnails, remove, and « Continuer » — rendered by
             studio-real (platform-free); this screen only gives it the floor. */}
         {children}
-      </View>
+      </ScrollView>
     </View>
   );
 }

@@ -56,7 +56,6 @@ import {
   type SuiviRead,
 } from './view';
 import { effacerPhotosAppareilDabord, garderPhotosRestantes, photosRestantes as photosRestantesTenues, reessayerPhotosRestantes } from '../supply/media';
-import { LigneAlertesOuvertes } from '../alertes/ligne';
 import { mintCommandId } from '../offline/commandId';
 
 /** Founder choice 17 — heavy sections load after the console opens, never in its first load. */
@@ -172,13 +171,11 @@ const PAGE_REV_DEPART: PageRevendeuses = { onglet: 'comptes', compte: null };
 /** BOUTIK-R2 phase 4c — no service read yet, on any key. */
 const LECTURES_VIDES: Lectures = {};
 
-export function SOperations({ zone, opsKey, onKeySaved, onKeyCleared, onIncidents, onVoirCommande }: {
+export function SOperations({ zone, opsKey, onKeySaved, onKeyCleared, onVoirCommande }: {
   zone: ZoneConsole;
   opsKey: string | null;
   onKeySaved: (key: string) => void;
   onKeyCleared: () => void;
-  /** The way to « Incidents » from the open-alerts line of every other room. */
-  onIncidents: () => void;
   /** « Voir la commande » on an order Shop+ flags: its page in Commandes. */
   onVoirCommande: (orderId: string) => void;
 }) {
@@ -189,7 +186,6 @@ export function SOperations({ zone, opsKey, onKeySaved, onKeyCleared, onIncident
       zone={zone}
       service={service}
       opsKey={opsKey}
-      onIncidents={onIncidents}
       onVoirCommande={onVoirCommande}
       onBadKeyReset={() => {
         clearStoredOpsKey();
@@ -256,12 +252,11 @@ function PageBureau({ titre, outil, children }: { titre: string; outil?: ReactNo
 
 /* ─────────────────────────────── the board ───────────────────────────────── */
 
-function SBoard({ zone, service, opsKey, onBadKeyReset, onIncidents, onVoirCommande }: {
+function SBoard({ zone, service, opsKey, onBadKeyReset, onVoirCommande }: {
   zone: ZoneConsole;
   service: OperationsServicePort | null;
   opsKey: string;
   onBadKeyReset: () => void;
-  onIncidents: () => void;
   onVoirCommande: (orderId: string) => void;
 }) {
   const [read, setRead] = useState<OperationsRead>(() =>
@@ -594,9 +589,8 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onIncidents, onVoirComma
         <Meta>{t('console.auto')}</Meta>
 
         {/* BOUTIK-R2 phase 5b — Séra's open alerts and « Colis perdu en route »
-            live in « Incidents »; every other room keeps one line while an
-            alert is open (his 2026-11-27/28 rulings: none is missed). */}
-        {zone !== 'incidents' && <LigneAlertesOuvertes onVoir={onIncidents} />}
+            live in « Incidents ». The line that counts them is the console
+            frame's since the last phase (above every page, src/v2/AppV2.tsx). */}
         {zone === 'incidents' && (
           <SectionPlusTard
             charger={sectionIncidents}

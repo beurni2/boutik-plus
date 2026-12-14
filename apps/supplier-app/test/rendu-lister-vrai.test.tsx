@@ -14,7 +14,7 @@ import { S26StudioReal, type CaptureSet } from '../src/v2/studio-real';
 import { SOffreFiche } from '../src/v2/screens1';
 import { FicheVideo } from '../src/v2/fiche-video';
 import { StudioShoot as StudioShootWeb } from '../src/v2/studio-shoot.web';
-import { BtnSoft, C07BtnPrimary } from '../src/v2/components';
+import { Btn } from '../src/ui/r2/kit';
 import { ETAPE, initialState, reduce, type A, type S } from '../src/v2/machine';
 import { bytesToBase64 } from '../src/studio/normalization';
 import { t } from '../src/i18n';
@@ -715,22 +715,25 @@ describe('STUDIO (web) — one primary action once enough photos are in (F-51)',
         onFailed={() => {}}
         onBack={() => {}}
       >
-        {assez ? <C07BtnPrimary label={t('studio.continuer')} onPress={() => {}} /> : null}
+        {assez ? <Btn label={t('studio.continuer')} onPress={() => {}} /> : null}
       </StudioShootWeb>,
     );
-  const libelles = (screen: Screen, type: unknown): string[] =>
-    screen.tree.root.findAllByType(type as never).map((n) => String(n.props['label']));
+  /** The labels of the kit's buttons of one kind (a button with no kind is primary). */
+  const libelles = (screen: Screen, kind: 'primary' | 'secondary'): string[] =>
+    screen.tree.root.findAllByType(Btn as never)
+      .filter((n) => (n.props['kind'] ?? 'primary') === kind)
+      .map((n) => String(n.props['label']));
 
   it('before three photos, « Choisir des photos » IS the primary action', async () => {
     const screen = await monter(false);
-    expect(libelles(screen, C07BtnPrimary)).toEqual([t('studio.depuis_telephone')]);
+    expect(libelles(screen, 'primary')).toEqual([t('studio.depuis_telephone')]);
     screen.unmount();
   });
 
   it('with enough photos, « Choisir des photos » steps back and « Continuer avec ces photos » is the only primary', async () => {
     const screen = await monter(true);
-    expect(libelles(screen, C07BtnPrimary)).toEqual([t('studio.continuer')]);
-    expect(libelles(screen, BtnSoft)).toContain(t('studio.depuis_telephone'));
+    expect(libelles(screen, 'primary')).toEqual([t('studio.continuer')]);
+    expect(libelles(screen, 'secondary')).toContain(t('studio.depuis_telephone'));
     expect(screen.canPress(t('studio.depuis_telephone')), 'the demoted control still works').toBe(true);
     screen.unmount();
   });

@@ -113,7 +113,7 @@ const etatDepart = (): Etat => ({ accepte: { ops: OPS, c: CLE_C, sera: SERA, reg
 
 let cleOpsOubliee = 0;
 const ecran = (zone: ZoneConsole = 'parametres') => (
-  <SOperations zone={zone} opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => { cleOpsOubliee += 1; }} onIncidents={() => {}} onVoirCommande={() => {}} />
+  <SOperations zone={zone} opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => { cleOpsOubliee += 1; }} onVoirCommande={() => {}} />
 );
 
 async function bureau(): Promise<Screen> {

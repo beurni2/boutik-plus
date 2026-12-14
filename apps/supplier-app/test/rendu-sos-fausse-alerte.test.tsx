@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act } from 'react-test-renderer';
 import { mountEcran, storage, wire, wiredEnv, type Route, type Screen } from './rendu';
 import { AppV2 } from '../src/v2/AppV2';
+import { livreLogistique } from './alertes-porte-double';
 
 /**
  * ═══ RENDU-RÉEL — « Fausse alerte » on an SOS from a phone where nobody was
@@ -116,7 +117,8 @@ function brancher(lignes: Record<string, unknown>[], routes: readonly Route[] = 
     lignes[i] = incident;
     return { status: 200, json: { ok: true, duplicate, event: 'evt-fausse-alerte', incident, ackSeconds: ackSeconds(incident) } };
   };
-  const w = wire([sos, ...routes]);
+  // Phase 5c: the open-alerts line above every page reads Séra's alert book; here it holds none, so the line stays silent.
+  const w = wire([sos, livreLogistique(SERA_BASE, OPS, []).route, ...routes]);
   const viaWire = (globalThis as { fetch: (i: string, init?: RequestInit) => Promise<Response> }).fetch;
   const sera = new URL(SERA_BASE).origin;
   (globalThis as { fetch: unknown }).fetch = async (input: string, init?: RequestInit): Promise<Response> => {

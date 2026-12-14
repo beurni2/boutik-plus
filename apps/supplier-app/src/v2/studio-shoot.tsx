@@ -1,11 +1,10 @@
 import { useEffect, useRef, type MutableRefObject } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { P, TILE_GRADIENT } from '../ui/v2/palette';
-import { GEO, SHADOW } from '../ui/v2/tokens';
-import { C21, role, SCROLL } from '../ui/v2/styles';
+import { LAYOUT, R, RAD, SP } from '../ui/r2/tokens';
+import { Btn, Meta, Notice, SectionTitle } from '../ui/r2/kit';
 import { t } from '../i18n';
-import { Banner, BtnGhost, C07BtnPrimary, HeaderStacked, IconTile, MetersList } from './components';
+import { EnteteRetour } from './formulaire-r2';
 import { captureShot } from '../studio/capture';
 import { decodeRefusalSentence, noPhotoSentenceKey, type PickedAsset, type ShootBanner, type StudioShot } from '../studio/pick';
 import type { ReactNode } from 'react';
@@ -74,6 +73,8 @@ let cameraGrantedOnce = false;
 export function StudioShoot({ banner, subtitle, busy, onPick, onShot, onFailed, onBack, children }: StudioShootProps) {
   const [permission, requestPermission] = useCameraPermissions();
   const camera = useRef<CameraView | null>(null);
+  const { width } = useWindowDimensions();
+  const marge = width >= LAYOUT.breakpointDesktop ? SP.x8 : SP.x4;
 
   useEffect(() => {
     if (permission?.granted) cameraGrantedOnce = true;
@@ -102,73 +103,48 @@ export function StudioShoot({ banner, subtitle, busy, onPick, onShot, onFailed, 
     // settings — a button that silently no-ops forever is the dead-input family.
     const blocked = permission !== null && !permission.canAskAgain && permission.status === 'denied';
     return (
-      <View style={{ flex: 1 }}>
-        <View style={{ paddingTop: GEO.screenPad.top, paddingHorizontal: GEO.screenPad.side }}>
-          <HeaderStacked title={t('studio.titre')} onBack={onBack} />
-        </View>
-        <ScrollView contentContainerStyle={SCROLL.stacked} showsVerticalScrollIndicator={false}>
-          <Banner tone={blocked ? 'warn' : 'info'}>{t(blocked ? 'studio.permission_bloquee' : 'studio.permission')}</Banner>
+      <View style={{ flex: 1, backgroundColor: R.canvas }}>
+        <EnteteRetour titre={t('studio.titre')} onRetour={onBack} />
+        <View style={{ padding: marge, gap: SP.x3 }}>
+          <Notice tone={blocked ? 'warning' : 'info'}>{t(blocked ? 'studio.permission_bloquee' : 'studio.permission')}</Notice>
           {!blocked && (
-            <View style={{ marginTop: 16 }}>
-              <C07BtnPrimary label={t('studio.autoriser')} icon="camera" onPress={() => { void requestPermission(); }} />
-            </View>
+            <Btn label={t('studio.autoriser')} icon="camera" onPress={() => { void requestPermission(); }} />
           )}
-        </ScrollView>
+        </View>
       </View>
     );
   }
 
   return (
-    <View style={{ flex: 1 }}>
-      <View style={{ paddingTop: GEO.screenPad.top, paddingHorizontal: GEO.screenPad.side }}>
-        <HeaderStacked title={t('studio.titre')} onBack={onBack} />
-        <Text style={role({ f: 'IS', w: 400, s: 12 }, P.sub)}>{t('studio.honnete_ia')}</Text>
-        <Text style={[role({ f: 'BG', w: 700, s: 20 }, P.ink), { marginTop: 14 }]}>{t('studio.vos_photos')}</Text>
-        {subtitle !== '' && (
-          <Text style={[role({ f: 'IS', w: 500, s: 13 }, P.sub), { marginTop: 4 }]}>{subtitle}</Text>
-        )}
-      </View>
+    <View style={{ flex: 1, backgroundColor: R.canvas }}>
+      <EnteteRetour titre={t('studio.titre')} sous={t('studio.honnete_ia')} onRetour={onBack} />
+      <View style={{ flex: 1, padding: marge, gap: SP.x3 }}>
+        <View style={{ gap: SP.x1 }}>
+          <SectionTitle>{t('studio.vos_photos')}</SectionTitle>
+          {subtitle !== '' && <Meta>{subtitle}</Meta>}
+        </View>
 
-      {/* The viewfinder takes the room that is left — the SAME flex:1 region the
-          review pane uses, so the two screens share one skeleton and the frame
-          does not jump when he keeps a photograph. */}
-      <View style={{ flex: 1, marginTop: 13 }}>
-        <View style={{ flex: 1, borderRadius: C21.viseur.r, overflow: 'hidden', boxShadow: SHADOW.heroStudio }}>
+        {/* The viewfinder takes the room that is left, so the button and the
+            photographs below it never move as he shoots. */}
+        <View style={{ flex: 1, borderRadius: RAD.card, overflow: 'hidden' }}>
           <CameraView ref={camera} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
         </View>
-      </View>
 
-      <View style={{ paddingHorizontal: GEO.screenPad.side, paddingBottom: GEO.screenPad.top }}>
         {banner !== null && (
-          <Banner tone={banner.kind === 'decode' ? 'warn' : 'info'} style={{ marginTop: 12 }}>
+          <Notice tone={banner.kind === 'decode' ? 'warning' : 'info'}>
             {banner.kind === 'decode'
               ? decodeRefusalSentence(banner.refusal)
               : t(banner.kind === 'limite' ? 'studio.limite' : noPhotoSentenceKey())}
-          </Banner>
+          </Notice>
         )}
-        <View style={{ marginTop: 12 }}>
-          <C07BtnPrimary label={t('studio.capture')} icon="camera" onPress={() => { void takePhoto(); }} />
-        </View>
+        <Btn label={t('studio.capture')} icon="camera" onPress={() => { void takePhoto(); }} />
         {/* The gallery secondary is unconditional since STUDIO-BATCH-1: roles
             are assigned at the verify step, so the old camera-only-proof
             refusal has no intake hook — each shot records its `source`, the
             data a revived native app would need to re-enforce it (⏳ flagged
             in JOURNAL.md). */}
-        <BtnGhost
-          label={t('studio.depuis_telephone')}
-          onPress={onPick}
-          style={{ marginTop: 10 }}
-        />
+        <Btn kind="secondary" label={t('studio.depuis_telephone')} onPress={onPick} />
         {children}
-      </View>
-
-      {/* the demo's simulate-low toggle and fake meters left with the demo
-          Studio (LISTER-VRAI-1); light is judged from the REAL metrics frame.
-          F-50: its invisible do-nothing button went too — a phone's screen
-          reader could still land on it, and it had no name. */}
-      <View style={{ height: 0, opacity: 0 }} pointerEvents="none">
-        <IconTile bg={TILE_GRADIENT.p1} glyph="" size={0} radius={0} glyphSize={0} />
-        <MetersList rows={[]} />
       </View>
     </View>
   );

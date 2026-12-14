@@ -98,7 +98,7 @@ function perdreReponses(n: { restant: number }): void {
 
 /** Phase 4a — admitting a supplier is its own page: « Ajouter un fournisseur » first. */
 const monter = async () => {
-  const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
+  const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onVoirCommande={() => {}} />);
   await pageAjout(screen);
   return screen;
 };

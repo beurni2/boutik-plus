@@ -68,16 +68,14 @@ describe('§5 doctrine — every tap target reaches 44 px on the SHIPPED web roo
    * (the only way to pick hero, proof or detail) and « Retirer » in the Studio.
    * Each is the same F18 box: 44 px to the thumb, the painted design untouched.
    */
-  it('BackBtn: a 44 px touch box around the painted 40 px circle, laid out as 40', () => {
-    const src = lire('src/v2/components.tsx');
-    const back = bloc(src, 'export const BackBtn', '// ── input');
-    expect(back, 'BackBtn no longer presses through the 44 px box').toContain('s.backHit');
-    expect(back, 'the painted circle must stay the C11 token, inside the box').toContain('<View style={s.backBtn}>');
-    const hit = bloc(src, 'backHit:', '},', 20);
-    expect(hit).toContain('minWidth: 44');
-    expect(hit).toContain('minHeight: 44');
-    expect(hit, 'without the −2 margin the header grows by 4 px').toContain('margin: -2');
-    expect(bloc(lire('src/ui/v2/styles.ts'), 'export const C11', 'export const C14'), 'the painted circle moved off 40').toContain('width: 40, height: 40');
+  // BOUTIK-R2's last phase: the old round back (C11) left with its last user,
+  // the Studio's old header. Every page one step down — the Studio included —
+  // shares the R2 « Retour », a full-height target.
+  it('« Retour » on a page one step down is a 48 px target (the old round back left)', () => {
+    const retour = bloc(lire('src/v2/formulaire-r2.tsx'), "accessibilityLabel={t('nav.retour')}", '>');
+    expect(retour).toContain('minHeight: LAYOUT.minTarget');
+    expect(LAYOUT.minTarget).toBeGreaterThanOrEqual(44);
+    expect(lire('src/v2/components.tsx').includes('export const BackBtn'), 'the old round back left the console').toBe(false);
   });
 
   it('the photo role chip and the Studio\'s « Retirer » are 44 px boxes', () => {
@@ -87,8 +85,11 @@ describe('§5 doctrine — every tap target reaches 44 px on the SHIPPED web roo
     expect(chip).toContain('minHeight: LAYOUT.minTarget');
     expect(chip).toContain("justifyContent: 'center'");
     expect(LAYOUT.minTarget).toBeGreaterThanOrEqual(44);
-    const retirer = bloc(lire('src/v2/studio-real.tsx'), 'setShots((cur) => cur.filter', '</Pressable>');
-    expect(retirer).toContain('minHeight: 44');
+    // « Retirer » is the R2 kit's button since BOUTIK-R2's last phase: its box
+    // is the kit's 48 px minimum.
+    const retirer = bloc(lire('src/v2/studio-real.tsx'), '<Btn\n                kind="quiet"\n                label={t(\'studio.retirer\')}', '/>');
+    expect(retirer).toContain('setShots((cur) => cur.filter');
+    expect(bloc(lire('src/ui/r2/kit.tsx'), 'export function Btn', '})}')).toContain('minHeight: LAYOUT.minTarget');
   });
 
   /** hitSlop is a no-op on the page he uses — no live screen may lean on it. */

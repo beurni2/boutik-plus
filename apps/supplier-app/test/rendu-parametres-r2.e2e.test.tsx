@@ -141,7 +141,7 @@ async function attendre(screen: Screen, fait: () => boolean, quoi: string): Prom
 const lignes = (screen: Screen, motif: RegExp) => screen.texts().filter((x) => motif.test(x));
 
 async function bureau(opsKey = OPS): Promise<Screen> {
-  const screen = await mountEcran(<SOperations zone="parametres" opsKey={opsKey} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
+  const screen = await mountEcran(<SOperations zone="parametres" opsKey={opsKey} onKeySaved={() => {}} onKeyCleared={() => {}} onVoirCommande={() => {}} />);
   await bureauParametres(screen);
   return screen;
 }
@@ -239,7 +239,7 @@ describe.skipIf(SHOP.raisonSaut !== null)(SHOP.titre('Paramètres on the REAL Sh
     const autre = await bureau();
     await autre.press(VERIFIER, 1);
     await attendre(autre, () => autre.shows("Cette clé n'est pas la bonne. Vérifiez ce que vous avez tapé."), 'Shop+\'s no');
-    await autre.rerender(<SOperations zone="revendeuses" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
+    await autre.rerender(<SOperations zone="revendeuses" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onVoirCommande={() => {}} />);
     await attendre(autre, () => autre.canPress('Ressaisir la clé'), 'the same word on Revendeuses');
     autre.unmount();
   });
@@ -289,7 +289,7 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('Paramètres on the REAL S�
     const store = storage({ [SLOTS.ops]: OPS });
     const autre = await bureau();
     store.set(SLOTS.sera, 'une-autre-cle-sera');
-    await autre.rerender(<SOperations zone="parametres" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
+    await autre.rerender(<SOperations zone="parametres" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onVoirCommande={() => {}} />);
     await autre.settle();
     await autre.press(VERIFIER, 1);
     await attendre(autre, () => lignes(autre, REFUSEE).length === 1, 'Séra\'s no');

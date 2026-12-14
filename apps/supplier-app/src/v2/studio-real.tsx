@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react';
-import { Image, Pressable, ScrollView, Text, View } from 'react-native';
-import { P } from '../ui/v2/palette';
-import { role, SCROLL } from '../ui/v2/styles';
-import { GEO } from '../ui/v2/tokens';
+import { Image, Pressable, View } from 'react-native';
+import { R, RAD, SP } from '../ui/r2/tokens';
+import { Btn, Meta, Notice } from '../ui/r2/kit';
 import { t } from '../i18n';
-import { Banner, C07BtnPrimary, HeaderStacked, PhotoViewer } from './components';
+import { PhotoViewer } from './components';
+import { PageRetour } from './formulaire-r2';
 import {
   pickShots,
   shotsFromAssets,
@@ -136,19 +136,14 @@ export function S26StudioReal({ d, onApproved }: { d: (a: A) => void; onApproved
 
   if (phase.kind === 'failed') {
     return (
-      <ScrollView contentContainerStyle={SCROLL.stacked} showsVerticalScrollIndicator={false}>
-        <HeaderStacked title={t('studio.titre')} onBack={() => d({ t: 'BACK' })} />
-        <View style={{ marginTop: 16 }}>
-          <Banner tone="warn">{`${t('studio.echec')}\n${phase.reason}`}</Banner>
-        </View>
-        <View style={{ marginTop: 12 }}>
-          <C07BtnPrimary
-            label={t('publier.reessayer')}
-            icon="retry"
-            onPress={() => { setShots([]); setPhase({ kind: 'collecting', banner: null }); }}
-          />
-        </View>
-      </ScrollView>
+      <PageRetour titre={t('studio.titre')} onRetour={() => d({ t: 'BACK' })}>
+        <Notice tone="warning">{`${t('studio.echec')}\n${phase.reason}`}</Notice>
+        <Btn
+          label={t('publier.reessayer')}
+          icon="retry"
+          onPress={() => { setShots([]); setPhase({ kind: 'collecting', banner: null }); }}
+        />
+      </PageRetour>
     );
   }
 
@@ -169,7 +164,7 @@ export function S26StudioReal({ d, onApproved }: { d: (a: A) => void; onApproved
       onBack={() => d({ t: 'BACK' })}
     >
       {shots.length > 0 && (
-        <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+        <View style={{ flexDirection: 'row', gap: SP.x2 }}>
           {shots.map((s, i) => (
             <View key={`${i}-${s.derivative.uri.slice(-24)}`} style={{ flex: 1, maxWidth: 96 }}>
               <Pressable
@@ -180,29 +175,21 @@ export function S26StudioReal({ d, onApproved }: { d: (a: A) => void; onApproved
                 {/* the thumbnail IS the shipped derivative — what he checks is what uploads */}
                 <PhotoThumb uri={s.derivative.uri} />
               </Pressable>
-              {/* F-50: a 44 px box, not hitSlop (which the web page ignores) */}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${t('studio.retirer')} — ${t('studio.photo_n').replace('{n}', String(i + 1))}`}
+              {/* F-50: a full-height target, not hitSlop (which the web page ignores) */}
+              <Btn
+                kind="quiet"
+                label={t('studio.retirer')}
+                a11y={`${t('studio.retirer')} — ${t('studio.photo_n').replace('{n}', String(i + 1))}`}
                 onPress={() => setShots((cur) => cur.filter((_, j) => j !== i))}
-                style={{ minHeight: 44, justifyContent: 'center' }}
-              >
-                <Text style={[role({ f: 'IS', w: 500, s: 11.5 }, P.sub), { textAlign: 'center' }]}>
-                  {t('studio.retirer')}
-                </Text>
-              </Pressable>
+              />
             </View>
           ))}
         </View>
       )}
       {shots.length >= PHOTOS_MIN ? (
-        <View style={{ marginTop: 14 }}>
-          <C07BtnPrimary label={t('studio.continuer')} onPress={approve} />
-        </View>
+        <Btn label={t('studio.continuer')} onPress={approve} />
       ) : (
-        <Text style={[role({ f: 'IS', w: 400, s: 12.5, lh: 1.5 }, P.sub), { marginTop: 12 }]}>
-          {t('studio.minimum').replace('{min}', String(PHOTOS_MIN))}
-        </Text>
+        <Meta>{t('studio.minimum').replace('{min}', String(PHOTOS_MIN))}</Meta>
       )}
       <PhotoViewer photo={viewing} onClose={() => setViewing(null)} />
     </StudioShoot>
@@ -211,5 +198,5 @@ export function S26StudioReal({ d, onApproved }: { d: (a: A) => void; onApproved
 
 /** One square thumbnail on the collect grid. */
 function PhotoThumb({ uri }: { uri: string }) {
-  return <Image source={{ uri }} style={{ width: '100%', aspectRatio: 1, borderRadius: GEO.r.iconTile }} resizeMode="cover" />;
+  return <Image source={{ uri }} style={{ width: '100%', aspectRatio: 1, borderRadius: RAD.control, borderWidth: 1, borderColor: R.border }} resizeMode="cover" />;
 }

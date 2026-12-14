@@ -45,6 +45,15 @@ import { describe, expect, it } from 'vitest';
  *     each sale's page, the refunds list, and the fund room's pages. The old
  *     category chip (C13) lost its last user with the old fund room, and its
  *     check retired.
+ *   · phase 5b (Incidents): the room, the parts it holds, the desk's frame and
+ *     the SOS strip above every page.
+ *   · the last phase: the photo Studio (both screens and its collector), the
+ *     « L'écran s'est arrêté » screen, and the old kit's four parts still in
+ *     use (the full-screen photograph, the small order photograph, the short
+ *     confirmations, the start-up blocks). The old buttons, banner, round
+ *     back, header, photo tile and checklist lost their last users there, and
+ *     their checks retired (C07, C08, C09, C11, C21, C27, C30, C34, C37, C39,
+ *     C43; the Studio's and the start-up's screen rows).
  *
  * Bound: it says which tokens a file draws with. It does not say the page
  * looks right — that is his eyes on a real phone.
@@ -57,6 +66,7 @@ const sansCommentaires = (src: string): string => src.replace(/\/\*[\s\S]*?\*\//
 export const PARTIES_R2: readonly string[] = [
   'src/ui/r2/kit.tsx',
   'src/fournisseur/FournisseurApp.tsx',
+  'src/fournisseur/question-deconnexion.tsx',
   'src/v2/cadre.tsx',
   'src/accueil/screen.tsx',
   'src/v2/screens2.tsx',
@@ -93,6 +103,13 @@ export const PARTIES_R2: readonly string[] = [
   'src/colis-perdu/section.tsx',
   // …and the SOS strip above every page (pack F-72/F-73 keep it a strip).
   'src/sos/strip.tsx',
+  // BOUTIK-R2 last phase — the photo Studio, the screen shown when a page
+  // stops, and the old kit's file with only its four live parts and the icons.
+  'src/v2/studio-real.tsx',
+  'src/v2/studio-shoot.tsx',
+  'src/v2/studio-shoot.web.tsx',
+  'src/ui/limite-erreur.tsx',
+  'src/v2/components.tsx',
 ];
 
 /** The old look's style modules: a moved part imports none of them. */
@@ -100,8 +117,9 @@ const ANCIEN_MODULE = /from\s+'[^']*\/ui\/v2\/(?:palette|tokens|styles)'/;
 /** …and the old look's names, should one arrive through another module. */
 const ANCIEN_NOM = /\b(?:P|GEO|SCROLL|TNUM|PRESSED|C\d\d)\.[A-Za-z]|\brole\(/;
 const COULEUR_ECRITE = /#[0-9A-Fa-f]{3,8}\b|rgba?\(|'(?:white|black|red|green|blue|grey|gray)'/;
-/** A colour property set to anything that is not a token or `transparent`. */
-const COULEUR_HORS_JETON = /\b(?:color|backgroundColor|borderColor|border(?:Top|Bottom|Left|Right)Color|stroke)\s*[:=]\s*\{?\s*(?!R\.|TONE\[|fg\b|c\.actif\b|actif\b|'transparent'|kind\b|disabled\b|pressed\b|forme\b|tone\b|color\b|ty\(|TY\.)([A-Za-z'"#][^,}\s]*)/;
+/** A colour property set to anything that is not a token or `transparent`
+ *  (`none` and a `string` type annotation are not colours either: the icon set). */
+const COULEUR_HORS_JETON = /\b(?:color|backgroundColor|borderColor|border(?:Top|Bottom|Left|Right)Color|stroke)\s*[:=]\s*\{?\s*(?!R\.|TONE\[|fg\b|c\.actif\b|actif\b|'transparent'|["']none["']|string\b|kind\b|disabled\b|pressed\b|forme\b|tone\b|color\b|ty\(|TY\.)([A-Za-z'"#][^,}\s]*)/;
 
 const fautes = (src: string): string[] => {
   const code = sansCommentaires(src);
@@ -177,5 +195,21 @@ describe('BOUTIK-R2 — every moved part draws with the pack\'s tokens only', ()
     expect(parties.includes('export const ChipCategory'), 'ChipCategory left the console').toBe(false);
     expect(styles.includes('export const C13'), 'C13 left with its part').toBe(false);
     expect(jetons.includes('chipCategory:'), 'its pressed scale left with it').toBe(false);
+    // the last phase: the Studio's and the crash screen's old parts, the old
+    // kit's dead parts, and the checks that watched them.
+    for (const cas of ["describe('PROPERTY DIFF — C07", "'C08 BtnSoft", "'C09 BtnGhost", "'C11 BackBtn", "'C21 IconTile", "'C27 Banner", "'C30 Toast", "'C34 Skeleton", "'C37 MetersList", "'C39 Viewfinder", "'C43 HeaderStacked", "sid: 'S01'", "sid: 'S26'", "sid: 'S31'"]) {
+      expect(pixel.includes(cas), `${cas} was retired with its part`).toBe(false);
+    }
+    for (const parti of ['C07BtnPrimary', 'export const BtnSoft', 'export const BtnGhost', 'export const BackBtn', 'export function Banner', 'export const MetersList', 'export const HeaderStacked', 'export function IconTile', 'export function Weave', 'export const Overline', 'export function Input', 'export const Card']) {
+      expect(parties.includes(parti), `${parti} left the console`).toBe(false);
+    }
+    for (const nom of ['export const C08', 'export const C09', 'export const C11', 'export const C21', 'export const C27', 'export const C30', 'export const C34', 'export const C37', 'export const C39', 'export const C49', 'export const S05L', 'export const S17L']) {
+      expect(styles.includes(nom), `${nom} left with its part`).toBe(false);
+    }
+    for (const nom of ['GLYPH_SHADOW', 'weaveS:', 'weaveM:', 'heroStudio:', 'BannerTxt:', 'ToastTxt:', 'tileHalfBtn:', 'back: 0.92']) {
+      expect(jetons.includes(nom), `${nom} left with its part`).toBe(false);
+    }
+    const { existsSync } = require('node:fs') as typeof import('node:fs');
+    expect(existsSync(join(appDir, 'src/ui/v2/components/C07BtnPrimary.tsx')), 'the old primary button file left').toBe(false);
   });
 });

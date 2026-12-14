@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act } from 'react-test-renderer';
 import { mountEcran, storage, wire, wiredEnv, type Route, type Screen } from './rendu';
 import { AppV2 } from '../src/v2/AppV2';
+import { livreLogistique } from './alertes-porte-double';
 
 /**
  * ═══ RENDU-RÉEL — an SOS from a phone where nobody was signed in, on the REAL
@@ -96,9 +97,13 @@ interface Livre {
   etat(commandId: string): string | undefined;
 }
 
+// Phase 5c: the open-alerts line above every page reads Séra's alert list on its own; this walk counts the strip's calls.
+const duBandeau = (b: Livre): string[] => b.appels.filter((c) => c !== 'GET /ops/alertes');
+
 /** Séra's SOS book behind its two ops doors, answered by hand; every other request through `wire`. */
 function brancher(lignes: Record<string, unknown>[], routes: readonly Route[] = []): Livre {
-  wire(routes);
+  // Phase 5c: the open-alerts line above every page reads Séra's alert book; here it holds none, so the line stays silent.
+  wire([livreLogistique(SERA_BASE, OPS, []).route, ...routes]);
   const viaWire = (globalThis as { fetch: (i: string, init?: RequestInit) => Promise<Response> }).fetch;
   const sera = new URL(SERA_BASE).origin;
   const ackSeconds = (l: Record<string, unknown>): number | null =>
@@ -180,7 +185,7 @@ describe('an SOS from a phone where nobody was signed in shows on the founder\'s
     expect(screen.texts().some((t) => t.includes('null')), 'no empty value written as a word').toBe(false);
     expect(screen.canPress(VU_SANS_NOM), `« ${VU_SANS_NOM} » is present and pressable`).toBe(true);
     expect(screen.shows(VU_NOMME), 'no promise of a call he has no number for').toBe(false);
-    expect(b.appels, 'nobody to look up: the roster is never asked').toEqual(['GET /ops/sos']);
+    expect(duBandeau(b), 'nobody to look up: the roster is never asked').toEqual(['GET /ops/sos']);
     expect(screen.canPress('Vendre un nouveau produit'), 'and the home below it is still itself').toBe(true);
     screen.unmount();
   }, 20_000);
@@ -243,7 +248,7 @@ describe('an SOS from a phone where nobody was signed in shows on the founder\'s
     expect(textes.filter((t) => t === ORIGINE), 'one origin line, the unknown one\'s').toHaveLength(1);
     expect(screen.canPress(VU_NOMME), 'the named card keeps its answer').toBe(true);
     expect(screen.canPress(VU_SANS_NOM)).toBe(true);
-    expect(b.appels, 'the SOS list, then the roster once for the named rider').toEqual(['GET /ops/sos', 'GET /ops/riders']);
+    expect(duBandeau(b), 'the SOS list, then the roster once for the named rider').toEqual(['GET /ops/sos', 'GET /ops/riders']);
 
     await screen.press(VU_SANS_NOM);
     await attendre(screen, () => !screen.shows(TITRE));

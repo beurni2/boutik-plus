@@ -2,13 +2,6 @@
  "$note": "WO-FP-PIXEL PRIMARY GATE — property-for-property diff of V2 style data vs the Phase-0 computed values table. Deterministic; no render. FROZEN rows cite their §9 ruling.",
  "cases": [
   {
-   "case": "C07",
-   "total": 18,
-   "mismatches": 0,
-   "frozen": 1,
-   "valuePass": true
-  },
-  {
    "case": "C18",
    "total": 9,
    "mismatches": 0,
@@ -58,31 +51,10 @@
    "valuePass": true
   },
   {
-   "case": "C08",
-   "total": 12,
-   "mismatches": 0,
-   "frozen": 0,
-   "valuePass": true
-  },
-  {
-   "case": "C09",
-   "total": 7,
-   "mismatches": 0,
-   "frozen": 1,
-   "valuePass": true
-  },
-  {
    "case": "C10",
    "total": 7,
    "mismatches": 0,
    "frozen": 1,
-   "valuePass": true
-  },
-  {
-   "case": "C11",
-   "total": 4,
-   "mismatches": 0,
-   "frozen": 0,
    "valuePass": true
   },
   {
@@ -94,13 +66,6 @@
   },
   {
    "case": "C17",
-   "total": 4,
-   "mismatches": 0,
-   "frozen": 0,
-   "valuePass": true
-  },
-  {
-   "case": "C21",
    "total": 4,
    "mismatches": 0,
    "frozen": 0,
@@ -128,13 +93,6 @@
    "valuePass": true
   },
   {
-   "case": "C27",
-   "total": 4,
-   "mismatches": 0,
-   "frozen": 0,
-   "valuePass": true
-  },
-  {
    "case": "C28",
    "total": 5,
    "mismatches": 0,
@@ -149,22 +107,8 @@
    "valuePass": true
   },
   {
-   "case": "C30",
-   "total": 8,
-   "mismatches": 0,
-   "frozen": 1,
-   "valuePass": true
-  },
-  {
    "case": "C31",
    "total": 9,
-   "mismatches": 0,
-   "frozen": 0,
-   "valuePass": true
-  },
-  {
-   "case": "C34",
-   "total": 7,
    "mismatches": 0,
    "frozen": 0,
    "valuePass": true
@@ -184,24 +128,10 @@
    "valuePass": true
   },
   {
-   "case": "C37",
-   "total": 8,
-   "mismatches": 0,
-   "frozen": 0,
-   "valuePass": true
-  },
-  {
    "case": "C38",
    "total": 5,
    "mismatches": 0,
    "frozen": 0,
-   "valuePass": true
-  },
-  {
-   "case": "C39",
-   "total": 7,
-   "mismatches": 0,
-   "frozen": 1,
    "valuePass": true
   },
   {
@@ -226,13 +156,6 @@
    "valuePass": true
   },
   {
-   "case": "C43",
-   "total": 2,
-   "mismatches": 0,
-   "frozen": 0,
-   "valuePass": true
-  },
-  {
    "case": "C45",
    "total": 7,
    "mismatches": 0,
@@ -242,13 +165,6 @@
   {
    "case": "C46",
    "total": 5,
-   "mismatches": 0,
-   "frozen": 0,
-   "valuePass": true
-  },
-  {
-   "case": "S01",
-   "total": 4,
    "mismatches": 0,
    "frozen": 0,
    "valuePass": true
@@ -380,48 +296,6 @@
    "valuePass": true
   },
   {
-   "case": "S26",
-   "total": 4,
-   "mismatches": 0,
-   "frozen": 0,
-   "valuePass": true
-  },
-  {
-   "case": "S27",
-   "total": 4,
-   "mismatches": 0,
-   "frozen": 0,
-   "valuePass": true
-  },
-  {
-   "case": "S28",
-   "total": 4,
-   "mismatches": 0,
-   "frozen": 0,
-   "valuePass": true
-  },
-  {
-   "case": "S29",
-   "total": 4,
-   "mismatches": 0,
-   "frozen": 0,
-   "valuePass": true
-  },
-  {
-   "case": "S30",
-   "total": 4,
-   "mismatches": 0,
-   "frozen": 0,
-   "valuePass": true
-  },
-  {
-   "case": "S31",
-   "total": 4,
-   "mismatches": 0,
-   "frozen": 0,
-   "valuePass": true
-  },
-  {
    "case": "S32",
    "total": 3,
    "mismatches": 0,
@@ -486,150 +360,6 @@
   }
  ],
  "rows": [
-  {
-   "case": "C07",
-   "el": "btn",
-   "prop": "background-color",
-   "expected": "rgb(11, 91, 71)",
-   "built": "rgb(11, 91, 71)",
-   "verdict": "pass"
-  },
-  {
-   "case": "C07",
-   "el": "btn",
-   "prop": "height",
-   "expected": "54px",
-   "built": "54px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C07",
-   "el": "btn",
-   "prop": "border-top-left-radius",
-   "expected": "16px",
-   "built": "16px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C07",
-   "el": "btn",
-   "prop": "border-top-right-radius",
-   "expected": "16px",
-   "built": "16px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C07",
-   "el": "btn",
-   "prop": "border-bottom-right-radius",
-   "expected": "16px",
-   "built": "16px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C07",
-   "el": "btn",
-   "prop": "border-bottom-left-radius",
-   "expected": "16px",
-   "built": "16px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C07",
-   "el": "btn",
-   "prop": "display+direction",
-   "expected": "flex/row",
-   "built": "flex/row",
-   "verdict": "pass"
-  },
-  {
-   "case": "C07",
-   "el": "btn",
-   "prop": "align-items",
-   "expected": "center",
-   "built": "center",
-   "verdict": "pass"
-  },
-  {
-   "case": "C07",
-   "el": "btn",
-   "prop": "justify-content",
-   "expected": "center",
-   "built": "center",
-   "verdict": "pass"
-  },
-  {
-   "case": "C07",
-   "el": "btn",
-   "prop": "gap",
-   "expected": "9px",
-   "built": "9px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C07",
-   "el": "btn",
-   "prop": "border-width",
-   "expected": "0px",
-   "built": "0px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C07",
-   "el": "btn",
-   "prop": "box-shadow",
-   "expected": "rgba(11,91,71,0.5)|0px|12px|26px|-10px",
-   "built": "rgba(11,91,71,0.5)|0px|12px|26px|-10px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C07",
-   "el": "label",
-   "prop": "font-family",
-   "expected": "Bricolage Grotesque",
-   "built": "Bricolage Grotesque",
-   "verdict": "pass"
-  },
-  {
-   "case": "C07",
-   "el": "label",
-   "prop": "font-weight",
-   "expected": "700",
-   "built": "700",
-   "verdict": "pass"
-  },
-  {
-   "case": "C07",
-   "el": "label",
-   "prop": "font-weight(style)",
-   "expected": "700",
-   "built": "700",
-   "verdict": "pass"
-  },
-  {
-   "case": "C07",
-   "el": "label",
-   "prop": "font-size",
-   "expected": "16px",
-   "built": "16px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C07",
-   "el": "label",
-   "prop": "color",
-   "expected": "rgb(246, 241, 231)",
-   "built": "rgb(246, 241, 231)",
-   "verdict": "pass"
-  },
-  {
-   "case": "C07",
-   "el": "label",
-   "prop": "line-height",
-   "expected": "normal",
-   "built": "19.2px",
-   "verdict": "FROZEN(§9.2)"
-  },
   {
    "case": "C18",
    "el": "card",
@@ -1015,158 +745,6 @@
    "verdict": "pass"
   },
   {
-   "case": "C08",
-   "el": "btn",
-   "prop": "height",
-   "expected": "50px",
-   "built": "50px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C08",
-   "el": "btn",
-   "prop": "radius",
-   "expected": "16px",
-   "built": "16px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C08",
-   "el": "btn",
-   "prop": "bg",
-   "expected": "rgb(228, 239, 233)",
-   "built": "rgb(228, 239, 233)",
-   "verdict": "pass"
-  },
-  {
-   "case": "C08",
-   "el": "btn",
-   "prop": "gap",
-   "expected": "8px",
-   "built": "8px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C08",
-   "el": "label",
-   "prop": "font-size",
-   "expected": "15px",
-   "built": "15px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C08",
-   "el": "label",
-   "prop": "font-weight",
-   "expected": "700",
-   "built": "700",
-   "verdict": "pass"
-  },
-  {
-   "case": "C08",
-   "el": "label",
-   "prop": "color",
-   "expected": "rgb(7, 59, 46)",
-   "built": "rgb(7, 59, 46)",
-   "verdict": "pass"
-  },
-  {
-   "case": "C08",
-   "el": "S05-pair",
-   "prop": "height",
-   "expected": "48px",
-   "built": "48px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C08",
-   "el": "S05-pair",
-   "prop": "radius",
-   "expected": "14px",
-   "built": "14px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C08",
-   "el": "S05-pair",
-   "prop": "font-size",
-   "expected": "14px",
-   "built": "14px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C08",
-   "el": "S17-photo",
-   "prop": "height",
-   "expected": "50px",
-   "built": "50px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C08",
-   "el": "S17-photo",
-   "prop": "radius",
-   "expected": "14px",
-   "built": "14px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C09",
-   "el": "btn",
-   "prop": "height",
-   "expected": "46px",
-   "built": "46px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C09",
-   "el": "btn",
-   "prop": "radius",
-   "expected": "14px",
-   "built": "14px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C09",
-   "el": "btn",
-   "prop": "border-width",
-   "expected": "1px",
-   "built": "1.5px",
-   "verdict": "FROZEN(Δ4 border-snap: CSS declares the fraction; DPR-1 used value floors it)"
-  },
-  {
-   "case": "C09",
-   "el": "btn",
-   "prop": "border-color",
-   "expected": "rgb(229, 220, 201)",
-   "built": "rgb(229, 220, 201)",
-   "verdict": "pass"
-  },
-  {
-   "case": "C09",
-   "el": "label",
-   "prop": "font-size",
-   "expected": "13.5px",
-   "built": "13.5px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C09",
-   "el": "label",
-   "prop": "font-weight",
-   "expected": "600",
-   "built": "600",
-   "verdict": "pass"
-  },
-  {
-   "case": "C09",
-   "el": "S05-pair",
-   "prop": "height",
-   "expected": "48px",
-   "built": "48px",
-   "verdict": "pass"
-  },
-  {
    "case": "C10",
    "el": "btn",
    "prop": "height",
@@ -1220,38 +798,6 @@
    "prop": "prefix",
    "expected": "▶ ",
    "built": "▶ ",
-   "verdict": "pass"
-  },
-  {
-   "case": "C11",
-   "el": "btn",
-   "prop": "width",
-   "expected": "40px",
-   "built": "40px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C11",
-   "el": "btn",
-   "prop": "radius",
-   "expected": "99px",
-   "built": "99px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C11",
-   "el": "btn",
-   "prop": "border-width",
-   "expected": "1px",
-   "built": "1px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C11",
-   "el": "btn",
-   "prop": "bg",
-   "expected": "rgb(255, 255, 255)",
-   "built": "rgb(255, 255, 255)",
    "verdict": "pass"
   },
   {
@@ -1332,38 +878,6 @@
    "prop": "shadow",
    "expected": "rgba(28,22,15,0.04)|0px|1px|2px|0px",
    "built": "rgba(28,22,15,0.04)|0px|1px|2px|0px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C21",
-   "el": "todo",
-   "prop": "radius",
-   "expected": "14px",
-   "built": "14px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C21",
-   "el": "order",
-   "prop": "radius",
-   "expected": "13px",
-   "built": "13px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C21",
-   "el": "heroFiche",
-   "prop": "radius",
-   "expected": "22px",
-   "built": "22px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C21",
-   "el": "viseur",
-   "prop": "radius",
-   "expected": "22px",
-   "built": "22px",
    "verdict": "pass"
   },
   {
@@ -1463,38 +977,6 @@
    "verdict": "pass"
   },
   {
-   "case": "C27",
-   "el": "banner",
-   "prop": "pad-v",
-   "expected": "14px",
-   "built": "14px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C27",
-   "el": "banner",
-   "prop": "pad-h",
-   "expected": "16px",
-   "built": "16px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C27",
-   "el": "banner",
-   "prop": "radius",
-   "expected": "18px",
-   "built": "18px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C27",
-   "el": "banner",
-   "prop": "warn-bg",
-   "expected": "rgb(246, 233, 200)",
-   "built": "rgb(246, 233, 200)",
-   "verdict": "pass"
-  },
-  {
    "case": "C28",
    "el": "box",
    "prop": "pad-v",
@@ -1583,70 +1065,6 @@
    "verdict": "pass"
   },
   {
-   "case": "C30",
-   "el": "stack",
-   "prop": "top",
-   "expected": "66px",
-   "built": "66px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C30",
-   "el": "toast",
-   "prop": "bg",
-   "expected": "rgb(28, 23, 16)",
-   "built": "rgb(28, 23, 16)",
-   "verdict": "pass"
-  },
-  {
-   "case": "C30",
-   "el": "toast",
-   "prop": "pad-v",
-   "expected": "12px",
-   "built": "12px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C30",
-   "el": "toast",
-   "prop": "pad-h",
-   "expected": "17px",
-   "built": "17px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C30",
-   "el": "toast",
-   "prop": "radius",
-   "expected": "99px",
-   "built": "99px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C30",
-   "el": "txt",
-   "prop": "color",
-   "expected": "rgb(246, 240, 228)",
-   "built": "rgb(246, 240, 228)",
-   "verdict": "pass"
-  },
-  {
-   "case": "C30",
-   "el": "txt",
-   "prop": "font-size",
-   "expected": "13px",
-   "built": "13px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C30",
-   "el": "toast",
-   "prop": "life-ms",
-   "expected": "(§9.9: 2800, hard removal)",
-   "built": "2800",
-   "verdict": "FROZEN(PROSE §4.3/§9.9 — timing is not a computed style)"
-  },
-  {
    "case": "C31",
    "el": "scrim",
    "prop": "bg",
@@ -1714,62 +1132,6 @@
    "case": "C31",
    "el": "title",
    "prop": "font-size",
-   "expected": "20px",
-   "built": "20px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C34",
-   "el": "b1",
-   "prop": "block 18px",
-   "expected": "found",
-   "built": "found",
-   "verdict": "pass"
-  },
-  {
-   "case": "C34",
-   "el": "b2",
-   "prop": "block 34px",
-   "expected": "found",
-   "built": "found",
-   "verdict": "pass"
-  },
-  {
-   "case": "C34",
-   "el": "b3",
-   "prop": "block 86px",
-   "expected": "found",
-   "built": "found",
-   "verdict": "pass"
-  },
-  {
-   "case": "C34",
-   "el": "b5",
-   "prop": "block 104px",
-   "expected": "found",
-   "built": "found",
-   "verdict": "pass"
-  },
-  {
-   "case": "C34",
-   "el": "b6",
-   "prop": "block 54px",
-   "expected": "found",
-   "built": "found",
-   "verdict": "pass"
-  },
-  {
-   "case": "C34",
-   "el": "wrap",
-   "prop": "pad-v",
-   "expected": "18px",
-   "built": "18px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C34",
-   "el": "wrap",
-   "prop": "pad-h",
    "expected": "20px",
    "built": "20px",
    "verdict": "pass"
@@ -1919,70 +1281,6 @@
    "verdict": "pass"
   },
   {
-   "case": "C37",
-   "el": "label",
-   "prop": "font-size",
-   "expected": "13.5px",
-   "built": "13.5px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C37",
-   "el": "label",
-   "prop": "color",
-   "expected": "rgb(111, 99, 85)",
-   "built": "rgb(111, 99, 85)",
-   "verdict": "pass"
-  },
-  {
-   "case": "C37",
-   "el": "okPill",
-   "prop": "bg",
-   "expected": "rgb(223, 238, 227)",
-   "built": "rgb(223, 238, 227)",
-   "verdict": "pass"
-  },
-  {
-   "case": "C37",
-   "el": "okPill",
-   "prop": "fg",
-   "expected": "rgb(20, 96, 58)",
-   "built": "rgb(20, 96, 58)",
-   "verdict": "pass"
-  },
-  {
-   "case": "C37",
-   "el": "okPill",
-   "prop": "font-size",
-   "expected": "11px",
-   "built": "11px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C37",
-   "el": "okPill",
-   "prop": "pad-v",
-   "expected": "4px",
-   "built": "4px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C37",
-   "el": "okPill",
-   "prop": "pad-h",
-   "expected": "10px",
-   "built": "10px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C37",
-   "el": "row",
-   "prop": "divider",
-   "expected": "rgb(243, 237, 222)",
-   "built": "rgb(243, 237, 222)",
-   "verdict": "pass"
-  },
-  {
    "case": "C38",
    "el": "done",
    "prop": "font-size",
@@ -2020,62 +1318,6 @@
    "prop": "color",
    "expected": "rgb(138, 125, 107)",
    "built": "rgb(138, 125, 107)",
-   "verdict": "pass"
-  },
-  {
-   "case": "C39",
-   "el": "frame",
-   "prop": "height",
-   "expected": "230px",
-   "built": "230px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C39",
-   "el": "frame",
-   "prop": "radius",
-   "expected": "22px",
-   "built": "22px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C39",
-   "el": "inset",
-   "prop": "border-width",
-   "expected": "2px",
-   "built": "2.5px",
-   "verdict": "FROZEN(Δ4 border-snap: CSS declares the fraction; DPR-1 used value floors it)"
-  },
-  {
-   "case": "C39",
-   "el": "inset",
-   "prop": "border-color",
-   "expected": "rgba(255, 255, 255, 0.75)",
-   "built": "rgba(255, 255, 255, 0.75)",
-   "verdict": "pass"
-  },
-  {
-   "case": "C39",
-   "el": "inset",
-   "prop": "radius",
-   "expected": "16px",
-   "built": "16px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C39",
-   "el": "caption",
-   "prop": "font-size",
-   "expected": "12px",
-   "built": "12px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C39",
-   "el": "caption",
-   "prop": "font-weight",
-   "expected": "700",
-   "built": "700",
    "verdict": "pass"
   },
   {
@@ -2194,24 +1436,8 @@
    "case": "C42",
    "el": "strokes",
    "prop": "per-component (markup-expected vs code-built)",
-   "expected": "base 1.9 · C07 2.2 · C11 2.1 · C30 2.4 · C35 2.6",
-   "built": "base 1.9 · C07 2.2 · C11 2.1 · C30 2.4 · C35 2.6",
-   "verdict": "pass"
-  },
-  {
-   "case": "C43",
-   "el": "title",
-   "prop": "font-size",
-   "expected": "19px",
-   "built": "19px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C43",
-   "el": "title",
-   "prop": "font-weight",
-   "expected": "800",
-   "built": "800",
+   "expected": "base 1.9 · C35 2.6",
+   "built": "base 1.9 · C35 2.6",
    "verdict": "pass"
   },
   {
@@ -2308,38 +1534,6 @@
    "prop": "color",
    "expected": "rgb(111, 99, 85)",
    "built": "rgb(111, 99, 85)",
-   "verdict": "pass"
-  },
-  {
-   "case": "S01",
-   "el": "container",
-   "prop": "pad-top",
-   "expected": "18px",
-   "built": "18px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S01",
-   "el": "container",
-   "prop": "pad-bottom",
-   "expected": "18px",
-   "built": "18px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S01",
-   "el": "container",
-   "prop": "pad-side",
-   "expected": "20px",
-   "built": "20px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S01",
-   "el": "blocks",
-   "prop": "skeleton-blocks",
-   "expected": "(5 block specs asserted under C34)",
-   "built": "(5 block specs asserted under C34)",
    "verdict": "pass"
   },
   {
@@ -2868,198 +2062,6 @@
    "prop": "font-size «Ajuster le stock»",
    "expected": "20px",
    "built": "20px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S26",
-   "el": "container",
-   "prop": "pad-top",
-   "expected": "16px",
-   "built": "16px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S26",
-   "el": "container",
-   "prop": "pad-side",
-   "expected": "20px",
-   "built": "20px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S26",
-   "el": "container",
-   "prop": "pad-bottom",
-   "expected": "60px",
-   "built": "60px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S26",
-   "el": "title",
-   "prop": "font-size «Boutik+ Studio»",
-   "expected": "19px",
-   "built": "19px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S27",
-   "el": "container",
-   "prop": "pad-top",
-   "expected": "16px",
-   "built": "16px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S27",
-   "el": "container",
-   "prop": "pad-side",
-   "expected": "20px",
-   "built": "20px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S27",
-   "el": "container",
-   "prop": "pad-bottom",
-   "expected": "60px",
-   "built": "60px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S27",
-   "el": "title",
-   "prop": "font-size «Boutik+ Studio»",
-   "expected": "19px",
-   "built": "19px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S28",
-   "el": "container",
-   "prop": "pad-top",
-   "expected": "16px",
-   "built": "16px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S28",
-   "el": "container",
-   "prop": "pad-side",
-   "expected": "20px",
-   "built": "20px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S28",
-   "el": "container",
-   "prop": "pad-bottom",
-   "expected": "60px",
-   "built": "60px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S28",
-   "el": "title",
-   "prop": "font-size «Boutik+ Studio»",
-   "expected": "19px",
-   "built": "19px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S29",
-   "el": "container",
-   "prop": "pad-top",
-   "expected": "16px",
-   "built": "16px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S29",
-   "el": "container",
-   "prop": "pad-side",
-   "expected": "20px",
-   "built": "20px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S29",
-   "el": "container",
-   "prop": "pad-bottom",
-   "expected": "60px",
-   "built": "60px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S29",
-   "el": "title",
-   "prop": "font-size «Boutik+ Studio»",
-   "expected": "19px",
-   "built": "19px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S30",
-   "el": "container",
-   "prop": "pad-top",
-   "expected": "16px",
-   "built": "16px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S30",
-   "el": "container",
-   "prop": "pad-side",
-   "expected": "20px",
-   "built": "20px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S30",
-   "el": "container",
-   "prop": "pad-bottom",
-   "expected": "60px",
-   "built": "60px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S30",
-   "el": "title",
-   "prop": "font-size «Boutik+ Studio»",
-   "expected": "19px",
-   "built": "19px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S31",
-   "el": "container",
-   "prop": "pad-top",
-   "expected": "16px",
-   "built": "16px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S31",
-   "el": "container",
-   "prop": "pad-side",
-   "expected": "20px",
-   "built": "20px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S31",
-   "el": "container",
-   "prop": "pad-bottom",
-   "expected": "60px",
-   "built": "60px",
-   "verdict": "pass"
-  },
-  {
-   "case": "S31",
-   "el": "title",
-   "prop": "font-size «Boutik+ Studio»",
-   "expected": "19px",
-   "built": "19px",
    "verdict": "pass"
   },
   {

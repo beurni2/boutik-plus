@@ -32,20 +32,36 @@ export function PageRetour({ titre, sous, onRetour, entete, pied, children }: {
   const large = width >= LAYOUT.breakpointDesktop;
   return (
     <View style={{ flex: 1, backgroundColor: R.canvas }}>
-      <View style={{ paddingHorizontal: large ? SP.x8 : SP.x4, paddingTop: SP.x3, paddingBottom: entete === undefined ? SP.x3 : 0, gap: SP.x3, backgroundColor: R.surface, borderBottomWidth: 1, borderBottomColor: R.border }}>
-        {onRetour !== undefined && (
-          <Pressable onPress={onRetour} accessibilityRole="button" accessibilityLabel={t('nav.retour')} style={{ minHeight: LAYOUT.minTarget, flexDirection: 'row', alignItems: 'center', gap: SP.x1, alignSelf: 'flex-start' }}>
-            <Icon name="chevronLeft" size={SP.x5} stroke={R.brand} />
-            <Text style={ty(TY.bodyStrong, R.brand)}>{t('nav.retour')}</Text>
-          </Pressable>
-        )}
-        <PageHead title={titre} {...(sous !== undefined ? { sub: sous } : {})} wide={large} />
-        {entete}
-      </View>
+      <EnteteRetour titre={titre} sous={sous} onRetour={onRetour} entete={entete} />
       <ScrollView contentContainerStyle={{ padding: large ? SP.x8 : SP.x4, gap: SP.x4, maxWidth: LAYOUT.maxReading, width: '100%', alignSelf: 'center' }} showsVerticalScrollIndicator={false}>
         {children}
       </ScrollView>
       {pied}
+    </View>
+  );
+}
+
+/** The head of a page one step down: « Retour », the title, then what the
+ *  page puts under it. The photo Studio uses it alone, because its work fills
+ *  the room left rather than scrolling. */
+export function EnteteRetour({ titre, sous, onRetour, entete }: {
+  titre: string;
+  sous?: string | undefined;
+  onRetour?: (() => void) | undefined;
+  entete?: ReactNode;
+}) {
+  const { width } = useWindowDimensions();
+  const large = width >= LAYOUT.breakpointDesktop;
+  return (
+    <View style={{ paddingHorizontal: large ? SP.x8 : SP.x4, paddingTop: SP.x3, paddingBottom: entete === undefined ? SP.x3 : 0, gap: SP.x3, backgroundColor: R.surface, borderBottomWidth: 1, borderBottomColor: R.border }}>
+      {onRetour !== undefined && (
+        <Pressable onPress={onRetour} accessibilityRole="button" accessibilityLabel={t('nav.retour')} style={{ minHeight: LAYOUT.minTarget, flexDirection: 'row', alignItems: 'center', gap: SP.x1, alignSelf: 'flex-start' }}>
+          <Icon name="chevronLeft" size={SP.x5} stroke={R.brand} />
+          <Text style={ty(TY.bodyStrong, R.brand)}>{t('nav.retour')}</Text>
+        </Pressable>
+      )}
+      <PageHead title={titre} {...(sous !== undefined ? { sub: sous } : {})} wide={large} />
+      {entete}
     </View>
   );
 }

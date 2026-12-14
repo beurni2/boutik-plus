@@ -28,10 +28,8 @@ export const T = {
   Body: { f: 'IS', w: 400, s: 14, lh: 1.55 }, // 14–14.5 · lh 1.55–1.8 per screen at site
   RowTitle: { f: 'IS', w: 700, s: 14.5 },
   CardTitle: { f: 'IS', w: 700, s: 15 },
-  BannerTxt: { f: 'IS', w: 400, s: 12.5, lh: 1.55 }, // 12.5–13 · lh 1.5–1.65 at site
   SubLine: { f: 'IS', w: 400, s: 12.5, lh: 1.4 }, // 12.5–13.5 · 1.4–1.55 at site
   Timeline: { f: 'IS', w: 500, s: 13.5, lh: 1.45 }, // 700 when done/current
-  ToastTxt: { f: 'IS', w: 600, s: 13 },
   GhostS: { f: 'IS', w: 600, s: 13.5 }, // 13–13.5 at site
   HistTxt: { f: 'IS', w: 400, s: 12.5, lh: 1.5 }, // timestamp IS600 tnum at site
   Caption: { f: 'IS', w: 400, s: 11.5, lh: 1.4 }, // 11.5–12 at site
@@ -64,26 +62,16 @@ export const SHADOW = {
   cardLg: '0 1px 2px rgba(28,22,15,0.04), 0 10px 30px -16px rgba(28,22,15,0.14)',
   chipHdr: '0 1px 2px rgba(28,22,15,0.05)',
   heroImg: '0 16px 36px -16px rgba(28,22,15,0.35)',
-  heroStudio: '0 16px 36px -16px rgba(28,22,15,0.4)',
   moneyHero: '0 16px 36px -14px rgba(11,91,71,0.55)',
-  btnPrimary: '0 12px 26px -10px rgba(11,91,71,0.5)',
-  btnPrimaryPressed: '0 6px 14px -8px rgba(11,91,71,0.5)',
   sheet: '0 -18px 50px rgba(24,18,11,0.25)',
-  toast: '0 12px 30px rgba(0,0,0,0.35)',
   trustActive: '0 12px 30px -14px rgba(11,91,71,0.35)',
   celebCircle: '0 18px 40px -12px rgba(11,91,71,0.55)',
   framedPhoto: '0 6px 16px rgba(28,22,15,0.18)',
 } as const;
 
-/** §1.5 — glyph drop-shadows + texture periods. */
-export const GLYPH_SHADOW = {
-  sm: { color: 'rgba(0,0,0,0.25)', y: 3, blur: 6 }, // 22–25px glyphs
-  md: { color: 'rgba(0,0,0,0.25)', y: 4, blur: 8 }, // 38–44px
-  lg: { color: 'rgba(0,0,0,0.3)', y: 6, blur: 12 }, // 68–72px
-} as const;
+/** §1.5 — texture periods. (The photo tile's weaves and glyph shadows left
+ *  with the tile in BOUTIK-R2's last phase.) */
 export const TEXTURE = {
-  weaveS: { deg: 135, on: 'rgba(255,255,255,0.07)', a: 8, b: 20 }, // icon tiles 48–56
-  weaveM: { deg: 135, on: 'rgba(255,255,255,0.07)', a: 10, b: 26 }, // images 96–230 (viseur .06)
   moneyHero: { deg: 135, on: 'rgba(255,255,255,0.05)', a: 12, b: 30 },
   celebDash: { w: 132, h: 6, on: 12, off: 8 }, // gold 0-12, transparent 12-20
   shimmer: { size: 640 },
@@ -92,8 +80,7 @@ export const TEXTURE = {
 /** §1.6 — stacking. */
 export const Z = { sheet: 60, toast: 80, celebration: 90 } as const;
 
-/** §1.7 — pressed scales (.15s; Accueil CTA also swaps to btnPrimaryPressed). */
+/** §1.7 — pressed scales (.15s). */
 export const PRESSED = {
-  ctaFull: 0.98, rowTodoOrder: 0.98, tileHalfBtn: 0.97,
-  back: 0.92,
+  ctaFull: 0.98, rowTodoOrder: 0.98,
 } as const;

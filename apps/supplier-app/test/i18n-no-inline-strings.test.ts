@@ -221,13 +221,11 @@ describe('Law 6 — user-facing French lives in the catalog, never inline', () =
   /** Exception 2 stays true: no live file renders the pixel gate's oracle words. */
   it('CONTROL: no live file reads the words in ui/v2/styles.ts', () => {
     const ORACLE =
-      /\b(?:STATUS_PILL|PRODUCT_PILL)\b|\bC22\.(?:SUB_\w+|MODE_[AB])\b|\bC(?:14|28)\.label\b|\bC39\.CAPTION\b|\bC40\.LEGEND_\w+/;
+      /\b(?:STATUS_PILL|PRODUCT_PILL)\b|\bC22\.(?:SUB_\w+|MODE_[AB])\b|\bC(?:14|28)\.label\b|\bC40\.LEGEND_\w+/;
     for (const f of FICHIERS) expect(sansCommentaires(lire(f)), `${f} renders the oracle's words`).not.toMatch(ORACLE);
-    // C37's pill words are read by `MetersList` — whose every call site passes
-    // no rows, so they can never render. Assert the CALL SITES, not the guard.
-    const appels = FICHIERS.flatMap((f) => sansCommentaires(lire(f)).match(/<MetersList\b[^>]*>/g) ?? []);
-    expect(appels.length, 'the MetersList call site vanished — re-check this control').toBeGreaterThan(0);
-    for (const a of appels) expect(a, 'MetersList is given rows: its C37 words would render').toMatch(/rows=\{\[\]\}/);
+    // C37's pill words left with `MetersList` and its last (empty) call in the
+    // Studio, in BOUTIK-R2's last phase: no live file names either any more.
+    for (const f of FICHIERS) expect(sansCommentaires(lire(f)), `${f} brings back MetersList or its words`).not.toMatch(/\bMetersList\b|\bC37\b/);
   });
 
   /**

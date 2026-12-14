@@ -1,7 +1,6 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, afterAll } from 'vitest';
-import { C07_STYLES } from '../src/ui/v2/components/C07.styles';
 import { FP_FACES } from '../src/ui/fonts';
 
 /**
@@ -77,39 +76,9 @@ const check = (caseId: string, elName: string, prop: string, expected: string | 
   if (frozen === undefined) expect(built, `${caseId}/${elName}/${prop}`).toBe(expected);
 };
 
-// ─── C07 BtnPrimary ↔ S02 « Ajouter un produit » ──────────────────────────────
-describe('PROPERTY DIFF — C07 BtnPrimary vs values-table S02', () => {
-  const btn = TABLE.screens['S02']!.elements.find((e) => e.text === 'Ajouter un produit' && e.tag === 'button')!;
-
-  it('container properties equal the extracted computed values', () => {
-    const p = btn.props;
-    const s = C07_STYLES.btn;
-    check('C07', 'btn', 'background-color', p['background-color'], hexToRgb(s.backgroundColor));
-    check('C07', 'btn', 'height', p['height'], px(s.height));
-    for (const corner of ['border-top-left-radius', 'border-top-right-radius', 'border-bottom-right-radius', 'border-bottom-left-radius'] as const)
-      check('C07', 'btn', corner, p[corner], px(s.borderRadius));
-    check('C07', 'btn', 'display+direction', `${p['display']}/${p['flex-direction']}`, `flex/${s.flexDirection}`);
-    check('C07', 'btn', 'align-items', p['align-items'], s.alignItems);
-    check('C07', 'btn', 'justify-content', p['justify-content'], s.justifyContent);
-    check('C07', 'btn', 'gap', p['gap'], px(s.gap));
-    check('C07', 'btn', 'border-width', p['border-top-width'], '0px');
-    check('C07', 'btn', 'box-shadow', normShadow(p['box-shadow'] ?? ''), normShadow(C07_STYLES.btnShadow.boxShadow));
-  });
-
-  it('label typography equals the extracted computed values (font identity via FP_FACES)', () => {
-    const p = btn.props;
-    const l = C07_STYLES.label;
-    const face = faceOf(l.fontFamily);
-    check('C07', 'label', 'font-family', ((p['font-family'] ?? '').split(',')[0] ?? '').replace(/"/g, '').trim(), face.webFamily);
-    check('C07', 'label', 'font-weight', p['font-weight'], face.weight);
-    check('C07', 'label', 'font-weight(style)', p['font-weight'], String(l.fontWeight));
-    check('C07', 'label', 'font-size', p['font-size'], px(l.fontSize));
-    check('C07', 'label', 'color', p['color'], hexToRgb(l.color));
-    // §9.2: source lh 'normal' → FROZEN 1.2 (19.2px) — recorded, not a mismatch
-    check('C07', 'label', 'line-height', p['line-height'], px(l.lineHeight), '§9.2');
-    expect(p['line-height']).toBe('normal'); // the frozen ruling's premise stays true
-  });
-});
+// C07 BtnPrimary retired by BOUTIK-R2's last phase: its last users, the photo
+// Studio and the « L'écran s'est arrêté » screen, press the R2 kit's button,
+// held by r2-jetons.
 
 // ─── batch: the §2 component library vs the table (data-driven) ──────────────
 import { C05, C06, C14, C18, C20, C25, C44, STATUS_PILL } from '../src/ui/v2/styles';
@@ -201,9 +170,9 @@ describe('PROPERTY DIFF — component library batch vs values-table', () => {
 // Rows collect WITHOUT throwing so property-diff.json always carries the whole
 // table; one closing assertion requires zero MISMATCH rows.
 import {
-  C08, C09, C10, C11, C16, C17, C21, C22, C24, C27, C28, C29, C30,
-  C31, C34, C35, C36, C37, C38, C39, C40, C41, C43, C45, C46,
-  S05L, S17L, SCROLL,
+  C10, C16, C17, C22, C24, C28, C29,
+  C31, C35, C36, C38, C40, C41, C43, C45, C46,
+  SCROLL,
 } from '../src/ui/v2/styles';
 import { GEO } from '../src/ui/v2/tokens';
 import { P } from '../src/ui/v2/palette';
@@ -251,41 +220,9 @@ describe('FINAL PASS — component library sweep (every C##)', () => {
     sweep('C06', 'argentRow', 'bg(PAID)', pr(el, 'background-color'), hexToRgb(STATUS_PILL['PAID']!.bg));
   });
 
-  it('C08 BtnSoft (S03 « Lister un produit — gratuit »)', () => {
-    const el = qe('S03', (e) => e.text === 'Lister un produit — gratuit' && e.tag === 'button');
-    if (!el) return missing('C08', 'btn');
-    sweep('C08', 'btn', 'height', pr(el, 'height'), px(C08.btn.height));
-    sweep('C08', 'btn', 'radius', pr(el, 'border-top-left-radius'), px(C08.btn.borderRadius));
-    sweep('C08', 'btn', 'bg', pr(el, 'background-color'), hexToRgb(C08.btn.backgroundColor));
-    sweep('C08', 'btn', 'gap', pr(el, 'gap'), px(C08.btn.gap));
-    sweep('C08', 'label', 'font-size', pr(el, 'font-size'), px(C08.label.fontSize));
-    sweep('C08', 'label', 'font-weight', pr(el, 'font-weight'), String(C08.label.fontWeight));
-    sweep('C08', 'label', 'color', pr(el, 'color'), hexToRgb(C08.label.color));
-    // §5 S05 pair (.btn-soft.h48) + S17 photo override (inline r14)
-    const pair = qe('S05', (e) => e.text === 'Modifier' && e.tag === 'button');
-    if (!pair) return missing('C08', 'S05-pair');
-    sweep('C08', 'S05-pair', 'height', pr(pair, 'height'), px(S05L.pairSoft.height));
-    sweep('C08', 'S05-pair', 'radius', pr(pair, 'border-top-left-radius'), px(S05L.pairSoft.borderRadius));
-    sweep('C08', 'S05-pair', 'font-size', pr(pair, 'font-size'), px(S05L.pairSoftTxt.fontSize));
-    const photo = qe('S17', (e) => (e.text ?? '').startsWith('Prendre la photo') && e.tag === 'button');
-    if (!photo) return missing('C08', 'S17-photo');
-    sweep('C08', 'S17-photo', 'height', pr(photo, 'height'), px(C08.btn.height));
-    sweep('C08', 'S17-photo', 'radius', pr(photo, 'border-top-left-radius'), px(S17L.photoBtn.borderRadius));
-  });
-
-  it('C09 BtnGhost (S32 « Télécharger le relevé » · S05 pair)', () => {
-    const el = qe('S32', (e) => (e.text ?? '').startsWith('Télécharger le relevé') && e.tag === 'button');
-    if (!el) return missing('C09', 'btn');
-    sweep('C09', 'btn', 'height', pr(el, 'height'), px(C09.btn.height));
-    sweep('C09', 'btn', 'radius', pr(el, 'border-top-left-radius'), px(C09.btn.borderRadius));
-    sweepBorder('C09', 'btn', pr(el, 'border-top-width'), C09.btn.borderWidth);
-    sweep('C09', 'btn', 'border-color', pr(el, 'border-top-color'), hexToRgb(C09.btn.borderColor));
-    sweep('C09', 'label', 'font-size', pr(el, 'font-size'), px(C09.label.fontSize));
-    sweep('C09', 'label', 'font-weight', pr(el, 'font-weight'), String(C09.label.fontWeight));
-    const pair = qe('S05', (e) => e.text === 'Mettre en pause' && e.tag === 'button');
-    if (!pair) return missing('C09', 'S05-pair');
-    sweep('C09', 'S05-pair', 'height', pr(pair, 'height'), px(S05L.pairGhost.height));
-  });
+  // C08 BtnSoft retired by BOUTIK-R2's last phase with its last user, the
+  // Studio's « Choisir des photos »: the R2 kit's secondary button holds it.
+  // C09 BtnGhost retired with its last user, the phone Studio's gallery button.
 
   it('C10 BtnDemo (S12 prefix+Simuler, dashed demo button)', () => {
     const el = qe('S12', (e) => (e.text ?? '').includes('Simuler') && e.tag === 'button');
@@ -299,20 +236,8 @@ describe('FINAL PASS — component library sweep (every C##)', () => {
     sweep('C10', 'label', 'prefix', (el.text ?? '').slice(0, 2), C10.prefix);
   });
 
-  it('C11 BackBtn (S05 40×40 r99)', () => {
-    const el = qe('S05', (e) => e.props['width'] === '40px' && e.props['height'] === '40px' && e.tag === 'button');
-    if (!el) return missing('C11', 'btn');
-    sweep('C11', 'btn', 'width', pr(el, 'width'), px(C11.btn.width));
-    sweep('C11', 'btn', 'radius', pr(el, 'border-top-left-radius'), px(C11.btn.borderRadius));
-    sweepBorder('C11', 'btn', pr(el, 'border-top-width'), C11.btn.borderWidth);
-    sweep('C11', 'btn', 'bg', pr(el, 'background-color'), hexToRgb(C11.btn.backgroundColor));
-  });
-
-  // C12 ChipSegment retired by BOUTIK-R2 phase 3a: the Commandes stages are
-  // the pack's tabs on the R2 tokens, held by r2-jetons.
-
-  // C13 ChipCategory retired by BOUTIK-R2 phase 5a: its last user, the old
-  // fund room, is the pack's room on the R2 tokens, held by r2-jetons.
+  // C11 BackBtn retired with its last user, the Studio's old header: the
+  // pages one step down share the R2 « Retour » (formulaire-r2).
 
   it('C16 Input (S21 name field)', () => {
     const el = qe('S21', (e) => e.tag === 'input');
@@ -334,17 +259,8 @@ describe('FINAL PASS — component library sweep (every C##)', () => {
     sweep('C17', 'L', 'shadow', normShadow(pr(el, 'box-shadow') ?? ''), normShadow(C17.L.boxShadow));
   });
 
-  it('C21 IconTile size table (todo 52 · order 48 · heroFiche 180 · viseur 230)', () => {
-    const todo = qe('S02', (e) => e.props['width'] === '52px' && e.props['height'] === '52px');
-    if (todo) sweep('C21', 'todo', 'radius', pr(todo, 'border-top-left-radius'), px(C21.todo.r)); else missing('C21', 'todo');
-    const order = qe('S07', (e) => e.props['width'] === '48px' && e.props['height'] === '48px');
-    if (order) sweep('C21', 'order', 'radius', pr(order, 'border-top-left-radius'), px(C21.order.r)); else missing('C21', 'order');
-    const hero = qe('S05', (e) => e.props['height'] === '180px');
-    if (hero) sweep('C21', 'heroFiche', 'radius', pr(hero, 'border-top-left-radius'), px(C21.heroFiche.r)); else missing('C21', 'heroFiche');
-    const viseur = qe('S26', (e) => e.props['height'] === '230px');
-    if (viseur) sweep('C21', 'viseur', 'radius', pr(viseur, 'border-top-left-radius'), px(C21.viseur.r)); else missing('C21', 'viseur');
-    // BOUTIK-R2 phase 2b: the 56px preview tile (S25, C48) left with the wizard.
-  });
+  // C21 IconTile retired with its last user, the Studio's hidden leftover;
+  // its viewfinder radius left with the Studio's old frame.
 
   it('C22 RowTodo (S02) + C23 RowOrder (S07)', () => {
     const row = qe('S02', (e) => e.props['padding-top'] === '13px' && e.props['border-top-left-radius'] === '18px');
@@ -378,14 +294,8 @@ describe('FINAL PASS — component library sweep (every C##)', () => {
     if (net) sweep('C24', 'net', 'font-size', pr(net, 'font-size'), px(C24.net.fontSize)); else missing('C24', 'net');
   });
 
-  it('C27 Banner (S11 warn prep banner)', () => {
-    const el = qe('S11', (e) => e.props['padding-top'] === '14px' && e.props['padding-left'] === '16px');
-    if (!el) return missing('C27', 'banner');
-    sweep('C27', 'banner', 'pad-v', pr(el, 'padding-top'), px(C27.banner.paddingVertical));
-    sweep('C27', 'banner', 'pad-h', pr(el, 'padding-left'), px(C27.banner.paddingHorizontal));
-    sweep('C27', 'banner', 'radius', pr(el, 'border-top-left-radius'), px(C27.banner.borderRadius));
-    sweep('C27', 'banner', 'warn-bg', pr(el, 'background-color'), hexToRgb(C27.warn.bg));
-  });
+  // C27 Banner retired with its last users, the Studio's notices: the R2
+  // kit's Notice holds them.
 
   it('C28 EmptyState (S08 dashed box)', () => {
     const el = qe('S08', (e) => e.text === C28.label);
@@ -410,19 +320,7 @@ describe('FINAL PASS — component library sweep (every C##)', () => {
     sweep('C29', 'label', 'padding-bottom', pr(label, 'padding-bottom'), px(C29.label.paddingBottom));
   });
 
-  it('C30 Toast (S12 live toast — verifier finding: z-index sits on the container, text on the child)', () => {
-    const stack = qe('S12', (e) => e.props['z-index'] === '80');
-    if (stack) sweep('C30', 'stack', 'top', `${stack.box.y}px`, px(C30.stack.top)); else missing('C30', 'stack');
-    const toast = qe('S12', (e) => e.props['background-color'] === hexToRgb(C30.toast.backgroundColor) && (e.text ?? '').length > 3);
-    if (!toast) return missing('C30', 'toast');
-    sweep('C30', 'toast', 'bg', pr(toast, 'background-color'), hexToRgb(C30.toast.backgroundColor));
-    sweep('C30', 'toast', 'pad-v', pr(toast, 'padding-top'), px(C30.toast.paddingVertical));
-    sweep('C30', 'toast', 'pad-h', pr(toast, 'padding-left'), px(C30.toast.paddingHorizontal));
-    sweep('C30', 'toast', 'radius', pr(toast, 'border-top-left-radius'), px(GEO.r.pill));
-    sweep('C30', 'txt', 'color', pr(toast, 'color'), hexToRgb(C30.txt.color));
-    sweep('C30', 'txt', 'font-size', pr(toast, 'font-size'), px(C30.txt.fontSize));
-    sweep('C30', 'toast', 'life-ms', '(§9.9: 2800, hard removal)', String(C30.LIFE_MS), 'PROSE §4.3/§9.9 — timing is not a computed style');
-  });
+  // C30 Toast retired: the short confirmations draw with the R2 tokens.
 
   it('C31 Sheet (S17 scrim + panel + grabber + title)', () => {
     const scrim = qe('S17', (e) => e.props['z-index'] === '60');
@@ -441,19 +339,7 @@ describe('FINAL PASS — component library sweep (every C##)', () => {
     if (title) sweep('C31', 'title', 'font-size', pr(title, 'font-size'), px(C31.title.fontSize)); else missing('C31', 'title');
   });
 
-  it('C34 Skeleton (S01 blocks + wrap)', () => {
-    const specs: [string, number, number | null, number][] = [
-      ['b1', 18, 150, 9], ['b2', 34, 230, 12], ['b3', 86, null, 20], ['b5', 104, 175, 20], ['b6', 54, null, 16],
-    ];
-    for (const [name, h, w, r] of specs) {
-      const el = qe('S01', (e) => e.props['height'] === `${h}px` && (w === null || e.props['width'] === `${w}px`) && e.props['border-top-left-radius'] === `${r}px`);
-      sweep('C34', name, `block ${h}px`, el ? 'found' : 'ABSENT', 'found');
-    }
-    const wrap = qe('S01', (e) => e.props['padding-left'] === '20px' && e.box.w === 402);
-    if (!wrap) return missing('C34', 'wrap');
-    sweep('C34', 'wrap', 'pad-v', pr(wrap, 'padding-top'), px(C34.wrap.paddingVertical));
-    sweep('C34', 'wrap', 'pad-h', pr(wrap, 'padding-left'), px(C34.wrap.paddingHorizontal));
-  });
+  // C34 Skeleton retired: the start-up blocks draw with the R2 tokens.
 
   it('C35 Celebration (S40 scrim/badge/amount/caption/hint/dash)', () => {
     const scrim = qe('S40', (e) => e.props['z-index'] === '90');
@@ -500,21 +386,7 @@ describe('FINAL PASS — component library sweep (every C##)', () => {
     sweep('C36', 'title', 'font-weight', pr(title, 'font-weight'), String(C36.title.fontWeight));
   });
 
-  it('C37 MetersList (S26 label + OK pill + row divider)', () => {
-    const label = qe('S26', (e) => e.text === 'Luminosité');
-    if (!label) return missing('C37', 'label');
-    sweep('C37', 'label', 'font-size', pr(label, 'font-size'), px(C37.label.fontSize));
-    sweep('C37', 'label', 'color', pr(label, 'color'), hexToRgb(C37.label.color));
-    const pill = qe('S26', (e) => e.text === C37.ok.label && e.tag === 'span');
-    if (!pill) return missing('C37', 'okPill');
-    sweep('C37', 'okPill', 'bg', pr(pill, 'background-color'), hexToRgb(C37.ok.bg));
-    sweep('C37', 'okPill', 'fg', pr(pill, 'color'), hexToRgb(C37.ok.fg));
-    sweep('C37', 'okPill', 'font-size', pr(pill, 'font-size'), px(C37.pillTxt.fontSize));
-    sweep('C37', 'okPill', 'pad-v', pr(pill, 'padding-top'), px(C37.pill.paddingVertical));
-    sweep('C37', 'okPill', 'pad-h', pr(pill, 'padding-left'), px(C37.pill.paddingHorizontal));
-    const row = qe('S26', (e) => e.props['padding-top'] === '9px' && e.props['border-bottom-width'] === '1px');
-    if (row) sweep('C37', 'row', 'divider', pr(row, 'border-bottom-color'), hexToRgb(C37.row.borderBottomColor)); else missing('C37', 'row');
-  });
+  // C37 MetersList retired with its last (hidden, empty) call in the Studio.
 
   it('C38 ProcessingList (S30 done 600/ink · idle 500/faint)', () => {
     const done = qe('S30', (e) => e.text === 'Rotation corrigée');
@@ -528,21 +400,7 @@ describe('FINAL PASS — component library sweep (every C##)', () => {
     sweep('C38', 'idle', 'color', pr(idle, 'color'), hexToRgb(C38.labelIdle.color));
   });
 
-  it('C39 Viewfinder (S26 frame + inset + caption)', () => {
-    const frame = qe('S26', (e) => e.props['height'] === '230px');
-    if (!frame) return missing('C39', 'frame');
-    sweep('C39', 'frame', 'height', pr(frame, 'height'), px(C39.frame.height));
-    sweep('C39', 'frame', 'radius', pr(frame, 'border-top-left-radius'), px(C39.frame.borderRadius));
-    const inset = qe('S26', (e) => e.props['border-top-style'] === 'dashed' && (e.props['border-top-color'] ?? '').startsWith('rgba(255'));
-    if (!inset) return missing('C39', 'inset');
-    sweepBorder('C39', 'inset', pr(inset, 'border-top-width'), C39.inset.borderWidth);
-    sweep('C39', 'inset', 'border-color', pr(inset, 'border-top-color'), hexToRgb(C39.inset.borderColor));
-    sweep('C39', 'inset', 'radius', pr(inset, 'border-top-left-radius'), px(C39.inset.borderRadius));
-    const cap = qe('S26', (e) => e.text === C39.CAPTION);
-    if (!cap) return missing('C39', 'caption');
-    sweep('C39', 'caption', 'font-size', pr(cap, 'font-size'), px(C39.caption.fontSize));
-    sweep('C39', 'caption', 'font-weight', pr(cap, 'font-weight'), String(C39.caption.fontWeight));
-  });
+  // C39 Viewfinder retired with the Studio's old frame.
 
   it('C40 AvantApres (S31 images + framed + legends)', () => {
     const img = qe('S31', (e) => e.props['height'] === '106px');
@@ -579,26 +437,22 @@ describe('FINAL PASS — component library sweep (every C##)', () => {
     // the table has no svg stroke props (verified) — so the expected side is the
     // SOURCE MARKUP constant, and the built side is read from the shipped code,
     // so stroke drift in code IS caught (verifier hardening)
+    // (C07, C11 and C30's own strokes left with their parts in BOUTIK-R2's
+    // last phase; the icon set's base stroke is still the shipped default.)
     const compSrc = readFileSync(join(appDir, 'src/v2/components.tsx'), 'utf8');
-    const c07Src = readFileSync(join(appDir, 'src/ui/v2/components/C07BtnPrimary.tsx'), 'utf8');
     const base = compSrc.match(/strokeWidth = ([\d.]+)/)?.[1] ?? '?';
-    const c07 = c07Src.match(/strokeWidth=\{([\d.]+)\}/)?.[1] ?? '?';
     sweep(
       'C42', 'strokes', 'per-component (markup-expected vs code-built)',
-      'base 1.9 · C07 2.2 · C11 2.1 · C30 2.4 · C35 2.6',
-      `base ${base} · C07 ${c07} · C11 ${C11.chevron.strokeWidth} · C30 ${C30.check.strokeWidth} · C35 ${C35.check.strokeWidth}`,
+      'base 1.9 · C35 2.6',
+      `base ${base} · C35 ${C35.check.strokeWidth}`,
     );
   });
 
   // BOUTIK-R2 phase 2b: the wizard's « n/5 » counter and its S22 step heading
   // left with the five-step wizard; `titleStep` is still swept by the
   // onboarding rows of the screen sweep below (LISTER-VRAI-1 table data).
-  it('C43 HeaderStacked (S05 title 19)', () => {
-    const title = qe('S05', (e) => e.text === 'Robe brodée bogolan' && parseFloat(e.props['font-size'] ?? '0') >= 18);
-    if (!title) return missing('C43', 'title');
-    sweep('C43', 'title', 'font-size', pr(title, 'font-size'), px(C43.title.fontSize));
-    sweep('C43', 'title', 'font-weight', pr(title, 'font-weight'), String(C43.title.fontWeight));
-  });
+  // C43 HeaderStacked retired with its last user, the Studio's old header.
+  // Its title size stays as table data for the screen rows below.
 
   it('C45 EcheanceRow (S02 time pill + label)', () => {
     const time = qe('S02', (e) => e.text === '11 h 30');
@@ -631,7 +485,8 @@ describe('FINAL PASS — component library sweep (every C##)', () => {
 describe('FINAL PASS — screen sweep (every S##: container profile + title)', () => {
   type Profile = 'tabs' | 'stacked' | 'wizard' | 'none';
   const SCREENS: { sid: string; profile: Profile; title?: string; titleStyle?: 'page' | 'stacked' | 'step' | 'sheet' | 'amount' }[] = [
-    { sid: 'S01', profile: 'none' }, // skeleton — C34.wrap asserted above
+    // S01 (the start-up blocks) retired by BOUTIK-R2's last phase: they draw
+    // with the R2 tokens, held by r2-jetons.
     { sid: 'S02', profile: 'tabs', title: 'Boutik+', titleStyle: 'page' }, // wordmark row — fs handled by C44
     // BOUTIK-R2 phase 4a — the page-title rows (C04) retired with the old page title.
     { sid: 'S03', profile: 'tabs' },
@@ -653,12 +508,8 @@ describe('FINAL PASS — screen sweep (every S##: container profile + title)', (
     { sid: 'S19', profile: 'stacked', title: 'Ajuster le stock', titleStyle: 'sheet' },
     // S20–S25 (the five-step wizard) retired by BOUTIK-R2 phase 2b: the form
     // is the pack's four sections on the R2 tokens, held by r2-jetons.
-    { sid: 'S26', profile: 'stacked', title: 'Boutik+ Studio', titleStyle: 'stacked' },
-    { sid: 'S27', profile: 'stacked', title: 'Boutik+ Studio', titleStyle: 'stacked' },
-    { sid: 'S28', profile: 'stacked', title: 'Boutik+ Studio', titleStyle: 'stacked' },
-    { sid: 'S29', profile: 'stacked', title: 'Boutik+ Studio', titleStyle: 'stacked' },
-    { sid: 'S30', profile: 'stacked', title: 'Boutik+ Studio', titleStyle: 'stacked' },
-    { sid: 'S31', profile: 'stacked', title: 'Boutik+ Studio', titleStyle: 'stacked' },
+    // S26–S31 (the photo Studio) retired by BOUTIK-R2's last phase: the Studio
+    // is on the R2 tokens, held by r2-jetons.
     { sid: 'S32', profile: 'tabs' },
     { sid: 'S33', profile: 'stacked', title: 'Niveau de confiance', titleStyle: 'stacked' },
     { sid: 'S34', profile: 'wizard', title: 'Bienvenue sur Boutik+', titleStyle: 'step' },
@@ -672,17 +523,6 @@ describe('FINAL PASS — screen sweep (every S##: container profile + title)', (
 
   it('container paddings per §5 profile + title role per screen', () => {
     for (const sc of SCREENS) {
-      if (sc.sid === 'S01') {
-        // the boot skeleton: its own case rows so the artifact reads 40/40 —
-        // the 5 block specs are asserted under C34 against these same S01 elements
-        const el = qe('S01', (e) => e.props['padding-left'] === '20px' && e.box.w === 402);
-        if (!el) { missing('S01', 'container'); continue; }
-        sweep('S01', 'container', 'pad-top', pr(el, 'padding-top'), px(C34.wrap.paddingVertical));
-        sweep('S01', 'container', 'pad-bottom', pr(el, 'padding-bottom'), px(C34.wrap.paddingVertical));
-        sweep('S01', 'container', 'pad-side', pr(el, 'padding-left'), px(C34.wrap.paddingHorizontal));
-        sweep('S01', 'blocks', 'skeleton-blocks', '(5 block specs asserted under C34)', '(5 block specs asserted under C34)');
-        continue;
-      }
       if (sc.profile === 'tabs' || sc.profile === 'stacked') {
         const el = qe(sc.sid, (e) => e.props['padding-left'] === '20px' && e.box.w === 402 && e.props['padding-top'] === '16px');
         if (!el) { missing(sc.sid, 'container'); continue; }

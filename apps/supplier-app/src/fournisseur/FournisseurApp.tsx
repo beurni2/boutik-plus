@@ -7,6 +7,7 @@ import { t } from '../i18n';
 import { Icon, PhotoViewer, type IconName } from '../v2/components';
 import { formatF } from '../v2/money';
 import { ouvrirFeuillePhoto } from './feuille-photo';
+import { QuestionDeconnexion } from './question-deconnexion';
 import {
   clearStoredCode,
   readStoredCode,
@@ -103,6 +104,10 @@ export function FournisseurApp() {
   const [zone, setZone] = useState<'commandes' | 'en_route'>('commandes');
   const { width } = useWindowDimensions();
   const large = width >= LAYOUT.breakpointTablet;
+  /** « Me déconnecter » asks first (pack S-30): the question is open. */
+  const [question, setQuestion] = useState(false);
+  // The question is the top layer: the phone's Back closes it, nothing more.
+  useCouche(question ? 'deconnexion' : null, () => setQuestion(false));
   const oublier = (): void => {
     derniereListe.current = null;
     setCode(null);
@@ -127,6 +132,7 @@ export function FournisseurApp() {
     { cle: 'historique', label: t('fournisseur.nav_historique'), icon: 'tab.clock' },
   ];
   const deconnexion = (): void => {
+    setQuestion(false);
     clearStoredCode();
     oublier();
   };
@@ -154,8 +160,11 @@ export function FournisseurApp() {
       <Btn kind="quiet" label={t('fournisseur.nav_aide')} onPress={() => aller('aide')} />
       {/* A shared phone: whoever holds it takes her code off it here, on
           every screen, and the next person starts at the door. */}
-      <Btn kind="quiet" label={t('fournisseur.deconnexion')} onPress={deconnexion} />
+      <Btn kind="quiet" label={t('fournisseur.deconnexion')} onPress={() => setQuestion(true)} />
     </View>
+  );
+  const questionDeconnexion = (
+    <QuestionDeconnexion visible={question} onOui={deconnexion} onNon={() => setQuestion(false)} />
   );
   const marque = <Text style={ty(TY.section, R.brand)}>{t('fournisseur.marque')}</Text>;
   if (large) {
@@ -171,6 +180,7 @@ export function FournisseurApp() {
           </View>
           {ecran}
         </View>
+        {questionDeconnexion}
       </View>
     );
   }
@@ -184,6 +194,7 @@ export function FournisseurApp() {
       <View style={{ height: LAYOUT.mobileNav, borderTopWidth: 1, borderTopColor: R.border, backgroundColor: R.surface, flexDirection: 'row' }}>
         {nav.map((n) => <LienNav key={n.cle} label={n.label} icon={n.icon} actif={onglet === n.cle} onPress={() => aller(n.cle, 'commandes')} large={false} />)}
       </View>
+      {questionDeconnexion}
     </View>
   );
 }

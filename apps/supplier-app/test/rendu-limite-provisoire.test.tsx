@@ -62,7 +62,7 @@ function interrupteur(o: { actif?: boolean; perdre?: number; apresEcriture?: boo
 }
 
 async function monter() {
-  const screen = await mountEcran(<SOperations zone="parametres" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
+  const screen = await mountEcran(<SOperations zone="parametres" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onVoirCommande={() => {}} />);
   await bureauParametres(screen);
   await onglet(screen, 'Limite provisoire');
   return screen;

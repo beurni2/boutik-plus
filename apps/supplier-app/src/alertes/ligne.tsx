@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import { t } from '../i18n';
-import { SP } from '../ui/r2/tokens';
+import { LAYOUT, SP } from '../ui/r2/tokens';
 import { Btn, Notice } from '../ui/r2/kit';
 import { rafraichirQuandVisible } from '../ui/rafraichir';
 import { clearStoredCleCoursiers, readStoredCleCoursiers } from '../coursiers/service';
@@ -9,10 +9,16 @@ import { ALERTES_RELECTURE_MS, resolveAlertesService } from './service';
 
 /**
  * BOUTIK-R2 phase 5b — Séra's open alerts live in « Incidents », each on its
- * own page. Every other room of the desk keeps ONE line while Séra holds any
- * open: how many, and the way there. His rulings of 2026-11-27 and 28 put the
- * alerts above every room so none is missed; this line is what keeps that,
- * and the rider SOS strip stays above every page.
+ * own page. While Séra holds any open, ONE line says how many, and the way
+ * there. His rulings of 2026-11-27 and 28 put the alerts above every room so
+ * none is missed; this line is what keeps that, and the rider SOS strip stays
+ * above every page.
+ *
+ * Since the last phase (his « agree », 2026-12-14) the line is mounted ONCE,
+ * by the console's frame, under the SOS strip: above every page with the menu
+ * — Vue d'ensemble, Commandes, Produits, Finances and every room of the desk —
+ * and not on « Incidents » itself, nor over the product form or the Studio,
+ * which « Voir dans Incidents » would close with his work in it.
  *
  * It says nothing when nothing is known open: the room itself says why (no
  * key, Séra not answering, not linked). What it once read never vanishes
@@ -31,6 +37,9 @@ interface Etat {
 
 export function LigneAlertesOuvertes({ onVoir }: { onVoir: () => void }) {
   const [etat, setEtat] = useState<Etat>({ n: 0, partiel: false, sansCle: false });
+  const { width } = useWindowDimensions();
+  // Lines up with the page under it, like the SOS strip above it.
+  const marge = width >= LAYOUT.breakpointDesktop ? SP.x8 : SP.x4;
   const monte = useRef(true);
   const enCours = useRef(false);
 
@@ -68,7 +77,7 @@ export function LigneAlertesOuvertes({ onVoir }: { onVoir: () => void }) {
   const { n, partiel, sansCle } = etat;
   if (n === 0 && !partiel) return null;
   return (
-    <View style={{ marginTop: SP.x4, gap: SP.x2, alignItems: 'flex-start' }}>
+    <View style={{ paddingHorizontal: marge, paddingTop: SP.x3, gap: SP.x2, alignItems: 'flex-start' }}>
       <Notice tone="danger">
         {partiel ? t('incidents.ligne_partielle') : n === 1 ? t('incidents.ligne_une') : t('incidents.ligne_n').replace('{n}', String(n))}
       </Notice>

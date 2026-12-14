@@ -1,28 +1,19 @@
 /**
- * WO-FP-PIXEL §2 — the C01–C48 RENDERERS: thin TSX over the style DATA in
- * src/ui/v2/styles.ts (the value-gate's single source). No styling decisions
- * live here — only composition. Textures/gradients per §1.5 via react-native-svg
- * (the RN mapping §1.8). Motion (§7) is wired in a later slice — value match
- * first (founder order 2026-07-17).
+ * The parts the console and the supplier page share from the first redesign:
+ * the outline icons, the full-screen photograph, the small photograph on an
+ * order row, the short confirmations and the start-up placeholder.
+ *
+ * BOUTIK-R2 (last phase) — every one of them draws with the pack's tokens now
+ * (`src/ui/r2/tokens.ts`), held there by `test/r2-jetons.test.ts`. The old
+ * kit's other parts (buttons, banners, headers, cards, fields, the photo
+ * tile) left with their last users; the R2 kit (`src/ui/r2/kit.tsx`) and the
+ * product form's pieces (`formulaire-r2.tsx`) took their place.
  */
-import { useState, type ReactNode } from 'react';
-import { Image, Modal, Pressable, Text, TextInput, View, StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
-import Svg, { Defs, LinearGradient, Line, Path, Rect, Stop, Circle } from 'react-native-svg';
-import { P, TILE_GRADIENT } from '../ui/v2/palette';
-import { GEO, GLYPH_SHADOW, PRESSED, TEXTURE } from '../ui/v2/tokens';
-import {
-  C05, C08, C09, C11, C16, C17,
-  C27, C30, C34, C37, C43,
-  C49, role,
-} from '../ui/v2/styles';
-import { t as tr } from '../i18n';
+import { useState } from 'react';
+import { Image, Modal, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import Svg, { Path, Circle } from 'react-native-svg';
+import { LAYOUT, R, RAD, SP, TY, ty } from '../ui/r2/tokens';
 import { useCouche } from '../ui/retour-web';
-import { C07BtnPrimary } from '../ui/v2/components/C07BtnPrimary';
-
-export { C07BtnPrimary };
-
-const press = (scale: number, base: StyleProp<ViewStyle>) =>
-  ({ pressed }: { pressed: boolean }) => [base, pressed && { transform: [{ scale }] }];
 
 // ── C42 IconSet ───────────────────────────────────────────────────────────────
 export type IconName = 'check' | 'plus' | 'minus' | 'chevronLeft' | 'camera' | 'retry' | 'alertTriangle' | 'tab.home' | 'tab.tag' | 'tab.box' | 'tab.franc' | 'tab.clock' | 'tab.users' | 'tab.truck' | 'menu' | 'close' | 'key';
@@ -51,111 +42,6 @@ export function Icon({ name, size, stroke, strokeWidth = 1.9 }: { name: IconName
   );
 }
 
-// ── §1.5 weave texture (SVG diagonal stripes, exact periods) ─────────────────
-export function Weave({ on, a, b, opacity = 1 }: { on: string; a: number; b: number; opacity?: number }) {
-  // 135° repeating stripes: draw diagonal lines across a generous span
-  const span = 600;
-  const lines = [];
-  for (let i = -span; i < span * 2; i += a + (b - a)) {
-    lines.push(<Line key={i} x1={i} y1={-20} x2={i - span} y2={span - 20} stroke={on} strokeWidth={a} opacity={opacity} />);
-  }
-  return (
-    <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
-      {lines}
-    </Svg>
-  );
-}
-
-/** C21 IconTile — product gradient (140deg) + weave S/M + centred glyph. */
-export function IconTile({
-  bg, glyph, size, height, radius, glyphSize, weave = 'S', style,
-}: {
-  bg: readonly [string, string];
-  glyph: string;
-  size?: number;
-  height?: number;
-  radius: number;
-  glyphSize: number;
-  weave?: 'S' | 'M';
-  style?: StyleProp<ViewStyle>;
-}) {
-  const tex = weave === 'S' ? TEXTURE.weaveS : TEXTURE.weaveM;
-  const sh = glyphSize >= 60 ? GLYPH_SHADOW.lg : glyphSize >= 38 ? GLYPH_SHADOW.md : GLYPH_SHADOW.sm;
-  return (
-    <View style={[{ width: size, height: height ?? size, borderRadius: radius, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }, style]}>
-      <Svg style={StyleSheet.absoluteFill}>
-        <Defs>
-          <LinearGradient id="g" x1="0" y1="0" x2="0.77" y2="0.64">
-            <Stop offset="0" stopColor={bg[0]} />
-            <Stop offset="1" stopColor={bg[1]} />
-          </LinearGradient>
-        </Defs>
-        <Rect width="100%" height="100%" fill="url(#g)" />
-      </Svg>
-      <Weave on={tex.on} a={tex.a} b={tex.b} />
-      <Text style={{ fontSize: glyphSize, textShadowColor: sh.color, textShadowOffset: { width: 0, height: sh.y }, textShadowRadius: sh.blur }}>{glyph}</Text>
-    </View>
-  );
-}
-
-export const Overline = ({ children, level = 'screen', style }: { children: ReactNode; level?: 'screen' | 'card'; style?: StyleProp<TextStyle> }) => (
-  <Text style={[level === 'screen' ? s.overlineScreen : s.overlineCard, style]}>{children}</Text>
-);
-
-// ── buttons ───────────────────────────────────────────────────────────────────
-export const BtnSoft = ({ label, onPress, icon, style, labelStyle }: { label: string; onPress: () => void; icon?: IconName; style?: StyleProp<ViewStyle>; labelStyle?: StyleProp<TextStyle> }) => (
-  <Pressable onPress={onPress} style={press(PRESSED.tileHalfBtn, [s.btnSoft, style])} accessibilityRole="button">
-    {icon !== undefined && <Icon name={icon} size={17} stroke={P.greenDeep} strokeWidth={1.9} />}
-    <Text style={[s.btnSoftLabel, labelStyle]}>{label}</Text>
-  </Pressable>
-);
-export const BtnGhost = ({ label, onPress, style }: { label: string; onPress: () => void; style?: StyleProp<ViewStyle> }) => (
-  <Pressable onPress={onPress} style={press(PRESSED.tileHalfBtn, [s.btnGhost, style])} accessibilityRole="button">
-    <Text style={s.btnGhostLabel}>{label}</Text>
-  </Pressable>
-);
-/**
- * LISTER-VRAI-1 (AUDIT-B+2 F-50) — the in-app back is the F18 box: a 44 px
- * touch area around C11's painted 40 px circle (the pixel diff pins the circle
- * at 40). The −2 margin lays the box out as 40, so the header does not move.
- */
-export const BackBtn = ({ onPress }: { onPress: () => void }) => (
-  <Pressable onPress={onPress} style={press(PRESSED.back, s.backHit)} accessibilityRole="button" accessibilityLabel={tr('nav.retour')}>
-    <View style={s.backBtn}>
-      <Icon name="chevronLeft" size={C11.chevron.size} stroke={C11.chevron.stroke} strokeWidth={C11.chevron.strokeWidth} />
-    </View>
-  </Pressable>
-);
-
-// ── input ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-/**
- * C16 Input. `keyboardType` is OPTIONAL and defaults to the existing behaviour —
- * no style changes, so the §2 property-diff table is untouched. It exists because
- * a FCFA field that opens the alphabetic keyboard on a 1GB Android is a failed
- * screen (SUPPLIER-AUTHORING-1).
- */
-export function Input({ label, value, onChangeText, defaultValue, keyboardType, placeholder, autoCapitalize, autoCorrect, spellCheck }: {
-  label: string; value?: string; onChangeText?: (t: string) => void; defaultValue?: string; keyboardType?: 'default' | 'number-pad'; placeholder?: string;
-  /** FOURNISSEUR-VRAI-1 (AUDIT-B+2 F-06) — optional keyboard hints, unset by
-   *  default so every other field keeps the phone's normal typing. A CODE field
-   *  asks for capitals and no correction: a phone's sentence case and
-   *  autocorrect were turning a right code into a refused one. */
-  autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters'; autoCorrect?: boolean; spellCheck?: boolean;
-}) {
-  return (
-    <View>
-      <Overline>{label}</Overline>
-      <TextInput style={[s.input, { marginTop: C16.labelGap }]} accessibilityLabel={label} value={value} defaultValue={defaultValue} onChangeText={onChangeText} keyboardType={keyboardType} placeholder={placeholder} placeholderTextColor={P.sub} autoCapitalize={autoCapitalize} autoCorrect={autoCorrect} spellCheck={spellCheck} />
-    </View>
-  );
-}
-
-// ── cards ─────────────────────────────────────────────────────────────────────
-export const Card = ({ children, variant = 'L', style }: { children: ReactNode; variant?: 'L' | 'Llg' | 'Llist' | 'row'; style?: StyleProp<ViewStyle> }) => (
-  <View style={[variant === 'row' ? s.cardRow : s.cardL, variant === 'Llg' && s.cardLlg, variant === 'Llist' && s.cardLlist, style]}>{children}</View>
-);
-
-
 /**
  * FULL-SCREEN PHOTO VIEWER (founder device ruling 2026-07-26: tap a photo, see
  * it). Core RN `Modal` — no new dependency. The image is CONTAINED, never
@@ -168,11 +54,17 @@ export function PhotoViewer({ photo, onClose }: { photo: { uri: string; label: s
   useCouche(photo === null ? null : `photo:${photo.uri.slice(-24)}`, onClose);
   return (
     <Modal visible={photo !== null} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={s.viewerFill} onPress={onClose} accessibilityRole="button" accessibilityLabel={photo?.label ?? ''}>
+      {/* The darkest ink, so the photograph is the only light on screen. */}
+      <Pressable
+        style={{ flex: 1, backgroundColor: R.ink, alignItems: 'center', justifyContent: 'center', padding: SP.x4 }}
+        onPress={onClose}
+        accessibilityRole="button"
+        accessibilityLabel={photo?.label ?? ''}
+      >
         {photo !== null && (
           <>
-            <Image source={{ uri: photo.uri }} style={s.viewerImg} resizeMode="contain" />
-            <Text style={s.viewerLabel}>{photo.label}</Text>
+            <Image source={{ uri: photo.uri }} style={{ width: '100%', height: '80%' }} resizeMode="contain" />
+            <Text style={[ty(TY.denseStrong, R.surface), { marginTop: SP.x3 }]}>{photo.label}</Text>
           </>
         )}
       </Pressable>
@@ -214,10 +106,10 @@ export function VignetteProduit({ uri }: { uri: string | null }) {
   const [brokenUri, setBrokenUri] = useState<string | null>(null);
   if (uri === null || uri === '' || brokenUri === uri) return null;
   return (
-    <View style={s.vignette}>
+    <View style={{ width: VIGNETTE, height: VIGNETTE, borderRadius: RAD.control, overflow: 'hidden', borderWidth: 1, borderColor: R.border, backgroundColor: R.canvas }}>
       <Image
         source={{ uri }}
-        style={s.vignetteImg}
+        style={{ width: '100%', height: '100%' }}
         // A thumbnail is a glance, not an inspection — the frame is filled.
         resizeMode="cover"
         onError={() => setBrokenUri(uri)}
@@ -225,87 +117,38 @@ export function VignetteProduit({ uri }: { uri: string | null }) {
     </View>
   );
 }
+/** The pack's product photograph on a list row, desktop size (pack chapter 6). */
+const VIGNETTE = 56;
 
-// ── banners ──────────────────────────────────────────────────────────────────
-export function Banner({ tone, children, check, style }: { tone: 'info' | 'warn' | 'danger' | 'success'; children: ReactNode; check?: boolean; style?: StyleProp<ViewStyle> }) {
-  const t = C27[tone];
-  return (
-    <View style={[s.banner, { backgroundColor: t.bg }, check === true && s.bannerRow, style]}>
-      {check === true && <Icon name="check" size={17} stroke={t.fg} strokeWidth={2.2} />}
-      <Text style={[s.bannerTxt, { color: t.fg }, check === true && { flex: 1 }]}>{children}</Text>
-    </View>
-  );
-}
-// ── toast stack + dots + footer ───────────────────────────────────────────────
+/** A short confirmation over the page — a word of what just happened, never
+ *  the only place a result is told (pack C18: a toast is supplemental). */
 export const ToastStack = ({ toasts }: { toasts: { id: number; m: string }[] }) => (
-  <View style={s.toastStack} pointerEvents="none" aria-live="polite">
+  <View style={{ position: 'absolute', top: LAYOUT.headerDesktop, left: 0, right: 0, zIndex: 80, alignItems: 'center', gap: SP.x2 }} pointerEvents="none" aria-live="polite">
     {toasts.map((t) => (
-      <View key={t.id} style={s.toast}>
-        <Icon name="check" size={C30.check.size} stroke={C30.check.stroke} strokeWidth={C30.check.strokeWidth} />
-        <Text style={s.toastTxt} numberOfLines={2}>{t.m}</Text>
+      <View key={t.id} style={{ flexDirection: 'row', alignItems: 'center', gap: SP.x2, backgroundColor: R.ink, paddingVertical: SP.x3, paddingHorizontal: SP.x4, borderRadius: RAD.card, maxWidth: '86%' }}>
+        <Icon name="check" size={SP.x4} stroke={R.surface} strokeWidth={2.4} />
+        <Text style={ty(TY.denseStrong, R.surface)} numberOfLines={2}>{t.m}</Text>
       </View>
     ))}
   </View>
 );
 
-
-// ── skeleton (S01 blocks) ─────────────────────────────────────────────────────
+/** While the console starts: blocks where the overview will be, holding no
+ *  figure and no word (pack C19 — no action, amount or count). */
 export function SkeletonBoot() {
+  const { width } = useWindowDimensions();
+  const marge = width >= LAYOUT.breakpointDesktop ? SP.x8 : SP.x4;
+  const bloc = { backgroundColor: R.brandSoft, borderRadius: RAD.card } as const;
   return (
-    <View style={C34.wrap}>
-      <View style={[s.skel, { height: 18, width: 150, borderRadius: 9 }]} />
-      <View style={[s.skel, { height: 34, width: 230, borderRadius: 12 }]} />
-      <View style={[s.skel, { height: 86, borderRadius: 20 }]} />
-      <View style={[s.skel, { height: 86, borderRadius: 20 }]} />
-      <View style={{ flexDirection: 'row', gap: 12 }}>
-        <View style={[s.skel, { flex: 1, height: 104, borderRadius: 20 }]} />
-        <View style={[s.skel, { flex: 1, height: 104, borderRadius: 20 }]} />
+    <View style={{ flex: 1, padding: marge, gap: SP.x4, backgroundColor: R.canvas }} aria-busy>
+      <View style={[bloc, { height: SP.x8, width: 220, borderRadius: RAD.control }]} />
+      <View style={[bloc, { height: SP.x5, width: 160, borderRadius: RAD.control }]} />
+      <View style={{ flexDirection: 'row', gap: SP.x3 }}>
+        <View style={[bloc, { flex: 1, height: 88 }]} />
+        <View style={[bloc, { flex: 1, height: 88 }]} />
       </View>
-      <View style={[s.skel, { height: 54, borderRadius: 16 }]} />
+      <View style={[bloc, { height: 120 }]} />
+      <View style={[bloc, { height: 120 }]} />
     </View>
   );
 }
-
-// ── meters ──────────────────────────────────────────────────────────────────
-export const MetersList = ({ rows }: { rows: { label: string; ok: boolean }[] }) => (
-  <View style={[s.cardL, s.cardLlist]}>
-    {rows.map((r) => (
-      <View key={r.label} style={s.meterRow}>
-        <Text style={s.meterLabel}>{r.label}</Text>
-        <View style={[s.meterPill, { backgroundColor: r.ok ? C37.ok.bg : C37.fix.bg }]}>
-          <Text style={[s.meterPillTxt, { color: r.ok ? C37.ok.fg : C37.fix.fg }]}>{r.ok ? C37.ok.label : C37.fix.label}</Text>
-        </View>
-      </View>
-    ))}
-  </View>
-);
-// ── headers + misc ────────────────────────────────────────────────────────────
-export const HeaderStacked = ({ title, onBack, right }: { title: string; onBack: () => void; right?: ReactNode }) => (
-  <View style={s.headerRow}>
-    <BackBtn onPress={onBack} />
-    <Text style={s.headerTitle} numberOfLines={1}>{title}</Text>
-    {right}
-  </View>
-);
-const s = StyleSheet.create({
-  overlineScreen: C05.screen, overlineCard: C05.card,
-  btnSoft: C08.btn, btnSoftLabel: C08.label,
-  btnGhost: C09.btn, btnGhostLabel: C09.label,
-  backBtn: C11.btn,
-  /** The F18 44 px touch box around C11's 40 px circle (F-50). */
-  backHit: { minWidth: 44, minHeight: 44, margin: -2, alignItems: 'center' as const, justifyContent: 'center' as const },
-  input: C16.input,
-  cardL: C17.L, cardLlg: C17.Llg, cardLlist: C17.Llist, cardRow: C17.row,
-  vignette: C49.box, vignetteImg: C49.img,
-  // PhotoViewer — an inspection overlay; near-black so the photograph is the
-  // only light on screen. The palette's ink (AUDIT-B+2 F-59): the old 96 %
-  // rgba was a tone the handoff never names, and the docket admits none else.
-  viewerFill: { flex: 1, backgroundColor: P.ink, alignItems: 'center' as const, justifyContent: 'center' as const },
-  viewerImg: { width: '100%' as const, height: '80%' as const },
-  viewerLabel: { ...role({ f: 'IS', w: 700, s: 13 }, P.cream), marginTop: 14 },
-  banner: C27.banner, bannerTxt: C27.txt, bannerRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 9 },
-  toastStack: C30.stack, toast: C30.toast, toastTxt: C30.txt,
-  skel: { backgroundColor: P.skeleton },
-  meterRow: C37.row, meterLabel: C37.label, meterPill: C37.pill, meterPillTxt: C37.pillTxt,
-  headerRow: C43.row, headerTitle: C43.title,
-});

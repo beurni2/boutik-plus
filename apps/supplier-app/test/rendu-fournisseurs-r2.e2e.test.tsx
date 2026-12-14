@@ -121,7 +121,7 @@ afterEach(() => {
 describe('the new supplier pages, on the built offer Worker — the book is asked after every act', () => {
   it('admit on the add page, his card refused then stored, cut with a question, a code given back, a new code with a question', async () => {
     expect(await codes(), 'precondition: an empty book').toEqual([]);
-    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onVoirCommande={() => {}} />);
     await attendre(screen, () => screen.canPress('Ajouter un fournisseur'), 'his list');
 
     // 1. The add page admits him; the book gives the number.
