@@ -57,9 +57,8 @@ afterEach(() => {
 });
 
 async function versAider() {
-  const screen = await mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+  const screen = await mountEcran(<SOperations zone="revendeuses" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
   await screen.settle();
-  await screen.press('Revendeuses');
   await screen.settle();
   expect(screen.canPress('Aider une cliente Shop+'), 'the fourth door is on the chooser').toBe(true);
   await screen.press('Aider une cliente Shop+');

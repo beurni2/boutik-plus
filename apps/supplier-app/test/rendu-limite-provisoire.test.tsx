@@ -52,7 +52,7 @@ function interrupteur(o: { actif?: boolean; perdre?: number; lectureEnPanne?: bo
   };
 }
 
-const monter = () => mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+const monter = () => mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
 const tours = (w: ReturnType<typeof wire>) => w.calls.filter((c) => c.path === '/fulfillment/limite-provisoire' && c.method === 'POST');
 
 beforeEach(() => {

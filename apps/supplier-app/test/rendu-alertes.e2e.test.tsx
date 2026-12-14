@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, type ReactTestInstance } from 'react-test-renderer';
 import { mountEcran, storage, wiredEnv, type Screen } from './rendu';
+import { ouvrir } from './console-nav';
 import { AppV2 } from '../src/v2/AppV2';
 import { quandOuaga } from '../src/sos/view';
 import { SERA, miniflareDuDepot } from './bundle-voisin';
@@ -61,7 +62,7 @@ const TITRE_PREUVE = 'Preuve de livraison pas encore validée';
 const VU = "J'ai vu";
 const ENVOI = 'Envoi en cours…';
 const PAS_CONFIRME = "Séra n'a pas confirmé. L'alerte reste là. Réessayez.";
-const SANS_CLE = 'Les alertes Séra ont besoin de la clé Séra. Tapez-la dans « Coursiers ».';
+const SANS_CLE = 'Les alertes Séra ont besoin de la clé Séra. Tapez-la dans « Livraisons ».';
 const RELU_IMPOSSIBLE = "Les alertes Séra n'ont pas pu être relues. Dernière lecture réussie ";
 const SUITE = 'Créez sa course dans Commandes, puis confiez-la à un coursier.';
 const TITRE_AVIS = "Colis payé à la porte, puis la cliente a changé d'avis";
@@ -252,7 +253,7 @@ async function ouvrirOperations(): Promise<Screen> {
   const screen = await mountEcran(<AppV2 />);
   await act(async () => { await new Promise((r) => setTimeout(r, 900)); });
   await screen.settle();
-  await screen.press('Opérations');
+  await ouvrir(screen, 'Incidents');
   await attendre(screen, () => screen.shows(PERDU), 'Opérations reached');
   return screen;
 }
@@ -287,18 +288,18 @@ const rang = (screen: Screen, fragment: string): number => screen.texts().findIn
 /** Every tab of the console, each reached and still itself; the alert only on Opérations. */
 async function partout(screen: Screen, sos: boolean): Promise<void> {
   const lieux: [string, () => boolean][] = [
-    ['Accueil', () => screen.canPress('Vendre un nouveau produit')],
-    ['Produits', () => screen.canPress('Lister un produit — gratuit')],
+    ["Vue d'ensemble", () => screen.canPress('Vendre un nouveau produit')],
+    ['Catalogue', () => screen.canPress('Lister un produit — gratuit')],
     ['Commandes', () => screen.shows('La liste n’est pas arrivée.')],
-    ['Gains', () => screen.shows('Vos gains')],
+    ['Finances', () => screen.shows('Vos gains')],
     // Coming back mounts the section again: its own read brings the alert back.
-    ['Opérations', () => screen.shows(PERDU) && screen.shows(TITRE)],
+    ['Incidents', () => screen.shows(PERDU) && screen.shows(TITRE)],
   ];
   for (const [onglet, ici] of lieux) {
-    await screen.press(onglet);
+    await ouvrir(screen, onglet);
     await attendre(screen, ici, `« ${onglet} » reached and itself`);
     if (sos) expect(screen.shows(SOS), `« ${onglet} »: the rider's SOS is above it`).toBe(true);
-    expect(screen.shows(TITRE), `« ${onglet} »: Séra's alert ${onglet === 'Opérations' ? 'is' : 'is not'} here`).toBe(onglet === 'Opérations');
+    expect(screen.shows(TITRE), `« ${onglet} »: Séra's alert ${onglet === 'Incidents' ? 'is' : 'is not'} here`).toBe(onglet === 'Incidents');
   }
 }
 
@@ -501,7 +502,7 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('ALERTES — Séra\'s alert
     expect(screen.canPress(VU), 'the button is there to try again').toBe(true);
     expect(await l.ouvertes(), 'ASK THE BOOK: still open').toContain(id);
 
-    // He types the good key again in « Coursiers »: the next read keeps the alert, and his close lands.
+    // He types the good key again in « Livraisons »: the next read keeps the alert, and his close lands.
     stored.set(CLE_SERA, OPS);
     const avant = lectures(l);
     await tic(screen);
@@ -513,7 +514,7 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('ALERTES — Séra\'s alert
     screen.unmount();
   }, 60_000);
 
-  it('a key refused on his press, while he typed the good one in « Coursiers »: the good key stays, and no « key » sentence', async () => {
+  it('a key refused on his press, while he typed the good one in « Livraisons »: the good key stays, and no « key » sentence', async () => {
     const l = await livre();
     const { id } = await l.lever('ord-alertes-walk-11');
     const stored = storage({ [CLE_OPS]: 'cle-ops-boutik', [CLE_SERA]: OPS });

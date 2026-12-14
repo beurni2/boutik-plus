@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act } from 'react-test-renderer';
 import { mountEcran, storage, wiredEnv, type Screen } from './rendu';
+import { ouvrir } from './console-nav';
 import { AppV2 } from '../src/v2/AppV2';
 import { httpColisPerdu } from '../src/colis-perdu/service';
 import { poserActe } from '../src/colis-perdu/acte';
@@ -74,8 +75,8 @@ const DECLARE = "Séra a déclaré le colis perdu. L'acheteur sera remboursé en
 const DEJA = "Ce colis est déjà déclaré perdu : rien n'a été fait deux fois. L'acheteur sera remboursé en entier, et le coursier est libre.";
 const NON_SU = "Séra n'a pas répondu. On ne sait pas encore si le colis est déclaré. Réessayez.";
 const PAS_FINI = "Séra n'a pas pu finir la déclaration. Réessayez : ce qui est déjà fait ne sera pas refait.";
-const PAS_CHEZ = "Séra dit que le coursier n'a pas ce colis en main. Une partie est peut-être déjà déclarée : regardez la course dans « Coursiers » avant de recommencer.";
-const SANS_CLE = 'Pour déclarer un colis perdu, tapez d\'abord la clé Séra dans « Coursiers ».';
+const PAS_CHEZ = "Séra dit que le coursier n'a pas ce colis en main. Une partie est peut-être déjà déclarée : regardez la course dans « Livraisons » avant de recommencer.";
+const SANS_CLE = 'Pour déclarer un colis perdu, tapez d\'abord la clé Séra dans « Livraisons ».';
 const VIDE = "Aucun coursier n'a de colis en main en ce moment.";
 /** A package part of which already ended (founder ruling 2026-12-01: what he still holds is declared). */
 const RESTE = (n: number, k: number, nom: string): string => `Colis de ${n} commandes · ${k} encore chez ${nom}`;
@@ -320,7 +321,7 @@ async function ouvrirOperations(): Promise<Screen> {
   const screen = await mountEcran(<AppV2 />);
   await act(async () => { await new Promise((r) => setTimeout(r, 900)); });
   await screen.settle();
-  await screen.press('Opérations');
+  await ouvrir(screen, 'Incidents');
   await attendre(screen, () => screen.shows(TITRE) && !screen.shows('On lit chez Séra'), 'the section read the board');
   return screen;
 }

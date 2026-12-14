@@ -203,7 +203,7 @@ describe('what he types, and what may be sent again', () => {
     const r = await doublure(409, { ok: false, reason: 'custody_refused', detail: 'refused' }).port.declarer('cmd-1', 'ord-1', MONTANTS);
     expect(r).toEqual({ kind: 'custody_refuse' });
     const phrase = t(phraseReponse(r));
-    expect(phrase).toBe("Séra a refusé la déclaration. Une partie est peut-être déjà faite : regardez la course dans « Coursiers » avant de recommencer.");
+    expect(phrase).toBe("Séra a refusé la déclaration. Une partie est peut-être déjà faite : regardez la course dans « Livraisons » avant de recommencer.");
     expect(phrase).not.toContain("Séra n'a pas répondu");
     expect(aRenvoyer(r)).toBe(false);
   });

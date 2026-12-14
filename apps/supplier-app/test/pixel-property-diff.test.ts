@@ -2,7 +2,6 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, afterAll } from 'vitest';
 import { C07_STYLES } from '../src/ui/v2/components/C07.styles';
-import { C02_CYCLE, C02_STYLES } from '../src/ui/v2/components/C02.styles';
 import { FP_FACES } from '../src/ui/fonts';
 import { catalog } from '../src/i18n';
 
@@ -113,25 +112,8 @@ describe('PROPERTY DIFF — C07 BtnPrimary vs values-table S02', () => {
   });
 });
 
-// ─── C02 StripeTissée ↔ S02 stripe ────────────────────────────────────────────
-describe('PROPERTY DIFF — C02 StripeTissée vs values-table S02', () => {
-  const stripe = TABLE.screens['S02']!.elements.find((e) => e.box.h === 6 && e.box.y === 54)!;
-
-  it('band box + cycle stops equal the extracted repeating-gradient', () => {
-    check('C02', 'band', 'height', px(stripe.box.h), px(C02_STYLES.band.height));
-    // the computed gradient: green 0-18, bg 18-24, gold 24-32, bg 32-38
-    const g = stripe.props['background-image'] ?? '';
-    const stops = [...g.matchAll(/rgb\([^)]*\) (\d+)px, rgb\([^)]*\) (\d+)px/g)].map((m) => [+(m[1] ?? 0), +(m[2] ?? 0)]);
-    const colors = [...g.matchAll(/rgb\([^)]*\)/g)].map((m) => m[0]);
-    // cycle widths from the gradient stop pairs
-    const widths = stops.map(([a, b]) => (b ?? 0) - (a ?? 0));
-    check('C02', 'cycle', 'segment-widths', widths.join(','), C02_CYCLE.map((s) => s.w).join(','));
-    check('C02', 'cycle', 'segment-colors', [colors[0], colors[2], colors[4], colors[6]].join('|'), C02_CYCLE.map((s) => hexToRgb(s.c)).join('|'));
-  });
-});
-
 // ─── batch: the §2 component library vs the table (data-driven) ──────────────
-import { C03, C05, C06, C14, C18, C20, C25, C26, C44, STATUS_PILL } from '../src/ui/v2/styles';
+import { C05, C06, C14, C18, C20, C25, C26, C44, STATUS_PILL } from '../src/ui/v2/styles';
 // The Phase-0 board predates the FCFA re-pin (founder order 2026-07-18): its
 // money strings carry U+202F groups + U+0020 + « F ». Table ANCHORS quote the
 // board's own frozen form via tableF; the APP renders money.currencySuffix
@@ -212,17 +194,6 @@ describe('PROPERTY DIFF — component library batch vs values-table', () => {
     check('C26', 'price', 'weight', price.props['font-weight'], C26.price.fontWeight);
   });
 
-  it('C03 Dock: bar padding/bg/border + active item soft/deep (S02)', () => {
-    const bar = find('S02', (e) => e.props['background-color'] === 'rgba(252, 249, 242, 0.88)');
-    check('C03', 'bar', 'pad-top', bar.props['padding-top'], px(C03.bar.paddingTop));
-    check('C03', 'bar', 'pad-h', bar.props['padding-left'], px(C03.bar.paddingHorizontal));
-    check('C03', 'bar', 'pad-bottom', bar.props['padding-bottom'], px(C03.bar.paddingBottom));
-    check('C03', 'bar', 'bg', hexToRgb(bar.props['background-color'] ?? ''), hexToRgb(C03.bar.backgroundColor));
-    check('C03', 'bar', 'border-top', `${bar.props['border-top-width']} ${bar.props['border-top-color']}`, `${px(C03.bar.borderTopWidth)} ${hexToRgb(C03.bar.borderTopColor)}`);
-    const active = find('S02', (e) => e.text === 'Accueil' && e.props['font-size'] === '10.5px');
-    check('C03', 'item', 'active-fg', active.props['color'], hexToRgb(C03.labelActive.color));
-  });
-
   it('C14 ChipVerified: white pill, border ctl, green 13/600, chipHdr shadow (S02)', () => {
     const chip = find('S02', (e) => e.text === 'Vérifié' && e.props['height'] === '38px');
     check('C14', 'chip', 'height', chip.props['height'], px(C14.chip.height));
@@ -292,13 +263,6 @@ const srcHas = (caseId: string, file: keyof typeof SRC, needle: string) =>
   sweep(caseId, file, `composition-string «${needle.slice(0, 32)}»`, 'present', composeLaChaine(file, needle) ? 'present' : 'ABSENT');
 
 describe('FINAL PASS — component library sweep (every C##)', () => {
-  it('C01 StatusZone: 54px zone above the stripe', () => {
-    const zone = qe('S02', (e) => e.box.y === 0 && e.box.h === 54 && e.box.w === 402);
-    if (!zone) return missing('C01', 'zone');
-    sweep('C01', 'zone', 'height', `${zone.box.h}px`, px(GEO.statusZone));
-    sweep('C01', 'zone', 'frame-width', `${zone.box.w}px`, px(GEO.frame.w));
-  });
-
   it('C04 PageTitle (S03 « Produits »)', () => {
     const el = qe('S03', (e) => e.text === 'Produits');
     if (!el) return missing('C04', 'title');

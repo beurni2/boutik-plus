@@ -1,8 +1,10 @@
 /**
- * WO-FP-PIXEL — the V2 shell: machine-driven router + effect runner.
- * Chrome stack (§1.3): status zone 54 → C02 stripe tissée 6 → screen; Dock
- * visible ssi view === null; overlays at §1 z-order (dock 30 · sheet 60 ·
- * toast 80 · célébration 90) — each overlay positions itself via styles.ts.
+ * The V2 shell: machine-driven router + effect runner.
+ * BOUTIK-R2 phase 2 — the chrome is the console frame (`cadre.tsx`): a side
+ * menu on a laptop, a rail on a tablet, « Menu » on a phone; no menu while a
+ * layer owns the screen (the product form, the Studio). It replaced the
+ * status zone, the woven stripe and the Dock. Overlays keep their z-order
+ * (sheet 60 · toast 80 · célébration 90) — each positions itself via styles.ts.
  *
  * Effects are DATA from reduce() (§4.3 timers: boot 750 · toast 2800 ·
  * moderation 6000 · studioTick 620 · celebration 2200); this shell is the only
@@ -19,22 +21,21 @@
  * (`fournisseur` mounts the supplier page).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useWindowDimensions, View } from 'react-native';
-import { P } from '../ui/v2/palette';
+import { View } from 'react-native';
 import {
   bootEffect, initialState, reduce,
   type A, type Effect, type S, type Tab, type View as MachineView,
 } from './machine';
 
-import { Dock, StatusZone, ToastStack } from './components';
-import { C02StripeTissee } from '../ui/v2/components/C02StripeTissee';
+import { ToastStack } from './components';
+import { CadreConsole, SegmentFinances, cheminDe, destinationDe, type Destination } from './cadre';
 import { S01 } from './screens1';
 import { SCommandesReel } from '../commandes/screen';
 import { SGainsReel } from '../gains/screen';
 import { SAccueilReel } from '../accueil/screen';
 import { SListerReal, type ListingSession } from './lister-real';
 import { SProduitsReal, type ProduitsCache } from './produits-real';
-import { SOperations } from '../operations/screen';
+import { SOperations, type ZoneConsole } from '../operations/screen';
 import { operateurHashPresent, readStoredOpsKey } from '../operations/service';
 import { porteOperateurOuverte } from '../operations/view';
 import { SUPPLIER_ID } from '../supply/service';
@@ -114,9 +115,9 @@ export function AppV2({ startTab, startView }: { startTab?: Tab; startView?: Mac
 
   // CONSOLE-1 — the founder's operator key, held at the SHELL and never in the
   // machine: the machine is pure demo-safe state, and the key is a credential.
-  // Present ⇒ the Dock shows « Opérations ». The door for a fresh browser is
-  // the web-only #operateur hash (boutik-plus-web.pages.dev/#operateur), which
-  // shows the tab so the key screen becomes reachable; on native it never
+  // Present ⇒ the menu shows Réseau and Incidents. The door for a fresh browser
+  // is the web-only #operateur hash (boutik-plus-web.pages.dev/#operateur),
+  // which shows them so the key screen becomes reachable; on native it never
   // exists.
   const [opsKey, setOpsKey] = useState<string | null>(() => readStoredOpsKey());
   // The door, ONCE OPEN THIS SESSION, STAYS OPEN: a refused key clears back to
@@ -131,12 +132,37 @@ export function AppV2({ startTab, startView }: { startTab?: Tab; startView?: Mac
     if (operateurDoor && !porteDejaOuverte) setPorteDejaOuverte(true);
   }, [operateurDoor, porteDejaOuverte]);
 
+  // BOUTIK-R2 phase 2 — which room of the operator desk is open. Held at the
+  // SHELL, beside the machine's tab: the menu's destination is the pair
+  // (`destinationDe`), and opening one sets both (`cheminDe`).
+  const [zoneOps, setZoneOps] = useState<ZoneConsole>('fournisseurs');
+  const ou = destinationDe(st.tab, zoneOps);
+  const aller = (dest: Destination): void => {
+    // From a room of the desk, Finances opens « Fonds », itself a room of the
+    // desk: the desk stays mounted, so a code he created and has not handed
+    // over yet, or a key half typed, is still there when he comes back.
+    // Everywhere else it opens « Gains »; the choice at the top switches.
+    if (dest === 'finances' && operateurDoor && st.tab === 'operations') {
+      setZoneOps('fonds');
+      return;
+    }
+    const c = cheminDe(dest);
+    if (c.zone !== undefined) setZoneOps(c.zone);
+    d({ t: 'TAB', tab: c.tab });
+  };
+  // A page that sends him to type his key lands in Fournisseurs, where the
+  // operator key and the photo key are typed — never in whichever room was
+  // open last.
+  const dPages = (a: A): void => {
+    if (a.t === 'TAB' && a.tab === 'operations') setZoneOps('fournisseurs');
+    d(a);
+  };
+
   // BOUTIK-WEB — THE 430px PHONE FRAME WAS REVERTED BY FOUNDER RULING
   // (2026-07-27, verbatim: *"the whole webapp the way it was, was good and my
   // issue was the photo part only"*). The app takes the full browser width
   // again; the PHOTO display alone stays constrained — see the fiche gallery
   // in screens1.tsx, where the cap now lives.
-  const { width } = useWindowDimensions();
   const v = st.view;
   // F-57: the wizard and the Studio are a layer — the phone's Back does what
   // the header's back does (a wizard step, then out), never leaves the page
@@ -144,13 +170,24 @@ export function AppV2({ startTab, startView }: { startTab?: Tab; startView?: Mac
   useCouche(v === null ? null : v.s === 'add' ? `add:${st.wiz.step}` : 'studio', () => d({ t: 'BACK' }));
 
   return (
-    <View style={{ flex: 1, backgroundColor: P.bg }}>
-      <StatusZone />
-      <C02StripeTissee width={width} />
-      {/* SOS-DESK — a rider's open SOS, above every tab and view after boot;
-          mounted here, outside the content, so no switch unmounts it. */}
-      {!st.loading && <SBandeauSos operateur={operateurDoor} />}
-      <View style={{ flex: 1 }}>
+    <View style={{ flex: 1 }}>
+      <CadreConsole
+        ou={ou}
+        onAller={aller}
+        operateur={operateurDoor}
+        plein={st.loading || v !== null}
+        // SOS-DESK — a rider's open SOS, above every destination and view
+        // after boot; held by the frame, outside the content, so no switch
+        // unmounts it.
+        haut={st.loading ? null : <SBandeauSos operateur={operateurDoor} />}
+      >
+        {!st.loading && v === null && ou === 'finances' && operateurDoor && (
+          <SegmentFinances
+            fonds={st.tab === 'operations'}
+            onGains={() => d({ t: 'TAB', tab: 'argent' })}
+            onFonds={() => { setZoneOps('fonds'); d({ t: 'TAB', tab: 'operations' }); }}
+          />
+        )}
         {st.loading ? (
           <S01 />
         ) : v === null ? (
@@ -158,11 +195,11 @@ export function AppV2({ startTab, startView }: { startTab?: Tab; startView?: Mac
             // RB-4 (founder direction 2026-08-08) — the REAL home: his offers,
             // the real paid-order book, counts of real rows. The demo store's
             // last route into the shell ends here.
-            <SAccueilReel d={d} opsKey={opsKey} />
+            <SAccueilReel d={dPages} opsKey={opsKey} />
           ) : st.tab === 'produits' ? (
             // PRODUITS-READ-1 — REAL offers, read from the service. Since
             // RB-4 the seed store has NO route into this shell at all.
-            <SProduitsReal st={st} d={d} supplierId={SUPPLIER_ID} cache={produits} />
+            <SProduitsReal st={st} d={dPages} supplierId={SUPPLIER_ID} cache={produits} />
           ) : st.tab === 'commandes' ? (
             // RB-1 (founder direction 2026-08-08) — the REAL paid-order book,
             // not the demo store: the console's board and Livraisons flows
@@ -170,6 +207,7 @@ export function AppV2({ startTab, startView }: { startTab?: Tab; startView?: Mac
             <SCommandesReel />
           ) : st.tab === 'operations' ? (
             <SOperations
+              zone={zoneOps}
               opsKey={opsKey}
               onKeySaved={setOpsKey}
               // Stays ON the operations tab: with the key null, SOperations
@@ -188,7 +226,7 @@ export function AppV2({ startTab, startView }: { startTab?: Tab; startView?: Mac
           // wraps the untouched S20Wizard with the real plumbing (uploads,
           // publish, outcome states); publier.tsx is DELETED — one path, his.
           // The machine action and the view id are unchanged.
-          <SListerReal st={st} d={d} captures={captures} session={listing} onKeySaved={setOpsKey} />
+          <SListerReal st={st} d={dPages} captures={captures} session={listing} onKeySaved={setOpsKey} />
         ) : v.s === 'studio' ? (
           // Studio is REAL: his S26 design over expo-camera + the proven strip
           // pipeline. The capture set lives HERE (view 'studio' and view 'add' are siblings,
@@ -196,10 +234,9 @@ export function AppV2({ startTab, startView }: { startTab?: Tab; startView?: Mac
           <S26StudioReal d={d} onApproved={(set) => { captures.current = set; }} />
         ) : (
           // unreachable id-miss guard: land back on the current tab, never crash
-          <SAccueilReel d={d} opsKey={opsKey} />
+          <SAccueilReel d={dPages} opsKey={opsKey} />
         )}
-      </View>
-      {!st.loading && v === null && <Dock tab={st.tab} onTab={(tab) => d({ t: 'TAB', tab })} operateur={operateurDoor} />}
+      </CadreConsole>
       <ToastStack toasts={st.toasts} />
     </View>
   );

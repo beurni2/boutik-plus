@@ -2,6 +2,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act } from 'react-test-renderer';
 import { mountEcran, storage, wire, wiredEnv, type Screen } from './rendu';
+import { ouvrir } from './console-nav';
 import { AppV2 } from '../src/v2/AppV2';
 import { quandOuaga } from '../src/sos/view';
 import { livreLogistique, vueLogistique, type LivreDouble } from './alertes-porte-double';
@@ -82,7 +83,7 @@ async function ouvrirOperations(): Promise<Screen> {
   // The shell boots on a real ¾ s timer before the Dock shows.
   await act(async () => { await new Promise((r) => setTimeout(r, 900)); });
   await screen.settle();
-  await screen.press('Opérations');
+  await ouvrir(screen, 'Incidents');
   await attendre(screen, () => screen.shows(PERDU), 'Opérations reached');
   return screen;
 }
@@ -93,14 +94,14 @@ const combien = (screen: Screen, phrase: string): number => screen.texts().filte
 /** Every tab of the console, each reached and still itself; back on Opérations at the end. */
 async function partout(screen: Screen): Promise<void> {
   const lieux: [string, () => boolean][] = [
-    ['Accueil', () => screen.canPress('Vendre un nouveau produit')],
-    ['Produits', () => screen.canPress('Lister un produit — gratuit')],
+    ["Vue d'ensemble", () => screen.canPress('Vendre un nouveau produit')],
+    ['Catalogue', () => screen.canPress('Lister un produit — gratuit')],
     ['Commandes', () => screen.shows('La liste n’est pas arrivée.')],
-    ['Gains', () => screen.shows('Vos gains')],
-    ['Opérations', () => screen.shows(PERDU)],
+    ['Finances', () => screen.shows('Vos gains')],
+    ['Incidents', () => screen.shows(PERDU)],
   ];
   for (const [onglet, ici] of lieux) {
-    await screen.press(onglet);
+    await ouvrir(screen, onglet);
     await attendre(screen, ici, `« ${onglet} » reached and itself`);
   }
 }

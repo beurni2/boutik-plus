@@ -430,7 +430,7 @@ describe('« Le coursier ne revient pas » on the riders desk', () => {
   });
 });
 
-describe('the « Coursiers » desk: a code change while the rider carries', () => {
+describe('the « Livraisons » desk: a code change while the rider carries', () => {
   const roster = (reponse: { status: number; json: Record<string, unknown> }, porte: string): Route[] => [
     (path) => (path === '/ops/riders' ? { status: 200, json: { ok: true, riders: [{ ...RIDER_LIBRE, assignable: false }] } as never } : null),
     (path) => (path === '/ops/rider-codes' ? { status: 200, json: { ok: true, codes: [{ riderId: 'rider-awa', mintedAt: T, revelable: true }] } as never } : null),

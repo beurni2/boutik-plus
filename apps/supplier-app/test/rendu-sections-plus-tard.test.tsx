@@ -45,7 +45,10 @@ const PANNE = (): never => {
 const OPS = 'cle-ops';
 const ECHEC = "Ça n'a pas marché. Réessayez.";
 const REESSAYER = 'Réessayer';
-const OPERATIONS = 'Opérations';
+/** The console's masthead line: on screen means his console is still there. */
+const CONSOLE = 'Boutik+ · Console';
+/** The foot of every zone: pressable means the rest of the zone is still his. */
+const PIED = 'Oublier la clé sur cet appareil';
 
 const PERDU_TITRE = 'Colis perdu en route';
 const PERDU_SENS = 'Vous seul le déclarez, et seulement quand un coursier a le colis en main.';
@@ -93,7 +96,7 @@ describe('the console: « Colis perdu en route » and « Fonds » load after it 
 
   async function ouvrirConsole(): Promise<Screen> {
     wire(planche);
-    const screen = await mountEcran(<Console opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const screen = await mountEcran(<Console zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     await screen.settle();
     return screen;
   }
@@ -104,8 +107,8 @@ describe('the console: « Colis perdu en route » and « Fonds » load after it 
     await attendre(screen, () => screen.shows(ECHEC), 'the section saying its load failed');
 
     // The tree survived: his console is still there, and its doors still open.
-    expect(screen.shows(OPERATIONS), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
-    expect(screen.canPress('Fonds'), 'the zone chips went with the section').toBe(true);
+    expect(screen.shows(CONSOLE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.canPress(PIED), 'the rest of the zone went with the section').toBe(true);
     // It is said where the section stands, under the section's own title.
     expect(screen.shows(PERDU_TITRE), 'the failure line does not say which section failed').toBe(true);
     expect(screen.shows(PERDU_SENS), 'the section claimed to have loaded').toBe(false);
@@ -124,11 +127,13 @@ describe('the console: « Colis perdu en route » and « Fonds » load after it 
     await attendre(screen, () => screen.shows(PERDU_SENS), 'the lost-parcel section, loaded for real');
 
     vi.doMock(FONDS, PANNE);
-    await screen.press('Fonds');
+    // The console's menu changes the zone (BOUTIK-R2 phase 2): the SAME
+    // mounted desk is given « fonds », exactly as the frame does it.
+    await screen.rerender(<Console zone="fonds" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     await attendre(screen, () => screen.shows(ECHEC), 'the zone saying its load failed');
-    expect(screen.shows(OPERATIONS), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(CONSOLE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows(PERDU_SENS), 'the lost-parcel section went with the zone').toBe(true);
-    expect(screen.canPress('Fournisseurs'), 'the other zones went with this one').toBe(true);
+    expect(screen.canPress(PIED), 'the rest of the zone went with this one').toBe(true);
     expect(screen.shows(FONDS_CLE), 'the zone claimed to have loaded').toBe(false);
     expect(screen.canPress(REESSAYER), 'no way to try the load again').toBe(true);
 

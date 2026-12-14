@@ -80,7 +80,7 @@ const PAYEE = "La cliente a payé. La course reste sur le tableau jusqu'à la fi
 const QUESTION = 'Le coursier a-t-il déjà pris le colis chez le vendeur ?';
 const NON = 'Non, reprendre la course';
 const CHEZ_LUI =
-  "Le coursier a déjà pris le colis chez le vendeur, la course reste donc avec lui. Si la cliente refuse le colis, il le ramène au vendeur. Si la livraison est manquée, elle revient sur la console Séra, dans « Prochain passage à fixer ». Si le colis est perdu, déclarez-le dans Opérations, « Colis perdu en route ».";
+  "Le coursier a déjà pris le colis chez le vendeur, la course reste donc avec lui. Si la cliente refuse le colis, il le ramène au vendeur. Si la livraison est manquée, elle revient sur la console Séra, dans « Prochain passage à fixer ». Si le colis est perdu, déclarez-le dans Incidents, « Colis perdu en route ».";
 const VERIFIE = 'Le coursier a déjà vérifié le colis : la course continue avec lui.';
 const ECHEC_REPRISE = "La course n'a pas été reprise. Réessayez.";
 

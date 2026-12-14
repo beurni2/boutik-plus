@@ -94,7 +94,7 @@ function perdreReponses(n: { restant: number }): void {
   };
 }
 
-const monter = () => mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+const monter = () => mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
 
 beforeEach(() => {
   wiredEnv();

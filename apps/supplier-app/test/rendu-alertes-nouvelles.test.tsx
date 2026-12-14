@@ -2,6 +2,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act } from 'react-test-renderer';
 import { mountEcran, storage, wire, wiredEnv, type Screen } from './rendu';
+import { ouvrir } from './console-nav';
 import { AppV2 } from '../src/v2/AppV2';
 import { quandOuaga } from '../src/sos/view';
 import { livreLogistique, type LivreDouble } from './alertes-porte-double';
@@ -80,7 +81,7 @@ async function ouvrirOperations(): Promise<Screen> {
   const screen = await mountEcran(<AppV2 />);
   await act(async () => { await new Promise((r) => setTimeout(r, 900)); });
   await screen.settle();
-  await screen.press('Opérations');
+  await ouvrir(screen, 'Incidents');
   await attendre(screen, () => screen.shows(PERDU), 'Opérations reached');
   return screen;
 }

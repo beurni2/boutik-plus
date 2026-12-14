@@ -92,7 +92,7 @@ describe('RB-4 — [source-text checks] the demo store has no route into the she
   const screen = readFileSync(join(import.meta.dirname, '..', 'src/accueil/screen.tsx'), 'utf8');
 
   it('home mounts the REAL accueil — and so does the id-miss fallback', () => {
-    expect(app.match(/<SAccueilReel d=\{d\} opsKey=\{opsKey\} \/>/g)?.length).toBe(2);
+    expect(app.match(/<SAccueilReel d=\{dPages\} opsKey=\{opsKey\} \/>/g)?.length).toBe(2);
   });
 
   it('no demo-store screen or seed reaches the shell any more', () => {
@@ -127,8 +127,9 @@ describe('RB-4 — [source-text checks] the demo store has no route into the she
     expect(screen).toContain('resolveSupplyService()');
     expect(screen).toContain('resolveOperationsService()');
     // STOCK-VRAI-1 (F-53) — the road facts the Commandes tab reads ride in too
-    expect(screen).toContain('segmenter(r.orders, new Set(), faits.enRoute, faits.livrees, faits.remboursees)');
-    expect(screen).toContain('total: ventesPayees(r.orders, faits.remboursees)');
+    // BOUTIK-R2 phase 2a: the fund's claims join too, when its key is here
+    expect(screen).toContain('segmenter(r.orders, f.signalees, f.enRoute, f.livrees, f.remboursees)');
+    expect(screen).toContain('total: ventesPayees(r.orders, f.remboursees)');
     expect(screen).not.toMatch(/from '\.\.\/v2\/seed|st\.products|st\.orders/);
     // the product count is the offers resellers see now, in a sentence for its number
     expect(screen).toContain("((p) => t(p.key).replace('{n}', String(p.n)))(produitsEnLigne(offres.rows))");

@@ -187,7 +187,7 @@ describe('F-89 c — his board arrives in pages and rests while hidden', () => {
       },
       ...autour(() => []),
     ]);
-    const screen = await mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     const lus = (): number => w.calls.filter((c) => c.path === '/fulfillment/orders').length;
     expect(lus(), 'one board read = two pages').toBe(2);
     // The board counts the orders waiting on a call: three means page two was
@@ -215,7 +215,7 @@ describe('F-89 c — his board arrives in pages and rests while hidden', () => {
       },
       ...autour(() => []),
     ]);
-    const screen = await mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     expect(screen.shows('Lecture partielle : le carnet est très long, certaines commandes ne sont pas affichées.'), `on screen: ${JSON.stringify(screen.texts().slice(0, 10))}`).toBe(true);
     screen.unmount();
   });
@@ -304,7 +304,7 @@ describe('F-05 — a cut that cannot finish taking his products off sale SAYS so
       (path) => (path === '/fulfillment/orders' ? { status: 200, json: { ok: true, orders: [] } } : null),
       ...autour(() => [{ supplierId: COUPE, mintedAt: '2026-08-01T08:00:00.000Z', revelable: true, ...(coupe ? { revokedAt: '2026-09-27T08:00:00.000Z' } : {}) }]),
     ]);
-    const screen = await mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     await screen.press("Couper l'accès");
     await screen.settle();
     expect(screen.shows('Son accès est coupé, mais certains de ses produits sont encore en vente.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
@@ -344,7 +344,7 @@ describe('F-05 — the unfinished-walk line outlives every other act and a reloa
       }))),
     ]);
     const LIGNE = 'Son accès est coupé, mais certains de ses produits sont encore en vente.';
-    const screen = await mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     await screen.press("Couper l'accès", 0); // A first
     await screen.settle();
     expect(screen.shows(LIGNE), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
@@ -355,7 +355,7 @@ describe('F-05 — the unfinished-walk line outlives every other act and a reloa
     expect(store.has('boutik.produits.inacheves'), 'the device keeps it').toBe(true);
     screen.unmount();
 
-    const apres = await mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const apres = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     expect(apres.shows(LIGNE), 'a reload did not erase it either').toBe(true);
     suitePanne = false;
     await apres.press('Terminer');
@@ -374,7 +374,7 @@ describe('F-05 — a cut whose product walk failed outright is not called finish
       (path) => (path === '/fulfillment/orders' ? { status: 200, json: { ok: true, orders: [] } } : null),
       ...autour(() => [{ supplierId: COUPE, mintedAt: '2026-08-01T08:00:00.000Z', revelable: true }]),
     ]);
-    const screen = await mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     await screen.press("Couper l'accès");
     await screen.settle();
     expect(screen.shows('Son accès est coupé, mais certains de ses produits sont encore en vente.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
@@ -406,7 +406,7 @@ describe('F-05 — an erase that stops between pages destroys the photographs of
       (path) => (path === '/fulfillment/orders' ? { status: 200, json: { ok: true, orders: [] } } : null),
       ...autour(() => [{ supplierId: COUPE, mintedAt: '2026-07-02T08:00:00.000Z', revelable: true, revokedAt: '2026-08-11T15:00:00.000Z' }]),
     ]);
-    const screen = await mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     await screen.press('Supprimer définitivement');
     await screen.press('Oui, tout effacer');
     await screen.settle();
@@ -477,8 +477,7 @@ describe('F-72 — the revendeuses board joins its pages and never ranks a row n
   async function versSuivi(): Promise<Screen> {
     process.env['EXPO_PUBLIC_SHOP_CHECKOUT_BASE'] = 'http://shop.test';
     storage({ [OPS_SLOT]: OPS, 'boutik.livraisons.cle': CLE_C });
-    const screen = await mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
-    await screen.press('Revendeuses');
+    const screen = await mountEcran(<SOperations zone="revendeuses" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     await screen.press('Suivi des revendeuses');
     await screen.settle();
     return screen;

@@ -105,9 +105,8 @@ afterEach(() => {
 });
 
 async function vers(section: string) {
-  const screen = await mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+  const screen = await mountEcran(<SOperations zone="revendeuses" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
   await screen.settle();
-  await screen.press('Revendeuses');
   await screen.settle();
   // The old desk's sentence names « Revendeuses Shop+ » too (it points there):
   // the roster's own card is the first one carrying the words.
@@ -188,9 +187,8 @@ describe('F-74 — a code already given is never killed in one tap', () => {
 describe('CODES-RETIRES-1 — the old codes desk is gone (founder ruling 2026-09-30, « Retire them »)', () => {
   it('the Revendeuses menu offers no « Anciens codes des ventes », and the console never asks Shop+ for old codes', async () => {
     const w = wire(livre().routes);
-    const screen = await mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="revendeuses" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     await screen.settle();
-    await screen.press('Revendeuses');
     await screen.settle();
     expect(screen.shows('Anciens codes des ventes'), JSON.stringify(screen.texts())).toBe(false);
     expect(screen.canPress('Revendeuses Shop+'), 'the account roster is still the way to give access').toBe(true);

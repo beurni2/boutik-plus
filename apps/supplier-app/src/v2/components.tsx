@@ -12,23 +12,22 @@ import Svg, { Defs, LinearGradient, Line, Path, Rect, Stop, Circle } from 'react
 import { P, TILE_GRADIENT } from '../ui/v2/palette';
 import { GEO, GLYPH_SHADOW, PRESSED, TEXTURE } from '../ui/v2/tokens';
 import {
-  C03, C04, C05, C08, C09, C11, C12, C13, C15, C16, C17, C19, C21,
+  C04, C05, C08, C09, C11, C12, C13, C15, C16, C17, C19, C21,
   C26, C27, C30, C32, C33, C34, C37, C43,
   C47, C48, C49, TNUM, role,
 } from '../ui/v2/styles';
 import { t as tr } from '../i18n';
 import { useCouche } from '../ui/retour-web';
 import type { PhotoSlot } from '../supply/produits-view';
-import { C02StripeTissee } from '../ui/v2/components/C02StripeTissee';
 import { C07BtnPrimary } from '../ui/v2/components/C07BtnPrimary';
 
-export { C02StripeTissee, C07BtnPrimary };
+export { C07BtnPrimary };
 
 const press = (scale: number, base: StyleProp<ViewStyle>) =>
   ({ pressed }: { pressed: boolean }) => [base, pressed && { transform: [{ scale }] }];
 
 // ── C42 IconSet ───────────────────────────────────────────────────────────────
-export type IconName = 'check' | 'plus' | 'chevronLeft' | 'camera' | 'retry' | 'alertTriangle' | 'tab.home' | 'tab.tag' | 'tab.box' | 'tab.franc' | 'tab.clock';
+export type IconName = 'check' | 'plus' | 'chevronLeft' | 'camera' | 'retry' | 'alertTriangle' | 'tab.home' | 'tab.tag' | 'tab.box' | 'tab.franc' | 'tab.clock' | 'tab.users' | 'tab.truck' | 'menu' | 'close';
 export function Icon({ name, size, stroke, strokeWidth = 1.9 }: { name: IconName; size: number; stroke: string; strokeWidth?: number }) {
   const p = { fill: 'none' as const, stroke, strokeWidth, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
   return (
@@ -39,6 +38,10 @@ export function Icon({ name, size, stroke, strokeWidth = 1.9 }: { name: IconName
       {name === 'camera' && (<><Path d="M4 8h3l2-2.5h6L17 8h3v11H4V8z" {...p} /><Circle cx={12} cy={13} r={3.2} {...p} /></>)}
       {name === 'retry' && (<><Path d="M4 10a8 8 0 1 1 2 5.3" {...p} /><Path d="M4 5.5V10h4.5" {...p} /></>)}
       {name === 'alertTriangle' && (<><Path d="M12 4L21 19.5H3L12 4z" {...p} /><Path d="M12 10v4" {...p} /><Circle cx={12} cy={16.8} r={1.2} fill={stroke} stroke="none" /></>)}
+      {name === 'tab.users' && (<><Circle cx={9} cy={8.5} r={3.2} {...p} /><Path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5" {...p} /><Path d="M15.5 5.6a3.2 3.2 0 0 1 0 5.8M17.5 14.3c1.6.6 2.7 2.2 3 4.7" {...p} /></>)}
+      {name === 'tab.truck' && (<><Path d="M3 6.5h11v9.5H3z" {...p} /><Path d="M14 10h3.6l2.9 3.2V16H14" {...p} /><Circle cx={7} cy={17.5} r={1.8} {...p} /><Circle cx={17} cy={17.5} r={1.8} {...p} /></>)}
+      {name === 'menu' && (<><Path d="M4 7h16" {...p} /><Path d="M4 12h16" {...p} /><Path d="M4 17h16" {...p} /></>)}
+      {name === 'close' && (<><Path d="M6 6l12 12" {...p} /><Path d="M18 6L6 18" {...p} /></>)}
       {name === 'tab.home' && (<><Path d="M4 11l8-7 8 7" {...p} /><Path d="M6 9.5V20h12V9.5" {...p} /><Path d="M10 20v-6h4v6" {...p} /></>)}
       {name === 'tab.tag' && (<><Path d="M4 4h6.8l9.2 9.2-6.8 6.8L4 10.8V4z" {...p} /><Circle cx={8.6} cy={8.6} r={1.5} {...p} /></>)}
       {name === 'tab.box' && (<><Path d="M12 3l7.5 4.2v9.6L12 21l-7.5-4.2V7.2L12 3z" {...p} /><Path d="M4.5 7.2L12 11.5l7.5-4.3" {...p} /><Path d="M12 11.5V21" {...p} /></>)}
@@ -91,41 +94,6 @@ export function IconTile({
       </Svg>
       <Weave on={tex.on} a={tex.a} b={tex.b} />
       <Text style={{ fontSize: glyphSize, textShadowColor: sh.color, textShadowOffset: { width: 0, height: sh.y }, textShadowRadius: sh.blur }}>{glyph}</Text>
-    </View>
-  );
-}
-
-// ── chrome ────────────────────────────────────────────────────────────────────
-export function StatusZone() {
-  return <View style={{ height: GEO.statusZone, backgroundColor: P.bg }} />;
-}
-
-type DockTab = 'home' | 'produits' | 'commandes' | 'argent' | 'operations';
-export function Dock({ tab, onTab, operateur }: { tab: DockTab; onTab: (t: DockTab) => void; operateur?: boolean }) {
-  const TABS = [
-    { k: 'home' as const, label: tr('nav.tab_accueil'), icon: 'tab.home' as const },
-    { k: 'produits' as const, label: tr('nav.tab_produits'), icon: 'tab.tag' as const },
-    { k: 'commandes' as const, label: tr('nav.tab_commandes'), icon: 'tab.box' as const },
-    // RB-4 (founder order 2026-08-08: « for the chip Argent suggest a good
-    // [name] and apply it ») — « Gains »: his own word for the tab, and the
-    // screen's title. The machine's tab id stays 'argent' (an identifier,
-    // not a user-facing string).
-    { k: 'argent' as const, label: tr('nav.tab_gains'), icon: 'tab.franc' as const },
-    // CONSOLE-1 — the founder's surface, present ONLY when his key is on this
-    // device (the shell decides; see AppV2). Everyone else's Dock is unchanged.
-    ...(operateur === true ? [{ k: 'operations' as const, label: tr('nav.tab_operations'), icon: 'tab.box' as const }] : []),
-  ];
-  return (
-    <View style={s.dockBar} accessibilityRole="tablist">
-      {TABS.map((t) => {
-        const active = tab === t.k;
-        return (
-          <Pressable key={t.k} onPress={() => onTab(t.k)} style={press(PRESSED.dockItem, [s.dockItem, active && s.dockItemActive])} accessibilityRole="tab" aria-selected={active}>
-            <Icon name={t.icon} size={24} stroke={active ? P.greenDeep : P.faint} />
-            <Text style={[s.dockLabel, active && s.dockLabelActive]}>{t.label}</Text>
-          </Pressable>
-        );
-      })}
     </View>
   );
 }
@@ -525,7 +493,6 @@ export const HeaderStacked = ({ title, onBack, right, wizardCounter }: { title: 
   </View>
 );
 const s = StyleSheet.create({
-  dockBar: C03.bar, dockItem: C03.item, dockItemActive: C03.itemActive, dockLabel: C03.label, dockLabelActive: C03.labelActive,
   pageTitle: C04.title, overlineScreen: C05.screen, overlineCard: C05.card,
   btnSoft: C08.btn, btnSoftLabel: C08.label,
   btnGhost: C09.btn, btnGhostLabel: C09.label,

@@ -346,7 +346,7 @@ describe('L’INVENTAIRE EST SA LECTURE — the credential on the wire', () => {
     );
 
     expect(
-      screen.shows('Liste partielle : seuls vos produits sont affichés. Vérifiez votre clé, onglet Opérations.'),
+      screen.shows('Liste partielle : seuls vos produits sont affichés. Vérifiez votre clé d\'opérateur dans Fournisseurs.'),
       'a list that is not « Tous » must say so',
     ).toBe(true);
     screen.unmount();
