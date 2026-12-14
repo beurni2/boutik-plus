@@ -715,8 +715,11 @@ describe('CONSOLE-3 — the code inventory: honest states, the mint pre-flight, 
     expect(source).toContain('service.admettreFournisseur(opsKey, nom, commandId)');
     expect(source).not.toContain('mintAvis');
     // while a one-time code is live, the other acts show the noter-d'abord
-    // sentence in place of their buttons — never a dead tap (MAJOR-1's UI half)
-    expect((source.match(/code_noter_dabord/g) ?? []).length).toBe(2);
+    // sentence in place of their buttons — never a dead tap (MAJOR-1's UI half).
+    // BOUTIK-R2 phase 4a: the supplier desk is drawn by its own file — the
+    // admission page and each supplier's page say it, once each.
+    const fournisseurs = readFileSync(join(import.meta.dirname, '..', 'src/operations/fournisseurs.tsx'), 'utf8');
+    expect((fournisseurs.match(/code_noter_dabord/g) ?? []).length).toBe(2);
   });
 });
 
@@ -1269,11 +1272,13 @@ describe('CONSOLE-GT-1 — one column, one masthead, four zones', () => {
 
   it('the content is width-disciplined: one measured column, applied to the board AND the key screen', () => {
     const source = screenSource();
-    expect(source).toContain('const LARGEUR_CONSOLE = 760;');
-    expect(source).toMatch(/maxWidth: LARGEUR_CONSOLE, alignSelf: 'center'/);
-    // both scrollers pass through the column — a masthead on one screen and
+    // BOUTIK-R2 phase 4a — the pack's reading measure (760), left under the
+    // page's title as on every redesigned page.
+    expect(source).toMatch(/<View style=\{\{ width: '100%', maxWidth: LAYOUT\.maxReading \}\}>/);
+    expect(source).toMatch(/<Panel style=\{\{ gap: SP\.x3, maxWidth: LAYOUT\.maxReading \}\}>/);
+    // both screens stand on the one page frame — a masthead on one screen and
     // full-bleed text on the other would be two consoles, not one
-    expect([...source.matchAll(/<Colonne>/g)].length).toBeGreaterThanOrEqual(2);
+    expect([...source.matchAll(/<PageBureau/g)].length).toBeGreaterThanOrEqual(2);
   });
 
   /**
@@ -1390,7 +1395,7 @@ describe('CONSOLE-GT-1 — one column, one masthead, four zones', () => {
   it('the fournisseur code card is mounted for EVERY view.kind — a failed board cannot hide a live code', () => {
     const source = screenSource();
     // the zone still gates it; the board's health no longer does
-    expect(source).toMatch(/\{zone === 'fournisseurs' && \(\s*<SCodes/);
+    expect(source).toMatch(/\{zone === 'fournisseurs' && \(\s*<ZoneFournisseurs/);
     expect(source).not.toMatch(/zone === 'fournisseurs' && \(view\.kind/);
     // THE CONTROL: the refresh that made this reachable is still installed, so
     // this pin cannot pass because the interval quietly disappeared
@@ -1468,15 +1473,21 @@ describe('CONSOLE-GT-1 — one column, one masthead, four zones', () => {
     // three mints, one discipline — comptes, fournisseur codes, and
     // (COMPTE-CLIENTE-2) a Shop+ buyer's recovery code (CODES-RETIRES-1
     // removed the old feed-code desk, the fourth)
-    expect([...source.matchAll(/<CarteCodeUnique/g)].length).toBe(3);
+    // BOUTIK-R2 phase 4a: the supplier desk draws its card in its own file.
+    expect([...source.matchAll(/<CarteCodeUnique/g)].length).toBe(2);
     // THE PLAINTEXT REACHES THE SCREEN ONLY AS THE CARD'S PROP — a mutation
     // run proved counting mounts alone lets a plain duplicate render ride
     // beside a dead ceremonial one. Every occurrence of the plaintext must be
-    // the prop form, and there must be exactly the three of them.
-    expect([...source.matchAll(/ui\.nouveau\.code/g)].length).toBe(3);
-    expect([...source.matchAll(/code=\{ui\.nouveau\.code\}/g)].length).toBe(3);
+    // the prop form, and there must be exactly the two of them here…
+    expect([...source.matchAll(/ui\.nouveau\.code/g)].length).toBe(2);
+    expect([...source.matchAll(/code=\{ui\.nouveau\.code\}/g)].length).toBe(2);
+    // …and exactly ONE in the supplier desk, inside its one card.
+    const fournisseurs = readFileSync(join(import.meta.dirname, '..', 'src/operations/fournisseurs.tsx'), 'utf8');
+    expect([...fournisseurs.matchAll(/ui\.nouveau\.code/g)].length).toBe(1);
+    expect(fournisseurs).toContain('selectable>{p.ui.nouveau.code}</Text>');
     // …and no branch is switched off instead of deleted
     expect(source).not.toContain('{false &&');
+    expect(fournisseurs).not.toContain('{false &&');
   });
 });
 
@@ -1514,12 +1525,14 @@ describe('CODE-REVU — the reveal settle splits the honest refusal from the net
 
   it('the screens render the two sentences from DIFFERENT keys — the false instruction cannot come back by render', () => {
     const source = readFileSync(join(import.meta.dirname, '..', 'src/operations/screen.tsx'), 'utf8');
+    // BOUTIK-R2 phase 4a: the supplier desk is drawn by its own file.
+    const fournisseurs = readFileSync(join(import.meta.dirname, '..', 'src/operations/fournisseurs.tsx'), 'utf8');
     // Each desk's network echec names its retry sentence…
-    expect(source).toContain("ui.echec === `reveal:${c.supplierId}`");
-    expect(source).toContain("t('operations.code_voir_echec')");
+    expect(fournisseurs).toContain("ui.echec === `reveal:${id}`");
+    expect(fournisseurs).toContain("t('operations.code_voir_echec')");
     expect(source).toContain("t('comptes.voir_echec')");
     // …and each desk's anterieur echec renders its own honest sentence.
-    expect(source).toContain("ui.echec === `anterieur:${c.supplierId}`");
+    expect(fournisseurs).toContain("ui.echec === `anterieur:${id}`");
     expect(source).toContain("ui.echec === `anterieur:${c.accountId}`");
   });
 });

@@ -1,6 +1,7 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route } from './rendu';
+import { pageFournisseur } from './fournisseurs-nav';
 import { SOperations } from '../src/operations/screen';
 import { SProduitsReal } from '../src/v2/produits-real';
 import { initialState } from '../src/v2/machine';
@@ -67,9 +68,15 @@ describe('F-02 — « Couper l\'accès » is never blind to the buyers still wai
       '1 commande payée n’est pas terminée. Couper l’accès ne l’annule pas : voyez-la dans Commandes.',
     );
     expect(screen.texts().filter((t) => t.includes('pas terminée'))).toHaveLength(2);
-    // The cut itself stays one reachable tap — the warning informs, it never blocks
-    // (a leaked code must always be killable at once).
-    expect(screen.canPress('Couper l’accès') || screen.canPress("Couper l'accès")).toBe(true);
+    // The cut itself stays reachable — the warning informs, it never blocks (a
+    // leaked code must always be killable at once). Phase 4a: on his own page,
+    // and the question before the cut says it again beside « Oui ».
+    await pageFournisseur(screen, OUVERT);
+    await screen.press("Couper l'accès");
+    expect(screen.texts()).toContain(
+      '2 commandes payées ne sont pas terminées. Couper l’accès ne les annule pas : voyez-les dans Commandes.',
+    );
+    expect(screen.canPress("Oui, couper l'accès"), 'the warning blocked the cut').toBe(true);
     screen.unmount();
   });
 });
@@ -84,6 +91,7 @@ describe('F-33 — nothing vanishes while a buyer is paying', () => {
     ]);
     const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     await screen.settle();
+    await pageFournisseur(screen, COUPE);
     await screen.press('Supprimer définitivement');
     await screen.press('Oui, tout effacer');
     await screen.settle();

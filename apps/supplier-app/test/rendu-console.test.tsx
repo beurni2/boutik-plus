@@ -1,6 +1,7 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route } from './rendu';
+import { pageFournisseur } from './fournisseurs-nav';
 import { SAccueilReel } from '../src/accueil/screen';
 import { SCommandesReel } from '../src/commandes/screen';
 import { SOperations } from '../src/operations/screen';
@@ -515,6 +516,9 @@ describe('OPÉRATIONS — the supplier whose access was cut', () => {
     expect(screen.shows(COUPE), 'a cut-off supplier must not vanish from Fournisseurs').toBe(true);
     // …and he is MARKED, with the consequence stated where the cause is read.
     expect(screen.shows('Accès coupé le 2026-08-11. Ses produits ne sont plus en vente.')).toBe(true);
+    // Phase 4a — his row opens his own page, where the acts are.
+    await pageFournisseur(screen, COUPE);
+    expect(screen.shows('Accès coupé le 2026-08-11. Ses produits ne sont plus en vente.'), 'his page says it too').toBe(true);
 
     // THE WAY BACK IS PRESENT AND PRESSABLE — not merely rendered.
     expect(screen.canPress('Redonner un code'), 'and there must be one tap back').toBe(true);
@@ -540,8 +544,13 @@ describe('OPÉRATIONS — the supplier whose access was cut', () => {
     );
     const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     await screen.settle();
-    expect(screen.canPress('Couper l’accès') || screen.canPress("Couper l'accès"), 'the live door still cuts').toBe(true);
+    await pageFournisseur(screen, ACTIF);
+    expect(screen.canPress("Couper l'accès"), 'the live door still cuts').toBe(true);
+    expect(screen.canPress('Voir le code'), 'and still rereads').toBe(true);
     expect(screen.shows('Créé le 2026-08-01'), 'and still reads as a live door').toBe(true);
+    await screen.press('Retour');
+    await pageFournisseur(screen, COUPE);
+    expect(screen.shows("Couper l'accès"), 'a cut-off door is not offered a cut').toBe(false);
     screen.unmount();
   });
 
@@ -556,6 +565,7 @@ describe('OPÉRATIONS — the supplier whose access was cut', () => {
     );
     const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     await screen.settle();
+    await pageFournisseur(screen, COUPE);
 
     expect(screen.canPress('Supprimer définitivement')).toBe(true);
     await screen.press('Supprimer définitivement');
@@ -587,6 +597,7 @@ describe('OPÉRATIONS — the supplier whose access was cut', () => {
     ]);
     const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     await screen.settle();
+    await pageFournisseur(screen, COUPE);
     await screen.press('Supprimer définitivement');
     await screen.settle();
     await screen.press('Oui, tout effacer');
@@ -615,6 +626,7 @@ describe('OPÉRATIONS — the supplier whose access was cut', () => {
     ]);
     const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     await screen.settle();
+    await pageFournisseur(screen, COUPE);
     await screen.press('Supprimer définitivement');
     await screen.settle();
     await screen.press('Oui, tout effacer');
@@ -632,6 +644,8 @@ describe('OPÉRATIONS — the supplier whose access was cut', () => {
     wire(console_([{ supplierId: ACTIF, mintedAt: '2026-08-01T08:00:00.000Z', revelable: true }]));
     const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     await screen.settle();
+    await pageFournisseur(screen, ACTIF);
+    expect(screen.canPress("Couper l'accès"), 'his page is open').toBe(true);
     // Cut him off first — a one-way door must not sit beside a live supplier.
     expect(screen.shows('Supprimer définitivement')).toBe(false);
     screen.unmount();
@@ -662,6 +676,7 @@ describe('OPÉRATIONS — the supplier whose access was cut', () => {
     ]);
     const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     await screen.settle();
+    await pageFournisseur(screen, COUPE);
     await screen.press('Supprimer définitivement');
     await screen.settle();
     await screen.press('Oui, tout effacer');

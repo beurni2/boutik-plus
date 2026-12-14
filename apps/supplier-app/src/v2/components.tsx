@@ -11,7 +11,7 @@ import Svg, { Defs, LinearGradient, Line, Path, Rect, Stop, Circle } from 'react
 import { P, TILE_GRADIENT } from '../ui/v2/palette';
 import { GEO, GLYPH_SHADOW, PRESSED, TEXTURE } from '../ui/v2/tokens';
 import {
-  C04, C05, C08, C09, C11, C13, C16, C17,
+  C05, C08, C09, C11, C13, C16, C17,
   C27, C30, C34, C37, C43,
   C49, role,
 } from '../ui/v2/styles';
@@ -97,9 +97,6 @@ export function IconTile({
   );
 }
 
-export const PageTitle = ({ children, style }: { children: ReactNode; style?: StyleProp<TextStyle> }) => (
-  <Text style={[s.pageTitle, style]}>{children}</Text>
-);
 export const Overline = ({ children, level = 'screen', style }: { children: ReactNode; level?: 'screen' | 'card'; style?: StyleProp<TextStyle> }) => (
   <Text style={[level === 'screen' ? s.overlineScreen : s.overlineCard, style]}>{children}</Text>
 );
@@ -318,7 +315,7 @@ export const HeaderStacked = ({ title, onBack, right }: { title: string; onBack:
   </View>
 );
 const s = StyleSheet.create({
-  pageTitle: C04.title, overlineScreen: C05.screen, overlineCard: C05.card,
+  overlineScreen: C05.screen, overlineCard: C05.card,
   btnSoft: C08.btn, btnSoftLabel: C08.label,
   btnGhost: C09.btn, btnGhostLabel: C09.label,
   backBtn: C11.btn,

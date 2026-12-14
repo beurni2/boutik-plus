@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { act } from 'react-test-renderer';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wiredEnv, type Screen } from './rendu';
+import { pageFournisseur } from './fournisseurs-nav';
 import { miniflareDuDepot } from './bundle-voisin';
 import { admettre } from './admettre';
 import { SOperations } from '../src/operations/screen';
@@ -231,10 +232,17 @@ describe('« Supprimer définitivement » over two pages — each page\'s photog
     }) as unknown as typeof globalThis.fetch;
 
     const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
-    await attendre(screen, () => screen.canPress('Supprimer définitivement'), 'the erase control on his cut row');
+    // Phase 4a — his row, then his own page, where the erase is.
+    await attendre(screen, () => screen.canPress('Awa Ouédraogo'), 'his cut row');
+    await pageFournisseur(screen, 'Awa Ouédraogo');
+    await attendre(screen, () => screen.canPress('Supprimer définitivement'), 'the erase control on his page');
     await screen.press('Supprimer définitivement');
     await screen.press('Oui, tout effacer');
     await attendre(screen, () => pagesEffacer === 2, 'erase page 2 being asked');
+    // The erase is on its way: his page says so, and nothing else can start on him.
+    expect(screen.shows('En cours…'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.canPress('Redonner un code')).toBe(false);
+    expect(screen.canPress('Supprimer définitivement')).toBe(false);
 
     // He closes the page now. What the device holds is all that survives.
     screen.unmount();
