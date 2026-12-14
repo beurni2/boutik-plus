@@ -112,6 +112,9 @@ describe('his console: a ready parcel not yet in a rider\'s hands can still be c
     const posts = fil.calls.filter((c) => c.path === '/fulfillment/order/annuler');
     expect(posts).toHaveLength(1);
     expect(posts[0]!.body).toEqual({ orderId: 'ord-prete' });
+    // its own page says it at once (BOUTIK-R2 phase 3a), then the list
+    expect(screen.texts()).toContain(FAIT);
+    await screen.press('Retour');
     await screen.press('Incidents');
     expect(screen.shows('Sac en cuir'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.texts()).toContain(FAIT);
@@ -123,7 +126,9 @@ describe('his console: a ready parcel not yet in a rider\'s hands can still be c
     wire([livre(() => [REMISE]), contacts, preuve]);
     const screen = await mountEcran(<SCommandesReel />);
     await screen.settle();
-    await screen.press('En route');
+    // On « Tous » the row's own « En route » chip sits inside its row: the
+    // tab is the first control carrying the words.
+    await screen.press('En route', 0);
     await screen.press('Pagne wax');
     expect(screen.shows('Pagne wax'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.canPress(ANNULER)).toBe(false);
@@ -163,6 +168,8 @@ describe('his console: a ready parcel not yet in a rider\'s hands can still be c
     expect(posts).toHaveLength(1);
     expect(posts[0]!.body).toEqual({ orderId: 'ord-prete' });
     expect(screen.texts(), 'the old « déjà prêt » refusal').not.toContain(DEJA_PRETE);
+    expect(screen.texts()).toContain(FAIT);
+    await screen.press('Retour');
     await screen.press('Incidents');
     expect(screen.shows('Sac en cuir'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.texts()).toContain(FAIT);

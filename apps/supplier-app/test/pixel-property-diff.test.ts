@@ -201,7 +201,7 @@ describe('PROPERTY DIFF — component library batch vs values-table', () => {
 // Rows collect WITHOUT throwing so property-diff.json always carries the whole
 // table; one closing assertion requires zero MISMATCH rows.
 import {
-  C04, C08, C09, C10, C11, C12, C13, C16, C17, C21, C22, C24, C27, C28, C29, C30,
+  C04, C08, C09, C10, C11, C13, C16, C17, C21, C22, C24, C27, C28, C29, C30,
   C31, C34, C35, C36, C37, C38, C39, C40, C41, C43, C45, C46,
   S05L, S17L, SCROLL,
 } from '../src/ui/v2/styles';
@@ -318,18 +318,8 @@ describe('FINAL PASS — component library sweep (every C##)', () => {
     sweep('C11', 'btn', 'bg', pr(el, 'background-color'), hexToRgb(C11.btn.backgroundColor));
   });
 
-  it('C12 ChipSegment (S07 « À traiter » active)', () => {
-    const el = qe('S07', (e) => (e.text ?? '').startsWith('À traiter'));
-    if (!el) return missing('C12', 'chip');
-    sweep('C12', 'chip', 'height', pr(el, 'height'), px(C12.chip.height));
-    sweep('C12', 'chip', 'pad-h', pr(el, 'padding-left'), px(C12.chip.paddingHorizontal));
-    sweep('C12', 'chip', 'radius', pr(el, 'border-top-left-radius'), px(GEO.r.pill));
-    sweepBorder('C12', 'chip', pr(el, 'border-top-width'), C12.chip.borderWidth);
-    sweep('C12', 'chip', 'active-bg', pr(el, 'background-color'), hexToRgb(C12.active.backgroundColor));
-    sweep('C12', 'chip', 'active-border', pr(el, 'border-top-color'), hexToRgb(C12.active.borderColor));
-    sweep('C12', 'chip', 'active-fg', pr(el, 'color'), hexToRgb(C12.txtActive.color));
-    sweep('C12', 'txt', 'font-size', pr(el, 'font-size'), px(C12.txt.fontSize));
-  });
+  // C12 ChipSegment retired by BOUTIK-R2 phase 3a: the Commandes stages are
+  // the pack's tabs on the R2 tokens, held by r2-jetons.
 
   it('C13 ChipCategory (S20 « Mode homme » inactive + active border)', () => {
     const el = qe('S20', (e) => e.text === 'Mode homme');

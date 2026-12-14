@@ -137,21 +137,23 @@ describe('the Commandes tab reads the book again', () => {
     const s = await mountEcran(<SCommandesReel />);
     await s.settle();
     await s.press('Bazin riche');
-    expect(s.shows(t('commandes.attente_depuis')), 'the card opened').toBe(true);
+    // The order's own page (BOUTIK-R2 phase 3a): its « Retour », its acts, no tab bar.
+    const surLaPage = (): boolean => s.canPress('Retour') && s.canPress('Retirer cette commande') && !s.canPress('Incidents');
+    expect(surLaPage(), 'the page opened').toBe(true);
 
     panne = true;
     await minute(s);
     expect(lectures(fil.calls), 'the minute asked the book again').toBe(2);
     expect(s.shows(t('commandes.echec')), `the book was blanked. On screen: ${JSON.stringify(s.texts())}`).toBe(false);
     expect(s.shows('Bazin riche'), 'the order left the screen').toBe(true);
-    expect(s.shows(t('commandes.attente_depuis')), 'the opened card closed').toBe(true);
+    expect(surLaPage(), 'the opened page closed').toBe(true);
     expect(s.shows(t('commandes.lecture_partielle')), 'the read that did not answer is not said').toBe(true);
 
     panne = false;
     await minute(s);
     expect(lectures(fil.calls)).toBe(3);
     expect(s.shows(t('commandes.lecture_partielle')), 'the line outlived a good read').toBe(false);
-    expect(s.shows(t('commandes.attente_depuis')), 'the card stays open').toBe(true);
+    expect(surLaPage(), 'the page stays open').toBe(true);
     s.unmount();
   });
 });

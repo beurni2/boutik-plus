@@ -1,9 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
-import { P } from '../ui/v2/palette';
-import { role } from '../ui/v2/styles';
+import { R, SP, TY, ty } from '../ui/r2/tokens';
 import { t } from '../i18n';
-import { Banner, BtnSoft } from '../v2/components';
+import { Btn, Notice } from '../ui/r2/kit';
 import { mintCommandId } from '../offline/commandId';
 import { resolveRefusService } from '../operations/dispatch-service';
 
@@ -66,32 +65,24 @@ export function RenvoyerSera({
   };
 
   if (etat === 'fait') {
-    return (
-      <View style={{ marginTop: 10 }}>
-        <Text style={role({ f: 'IS', w: 600, s: 12 }, P.ink)}>{t('commandes.renvoyer_sera_fait')}</Text>
-      </View>
-    );
+    return <Notice tone="success" check>{t('commandes.renvoyer_sera_fait')}</Notice>;
   }
 
   const dit = { deja: 'commandes.renvoyer_sera_deja', rien: 'commandes.renvoyer_sera_rien', finie: 'commandes.renvoyer_sera_finie', inconnue: 'commandes.renvoyer_sera_inconnue' } as const;
 
   return (
-    <View style={{ marginTop: 10 }}>
-      {etat === 'envoi' && <Text style={role({ f: 'IS', w: 400, s: 12 }, P.sub)}>{t('commandes.renvoyer_sera_envoi')}</Text>}
-      {(etat === 'deja' || etat === 'rien' || etat === 'finie' || etat === 'inconnue') && <Banner tone="info">{t(dit[etat])}</Banner>}
+    <View style={{ gap: SP.x2, alignItems: 'flex-start' }}>
+      {etat === 'envoi' && <Text style={ty(TY.meta, R.muted)}>{t('commandes.renvoyer_sera_envoi')}</Text>}
+      {(etat === 'deja' || etat === 'rien' || etat === 'finie' || etat === 'inconnue') && <Notice tone="info">{t(dit[etat])}</Notice>}
       {etat === 'echec' && (
         <>
-          <Banner tone="warn">{t('commandes.renvoyer_sera_echec')}</Banner>
-          <View style={{ marginTop: 8 }}>
-            <BtnSoft label={t('commandes.reessayer')} icon="retry" onPress={envoyer} />
-          </View>
+          <Notice tone="warning">{t('commandes.renvoyer_sera_echec')}</Notice>
+          <Btn kind="secondary" label={t('commandes.reessayer')} icon="retry" onPress={envoyer} />
         </>
       )}
       {/* Shop+ has sent nothing to Séra yet: asking again later is his to do. */}
       {(etat === 'repos' || etat === 'rien') && (
-        <View style={{ marginTop: etat === 'rien' ? 8 : 0 }}>
-          <BtnSoft label={t('commandes.renvoyer_sera')} icon="retry" onPress={envoyer} />
-        </View>
+        <Btn kind="secondary" label={t('commandes.renvoyer_sera')} icon="retry" onPress={envoyer} />
       )}
     </View>
   );

@@ -1,9 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
-import { P } from '../ui/v2/palette';
-import { role } from '../ui/v2/styles';
+import { R, SP, TY, ty } from '../ui/r2/tokens';
 import { t } from '../i18n';
-import { Banner, BtnSoft } from '../v2/components';
+import { Btn, Notice, Panel } from '../ui/r2/kit';
 import {
   MOTIFS_REFUS,
   PREMIER_GRAVE,
@@ -71,11 +70,7 @@ export function SignalerRefus({
    */
   if (signalement !== null) {
     if (annulation === 'faite') {
-      return (
-        <View style={{ marginTop: 8 }}>
-          <Text style={role({ f: 'IS', w: 600, s: 12 }, P.ink)}>{t('refus.annule')}</Text>
-        </View>
-      );
+      return <Notice tone="success" check>{t('refus.annule')}</Notice>;
     }
     const motif = (MOTIFS_REFUS as readonly string[]).includes(signalement.reason)
       ? t('refus.note_colis').replace('{motif}', t(libelleMotif(signalement.reason as MotifRefus)))
@@ -97,17 +92,11 @@ export function SignalerRefus({
       });
     };
     return (
-      <View style={{ marginTop: 10 }}>
-        <Text style={role({ f: 'IS', w: 600, s: 12 }, P.ink)}>{motif}</Text>
-        {annulation === 'echec' && (
-          <View style={{ marginTop: 8 }}>
-            <Banner tone="warn">{t('refus.annuler_echec')}</Banner>
-          </View>
-        )}
-        <View style={{ marginTop: 8 }}>
-          <BtnSoft label={t('refus.annuler')} icon="retry" onPress={annuler} />
-        </View>
-      </View>
+      <Panel style={{ gap: SP.x2, alignItems: 'flex-start' }}>
+        <Text style={ty(TY.denseStrong, R.ink)}>{motif}</Text>
+        {annulation === 'echec' && <Notice tone="warning">{t('refus.annuler_echec')}</Notice>}
+        <Btn kind="secondary" label={t('refus.annuler')} icon="close" onPress={annuler} />
+      </Panel>
     );
   }
 
@@ -117,17 +106,13 @@ export function SignalerRefus({
   if (!aUnNumero) return null;
 
   if (etat === 'fait') {
-    return (
-      <View style={{ marginTop: 8 }}>
-        <Text style={role({ f: 'IS', w: 600, s: 12 }, P.ink)}>{t('refus.enregistre')}</Text>
-      </View>
-    );
+    return <Notice tone="success" check>{t('refus.enregistre')}</Notice>;
   }
 
   if (!ouvert) {
     return (
-      <View style={{ marginTop: 10 }}>
-        <BtnSoft label={t('refus.ouvrir')} icon="retry" onPress={() => setOuvert(true)} />
+      <View style={{ alignSelf: 'flex-start' }}>
+        <Btn kind="secondary" label={t('refus.ouvrir')} icon="alertTriangle" onPress={() => setOuvert(true)} />
       </View>
     );
   }
@@ -159,38 +144,16 @@ export function SignalerRefus({
   };
 
   return (
-    <View style={{ marginTop: 10 }}>
-      <Text style={role({ f: 'IS', w: 600, s: 13 }, P.ink)}>{t('refus.titre')}</Text>
-      <Text style={[role({ f: 'IS', w: 400, s: 12 }, P.sub), { marginTop: 2 }]}>{t('refus.aide')}</Text>
+    <Panel style={{ gap: SP.x2 }}>
+      <Text style={ty(TY.bodyStrong, R.ink)}>{t('refus.titre')}</Text>
+      <Text style={ty(TY.meta, R.muted)}>{t('refus.aide')}</Text>
 
-      {etat === 'envoi' && (
-        <Text style={[role({ f: 'IS', w: 400, s: 12 }, P.sub), { marginTop: 8 }]}>{t('refus.envoi')}</Text>
-      )}
-      {etat === 'echec' && (
-        <View style={{ marginTop: 8 }}>
-          <Banner tone="warn">{t('refus.echec')}</Banner>
-        </View>
-      )}
-      {etat === 'sans_contact' && (
-        <View style={{ marginTop: 8 }}>
-          <Banner tone="info">{t('refus.sans_contact')}</Banner>
-        </View>
-      )}
-      {etat === 'deja' && (
-        <View style={{ marginTop: 8 }}>
-          <Banner tone="info">{t('refus.deja')}</Banner>
-        </View>
-      )}
-      {etat === 'deja_sac' && (
-        <View style={{ marginTop: 8 }}>
-          <Banner tone="info">{t('refus.deja_colis')}</Banner>
-        </View>
-      )}
-      {etat === 'pas_refus' && (
-        <View style={{ marginTop: 8 }}>
-          <Banner tone="info">{t('refus.pas_refus_acheteuse')}</Banner>
-        </View>
-      )}
+      {etat === 'envoi' && <Text style={ty(TY.meta, R.muted)}>{t('refus.envoi')}</Text>}
+      {etat === 'echec' && <Notice tone="warning">{t('refus.echec')}</Notice>}
+      {etat === 'sans_contact' && <Notice tone="info">{t('refus.sans_contact')}</Notice>}
+      {etat === 'deja' && <Notice tone="info">{t('refus.deja')}</Notice>}
+      {etat === 'deja_sac' && <Notice tone="info">{t('refus.deja_colis')}</Notice>}
+      {etat === 'pas_refus' && <Notice tone="info">{t('refus.pas_refus_acheteuse')}</Notice>}
 
       {/*
         THE LIST DISAPPEARS THE MOMENT AN ATTEMPT ENDS BADLY, and it STAYS that
@@ -209,20 +172,18 @@ export function SignalerRefus({
             key={motif}
             // THE DIVIDER BEFORE THE GRAVE TWO. `repeated_abuse` opens the pair
             // that ends her access to the door; the wider gap is the pause.
-            style={{ marginTop: motif === PREMIER_GRAVE ? 18 : 8 }}
+            style={{ marginTop: motif === PREMIER_GRAVE ? SP.x4 : 0, gap: SP.x1, alignItems: 'flex-start' }}
           >
-            <BtnSoft label={t(libelleMotif(motif))} icon="check" onPress={() => choisir(motif)} />
+            <Btn kind="secondary" label={t(libelleMotif(motif))} icon="check" onPress={() => choisir(motif)} />
             {motif === 'conformity_mismatch' && (
-              <Text style={[role({ f: 'IS', w: 400, s: 11 }, P.sub), { marginTop: 4 }]}>
-                {t('refus.note_conformite')}
-              </Text>
+              <Text style={ty(TY.meta, R.muted)}>{t('refus.note_conformite')}</Text>
             )}
           </View>
         ))}
 
-      <View style={{ marginTop: 14 }}>
-        <BtnSoft label={t('refus.fermer')} icon="retry" onPress={() => { setOuvert(false); setEtat('repos'); }} />
+      <View style={{ marginTop: SP.x2, alignSelf: 'flex-start' }}>
+        <Btn kind="quiet" label={t('refus.fermer')} icon="close" onPress={() => { setOuvert(false); setEtat('repos'); }} />
       </View>
-    </View>
+    </Panel>
   );
 }

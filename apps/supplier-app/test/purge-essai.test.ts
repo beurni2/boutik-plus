@@ -190,8 +190,8 @@ describe('the console actually calls the port, and the strings come from the cat
     expect(screen).toContain("else if (settled.then === 'bad_key') onCleRefusee();");
     expect(screen).toContain("if (r.reason === 'bad_key') cleRefusee = true;");
     expect(screen).toContain('if (cleRefusee) onCleRefusee();');
-    // and a segment switch restarts the question rather than carrying it
-    expect(screen).toContain('key={segment}');
+    // and a tab switch restarts the question rather than carrying it
+    expect(screen).toContain('key={onglet}');
   });
 
   it('the control is SECONDARY and sits under the list — a destructive act never greets him', () => {
@@ -199,15 +199,20 @@ describe('the console actually calls the port, and the strings come from the cat
     // the check is whitespace-insensitive (a verifier NOTE killed the exact
     // string version: it could never fail, so it protected nothing).
     expect(screen).toContain("label={t('operations.retrait_action')}");
-    const primaires = screen.match(/<C07BtnPrimary[\s\S]{0,200}?\/>/g) ?? [];
-    for (const bloc of primaires) {
-      expect(bloc, 'a destructive act is never the primary button').not.toContain('operations.retrait_action');
-      expect(bloc).not.toContain('operations.balayage_action');
-      expect(bloc).not.toContain('operations.balayage_oui');
+    // BOUTIK-R2 phase 3a: every button is the kit's `Btn`, whose kind
+    // defaults to PRIMARY — so each destructive one must name a quiet or a
+    // danger kind, and each must be found (a pin that finds nothing protects nothing).
+    // Each button's own attributes: from `<Btn` to its `onPress` (or its end).
+    const boutons = screen.split(/<Btn\b/).slice(1).map((b) => b.slice(0, Math.min(...['onPress', '/>'].map((m) => (b.includes(m) ? b.indexOf(m) : b.length)))));
+    for (const cle of ['operations.retrait_action', 'operations.balayage_action', 'operations.balayage_oui']) {
+      const siens = boutons.filter((b) => b.includes(`'${cle}'`));
+      expect(siens.length, `${cle} is a kit button`).toBeGreaterThan(0);
+      for (const b of siens) expect(b, `${cle} is never the primary button`).toMatch(/kind="(?:quiet|danger)"/);
     }
     // The sweep is mounted AFTER the rows block, and only when rows exist.
     const sweepAt = screen.indexOf('<BalayageEssai');
-    const rowsAt = screen.indexOf('<RangCommande');
+    const rowsAt = screen.indexOf('<RangeeCommande');
+    expect(rowsAt, 'the rows are found').toBeGreaterThan(0);
     expect(sweepAt).toBeGreaterThan(rowsAt);
     expect(screen).toContain('{rows.length > 0 ? (');
   });

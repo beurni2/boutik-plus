@@ -32,7 +32,6 @@ export const T = {
   BannerTxt: { f: 'IS', w: 400, s: 12.5, lh: 1.55 }, // 12.5–13 · lh 1.5–1.65 at site
   SubLine: { f: 'IS', w: 400, s: 12.5, lh: 1.4 }, // 12.5–13.5 · 1.4–1.55 at site
   Timeline: { f: 'IS', w: 500, s: 13.5, lh: 1.45 }, // 700 when done/current
-  ChipTxt: { f: 'IS', w: 600, s: 13 }, // segments 13 · catégories 14 at site
   ToastTxt: { f: 'IS', w: 600, s: 13 },
   GhostS: { f: 'IS', w: 600, s: 13.5 }, // 13–13.5 at site
   HistTxt: { f: 'IS', w: 400, s: 12.5, lh: 1.5 }, // timestamp IS600 tnum at site
@@ -96,6 +95,6 @@ export const Z = { sheet: 60, toast: 80, celebration: 90 } as const;
 
 /** §1.7 — pressed scales (.15s; Accueil CTA also swaps to btnPrimaryPressed). */
 export const PRESSED = {
-  ctaFull: 0.98, rowTodoOrder: 0.98, tileHalfBtn: 0.97, chipSegment: 0.96,
+  ctaFull: 0.98, rowTodoOrder: 0.98, tileHalfBtn: 0.97,
   chipCategory: 0.95, back: 0.92,
 } as const;

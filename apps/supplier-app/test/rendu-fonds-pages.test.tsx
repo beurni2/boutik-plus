@@ -560,7 +560,7 @@ describe('the Commandes tab files a claimed order under « Incidents » from two
     // The bound, said in the code: a claim closed before the last 100 no
     // longer files its order here.
     expect(screen.shows('Bazin riche')).toBe(false);
-    await screen.press('À traiter');
+    await screen.press('À accepter');
     expect(screen.shows('Bazin riche')).toBe(true);
     screen.unmount();
   }, 30_000);

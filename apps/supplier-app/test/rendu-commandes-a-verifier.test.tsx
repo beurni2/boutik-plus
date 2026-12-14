@@ -146,8 +146,13 @@ describe('« À vérifier » — what Shop+ flags, on the founder’s Commandes 
     // Eight of the nine real rows carry alerts; the clean one does not.
     expect(screen.texts(), `On screen: ${JSON.stringify(screen.texts())}`).toContain('8 commandes à vérifier');
     expect(screen.texts()).toContain('Un message de paiement refusé à lire');
-    // Under « À traiter »: the seven off-book cards carry the pill; the clean
-    // order there carries none.
+    // Under « Tous » (BOUTIK-R2 phase 3a): the eight flagged orders carry the
+    // pill — the seven off-book cards and the blocked one in his book; the
+    // clean order carries none.
+    expect(screen.shows('Bazin riche')).toBe(true);
+    expect(screen.texts().filter((t) => t === 'À vérifier').length).toBe(8);
+    // Under « À accepter »: the blocked order is elsewhere, the seven stay.
+    await screen.press('À accepter');
     expect(screen.shows('Bazin riche')).toBe(true);
     expect(screen.texts().filter((t) => t === 'À vérifier').length).toBe(7);
     screen.unmount();
@@ -241,6 +246,8 @@ describe('« À vérifier » — what Shop+ flags, on the founder’s Commandes 
     wire(routesAvec(dlqUn));
     const screen = await mountEcran(<SCommandesReel />);
     await screen.settle();
+    // The view the orders not yet accepted sit in (it was « À traiter »).
+    await screen.press('À accepter');
 
     const SANS_CONFIRMATION =
       "Le service de paiement n'a pas encore confirmé ce remboursement. Appelez le service de paiement avec ce numéro de commande.";
@@ -254,7 +261,7 @@ describe('« À vérifier » — what Shop+ flags, on the founder’s Commandes 
     for (const id of HORS_CARNET.filter((x) => x !== R.paye_apres_echec)) {
       expect(surLaCarte(screen, id), id).toEqual([id, 'À vérifier', 'pv-rr-1 · Ouagadougou', HORS]);
     }
-    // One refund pill on the whole « À traiter » view, the one Shop+ gave.
+    // One refund pill on the whole « À accepter » view, the one Shop+ gave.
     expect(screen.texts().filter((t) => t === 'Remboursement bloqué')).toHaveLength(1);
     for (const autre of ['Remboursement en cours', 'Cliente remboursée', 'Rien à rembourser']) {
       expect(screen.shows(autre), autre).toBe(false);

@@ -21,7 +21,10 @@ import { describe, expect, it } from 'vitest';
  *   · phase 2b (the product form): its four sections, their pieces, the
  *     photos card and the publish wrapper with its result pages;
  *   · phase 2b (the catalogue): the Produits rows and states, the product's
- *     page, its photo-adding page and the clip on both surfaces.
+ *     page, its photo-adding page and the clip on both surfaces;
+ *   · phase 3a (Commandes): the list with its stage tabs and rows, each
+ *     order's page and every part it holds (hand to Séra, report a parcel,
+ *     send back to Séra, the meeting-point map).
  *
  * Bound: it says which tokens a file draws with. It does not say the page
  * looks right — that is his eyes on a real phone.
@@ -45,6 +48,11 @@ export const PARTIES_R2: readonly string[] = [
   'src/v2/ajout-photos.tsx',
   'src/v2/fiche-video.tsx',
   'src/v2/fiche-video.web.tsx',
+  'src/commandes/screen.tsx',
+  'src/commandes/confier.tsx',
+  'src/commandes/signaler.tsx',
+  'src/commandes/renvoyer-sera.tsx',
+  'src/commandes/carte-pin.tsx',
 ];
 
 /** The old look's style modules: a moved part imports none of them. */
@@ -113,5 +121,11 @@ describe('BOUTIK-R2 — every moved part draws with the pack\'s tokens only', ()
       expect(jetons.includes(nom), `${nom} left with its part`).toBe(false);
     }
     expect(read('src/ui/v2/palette.ts').includes('pauseBadge'), 'pauseBadge left with the tile').toBe(false);
+    // phase 3a: the old stage chip (C12) left with the Commandes chips.
+    expect(pixel.includes("'C12 ChipSegment"), 'C12 was retired with its part').toBe(false);
+    expect(parties.includes('export const ChipSegment'), 'ChipSegment left the console').toBe(false);
+    expect(styles.includes('export const C12'), 'C12 left with its part').toBe(false);
+    expect(jetons.includes('chipSegment:'), 'its pressed scale left with it').toBe(false);
+    expect(jetons.includes('ChipTxt:'), 'its type role left with it').toBe(false);
   });
 });

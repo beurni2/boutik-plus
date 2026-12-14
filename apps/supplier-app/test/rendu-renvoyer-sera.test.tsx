@@ -235,6 +235,8 @@ describe('RESTAURATION-TRACE-3 — a refused key C on an Incidents card: the doo
       expect(champsCleC(screen), dit).toBe(1);
       expect(screen.canPress('Ouvrir'), dit).toBe(true);
       expect(screen.shows('Renvoyer à Séra'), dit).toBe(false);
+      // each order on its own page (BOUTIK-R2 phase 3a): back to the list
+      await screen.press('Retour');
     }
 
     await screen.press('Panier tressé');

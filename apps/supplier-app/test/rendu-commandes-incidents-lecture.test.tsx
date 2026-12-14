@@ -91,6 +91,9 @@ describe('the fund key is on this device, and the incidents cannot be read', () 
       await s.settle();
       await s.settle();
       expect(w.calls.some((c) => c.path === '/claims'), 'the claims read was never called').toBe(true);
+      // « Tous », where he lands (BOUTIK-R2 phase 3a), holds it back too, and says why.
+      expect(s.shows('Boubou brodé'), 'a delivered order shown under « Tous » while its incidents are unknown').toBe(false);
+      expect(s.shows(t('commandes.incidents_illisibles'))).toBe(true);
       await s.press('Incidents');
       expect(s.shows(t('commandes.vide_incidents')), `said there is no incident. On screen: ${JSON.stringify(s.texts())}`).toBe(false);
       expect(s.shows(t('commandes.incidents_pas_relie')), 'asked again for the key already given').toBe(false);
@@ -151,21 +154,86 @@ describe('the fund key is on this device, and its read has not answered yet', ()
     await s.settle();
     await s.settle();
     expect(w.calls.some((c) => c.path === '/claims'), 'the claims read never left').toBe(true);
+    // « Tous », where he lands (BOUTIK-R2 phase 3a): held back, the read said under way.
+    expect(s.shows('Boubou brodé'), 'a delivered order shown under « Tous » before its incidents were read').toBe(false);
+    expect(s.shows(t('commandes.incidents_chargement'))).toBe(true);
     await s.press('Terminées');
     expect(s.shows('Boubou brodé'), `a delivered order filed as finished before its incidents were read. On screen: ${JSON.stringify(s.texts())}`).toBe(false);
     expect(s.shows(t('commandes.vide_terminees')), 'said no order was delivered').toBe(false);
     await s.press('Incidents');
     expect(s.shows(t('commandes.incidents_pas_relie')), 'asked for the key already given').toBe(false);
     expect(s.shows(t('commandes.vide_incidents')), 'said there is no incident').toBe(false);
-    expect(s.shows(t('commandes.chargement')), 'the read under way is not said').toBe(true);
+    expect(s.shows(t('commandes.incidents_chargement')), 'the read under way is not said').toBe(true);
 
     lacher();
     await s.settle();
     await s.settle();
     expect(s.shows(t('commandes.vide_incidents')), JSON.stringify(s.texts())).toBe(true);
-    expect(s.shows(t('commandes.chargement'))).toBe(false);
+    expect(s.shows(t('commandes.incidents_chargement'))).toBe(false);
     await s.press('Terminées');
     expect(s.shows('Boubou brodé'), 'the delivered order never came back').toBe(true);
+    await s.press('Tous');
+    expect(s.shows('Boubou brodé'), 'the delivered order never came back to « Tous »').toBe(true);
+    s.unmount();
+  });
+});
+
+describe('an order\'s page while its incidents are unknown (BOUTIK-R2 phase 3a)', () => {
+  /** Handed to a rider, then delivered while he looks at its page. */
+  const EN_ROUTE = {
+    ...LIVREE,
+    fulfillment: { acceptedAt: '2026-11-02T07:10:00.000Z', readyAt: '2026-11-02T07:30:00.000Z', handedOverAt: '2026-11-02T08:00:00.000Z' },
+  };
+  for (const [m, dit] of [['503', 'illisibles'], ['aucune', 'lus']] as const) {
+    it(`incidents ${dit}: the page follows its order to delivered, and says « complete » only when the incidents are read`, async () => {
+      mode = m;
+      storage({ [OPS]: 'cle-ops', [FONDS]: 'cle-fonds' });
+      let livree = false;
+      wire([
+        (p) => (p === '/fulfillment/orders' ? { status: 200, json: { ok: true, orders: [livree ? LIVREE : EN_ROUTE] } } : null),
+        ...ops.slice(1),
+        fonds,
+      ]);
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      const s = await mountEcran(<SCommandesReel />);
+      await s.settle();
+      await s.settle();
+      // On « Tous » the row's own « En route » chip sits inside its row: the tab is the first.
+      await s.press('En route', 0);
+      await s.press('Boubou brodé');
+      expect(s.canPress('Retour'), 'the page opened').toBe(true);
+
+      livree = true;
+      await act(async () => {
+        vi.advanceTimersByTime(REFRESH_EVERY_MS);
+      });
+      await s.settle();
+      await s.settle();
+      expect(s.canPress('Retour'), 'the page closed').toBe(true);
+      expect(s.shows('Livrée'), `the page did not follow its order. On screen: ${JSON.stringify(s.texts())}`).toBe(true);
+      if (dit === 'illisibles') {
+        expect(s.shows(t('commandes.livree_banner')), 'told complete while its incidents are unknown').toBe(false);
+        expect(s.shows(t('commandes.incidents_illisibles'))).toBe(true);
+      } else {
+        expect(s.shows(t('commandes.livree_banner')), 'the incidents are read: complete is the truth').toBe(true);
+        expect(s.shows(t('commandes.incidents_illisibles'))).toBe(false);
+      }
+      s.unmount();
+    });
+  }
+
+  it('while the incidents are unread, the counts that may still move are not given', async () => {
+    mode = '503';
+    storage({ [OPS]: 'cle-ops', [FONDS]: 'cle-fonds' });
+    installer();
+    const s = await mountEcran(<SCommandesReel />);
+    await s.settle();
+    await s.settle();
+    const noms = s.tree.root
+      .findAll((n) => n.props['accessibilityRole'] === 'tab' && typeof n.props['accessibilityLabel'] === 'string')
+      .map((n) => String(n.props['accessibilityLabel']));
+    for (const nom of ['Tous', 'Terminées', 'Incidents']) expect(noms, nom).toContain(nom);
+    expect(noms).toContain('Prêt à livrer, 0');
     s.unmount();
   });
 });

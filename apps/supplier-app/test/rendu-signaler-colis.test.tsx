@@ -124,6 +124,7 @@ describe('« Signaler » shows once per bag, and only where she refused it', () 
   it('the bag\'s first article offers it; its second article does not', async () => {
     const { screen } = await ouvrir(SAC_REFUSE(), 'Pagne wax');
     expect(screen.canPress(SIGNALER), `the bag offers no « Signaler ». On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    await screen.press('Retour');
     await screen.press('Sac en cuir');
     await screen.settle();
     expect(screen.canPress(SIGNALER), 'the same doorstep offered a second « Signaler »').toBe(false);
@@ -245,13 +246,15 @@ describe('a fault recorded for the bag: said, and « Annuler ce signalement », 
     await screen.settle();
     expect(screen.shows(ANNULER_ECHEC), 'a refused key said as « pas de réponse »').toBe(false);
     // The key is cleared, so her refund (a key-C fact) no longer files the
-    // bag under Incidents: the card sits on the road, and its door is there.
-    await screen.press('En route');
-    await screen.settle();
-    await screen.press('Pagne wax');
-    await screen.settle();
+    // bag under Incidents: the order's page stays on it as it moves back to
+    // the road (BOUTIK-R2 phase 3a), and its door is there.
+    expect(screen.shows('En route'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows("Cette clé n'est pas la bonne."), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.canPress('Ouvrir'), 'no way back to type the key').toBe(true);
+    // …and on the list it sits under « En route » (the tab comes before the rows).
+    await screen.press('Retour');
+    await screen.press('En route', 0);
+    expect(screen.shows('Pagne wax')).toBe(true);
     screen.unmount();
   });
 });
