@@ -216,8 +216,8 @@ async function partout(screen: Screen, attendu: string): Promise<void> {
     ['Catalogue', () => screen.canPress("Entrer votre clé d'opérateur")],
     ['Commandes', () => screen.shows('Votre clé d’opérateur')],
     // Finances before Incidents: from a room of the desk, Finances opens
-    // « Fonds » (the desk stays mounted); from Commandes it opens « Gains ».
-    ['Finances', () => screen.shows('Vos gains')],
+    // « Fonds » (the desk stays mounted); from Commandes it opens « Ventes payées ».
+    ['Finances', () => screen.canPress('Ventes payées') && screen.texts().filter((x) => x === 'Finances').length >= 2], // the choice AND the page's own title
     ['Incidents', () => screen.canPress('Ouvrir avec cette clé')],
   ];
   for (const [onglet, ici] of lieux) {
@@ -257,7 +257,7 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('SOS-DESK — a rider\'s SO
     const livreApres = await l.incidents();
     expect(livreApres.find((i) => i.commandId === 'sos-walk-1')?.state, 'ASK THE BOOK: answered').toBe('acknowledged');
     expect(livreApres.find((i) => i.commandId === 'sos-walk-1')?.acknowledgedBy, 'ASK THE BOOK: by the founder').toBe('founder');
-    expect(screen.shows('Vos gains'), 'the tree survived the press, on the tab he was on').toBe(true);
+    expect(screen.canPress('Ventes payées'), 'the tree survived the press, on the tab he was on').toBe(true);
     expect(stored.get(CLE_SERA), 'the key stays where he put it').toBe(OPS);
     expect(l.inattendus, 'nothing but Séra was asked').toEqual([]);
     screen.unmount();

@@ -3126,12 +3126,6 @@
     "screenClass": "general"
   },
   {
-    "key": "fonds.ouvrir_bouton",
-    "fr": "Nouvelle réclamation",
-    "register": "money",
-    "screenClass": "label"
-  },
-  {
     "key": "fonds.commande_libelle",
     "fr": "Commande concernée",
     "register": "neutral",
@@ -3216,8 +3210,38 @@
     "screenClass": "status"
   },
   {
-    "key": "fonds.fermer",
-    "fr": "Fermer",
+    "key": "fonds.derniere_declaration",
+    "fr": "Dernière déclaration",
+    "register": "money",
+    "screenClass": "label"
+  },
+  {
+    "key": "fonds.solde_declare",
+    "fr": "Solde déclaré",
+    "register": "money",
+    "screenClass": "label"
+  },
+  {
+    "key": "fonds.aucun_mouvement",
+    "fr": "Ces montants sont déclarés. Les enregistrer ne fait bouger aucun argent à la banque.",
+    "register": "money",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "fonds.compte",
+    "fr": "Ouvertes : {o} · En examen : {e}",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "fonds.annuler",
+    "fr": "Annuler",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fonds.ouverte_le",
+    "fr": "Ouverte le",
     "register": "neutral",
     "screenClass": "label"
   },
@@ -4152,6 +4176,12 @@
     "screenClass": "status"
   },
   {
+    "key": "commandes.page_introuvable",
+    "fr": "Cette commande n’est pas dans la liste de vos commandes.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
     "key": "commandes.annuler_action",
     "fr": "Annuler et rembourser",
     "register": "money",
@@ -4524,18 +4554,6 @@
     "screenClass": "label"
   },
   {
-    "key": "gains.titre",
-    "fr": "Vos gains",
-    "register": "money",
-    "screenClass": "label"
-  },
-  {
-    "key": "gains.explique",
-    "fr": "L’argent des ventes payées, part par part.",
-    "register": "money",
-    "screenClass": "general"
-  },
-  {
     "key": "gains.pas_relie",
     "fr": "Cet écran n’est pas relié au service pour cette version.",
     "register": "neutral",
@@ -4543,7 +4561,7 @@
   },
   {
     "key": "gains.cle_requise",
-    "fr": "Entrez la clé livraisons pour voir les gains.",
+    "fr": "Entrez la clé Shop+ pour voir les ventes payées et les remboursements.",
     "register": "neutral",
     "screenClass": "instruction"
   },
@@ -4654,6 +4672,66 @@
     "fr": "Livrée par Séra",
     "register": "neutral",
     "screenClass": "label"
+  },
+  {
+    "key": "finances.remboursements",
+    "fr": "Remboursements",
+    "register": "money",
+    "screenClass": "label"
+  },
+  {
+    "key": "finances.detail",
+    "fr": "Détail financier",
+    "register": "money",
+    "screenClass": "label"
+  },
+  {
+    "key": "finances.paiement_confirme",
+    "fr": "Paiement confirmé",
+    "register": "money",
+    "screenClass": "label"
+  },
+  {
+    "key": "finances.paiement_prestataire",
+    "fr": "Le service de paiement a confirmé tout le paiement.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "finances.sous_total",
+    "fr": "Sous-total des produits",
+    "register": "money",
+    "screenClass": "label"
+  },
+  {
+    "key": "finances.pas_livree",
+    "fr": "Pas encore livrée.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "finances.coursier",
+    "fr": "Coursier :",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "finances.voir_commande",
+    "fr": "Voir la commande",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "finances.remb_sens",
+    "fr": "Le service de paiement confirme chaque remboursement ; personne ne le marque à la main. Ce qu’il reste à faire est sur la page de la commande.",
+    "register": "money",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "finances.remb_vide",
+    "fr": "Aucun remboursement chez Shop+ pour l’instant.",
+    "register": "money",
+    "screenClass": "status"
   },
   {
     "key": "operations.code_voir_encours",
@@ -5918,12 +5996,6 @@
   {
     "key": "nav.tab_commandes",
     "fr": "Commandes",
-    "register": "neutral",
-    "screenClass": "label"
-  },
-  {
-    "key": "nav.tab_gains",
-    "fr": "Gains",
     "register": "neutral",
     "screenClass": "label"
   },

@@ -129,7 +129,10 @@ export function carteDuSac(
 /** The same minute as « Opérations » and the supplier page: the tab reads the book again while it is open. */
 const REFRESH_EVERY_MS = 60_000;
 
-export function SCommandesReel() {
+export function SCommandesReel({ ouvrir = null }: {
+  /** BOUTIK-R2 phase 5a — an order Finances asked to see: its page opens first. */
+  ouvrir?: string | null;
+} = {}) {
   const [cle, setCle] = useState<string | null>(() => readStoredOpsKey());
   const service = useMemo(() => resolveOperationsService(), []);
 
@@ -157,6 +160,7 @@ export function SCommandesReel() {
     <LivreCommandes
       service={service}
       cle={cle}
+      ouvrir={ouvrir}
       onCleRefusee={() => {
         clearStoredOpsKey();
         setCle(null);
@@ -207,18 +211,23 @@ function PorteCommandes({ onOuverte }: { onOuverte: (cle: string) => void }) {
 function LivreCommandes({
   service,
   cle,
+  ouvrir,
   onCleRefusee,
 }: {
   service: OperationsServicePort;
   cle: string;
+  ouvrir: string | null;
   onCleRefusee: () => void;
 }) {
   const [read, setRead] = useState<Read>({ kind: 'chargement' });
   // BOUTIK-R2 phase 3a — « Tous » first (pack F-20); an order opens on its own page.
   const [onglet, setOnglet] = useState<OngletCommandes>('tous');
-  const [ouvert, setOuvert] = useState<string | null>(null);
-  /** The open page closed by itself because its order left the book: said once on the list. */
-  const [partie, setPartie] = useState(false);
+  const [ouvert, setOuvert] = useState<string | null>(ouvrir);
+  /** The open page closed by itself because its order left the book — or the
+   *  order another screen asked for is not in it: said once on the list. */
+  const [partie, setPartie] = useState<string | null>(null);
+  /** Whether the open order's page was ever drawn (an order asked by Finances may never be). */
+  const pageVue = useRef(false);
   /** The test-order sweep is running: a row does not open under it (its result would be lost). */
   const [balayage, setBalayage] = useState(false);
   /** Claim-carrying orderIds; null = the fund key is not connected; `illisible` = the key is there and the claims could not be read;
@@ -263,7 +272,8 @@ function LivreCommandes({
   /** Payment messages Shop+ refused and holds for him to read: a number, or
    *  `illisible` when the count could not be read — never shown as zero. */
   const [dlq, setDlq] = useState<number | 'illisible' | null>(null);
-  const [ouvertHorsCarnet, setOuvertHorsCarnet] = useState<string | null>(null);
+  // An order Finances asked for that the book does not hold opens here, if Shop+ flags it.
+  const [ouvertHorsCarnet, setOuvertHorsCarnet] = useState<string | null>(ouvrir);
   const mediaBase = useMemo(() => resolveMediaBase(), []);
 
   const charger = useCallback(async (): Promise<void> => {
@@ -378,10 +388,13 @@ function LivreCommandes({
   // An order the book no longer holds (he retired it, or the read was cut
   // short) has no page to stay on: back to the list, which says so.
   useEffect(() => {
-    if (ouvert !== null && read.kind === 'ok' && !read.orders.some((o) => o.orderId === ouvert)) {
-      setOuvert(null);
-      setPartie(true);
+    if (ouvert === null || read.kind !== 'ok') return;
+    if (read.orders.some((o) => o.orderId === ouvert)) {
+      pageVue.current = true;
+      return;
     }
+    setOuvert(null);
+    setPartie(pageVue.current ? 'commandes.page_partie' : 'commandes.page_introuvable');
   }, [ouvert, read]);
 
   if (read.kind === 'chargement') {
@@ -517,7 +530,7 @@ function LivreCommandes({
       )}
       {lectureEchouee && <Notice tone="info">{t('commandes.lecture_partielle')}</Notice>}
       {read.incomplet === true && <Notice tone="warning">{t('operations.carnet_partiel')}</Notice>}
-      {partie && <Notice tone="info">{t('commandes.page_partie')}</Notice>}
+      {partie !== null && <Notice tone="info">{t(partie)}</Notice>}
       {/* « À vérifier » — what Shop+'s own records flag on his orders, counted
           once per order. A sweep cut short claims no count. */}
       {aVerifier !== null && aVerifier.total > 0 && !livraisonsIncompletes && (
@@ -555,7 +568,7 @@ function LivreCommandes({
             : vus[o.cle].length,
           actif: onglet === o.cle,
           onPress: () => {
-            setPartie(false);
+            setPartie(null);
             setOnglet(o.cle);
           },
         }))}
@@ -581,7 +594,7 @@ function LivreCommandes({
               aVerifier={typeof livraisons === 'object' ? livraisons.get(o.orderId)?.aVerifier : undefined}
               enPause={balayage}
               onOuvrir={() => {
-                setPartie(false);
+                setPartie(null);
                 setOuvert(o.orderId);
               }}
             />

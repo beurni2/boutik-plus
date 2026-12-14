@@ -97,7 +97,7 @@ async function partout(screen: Screen): Promise<void> {
     ["Vue d'ensemble", () => screen.canPress('Vendre un nouveau produit')],
     ['Catalogue', () => screen.canPress('Lister un produit — gratuit')],
     ['Commandes', () => screen.shows('La liste n’est pas arrivée.')],
-    ['Finances', () => screen.shows('Vos gains')],
+    ['Finances', () => screen.canPress('Ventes payées') && screen.texts().filter((x) => x === 'Finances').length >= 2], // the choice AND the page's own title
     ['Incidents', () => screen.shows(PERDU)],
   ];
   for (const [onglet, ici] of lieux) {

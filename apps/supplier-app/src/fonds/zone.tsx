@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Text, View } from 'react-native';
-import { P } from '../ui/v2/palette';
-import { GEO } from '../ui/v2/tokens';
-import { TNUM, role } from '../ui/v2/styles';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Pressable, Text, View } from 'react-native';
 import { t } from '../i18n';
-import { Banner, BtnGhost, BtnSoft, C07BtnPrimary, Card, ChipCategory, Input, Overline } from '../v2/components';
+import { R, SP, TY, ty } from '../ui/r2/tokens';
+import { Btn, Chip, Field, Meta, Notice, Panel, SectionTitle } from '../ui/r2/kit';
+import { Choix, ChoixListe, Ligne } from '../v2/formulaire-r2';
+import { useCouche } from '../ui/retour-web';
 import { formatF } from '../v2/money';
+import { TeteDePage } from '../operations/fournisseurs';
 import {
   clearStoredCleFonds,
   readStoredCleFonds,
@@ -30,50 +31,26 @@ import { mintCommandId } from '../offline/commandId';
 import { readStoredCleC, resolveDispatchService } from '../operations/dispatch-service';
 
 /**
- * FONDS-CONSOLE-B+ — the « Fonds » zone of the founder's console (founder
+ * FONDS-CONSOLE-B+ — the « Fonds » room of the founder's console (founder
  * order 2026-08-06: the fund desk lives HERE, redesigned — no separate URL).
+ * BOUTIK-R2 phase 5a (pack F-65 to F-70): the last declaration and the claims
+ * on the first page; declaring, opening a claim and each claim on pages of
+ * their own, « Retour » to the list.
  *
  * THE 5-SECOND TEST for its owner: one question answered first — « le fonds
- * peut-il couvrir ce qui est engagé ? » The fund card is the hero: the
- * declared solde LARGE, the engaged figure beside it, the state as one pill.
- * The buyer-first law renders before any figure, always. Recording acts fold
- * out only when asked for; the reading posture stays calm.
+ * peut-il couvrir ce qui est engagé ? » The buyer-first law renders before any
+ * figure, always. Declared amounts are DECLARED: recording one moves no money
+ * at any bank, and recording a claim as settled pays no one — the payment was
+ * made outside, and its reference is what is kept.
  *
- * SAME DISCIPLINE AS EVERY ZONE (CONSOLE-GT-1): kit components and palette
- * tokens only; the pure decisions live in ./view.ts; the impure substance
- * (service, reads, retries, the key) lives here; every state is designed and
- * TRUE — loading, not-configured, key-refused (its own sentence), unreachable
- * with retry, and the encouraging honest empty.
+ * The pure decisions live in ./view.ts; the impure substance (service, reads,
+ * retries, the key) lives here; every state is designed and TRUE — loading,
+ * not-configured, key-refused, unreachable with retry, and the honest empty.
  */
 
-type Ton = 'ok' | 'attente' | 'pause' | 'alerte';
-
-const TONES: Record<Ton, { bg: string; fg: string }> = {
-  ok: { bg: P.successBg, fg: P.successFg },
-  attente: { bg: P.warnBg, fg: P.warnFg },
-  pause: { bg: P.neutralPill, fg: P.sub },
-  // A refund that cannot finish by itself — the Commandes tab's own pair.
-  alerte: { bg: P.dangerBg, fg: P.dangerFg },
-};
-
-function Pillule({ labelKey, tone }: { labelKey: string; tone: Ton }) {
-  const { bg, fg } = TONES[tone];
-  return (
-    <View style={{ backgroundColor: bg, borderRadius: GEO.r.pill, paddingVertical: 4, paddingHorizontal: 10, alignSelf: 'flex-start' }}>
-      <Text style={role({ f: 'IS', w: 700, s: 11.5 }, fg)}>{t(labelKey)}</Text>
-    </View>
-  );
-}
-
-/** One quiet figure — label over amount, the card's grammar for money facts. */
-function Chiffre({ labelKey, valeur }: { labelKey: string; valeur: string }) {
-  return (
-    <View style={{ flex: 1, minWidth: 150 }}>
-      <Overline level="card">{t(labelKey)}</Overline>
-      <Text style={[role({ f: 'BG', w: 800, s: 17 }, P.ink), TNUM, { marginTop: 4 }]}>{valeur}</Text>
-    </View>
-  );
-}
+const TITRE = ty(TY.bodyStrong, R.ink);
+const CORPS = ty(TY.dense, R.ink);
+const TON = { ok: 'success', attente: 'warning', pause: 'neutral', alerte: 'danger' } as const;
 
 export const RAISON_MESSAGE: Record<Exclude<ActeFondsResult, { ok: true }>['reason'], string> = {
   bad_key: 'fonds.cle_refusee',
@@ -94,14 +71,26 @@ const FAUTES_OUVERTURE: ReadonlyArray<{ faute: FauteFonds; labelKey: string }> =
   { faute: 'platform_system', labelKey: 'fonds.faute_plateforme' },
   { faute: 'unresolved', labelKey: 'fonds.faute_a_classer' },
 ];
+const nomFaute = (f: FauteFonds): string => t(FAUTES_OUVERTURE.find((x) => x.faute === f)?.labelKey ?? 'fonds.faute_a_classer');
+
+/** Which page of the room is open: the list, or one step down from it. */
+type PageFonds = null | { kind: 'declarer' } | { kind: 'ouvrir' } | { kind: 'reclamation'; orderId: string };
+
+/** What he typed on the declaration page: kept across « Retour », with the
+ *  command's id minted at first open — any retry replays the SAME command, so
+ *  the book appends once; both reset only after a success. */
+interface BrouillonDeclaration { solde: string; capital: string; commandId: string }
+interface BrouillonReclamation { commande: string; montant: string; motif: string; faute: FauteFonds; preuve: string }
+const DECLARATION_VIDE: BrouillonDeclaration = { solde: '', capital: '', commandId: '' };
+const RECLAMATION_VIDE: BrouillonReclamation = { commande: '', montant: '', motif: '', faute: 'seller', preuve: '' };
 
 export function SZoneFonds() {
   const service = useMemo<FondsServicePort | null>(() => resolveFondsService(), []);
   const [cle, setCle] = useState<string | null>(() => readStoredCleFonds());
   if (service === null) {
     return (
-      <View style={{ marginTop: 16 }}>
-        <Banner tone="info">{t('fonds.non_configure')}</Banner>
+      <View style={{ marginTop: SP.x4 }}>
+        <Notice tone="info">{t('fonds.non_configure')}</Notice>
       </View>
     );
   }
@@ -113,7 +102,7 @@ export function SZoneFonds() {
       service={service}
       cle={cle}
       onCleRefusee={() => {
-        clearStoredCleFonds();
+        if (readStoredCleFonds() === cle) clearStoredCleFonds();
         setCle(null);
       }}
     />
@@ -123,27 +112,22 @@ export function SZoneFonds() {
 /** The fund's own door — its key is the founder's alone, distinct from every other. */
 function PorteFonds({ onOuverte }: { onOuverte: (cle: string) => void }) {
   const [draft, setDraft] = useState('');
-  const trimmed = draft.trim();
   return (
-    <Card variant="Llg" style={{ marginTop: 16 }}>
-      <Text style={role({ f: 'BG', w: 800, s: 17 }, P.ink)}>{t('fonds.cle_libelle')}</Text>
-      <Text style={[role({ f: 'IS', w: 400, s: 13 }, P.sub), { marginTop: 6 }]}>{t('fonds.cle_explication')}</Text>
-      <View style={{ marginTop: 16 }}>
-        <Input label={t('fonds.cle_libelle')} value={draft} onChangeText={setDraft} />
-      </View>
-      <View style={{ marginTop: 16 }}>
-        <C07BtnPrimary
+    <Panel style={{ marginTop: SP.x4, gap: SP.x3 }}>
+      <Text style={TITRE}>{t('fonds.cle_libelle')}</Text>
+      <Text style={CORPS}>{t('fonds.cle_explication')}</Text>
+      <Field label={t('fonds.cle_libelle')} value={draft} onChangeText={setDraft} />
+      <View style={{ alignSelf: 'flex-start' }}>
+        <Btn
           label={t('fonds.cle_ouvrir')}
           icon="check"
           onPress={() => {
-            if (trimmed !== '') onOuverte(trimmed);
+            if (draft.trim() !== '') onOuverte(draft.trim());
           }}
         />
       </View>
-      <View style={{ marginTop: 12 }}>
-        <Text style={role({ f: 'IS', w: 400, s: 12 }, P.sub)}>{t('fonds.cle_reste_ici')}</Text>
-      </View>
-    </Card>
+      <Meta>{t('fonds.cle_reste_ici')}</Meta>
+    </Panel>
   );
 }
 
@@ -156,12 +140,26 @@ function LivreFondsZone({ service, cle, onCleRefusee }: {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [remb, setRemb] = useState<LectureRemboursements>({ kind: 'inutile' });
+  const [page, setPage] = useState<PageFonds>(null);
+  const [declaration, setDeclaration] = useState<BrouillonDeclaration>(DECLARATION_VIDE);
+  const [reclamation, setReclamation] = useState<BrouillonReclamation>(RECLAMATION_VIDE);
   // A ref, not state: two taps before the screen redraws both see it.
   const pageEnCours = useRef(false);
 
+  // A page of the room is a layer: the browser's Back closes it first.
+  useCouche(
+    page === null ? null : page.kind === 'reclamation' ? `fonds:reclamation:${page.orderId}` : `fonds:${page.kind}`,
+    () => ouvrirPage(null),
+  );
+  function ouvrirPage(p: PageFonds): void {
+    // What an act answered belongs to the page it was made on.
+    setFeedback(null);
+    setPage(p);
+  }
+
   /** The buyers' refunds, from the ONE key-C read the console already makes
    *  (the Commandes tab's): asked once per view, only for a seller-fault
-   *  claim on screen. A refused key C is said as « not read » — this desk
+   *  claim in the book. A refused key C is said as « not read » — this desk
    *  never clears or rewrites it. */
   async function lireRemboursements(): Promise<void> {
     const cleC = readStoredCleC();
@@ -176,7 +174,7 @@ function LivreFondsZone({ service, cle, onCleRefusee }: {
   }
 
   async function charger(): Promise<void> {
-    setRead({ kind: 'loading' });
+    setRead((prev) => (prev.kind === 'lecture' && prev.lecture.ok ? prev : { kind: 'loading' }));
     const lecture = await service.lire(cle);
     setRead({ kind: 'lecture', lecture });
     if (lecture.ok && lecture.livre.reclamations.some((r) => r.clienteDabord)) await lireRemboursements();
@@ -188,10 +186,10 @@ function LivreFondsZone({ service, cle, onCleRefusee }: {
   async function lirePlusAnciennes(avant: number): Promise<void> {
     if (pageEnCours.current) return;
     pageEnCours.current = true;
-    const page = await service.lirePlusAnciennes(cle, avant);
+    const lue = await service.lirePlusAnciennes(cle, avant);
     pageEnCours.current = false;
-    if (!page.ok) {
-      if (page.reason === 'bad_key') onCleRefusee();
+    if (!lue.ok) {
+      if (lue.reason === 'bad_key') onCleRefusee();
       else setFeedback('fonds.injoignable');
       return;
     }
@@ -208,14 +206,14 @@ function LivreFondsZone({ service, cle, onCleRefusee }: {
           ok: true,
           livre: {
             ...livre,
-            reclamations: [...livre.reclamations, ...page.reclamations.filter((r) => !deja.has(r.orderId))],
-            nonReconnues: livre.nonReconnues + page.nonReconnues,
-            plusAnciennes: page.plusAnciennes,
+            reclamations: [...livre.reclamations, ...lue.reclamations.filter((r) => !deja.has(r.orderId))],
+            nonReconnues: livre.nonReconnues + lue.nonReconnues,
+            plusAnciennes: lue.plusAnciennes,
           },
         },
       };
     });
-    if (remb.kind === 'inutile' && page.reclamations.some((r) => r.clienteDabord)) await lireRemboursements();
+    if (remb.kind === 'inutile' && lue.reclamations.some((r) => r.clienteDabord)) await lireRemboursements();
   }
   useEffect(() => {
     void charger();
@@ -228,9 +226,9 @@ function LivreFondsZone({ service, cle, onCleRefusee }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vue.kind]);
 
-  /** Returns true iff the act landed — folds close and clear ONLY then, so a
-   *  failure keeps the founder's typing and its commandId for an idempotent
-   *  retry (verifier round 1, note 2). */
+  /** Returns true iff the act landed — a page closes and its typing clears ONLY
+   *  then, so a failure keeps what he typed and its commandId for an
+   *  idempotent retry (verifier round 1, note 2). */
   async function agir(acte: Promise<ActeFondsResult>): Promise<boolean> {
     if (busy) return false;
     setBusy(true);
@@ -249,105 +247,151 @@ function LivreFondsZone({ service, cle, onCleRefusee }: {
     return false;
   }
 
+  // A claim the book no longer holds (a reload after a page of older claims
+  // was dropped) has no page to stay on.
+  const livre = vue.kind === 'livre' ? vue.livre : null;
+  const ouverte = page?.kind === 'reclamation' && livre !== null ? livre.reclamations.find((r) => r.orderId === page.orderId) : undefined;
+  useEffect(() => {
+    if (page?.kind === 'reclamation' && livre !== null && ouverte === undefined) setPage(null);
+  }, [page, livre, ouverte]);
+
   if (vue.kind === 'loading') {
     return (
-      <View style={{ marginTop: 16 }}>
-        <Text style={role({ f: 'IS', w: 400, s: 13 }, P.sub)}>{t('fonds.lecture')}</Text>
+      <View style={{ marginTop: SP.x4 }}>
+        <Meta>{t('fonds.lecture')}</Meta>
       </View>
     );
   }
   if (vue.kind === 'bad_key') return null; // the effect above re-opens the door
   if (vue.kind === 'not_configured' || vue.kind === 'failed') {
     return (
-      <View style={{ marginTop: 16 }}>
-        <Banner tone={vue.kind === 'failed' ? 'warn' : 'info'}>{t(vue.message)}</Banner>
-        {vue.kind === 'failed' && (
-          <View style={{ marginTop: 10 }}>
-            <BtnSoft label={t('operations.reessayer')} icon="retry" onPress={() => void charger()} />
-          </View>
-        )}
+      <View style={{ marginTop: SP.x4, gap: SP.x3, alignItems: 'flex-start' }}>
+        <Notice tone={vue.kind === 'failed' ? 'warning' : 'info'}>{t(vue.message)}</Notice>
+        {vue.kind === 'failed' && <Btn kind="secondary" icon="retry" label={t('operations.reessayer')} onPress={() => void charger()} />}
       </View>
+    );
+  }
+
+  const retour = (): void => ouvrirPage(null);
+  const refus = feedback !== null ? <Notice tone="warning">{t(feedback)}</Notice> : null;
+
+  if (page?.kind === 'declarer') {
+    return (
+      <PageDeclarer
+        brouillon={declaration}
+        onBrouillon={setDeclaration}
+        busy={busy}
+        refus={refus}
+        onRetour={retour}
+        onDeclarer={(soldeFcfa, capitalFcfa) => {
+          void agir(service.declarer(cle, { soldeFcfa, ...(capitalFcfa !== undefined ? { capitalFcfa } : {}), commandId: declaration.commandId })).then((ok) => {
+            if (!ok) return;
+            setDeclaration(DECLARATION_VIDE);
+            setPage(null);
+          });
+        }}
+      />
+    );
+  }
+  if (page?.kind === 'ouvrir') {
+    return (
+      <PageOuvrir
+        brouillon={reclamation}
+        onBrouillon={setReclamation}
+        busy={busy}
+        refus={refus}
+        onRetour={retour}
+        onOuvrir={(input) => {
+          void agir(service.ouvrir(cle, input)).then((ok) => {
+            if (!ok) return;
+            setReclamation(RECLAMATION_VIDE);
+            // The book answered: the new claim's own page (pack F-68 → F-69).
+            setPage({ kind: 'reclamation', orderId: input.orderId });
+          });
+        }}
+      />
+    );
+  }
+  if (page?.kind === 'reclamation' && ouverte !== undefined) {
+    return (
+      <PageReclamation
+        row={ouverte}
+        remboursement={ouverte.clienteDabord ? remboursementCarte(ouverte.orderId, remb) : null}
+        busy={busy}
+        refus={refus}
+        onRetour={retour}
+        onAvancer={(vers, detail) => agir(service.avancer(cle, ouverte.orderId, vers, detail))}
+      />
     );
   }
 
   const { figures } = vue.livre;
   const pilluleFonds = fondsPillule(figures.etatFonds);
+  const ouvertes = vue.livre.reclamations.filter((r) => r.etat === 'opened').length;
+  const enExamen = vue.livre.reclamations.filter((r) => r.etat === 'under_review').length;
 
   return (
-    <>
-      {/* THE LAW FIRST — before any figure, always (B+I-13). */}
-      <View style={{ marginTop: 16 }}>
-        <Banner tone="success">{t('fonds.loi_cliente')}</Banner>
+    <View style={{ marginTop: SP.x4, gap: SP.x3 }}>
+      <View style={{ alignSelf: 'flex-start' }}>
+        <Btn kind="quiet" icon="retry" label={t('operations.actualiser')} onPress={() => void charger()} />
       </View>
 
-      {vue.livre.nonReconnues > 0 && (
-        <View style={{ marginTop: 10 }}>
-          <Banner tone="warn">{t('fonds.lignes_non_reconnues')}</Banner>
-        </View>
-      )}
+      {/* THE LAW FIRST — before any figure, always (B+I-13). */}
+      <Notice tone="success">{t('fonds.loi_cliente')}</Notice>
+      {vue.livre.nonReconnues > 0 && <Notice tone="warning">{t('fonds.lignes_non_reconnues')}</Notice>}
 
-      {/* ═══ THE FUND CARD — the hero, the one question answered large ═══ */}
-      <Card variant="Llg" style={{ marginTop: 12 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' }}>
-          <Overline level="card">{t('fonds.carte_titre')}</Overline>
-          <Pillule labelKey={pilluleFonds.labelKey} tone={pilluleFonds.tone} />
+      {/* ═══ F-65 — the last declaration: when, how much, what is engaged ═══ */}
+      <Panel style={{ gap: SP.x2 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: SP.x2 }}>
+          <SectionTitle>{t('fonds.derniere_declaration')}</SectionTitle>
+          <Chip tone={TON[pilluleFonds.tone]} label={t(pilluleFonds.labelKey)} />
         </View>
-        <Text style={[role({ f: 'BG', w: 800, s: 28 }, P.ink), TNUM, { marginTop: 8 }]}>
-          {figures.soldeFcfa === null ? t('fonds.pas_declare') : formatF(figures.soldeFcfa)}
-        </Text>
-        {figures.declareLe !== null && (
-          <Text style={[role({ f: 'IS', w: 400, s: 12 }, P.sub), { marginTop: 4 }]}>
-            {`${t('fonds.declare_le')} ${figures.declareLe.slice(0, 10)}`}
-          </Text>
-        )}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 16 }}>
-          <Chiffre labelKey="fonds.engages" valeur={formatF(figures.engagesFcfa)} />
-          <Chiffre
-            labelKey="fonds.reste"
-            valeur={figures.resteFcfa === null ? t('fonds.pas_declare') : formatF(figures.resteFcfa)}
+        <View>
+          <Ligne label={t('fonds.declare_le')} valeur={figures.declareLe === null ? t('fonds.pas_declare') : figures.declareLe.slice(0, 10)} />
+          <Ligne label={t('fonds.solde_declare')} valeur={figures.soldeFcfa === null ? t('fonds.pas_declare') : formatF(figures.soldeFcfa)} fort />
+          <Ligne label={t('fonds.engages')} valeur={formatF(figures.engagesFcfa)} />
+          <Ligne label={t('fonds.reste')} valeur={figures.resteFcfa === null ? t('fonds.pas_declare') : formatF(figures.resteFcfa)} />
+        </View>
+        <Meta>{t('fonds.aucun_mouvement')}</Meta>
+        <View style={{ alignSelf: 'flex-start' }}>
+          <Btn
+            kind="secondary"
+            label={t('fonds.declarer')}
+            onPress={() => {
+              if (declaration.commandId === '') setDeclaration((d) => ({ ...d, commandId: mintCommandId() }));
+              ouvrirPage({ kind: 'declarer' });
+            }}
           />
         </View>
-        <DeclarerSolde busy={busy} onDeclarer={(soldeFcfa, capitalFcfa, commandId) =>
-          agir(service.declarer(cle, { soldeFcfa, ...(capitalFcfa !== undefined ? { capitalFcfa } : {}), commandId }))
-        } />
-      </Card>
+      </Panel>
 
-      {feedback !== null && (
-        <View style={{ marginTop: 10 }}>
-          <Banner tone="warn">{t(feedback)}</Banner>
-        </View>
-      )}
+      {refus}
 
-      {/* ═══ THE CLAIMS — grouped by fault, one card per claim, acts fold out ═══ */}
-      <View style={{ marginTop: 28, paddingBottom: 9, borderBottomWidth: 1, borderBottomColor: P.borderCtl }}>
-        <Text style={role({ f: 'BG', w: 800, s: 17 }, P.ink)}>{t('fonds.reclamations_titre')}</Text>
-        <Text style={[role({ f: 'IS', w: 400, s: 12.5 }, P.sub), { marginTop: 3 }]}>{t('fonds.reclamations_sens')}</Text>
+      {/* ═══ F-67 — the claims: one row each, grouped by fault; each opens its page ═══ */}
+      <View style={{ marginTop: SP.x3, gap: SP.x1 }}>
+        <SectionTitle>{t('fonds.reclamations_titre')}</SectionTitle>
+        <Meta>{t('fonds.reclamations_sens')}</Meta>
+        <Meta strong>{t('fonds.compte').replace('{o}', String(ouvertes)).replace('{e}', String(enExamen))}</Meta>
+      </View>
+      <View style={{ alignSelf: 'flex-start' }}>
+        <Btn label={t('fonds.ouvrir_titre')} icon="plus" onPress={() => ouvrirPage({ kind: 'ouvrir' })} />
       </View>
       {vue.vide ? (
-        <View style={{ marginTop: 10 }}>
-          <Banner tone="info">{t('fonds.aucune_reclamation')}</Banner>
-        </View>
+        <Notice tone="info">{t('fonds.aucune_reclamation')}</Notice>
       ) : (
         vue.groupes.map((g) => (
-          <View key={g.faute}>
-            <View style={{ marginTop: 18 }}>
-              <Overline level="card">{t(g.titreKey)}</Overline>
-            </View>
+          <View key={g.faute} style={{ gap: SP.x2 }}>
+            <Meta strong>{t(g.titreKey)}</Meta>
             {g.rows.map((r) => (
-              <CarteReclamation
-                key={r.orderId}
-                row={r}
-                remboursement={r.clienteDabord ? remboursementCarte(r.orderId, remb) : null}
-                busy={busy}
-                onAvancer={(vers, detail) => void agir(service.avancer(cle, r.orderId, vers, detail))}
-              />
+              <RangeeReclamation key={r.orderId} row={r} onOuvrir={() => ouvrirPage({ kind: 'reclamation', orderId: r.orderId })} />
             ))}
           </View>
         ))
       )}
       {vue.livre.plusAnciennes !== null && (
-        <View style={{ marginTop: 14 }}>
-          <BtnGhost
+        <View style={{ alignSelf: 'flex-start' }}>
+          <Btn
+            kind="secondary"
             label={t('fonds.plus_anciennes')}
             onPress={() => {
               if (vue.livre.plusAnciennes !== null) void lirePlusAnciennes(vue.livre.plusAnciennes);
@@ -356,284 +400,242 @@ function LivreFondsZone({ service, cle, onCleRefusee }: {
         </View>
       )}
 
-      <OuvrirReclamation busy={busy} onOuvrir={(input) => agir(service.ouvrir(cle, input))} />
-
-      <View style={{ marginTop: 20, flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
-        <BtnGhost label={t('operations.actualiser')} onPress={() => void charger()} />
-        <BtnGhost label={t('console.oublier_cle')} onPress={onCleRefusee} />
+      <View style={{ marginTop: SP.x4, alignSelf: 'flex-start' }}>
+        <Btn kind="quiet" label={t('console.oublier_cle')} onPress={onCleRefusee} />
       </View>
-    </>
+    </View>
+  );
+}
+
+/** F-67 — one claim in the list: which order, how much, where it stands, what happened. */
+function RangeeReclamation({ row, onOuvrir }: { row: ReclamationRow; onOuvrir: () => void }) {
+  const pill = etatPillule(row.etat);
+  return (
+    <Pressable onPress={onOuvrir} accessibilityRole="button" accessibilityLabel={`${row.orderId} · ${t(pill.labelKey)}`}>
+      {({ pressed }) => (
+        <Panel style={[{ gap: SP.x1 }, pressed ? { backgroundColor: R.brandSoft } : null]}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: SP.x3 }}>
+            <Text style={[TITRE, { flexShrink: 1 }]} numberOfLines={1}>{row.orderId}</Text>
+            <Text style={TITRE}>{formatF(row.montantFcfa)}</Text>
+          </View>
+          <Chip tone={TON[pill.tone]} label={t(pill.labelKey)} />
+          <Text style={CORPS} numberOfLines={2}>{row.motif}</Text>
+        </Panel>
+      )}
+    </Pressable>
   );
 }
 
 /** The buyer's refund, as Shop+ judges it, in the Commandes tab's own words —
  *  or why it could not be read. */
 function RemboursementShop({ carte }: { carte: RemboursementCarte }) {
-  if (carte.kind === 'phrase') {
-    return <Text style={[role({ f: 'IS', w: 400, s: 12 }, P.sub), { marginTop: 4 }]}>{t(carte.phraseKey)}</Text>;
-  }
+  if (carte.kind === 'phrase') return <Text style={CORPS}>{t(carte.phraseKey)}</Text>;
   return (
-    <View style={{ marginTop: 8 }}>
-      <Overline level="card">{t('fonds.remb_selon_shop')}</Overline>
-      <View style={{ marginTop: 4 }}>
-        <Pillule labelKey={carte.labelKey} tone={carte.ton} />
-      </View>
-      {carte.raisonKey !== null && (
-        <Text style={[role({ f: 'IS', w: 400, s: 12 }, P.inkSoft), { marginTop: 4 }]}>{t(carte.raisonKey)}</Text>
-      )}
+    <View style={{ gap: SP.x1 }}>
+      <Meta strong>{t('fonds.remb_selon_shop')}</Meta>
+      <Chip tone={TON[carte.ton]} label={t(carte.labelKey)} />
+      {carte.raisonKey !== null && <Text style={CORPS}>{t(carte.raisonKey)}</Text>}
     </View>
   );
 }
 
-/** One claim, said calmly: who owes what, where it stands, what he can do next. */
-function CarteReclamation({ row, remboursement, busy, onAvancer }: {
+/**
+ * F-69 / F-70 — ONE CLAIM ON ITS OWN PAGE: the claim, its proof, where it
+ * stands, the buyer's refund beside a seller-fault claim, then the one next
+ * step the book allows. Recording « réglée » keeps the reference of a payment
+ * already made outside; it pays no one.
+ */
+function PageReclamation({ row, remboursement, busy, refus, onRetour, onAvancer }: {
   row: ReclamationRow;
-  /** Present on a seller-fault claim: the buyer's refund beside it. */
   remboursement: RemboursementCarte | null;
   busy: boolean;
-  onAvancer: (vers: 'under_review' | 'resolved' | 'closed_no_payout', detail?: string) => void;
+  refus: ReactNode;
+  onRetour: () => void;
+  onAvancer: (vers: 'under_review' | 'resolved' | 'closed_no_payout', detail?: string) => Promise<boolean>;
 }) {
   const pill = etatPillule(row.etat);
-  const [regler, setRegler] = useState(false);
-  const [classer, setClasser] = useState(false);
+  const [forme, setForme] = useState<null | 'regler' | 'classer'>(null);
   const [refDraft, setRefDraft] = useState('');
   const [motifDraft, setMotifDraft] = useState('');
+  const avancer = (vers: 'under_review' | 'resolved' | 'closed_no_payout', detail?: string): void => {
+    if (busy) return;
+    void onAvancer(vers, detail).then((ok) => {
+      if (ok) setForme(null);
+    });
+  };
+  const enCours = row.etat === 'opened' || row.etat === 'under_review';
   return (
-    <Card variant="Llist" style={{ marginTop: 10 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 10 }}>
-        <Text style={[role({ f: 'BG', w: 700, s: 15 }, P.ink), { flexShrink: 1 }]}>{row.orderId}</Text>
-        <Text style={[role({ f: 'BG', w: 800, s: 16 }, P.ink), TNUM]}>{formatF(row.montantFcfa)}</Text>
-      </View>
-      <View style={{ marginTop: 6 }}>
-        <Pillule labelKey={pill.labelKey} tone={pill.tone} />
-      </View>
-      <Text style={[role({ f: 'IS', w: 400, s: 13 }, P.inkSoft), { marginTop: 8 }]}>{row.motif}</Text>
-      <Text style={[role({ f: 'IS', w: 400, s: 11.5 }, P.sub), { marginTop: 4 }]}>
-        {`${t('fonds.preuve')} ${row.preuve}`}
-      </Text>
+    <View style={{ marginTop: SP.x4, gap: SP.x4 }}>
+      <TeteDePage titre={row.orderId} sous={nomFaute(row.faute)} onRetour={onRetour} />
+      <Panel style={{ gap: SP.x2 }}>
+        <Chip tone={TON[pill.tone]} label={t(pill.labelKey)} />
+        <Ligne label={t('fonds.montant_libelle')} valeur={formatF(row.montantFcfa)} fort />
+        <Ligne label={t('fonds.ouverte_le')} valeur={row.ouverteLe.slice(0, 10)} />
+        <Text style={CORPS}>{row.motif}</Text>
+        <Meta>{`${t('fonds.preuve')} ${row.preuve}`}</Meta>
+        {row.reglementRef !== undefined && <Text style={CORPS}>{`${t('fonds.reglee_ref')} ${row.reglementRef}`}</Text>}
+        {row.motifClassement !== undefined && <Text style={CORPS}>{`${t('fonds.classee_motif')} ${row.motifClassement}`}</Text>}
+      </Panel>
+
       {row.clienteDabord && (
-        <Text style={[role({ f: 'IS', w: 700, s: 11.5 }, P.inkSoft), { marginTop: 6 }]}>
-          {t('fonds.ne_rembourse_pas')}
-        </Text>
+        <Panel style={{ gap: SP.x2 }}>
+          <Text style={TITRE}>{t('fonds.ne_rembourse_pas')}</Text>
+          {remboursement !== null && <RemboursementShop carte={remboursement} />}
+        </Panel>
       )}
-      {remboursement !== null && <RemboursementShop carte={remboursement} />}
-      {row.reglementRef !== undefined && (
-        <Text style={[role({ f: 'IS', w: 400, s: 11.5 }, P.sub), { marginTop: 6 }]}>
-          {`${t('fonds.reglee_ref')} ${row.reglementRef}`}
-        </Text>
-      )}
-      {row.motifClassement !== undefined && (
-        <Text style={[role({ f: 'IS', w: 400, s: 11.5 }, P.sub), { marginTop: 6 }]}>
-          {`${t('fonds.classee_motif')} ${row.motifClassement}`}
-        </Text>
-      )}
+
+      {refus}
 
       {row.etat === 'opened' && (
-        <View style={{ marginTop: 12 }}>
-          <BtnSoft label={t('fonds.passer_examen')} icon="check" onPress={() => { if (!busy) onAvancer('under_review'); }} />
+        <View style={{ alignSelf: 'flex-start' }}>
+          <Btn label={t('fonds.passer_examen')} icon="check" disabled={busy} onPress={() => avancer('under_review')} />
         </View>
       )}
-      {row.etat === 'under_review' && !regler && (
-        <View style={{ marginTop: 12 }}>
-          <BtnSoft label={t('fonds.marquer_reglee')} icon="check" onPress={() => setRegler(true)} />
+      {row.etat === 'under_review' && forme !== 'regler' && (
+        <View style={{ alignSelf: 'flex-start' }}>
+          <Btn label={t('fonds.marquer_reglee')} icon="check" disabled={busy} onPress={() => setForme('regler')} />
         </View>
       )}
-      {regler && (
-        <View style={{ marginTop: 12 }}>
-          <Input label={t('fonds.ref_paiement')} value={refDraft} onChangeText={setRefDraft} />
-          <View style={{ marginTop: 10 }}>
-            <C07BtnPrimary
+      {row.etat === 'under_review' && forme === 'regler' && (
+        <Panel style={{ gap: SP.x3 }}>
+          <Field label={t('fonds.ref_paiement')} value={refDraft} onChangeText={setRefDraft} />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x2 }}>
+            <Btn
               label={t('fonds.confirmer_reglee')}
               icon="check"
-              onPress={() => {
-                const ref = refDraft.trim();
-                if (ref !== '' && !busy) onAvancer('resolved', ref);
-              }}
+              disabled={busy || refDraft.trim() === ''}
+              onPress={() => avancer('resolved', refDraft.trim())}
             />
+            <Btn kind="quiet" label={t('fonds.annuler')} disabled={busy} onPress={() => setForme(null)} />
           </View>
+        </Panel>
+      )}
+      {enCours && forme !== 'classer' && (
+        <View style={{ alignSelf: 'flex-start' }}>
+          <Btn kind="secondary" label={t('fonds.classer')} disabled={busy} onPress={() => setForme('classer')} />
         </View>
       )}
-      {(row.etat === 'opened' || row.etat === 'under_review') && !classer && (
-        <View style={{ marginTop: 10 }}>
-          <BtnGhost label={t('fonds.classer')} onPress={() => setClasser(true)} />
-        </View>
-      )}
-      {classer && (
-        <View style={{ marginTop: 12 }}>
-          <Input label={t('fonds.classer_pourquoi')} value={motifDraft} onChangeText={setMotifDraft} />
-          <View style={{ marginTop: 10 }}>
-            <BtnSoft
+      {enCours && forme === 'classer' && (
+        <Panel style={{ gap: SP.x3 }}>
+          <Field label={t('fonds.classer_pourquoi')} value={motifDraft} onChangeText={setMotifDraft} />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x2 }}>
+            <Btn
+              kind="secondary"
               label={t('fonds.confirmer_classement')}
               icon="check"
-              onPress={() => {
-                const motif = motifDraft.trim();
-                if (motif !== '' && !busy) onAvancer('closed_no_payout', motif);
-              }}
+              disabled={busy || motifDraft.trim() === ''}
+              onPress={() => avancer('closed_no_payout', motifDraft.trim())}
             />
+            <Btn kind="quiet" label={t('fonds.annuler')} disabled={busy} onPress={() => setForme(null)} />
           </View>
-        </View>
+        </Panel>
       )}
-    </Card>
-  );
-}
-
-/** The declare fold — closed by default. The commandId is minted at FIRST
- *  open and survives failures and « Fermer », so any retry replays the same
- *  command and the book appends once; it resets only after a success. */
-function DeclarerSolde({ busy, onDeclarer }: {
-  busy: boolean;
-  onDeclarer: (soldeFcfa: number, capitalFcfa: number | undefined, commandId: string) => Promise<boolean>;
-}) {
-  const [ouvert, setOuvert] = useState(false);
-  const [commandId, setCommandId] = useState('');
-  const [solde, setSolde] = useState('');
-  const [capital, setCapital] = useState('');
-  const [refus, setRefus] = useState(false);
-  if (!ouvert) {
-    return (
-      <View style={{ marginTop: 16 }}>
-        <BtnGhost
-          label={t('fonds.declarer')}
-          onPress={() => {
-            if (commandId === '') setCommandId(mintCommandId());
-            setOuvert(true);
-          }}
-        />
-      </View>
-    );
-  }
-  return (
-    <View style={{ marginTop: 16 }}>
-      <Input label={t('fonds.solde_libelle')} value={solde} onChangeText={setSolde} keyboardType="number-pad" />
-      <View style={{ marginTop: 10 }}>
-        <Input label={t('fonds.capital_libelle')} value={capital} onChangeText={setCapital} keyboardType="number-pad" />
-      </View>
-      {refus && (
-        <Text style={[role({ f: 'IS', w: 500, s: 12 }, P.warnFg), { marginTop: 8 }]}>
-          {t('fonds.montant_invalide')}
-        </Text>
-      )}
-      <View style={{ marginTop: 12, flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
-        <C07BtnPrimary
-          label={t('fonds.enregistrer_solde')}
-          icon="check"
-          onPress={() => {
-            if (busy) return;
-            const s = montantEntier(solde);
-            const capRaw = capital.trim();
-            const cap = capRaw === '' ? undefined : montantEntier(capital);
-            if (s === null || cap === null) {
-              setRefus(true);
-              return;
-            }
-            setRefus(false);
-            void onDeclarer(s, cap, commandId).then((ok) => {
-              if (ok) {
-                setOuvert(false);
-                setSolde('');
-                setCapital('');
-                setCommandId('');
-              }
-            });
-          }}
-        />
-        <BtnGhost label={t('fonds.fermer')} onPress={() => { setRefus(false); setOuvert(false); }} />
-      </View>
     </View>
   );
 }
 
-/** The open-claim fold — the LAST section: recording a fault is rarer than reading the book. */
-function OuvrirReclamation({ busy, onOuvrir }: {
+/** F-66 — the declaration on a page of its own: the balance, the opening
+ *  capital the first time, and the reminder that no money moves. */
+function PageDeclarer({ brouillon, onBrouillon, busy, refus, onRetour, onDeclarer }: {
+  brouillon: BrouillonDeclaration;
+  onBrouillon: (b: BrouillonDeclaration) => void;
   busy: boolean;
-  onOuvrir: (input: { orderId: string; motif: string; faute: FauteFonds; montantFcfa: number; preuve: string }) => Promise<boolean>;
+  refus: ReactNode;
+  onRetour: () => void;
+  onDeclarer: (soldeFcfa: number, capitalFcfa: number | undefined) => void;
 }) {
-  const [ouvert, setOuvert] = useState(false);
-  const [commande, setCommande] = useState('');
-  const [montant, setMontant] = useState('');
-  const [motif, setMotif] = useState('');
-  const [faute, setFaute] = useState<FauteFonds>('seller');
-  const [preuve, setPreuve] = useState('');
-  const [refus, setRefus] = useState<string | null>(null);
+  const [invalide, setInvalide] = useState(false);
   return (
-    <>
-      <View style={{ marginTop: 28, paddingBottom: 9, borderBottomWidth: 1, borderBottomColor: P.borderCtl }}>
-        <Text style={role({ f: 'BG', w: 800, s: 17 }, P.ink)}>{t('fonds.ouvrir_titre')}</Text>
-        <Text style={[role({ f: 'IS', w: 400, s: 12.5 }, P.sub), { marginTop: 3 }]}>{t('fonds.ouvrir_sens')}</Text>
-      </View>
-      {!ouvert ? (
-        <View style={{ marginTop: 12 }}>
-          <BtnSoft label={t('fonds.ouvrir_bouton')} icon="plus" onPress={() => setOuvert(true)} />
+    <View style={{ marginTop: SP.x4, gap: SP.x4 }}>
+      <TeteDePage titre={t('fonds.declarer')} onRetour={onRetour} />
+      <Panel style={{ gap: SP.x3 }}>
+        <Field label={t('fonds.solde_libelle')} value={brouillon.solde} onChangeText={(v) => onBrouillon({ ...brouillon, solde: v })} chiffres />
+        <Field label={t('fonds.capital_libelle')} value={brouillon.capital} onChangeText={(v) => onBrouillon({ ...brouillon, capital: v })} chiffres />
+        <Meta>{t('fonds.aucun_mouvement')}</Meta>
+        {invalide && <Notice tone="warning">{t('fonds.montant_invalide')}</Notice>}
+        {refus}
+        <View style={{ alignSelf: 'flex-start' }}>
+          <Btn
+            label={t('fonds.enregistrer_solde')}
+            icon="check"
+            disabled={busy}
+            onPress={() => {
+              if (busy) return;
+              const s = montantEntier(brouillon.solde);
+              const cap = brouillon.capital.trim() === '' ? undefined : montantEntier(brouillon.capital);
+              if (s === null || cap === null) {
+                setInvalide(true);
+                return;
+              }
+              setInvalide(false);
+              onDeclarer(s, cap);
+            }}
+          />
         </View>
-      ) : (
-        <Card variant="Llg" style={{ marginTop: 12 }}>
-          <Input label={t('fonds.commande_libelle')} value={commande} onChangeText={setCommande} />
-          <View style={{ marginTop: 10 }}>
-            <Input label={t('fonds.montant_libelle')} value={montant} onChangeText={setMontant} keyboardType="number-pad" />
-          </View>
-          <View style={{ marginTop: 10 }}>
-            <Input label={t('fonds.motif_libelle')} value={motif} onChangeText={setMotif} />
-          </View>
-          <View style={{ marginTop: 14 }}>
-            <Overline level="card">{t('fonds.faute_libelle')}</Overline>
-          </View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+      </Panel>
+    </View>
+  );
+}
+
+/** F-68 — opening a claim on a page of its own: the order, the amount owed,
+ *  what happened, who is at fault and the proof's reference. */
+function PageOuvrir({ brouillon, onBrouillon, busy, refus, onRetour, onOuvrir }: {
+  brouillon: BrouillonReclamation;
+  onBrouillon: (b: BrouillonReclamation) => void;
+  busy: boolean;
+  refus: ReactNode;
+  onRetour: () => void;
+  onOuvrir: (input: { orderId: string; motif: string; faute: FauteFonds; montantFcfa: number; preuve: string }) => void;
+}) {
+  const [manque, setManque] = useState<string | null>(null);
+  const b = brouillon;
+  return (
+    <View style={{ marginTop: SP.x4, gap: SP.x4 }}>
+      <TeteDePage titre={t('fonds.ouvrir_titre')} sous={t('fonds.ouvrir_sens')} onRetour={onRetour} />
+      <Panel style={{ gap: SP.x3 }}>
+        <Field label={t('fonds.commande_libelle')} value={b.commande} onChangeText={(v) => onBrouillon({ ...b, commande: v })} />
+        <Field label={t('fonds.montant_libelle')} value={b.montant} onChangeText={(v) => onBrouillon({ ...b, montant: v })} chiffres />
+        <Field label={t('fonds.motif_libelle')} value={b.motif} onChangeText={(v) => onBrouillon({ ...b, motif: v })} />
+        <View style={{ gap: SP.x2 }}>
+          <Text style={ty(TY.denseStrong, R.ink)}>{t('fonds.faute_libelle')}</Text>
+          <ChoixListe>
             {FAUTES_OUVERTURE.map(({ faute: f, labelKey }) => (
-              <ChipCategory key={f} label={t(labelKey)} active={faute === f} onPress={() => setFaute(f)} />
+              <Choix key={f} label={t(labelKey)} actif={b.faute === f} onPress={() => onBrouillon({ ...b, faute: f })} />
             ))}
-          </View>
-          <Text style={[role({ f: 'IS', w: 400, s: 11.5 }, P.sub), { marginTop: 8 }]}>
-            {t('fonds.faute_sera_note')}
-          </Text>
-          <View style={{ marginTop: 12 }}>
-            <Input label={t('fonds.preuve_libelle')} value={preuve} onChangeText={setPreuve} />
-          </View>
-          {refus !== null && (
-            <Text style={[role({ f: 'IS', w: 500, s: 12 }, P.warnFg), { marginTop: 10 }]}>{t(refus)}</Text>
-          )}
-          <View style={{ marginTop: 14, flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
-            <C07BtnPrimary
-              label={t('fonds.enregistrer_reclamation')}
-              icon="check"
-              onPress={() => {
-                if (busy) return;
-                if (commande.trim() === '' || motif.trim() === '' || preuve.trim() === '') {
-                  setRefus('fonds.champ_manquant');
-                  return;
-                }
-                const m = montantEntier(montant);
-                if (m === null) {
-                  setRefus('fonds.montant_invalide');
-                  return;
-                }
-                // A claim opens only for money owed: refused here, before the
-                // append-only book, and said as what it is.
-                if (m === 0) {
-                  setRefus('fonds.montant_zero');
-                  return;
-                }
-                setRefus(null);
-                void onOuvrir({
-                  orderId: commande.trim(),
-                  motif: motif.trim(),
-                  faute,
-                  montantFcfa: m,
-                  preuve: preuve.trim(),
-                }).then((ok) => {
-                  if (ok) {
-                    setOuvert(false);
-                    setCommande('');
-                    setMontant('');
-                    setMotif('');
-                    setPreuve('');
-                  }
-                });
-              }}
-            />
-            <BtnGhost label={t('fonds.fermer')} onPress={() => { setRefus(null); setOuvert(false); }} />
-          </View>
-        </Card>
-      )}
-    </>
+          </ChoixListe>
+          <Meta>{t('fonds.faute_sera_note')}</Meta>
+        </View>
+        <Field label={t('fonds.preuve_libelle')} value={b.preuve} onChangeText={(v) => onBrouillon({ ...b, preuve: v })} />
+        {manque !== null && <Notice tone="warning">{t(manque)}</Notice>}
+        {refus}
+        <View style={{ alignSelf: 'flex-start' }}>
+          <Btn
+            label={t('fonds.enregistrer_reclamation')}
+            icon="check"
+            disabled={busy}
+            onPress={() => {
+              if (busy) return;
+              if (b.commande.trim() === '' || b.motif.trim() === '' || b.preuve.trim() === '') {
+                setManque('fonds.champ_manquant');
+                return;
+              }
+              const m = montantEntier(b.montant);
+              if (m === null) {
+                setManque('fonds.montant_invalide');
+                return;
+              }
+              // A claim opens only for money owed: refused here, before the
+              // append-only book, and said as what it is.
+              if (m === 0) {
+                setManque('fonds.montant_zero');
+                return;
+              }
+              setManque(null);
+              onOuvrir({ orderId: b.commande.trim(), motif: b.motif.trim(), faute: b.faute, montantFcfa: m, preuve: b.preuve.trim() });
+            }}
+          />
+        </View>
+      </Panel>
+    </View>
   );
 }

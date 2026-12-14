@@ -41,6 +41,10 @@ import { describe, expect, it } from 'vitest';
  *     cliente » (moved from Revendeuses), the provisional limit and the
  *     services' last reads. The photo key and the limit left the console
  *     screen, already on the tokens there; no old check retires.
+ *   · phase 5a (Finances + the protection fund room): the sales list with
+ *     each sale's page, the refunds list, and the fund room's pages. The old
+ *     category chip (C13) lost its last user with the old fund room, and its
+ *     check retired.
  *
  * Bound: it says which tokens a file draws with. It does not say the page
  * looks right — that is his eyes on a real phone.
@@ -76,6 +80,8 @@ export const PARTIES_R2: readonly string[] = [
   'src/operations/fournisseurs.tsx',
   'src/operations/revendeuses.tsx',
   'src/operations/parametres.tsx',
+  'src/gains/screen.tsx',
+  'src/fonds/zone.tsx',
 ];
 
 /** The old look's style modules: a moved part imports none of them. */
@@ -155,5 +161,10 @@ describe('BOUTIK-R2 — every moved part draws with the pack\'s tokens only', ()
     expect(parties.includes('export const PageTitle'), 'PageTitle left the console').toBe(false);
     expect(styles.includes('export const C04'), 'C04 left with its part').toBe(false);
     expect(jetons.includes('PageTitle:'), 'its type role left with it').toBe(false);
+    // phase 5a: the old category chip (C13) left with the old fund room.
+    expect(pixel.includes("'C13 ChipCategory"), 'C13 was retired with its part').toBe(false);
+    expect(parties.includes('export const ChipCategory'), 'ChipCategory left the console').toBe(false);
+    expect(styles.includes('export const C13'), 'C13 left with its part').toBe(false);
+    expect(jetons.includes('chipCategory:'), 'its pressed scale left with it').toBe(false);
   });
 });

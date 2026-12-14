@@ -103,7 +103,8 @@ describe('BOUTIK-R2 phase 2 — on a phone: « Menu », then the destination', (
     await ouvrir(screen, 'Commandes');
     expect(screen.shows('Votre clé d’opérateur'), 'Commandes opens on its key door').toBe(true);
     await ouvrir(screen, 'Finances');
-    expect(screen.shows('Vos gains')).toBe(true);
+    expect(screen.shows('Cet écran n’est pas relié au service pour cette version.'), 'this build has no Shop+ address: Finances says so').toBe(true);
+    expect(screen.canPress('Remboursements'), 'the refunds are one choice away').toBe(true);
     expect(screen.canPress('Fonds'), 'the fund is the operator\'s: not offered on a fresh device').toBe(false);
     await ouvrir(screen, "Vue d'ensemble");
     expect(screen.canPress('Vendre un nouveau produit'), 'back on the overview, the tree intact').toBe(true);
@@ -119,7 +120,7 @@ describe('BOUTIK-R2 phase 2 — on a phone: « Menu », then the destination', (
     await screen.press('Menu');
     expect(ouverts(screen)).toEqual(['Finances']);
     await screen.press('Fermer le menu');
-    expect(screen.texts().filter((x) => x === 'Finances'), 'the header names « Finances »').toHaveLength(1);
+    expect(screen.texts().filter((x) => x === 'Finances').length, '« Finances » named by the header and the page').toBeGreaterThanOrEqual(2);
     screen.unmount();
   });
 
@@ -220,22 +221,26 @@ describe('BOUTIK-R2 phase 2 — his key on this device: the operator rooms', () 
     screen.unmount();
   });
 
-  it('Finances: « Gains » and « Fonds », the open one stated; each reaches its record', async () => {
+  it('Finances: « Ventes payées », « Remboursements » and « Fonds », the open one stated; each reaches its record', async () => {
     // The fund's address is set, so its room opens on its own door.
     process.env['EXPO_PUBLIC_PROTECTION_BASE'] = 'http://protection.test';
     wire([]);
     const screen = await demarrer();
     await ouvrir(screen, 'Finances');
-    expect(screen.shows('Vos gains')).toBe(true);
-    expect(ouverts(screen), 'Gains is stated as the open record').toEqual(['Gains']);
+    expect(screen.shows('Cet écran n’est pas relié au service pour cette version.')).toBe(true);
+    expect(ouverts(screen), 'the sales are stated as the open record').toEqual(['Ventes payées']);
+    await screen.press('Remboursements');
+    expect(ouverts(screen)).toEqual(['Remboursements']);
+    expect(screen.shows('Cet écran n’est pas relié au service pour cette version.'), 'the refunds say the same').toBe(true);
     await screen.press('Fonds');
     await attendre(screen, () => screen.shows('Clé du fonds'), "the fund's door");
     expect(ouverts(screen)).toEqual(['Fonds']);
     await screen.press('Menu');
     expect(ouverts(screen), 'the menu still says Finances').toEqual(['Finances']);
     await screen.press('Fermer le menu');
-    await screen.press('Gains');
-    expect(screen.shows('Vos gains')).toBe(true);
+    await screen.press('Ventes payées');
+    expect(ouverts(screen)).toEqual(['Ventes payées']);
+    expect(screen.shows('Cet écran n’est pas relié au service pour cette version.')).toBe(true);
     screen.unmount();
   });
 });
@@ -252,8 +257,9 @@ describe('BOUTIK-R2 phase 2 — wider screens: the destinations are always in vi
     expect(screen.canPress(CLE)).toBe(true);
     expect(ouverts(screen)).toEqual(['Catalogue']);
     await screen.press('Finances', 0);
-    expect(screen.shows('Vos gains')).toBe(true);
-    expect(ouverts(screen)).toEqual(['Finances']);
+    expect(screen.shows('Cet écran n’est pas relié au service pour cette version.')).toBe(true);
+    // The side menu states the destination; the choice at the top states the record.
+    expect(ouverts(screen)).toEqual(['Finances', 'Ventes payées']);
     screen.unmount();
   });
 

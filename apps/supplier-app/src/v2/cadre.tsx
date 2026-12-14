@@ -228,17 +228,23 @@ function LienCadre({ lien, actif, onPress, forme }: { lien: Lien; actif: boolean
 }
 
 /**
- * Finances holds two records: his gains (each paid order's locked split) and,
- * once the operator door is open, the Protection Fund. One choice at the top,
- * the one open is stated; neither record moves.
+ * Finances holds the paid sales (each order's locked split), the refunds
+ * Shop+ is carrying and, once the operator door is open, the Protection Fund.
+ * One choice at the top, the open one stated; no record moves.
  */
-export function SegmentFinances({ fonds, onGains, onFonds }: { fonds: boolean; onGains: () => void; onFonds: () => void }) {
+export function SegmentFinances({ ouvert, onChoisir, fonds }: {
+  ouvert: 'ventes' | 'remboursements' | 'fonds';
+  onChoisir: (choix: 'ventes' | 'remboursements' | 'fonds') => void;
+  /** The fund is a room of the operator desk: offered only once its door is open. */
+  fonds: boolean;
+}) {
   const choix = [
-    { label: t('nav.tab_gains'), actif: !fonds, onPress: onGains },
-    { label: t('console.zone_fonds'), actif: fonds, onPress: onFonds },
-  ];
+    { cle: 'ventes', label: t('accueil.ventes_payees') },
+    { cle: 'remboursements', label: t('finances.remboursements') },
+    ...(fonds ? [{ cle: 'fonds', label: t('console.zone_fonds') }] : []),
+  ].map((c) => ({ ...c, actif: c.cle === ouvert, onPress: () => onChoisir(c.cle as 'ventes' | 'remboursements' | 'fonds') }));
   return (
-    <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: SP.x2, paddingHorizontal: SP.x4, paddingTop: SP.x3 }}>
+    <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x2, paddingHorizontal: SP.x4, paddingTop: SP.x3 }}>
       {choix.map((c) => (
         <Pressable
           key={c.label}

@@ -11,7 +11,7 @@ import Svg, { Defs, LinearGradient, Line, Path, Rect, Stop, Circle } from 'react
 import { P, TILE_GRADIENT } from '../ui/v2/palette';
 import { GEO, GLYPH_SHADOW, PRESSED, TEXTURE } from '../ui/v2/tokens';
 import {
-  C05, C08, C09, C11, C13, C16, C17,
+  C05, C08, C09, C11, C16, C17,
   C27, C30, C34, C37, C43,
   C49, role,
 } from '../ui/v2/styles';
@@ -127,34 +127,6 @@ export const BackBtn = ({ onPress }: { onPress: () => void }) => (
   </Pressable>
 );
 
-// ── chips ─────────────────────────────────────────────────────────────────────
-/**
- * ⚠ THE 44 px TOUCH BOX AROUND THE 42 px PAINTED PILL (verifier, 2026-08-10)
- * — the F18 pattern, second application. `C13.chip` paints at 42, under the
- * §5 doctrine minimum, and these chips are now the WHOLE navigation of the
- * fournisseur surface. The painted geometry is a design token and stays
- * exactly as designed; only the box a thumb must hit grows.
- *
- * `aria-selected` for the same reason the fill and the border exist: the
- * active tab is STATED, and a screen reader is owed the same statement as an
- * eye. (LISTER-VRAI-1, F-50: it was `accessibilityState`, which
- * react-native-web 0.21 drops without a word — the page never said it. The
- * control in `tap-targets-44` pins that. And the role is « tab »: a screen
- * reader announces « selected » on a tab, not on a plain button — verifier
- * MINOR.)
- */
-export const ChipCategory = ({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) => (
-  <Pressable
-    onPress={onPress}
-    style={press(PRESSED.chipCategory, s.chipCatHit)}
-    accessibilityRole="tab"
-    aria-selected={active}
-  >
-    <View style={[s.chipCat, active ? s.chipCatActive : s.chipCatInactive]}>
-      <Text style={[s.chipCatTxt, active && s.chipCatTxtActive]}>{label}</Text>
-    </View>
-  </Pressable>
-);
 // ── input ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 /**
  * C16 Input. `keyboardType` is OPTIONAL and defaults to the existing behaviour —
@@ -322,9 +294,6 @@ const s = StyleSheet.create({
   backBtn: C11.btn,
   /** The F18 44 px touch box around C11's 40 px circle (F-50). */
   backHit: { minWidth: 44, minHeight: 44, margin: -2, alignItems: 'center' as const, justifyContent: 'center' as const },
-  chipCat: C13.chip, chipCatActive: C13.active, chipCatInactive: C13.inactive, chipCatTxt: C13.txt, chipCatTxtActive: C13.txtActive,
-  /** The F18 44 px touch box, around C13's 42 px pill (verifier 2026-08-10). */
-  chipCatHit: { minHeight: 44, justifyContent: 'center' as const },
   input: C16.input,
   cardL: C17.L, cardLlg: C17.Llg, cardLlist: C17.Llist, cardRow: C17.row,
   vignette: C49.box, vignetteImg: C49.img,

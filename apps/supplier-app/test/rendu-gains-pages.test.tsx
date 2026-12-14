@@ -49,6 +49,11 @@ function pagesDeGains(reponses: { gains: unknown[]; next?: string }[]): { route:
   return { route, requetes };
 }
 
+/** BOUTIK-R2 phase 5a — Finances also reads Shop+'s order rows (for the
+ *  refunds) on the same key; none here: no refund on any sale. */
+const shopSansRemboursement: Route = (path) =>
+  path === '/checkout/dispatch' ? { status: 200, json: { ok: true, orders: [] } } : null;
+
 beforeEach(() => {
   wiredEnv();
   process.env['EXPO_PUBLIC_SHOP_CHECKOUT_BASE'] = 'http://shop.test';
@@ -66,7 +71,7 @@ describe('the gains screen over pages', () => {
       { gains: [gain('ord-page1-a', '3'), gain('ord-page1-b', '2')], next: 'c1' },
       { gains: [gain('ord-page2-a', '1')] },
     ]);
-    wire([route]);
+    wire([route, shopSansRemboursement]);
     const screen = await mountEcran(<SGainsReel />);
     await screen.settle();
 
@@ -91,7 +96,7 @@ describe('the gains screen over pages', () => {
       page += 1;
       return { status: 200, json: { ok: true, gains: [gain(`ord-p${page}`, '3')] as never, next: `c${page}` } };
     };
-    wire([route]);
+    wire([route, shopSansRemboursement]);
     const screen = await mountEcran(<SGainsReel />);
     await screen.settle();
 
@@ -107,7 +112,7 @@ describe('the gains screen over pages', () => {
     // verifier MAJOR: the empty arm rendered gains.vide over a partial sweep —
     // « no gains » claimed about a read the cap cut short (the B3 law)
     const { route, requetes } = pagesDeGains([{ gains: [], next: 'encore' }]);
-    wire([route]);
+    wire([route, shopSansRemboursement]);
     const screen = await mountEcran(<SGainsReel />);
     await screen.settle();
 
@@ -119,7 +124,7 @@ describe('the gains screen over pages', () => {
 
   it('an older Worker (no next) is one round trip and a whole screen — byte-compatible', async () => {
     const { route, requetes } = pagesDeGains([{ gains: [gain('ord-vieux', '2')] }]);
-    wire([route]);
+    wire([route, shopSansRemboursement]);
     const screen = await mountEcran(<SGainsReel />);
     await screen.settle();
     expect(requetes).toHaveLength(1);
@@ -135,7 +140,7 @@ describe('the gains screen over pages', () => {
  * line, so its parts fell 1 000 F short of « La cliente a payé ». A fee line
  * now shows exactly when its amount is not zero — and a current order shows none.
  */
-describe('STOCK-VRAI-1 (F-54) — a card adds up to the franc, fees and all', () => {
+describe('STOCK-VRAI-1 (F-54) — a sale adds up to the franc, fees and all', () => {
   const AVANT_FRAIS_ZERO = {
     sellerBasePrice: 10_000, sellerFundedCommission: 1_000, resellerMarkup: 1_500, deliveryFee: 1_000,
     productSubtotal: 11_500, buyerTotal: 12_500, sellerPlatformFee: 500, sellerNet: 8_500,
@@ -145,20 +150,25 @@ describe('STOCK-VRAI-1 (F-54) — a card adds up to the franc, fees and all', ()
   it('the older order shows both fee lines, and its parts meet « La cliente a payé »; the current one shows none', async () => {
     const ancienne = { ...gain('ord-avant', '1'), split: AVANT_FRAIS_ZERO };
     const { route } = pagesDeGains([{ gains: [gain('ord-apres', '3'), ancienne] }]);
-    wire([route]);
+    wire([route, shopSansRemboursement]);
     const screen = await mountEcran(<SGainsReel />);
     await screen.settle();
+    // BOUTIK-R2 phase 5a: each sale's parts are on its own page (pack F-63).
+    await screen.press('ord-avant');
     const textes = screen.texts();
-    // one card each; the fee lines appear once — on the older card alone
     expect(textes.filter((t) => t === 'Frais côté fournisseur'), `on screen: ${JSON.stringify(textes)}`).toHaveLength(1);
     expect(textes.filter((t) => t === 'Frais côté revendeuse')).toHaveLength(1);
-    // the older card's lines, read in order after its own id, add up to the franc
-    const debut = textes.indexOf('ord-avant');
-    const carte = textes.slice(debut);
-    const montant = (nom: string): number => Number((carte[carte.indexOf(nom) + 1] ?? '').replace(/\D/g, ''));
+    // the older sale's lines add up to the franc
+    const montant = (nom: string): number => Number((textes[textes.indexOf(nom) + 1] ?? '').replace(/\D/g, ''));
     const parts = ['Part du fournisseur', 'Part de la revendeuse', 'Frais côté fournisseur', 'Frais côté revendeuse', 'Livraison'].map(montant);
     expect(parts).toEqual([8_500, 2_000, 500, 500, 1_000]);
     expect(parts.reduce((a, b) => a + b, 0)).toBe(AVANT_FRAIS_ZERO.buyerTotal);
+    // …and the products' sub-total is the parts without the delivery
+    expect(montant('Sous-total des produits')).toBe(AVANT_FRAIS_ZERO.productSubtotal);
+    // the current sale shows no fee line
+    await screen.press('Retour');
+    await screen.press('ord-apres');
+    expect(screen.shows('Frais côté'), JSON.stringify(screen.texts())).toBe(false);
     screen.unmount();
   });
 });
@@ -168,18 +178,20 @@ describe('STOCK-VRAI-1 (F-54) — a card adds up to the franc, fees and all', ()
  * swapped two amounts left every test green. The text right after each label
  * is its amount, to the franc, on the card as he reads it.
  */
-describe('F-78 — each amount on the card sits under its own label', () => {
+describe('F-78 — each amount on the sale\'s page sits under its own label', () => {
   it('« La cliente a payé », both parts and « Livraison » each read their own figure', async () => {
     const { route } = pagesDeGains([{ gains: [gain('ord-libelles', '3')] }]);
-    wire([route]);
+    wire([route, shopSansRemboursement]);
     const screen = await mountEcran(<SGainsReel />);
     await screen.settle();
+    await screen.press('ord-libelles');
     const tx = screen.texts();
     const apres = (libelle: string): string | undefined => tx[tx.indexOf(libelle) + 1];
     expect(apres('La cliente a payé'), JSON.stringify(tx)).toBe(formatF(SPLIT.buyerTotal));
     expect(apres('Part du fournisseur')).toBe(formatF(SPLIT.sellerNet));
     expect(apres('Part de la revendeuse')).toBe(formatF(SPLIT.resellerNet));
     expect(apres('Livraison')).toBe(formatF(SPLIT.deliveryFee));
+    expect(apres('Sous-total des produits')).toBe(formatF(SPLIT.productSubtotal));
     screen.unmount();
   });
 });

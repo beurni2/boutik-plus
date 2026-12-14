@@ -86,13 +86,6 @@
    "valuePass": true
   },
   {
-   "case": "C13",
-   "total": 9,
-   "mismatches": 0,
-   "frozen": 1,
-   "valuePass": true
-  },
-  {
    "case": "C16",
    "total": 6,
    "mismatches": 0,
@@ -1259,78 +1252,6 @@
    "prop": "bg",
    "expected": "rgb(255, 255, 255)",
    "built": "rgb(255, 255, 255)",
-   "verdict": "pass"
-  },
-  {
-   "case": "C13",
-   "el": "chip",
-   "prop": "height",
-   "expected": "42px",
-   "built": "42px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C13",
-   "el": "chip",
-   "prop": "pad-h",
-   "expected": "16px",
-   "built": "16px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C13",
-   "el": "chip",
-   "prop": "radius",
-   "expected": "99px",
-   "built": "99px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C13",
-   "el": "chip",
-   "prop": "border-width",
-   "expected": "1px",
-   "built": "1.5px",
-   "verdict": "FROZEN(Δ4 border-snap: CSS declares the fraction; DPR-1 used value floors it)"
-  },
-  {
-   "case": "C13",
-   "el": "chip",
-   "prop": "inactive-bg",
-   "expected": "rgb(255, 255, 255)",
-   "built": "rgb(255, 255, 255)",
-   "verdict": "pass"
-  },
-  {
-   "case": "C13",
-   "el": "chip",
-   "prop": "inactive-border",
-   "expected": "rgb(229, 220, 201)",
-   "built": "rgb(229, 220, 201)",
-   "verdict": "pass"
-  },
-  {
-   "case": "C13",
-   "el": "txt",
-   "prop": "font-size",
-   "expected": "14px",
-   "built": "14px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C13",
-   "el": "chip",
-   "prop": "active-anchor(Mode femme)",
-   "expected": "found",
-   "built": "found",
-   "verdict": "pass"
-  },
-  {
-   "case": "C13",
-   "el": "chip",
-   "prop": "active-bg",
-   "expected": "rgb(228, 239, 233)",
-   "built": "rgb(228, 239, 233)",
    "verdict": "pass"
   },
   {

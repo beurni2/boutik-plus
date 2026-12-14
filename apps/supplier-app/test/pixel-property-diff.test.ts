@@ -201,7 +201,7 @@ describe('PROPERTY DIFF — component library batch vs values-table', () => {
 // Rows collect WITHOUT throwing so property-diff.json always carries the whole
 // table; one closing assertion requires zero MISMATCH rows.
 import {
-  C08, C09, C10, C11, C13, C16, C17, C21, C22, C24, C27, C28, C29, C30,
+  C08, C09, C10, C11, C16, C17, C21, C22, C24, C27, C28, C29, C30,
   C31, C34, C35, C36, C37, C38, C39, C40, C41, C43, C45, C46,
   S05L, S17L, SCROLL,
 } from '../src/ui/v2/styles';
@@ -311,20 +311,8 @@ describe('FINAL PASS — component library sweep (every C##)', () => {
   // C12 ChipSegment retired by BOUTIK-R2 phase 3a: the Commandes stages are
   // the pack's tabs on the R2 tokens, held by r2-jetons.
 
-  it('C13 ChipCategory (S20 « Mode homme » inactive + active border)', () => {
-    const el = qe('S20', (e) => e.text === 'Mode homme');
-    if (!el) return missing('C13', 'chip');
-    sweep('C13', 'chip', 'height', pr(el, 'height'), px(C13.chip.height));
-    sweep('C13', 'chip', 'pad-h', pr(el, 'padding-left'), px(C13.chip.paddingHorizontal));
-    sweep('C13', 'chip', 'radius', pr(el, 'border-top-left-radius'), px(GEO.r.pill));
-    sweepBorder('C13', 'chip', pr(el, 'border-top-width'), C13.chip.borderWidth);
-    sweep('C13', 'chip', 'inactive-bg', pr(el, 'background-color'), hexToRgb(C13.inactive.backgroundColor));
-    sweep('C13', 'chip', 'inactive-border', pr(el, 'border-top-color'), hexToRgb(C13.inactive.borderColor));
-    sweep('C13', 'txt', 'font-size', pr(el, 'font-size'), px(C13.txt.fontSize));
-    const active = qe('S20', (e) => e.props['height'] === '42px' && e.props['border-top-color'] === hexToRgb(C13.active.borderColor));
-    sweep('C13', 'chip', 'active-anchor(Mode femme)', active ? 'found' : 'ABSENT', 'found');
-    if (active) sweep('C13', 'chip', 'active-bg', pr(active, 'background-color'), hexToRgb(C13.active.backgroundColor));
-  });
+  // C13 ChipCategory retired by BOUTIK-R2 phase 5a: its last user, the old
+  // fund room, is the pack's room on the R2 tokens, held by r2-jetons.
 
   it('C16 Input (S21 name field)', () => {
     const el = qe('S21', (e) => e.tag === 'input');
