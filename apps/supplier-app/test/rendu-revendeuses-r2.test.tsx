@@ -131,7 +131,7 @@ function tenir(chemin: string): () => void {
   return lacher;
 }
 
-const ecran = (zone: ZoneConsole = 'revendeuses') => <SOperations zone={zone} opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />;
+const ecran = (zone: ZoneConsole = 'revendeuses') => <SOperations zone={zone} opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onVoirCommande={() => {}} />;
 
 async function bureau(zone: ZoneConsole = 'revendeuses'): Promise<Screen> {
   const screen = await mountEcran(ecran(zone));

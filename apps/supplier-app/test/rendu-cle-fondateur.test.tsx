@@ -409,10 +409,10 @@ describe('OPÉRATIONS — the photo key door, and every key can be forgotten her
     wire([(path) => (path === '/fulfillment/limite-provisoire' ? { status: 200, json: { ok: true, actif: false } } : null), ...autourBoard([])]);
     // BOUTIK-R2 phase 4c (pack F-79): the photo key is typed in Paramètres
     // › « Accès et sécurité », on its own row; it left the suppliers' list.
-    const fournisseurs = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
+    const fournisseurs = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onVoirCommande={() => {}} />);
     expect(fournisseurs.shows('Clé des photos'), 'no longer under the suppliers').toBe(false);
     fournisseurs.unmount();
-    const screen = await mountEcran(<SOperations zone="parametres" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="parametres" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onVoirCommande={() => {}} />);
     await bureauParametres(screen);
 
     expect(screen.shows('Clé des photos')).toBe(true);
@@ -435,7 +435,7 @@ describe('OPÉRATIONS — the photo key door, and every key can be forgotten her
   it('without the photo key the erase cannot be armed — and the row says why, instead of a dead button', async () => {
     storage({ [OPS_SLOT]: OPS });
     const w = wire(autourBoard([coupe]));
-    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onVoirCommande={() => {}} />);
     await pageFournisseur(screen, COUPE);
     expect(screen.shows('Supprimer définitivement')).toBe(false);
     expect(screen.shows("Pour supprimer, enregistrez d'abord la clé des photos dans Paramètres.")).toBe(true);
@@ -454,7 +454,7 @@ describe('OPÉRATIONS — the photo key door, and every key can be forgotten her
       porteRevoke({ valeur: PHOTOS }),
       ...autourBoard([coupe]),
     ]);
-    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onVoirCommande={() => {}} />);
     await pageFournisseur(screen, COUPE);
     await screen.press('Supprimer définitivement');
     await screen.press('Oui, tout effacer');
@@ -468,7 +468,7 @@ describe('OPÉRATIONS — the photo key door, and every key can be forgotten her
     // Leaving the board and coming back loses nothing (the device remembers).
     screen.unmount();
     store.set(PHOTOS_SLOT, PHOTOS);
-    const retour = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
+    const retour = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onVoirCommande={() => {}} />);
     expect(retour.shows("2 photos ou vidéos n'ont pas pu être effacées")).toBe(true);
     await retour.press("Réessayer d'effacer les photos");
     await retour.settle();
@@ -488,7 +488,7 @@ describe('OPÉRATIONS — the photo key door, and every key can be forgotten her
       porteRevoke({ valeur: PHOTOS }),
       ...autourBoard([coupe]),
     ]);
-    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onVoirCommande={() => {}} />);
     await pageFournisseur(screen, COUPE);
     await screen.press('Supprimer définitivement');
     await screen.press('Oui, tout effacer');
@@ -503,7 +503,7 @@ describe('OPÉRATIONS — the photo key door, and every key can be forgotten her
     wire(autourBoard([]));
     let oubliee = false;
     const screen = await mountEcran(
-      <SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => { oubliee = true; }} onIncidents={() => {}} onVoirCommande={() => {}} />,
+      <SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => { oubliee = true; }} onVoirCommande={() => {}} />,
     );
     await screen.press('Oublier la clé sur cet appareil', 0);
     expect(store.has(OPS_SLOT)).toBe(false);
@@ -514,7 +514,7 @@ describe('OPÉRATIONS — the photo key door, and every key can be forgotten her
   it('the key door tells the truth: the key is sent to Boutik+, and it can be forgotten', async () => {
     storage({});
     wire([]);
-    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={null} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={null} onKeySaved={() => {}} onKeyCleared={() => {}} onVoirCommande={() => {}} />);
     expect(screen.shows('ne part nulle part')).toBe(false);
     expect(screen.shows('Elle est envoyée seulement à Boutik+, à chaque échange.')).toBe(true);
     screen.unmount();
@@ -529,7 +529,7 @@ describe('OPÉRATIONS — the photo key door, and every key can be forgotten her
           : null,
       ...autourBoard([]),
     ]);
-    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onVoirCommande={() => {}} />);
     await ajouterFournisseur(screen, 'Awa Ouédraogo');
     await screen.settle();
     expect(screen.shows('BTK-1234-5678')).toBe(true);
@@ -546,7 +546,7 @@ describe('OPÉRATIONS — the photo key door, and every key can be forgotten her
       (path) => (path === '/reseller/accounts' ? { status: 200, json: { ok: true, accounts: [] } } : null),
       (path) => (path === '/reseller/suivi' ? { status: 200, json: { ok: true, lignes: [], total: 0 } } : null),
     ]);
-    const screen = await mountEcran(<SOperations zone="revendeuses" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="revendeuses" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onVoirCommande={() => {}} />);
     // BOUTIK-R2 phase 4b: the desk comes with the room. Key C's own section
     // comes first; the operator key's is at the foot.
     await bureauRevendeuses(screen);

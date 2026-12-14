@@ -84,6 +84,9 @@ async function partout(screen: Screen, attendu: string): Promise<void> {
   expect(screen.canPress('Menu'), 'and he can leave it').toBe(true);
 }
 
+// Phase 5c: the open-alerts line above every page reads Séra's alert list on its own clock; the strip's calls are the rest.
+const appelsDuBandeau = (appels: readonly string[]): string[] => appels.filter((a) => !a.endsWith('/ops/alertes'));
+
 describe('the SOS strip says why it cannot read, on every screen, and only to the founder', () => {
   it('a supplier\'s phone (no operator door, no Séra key): the strip says nothing and asks nothing', async () => {
     storage({});
@@ -136,14 +139,15 @@ describe('the SOS strip says why it cannot read, on every screen, and only to th
     }
     expect(screen.shows(ILLISIBLE), `the strip says it could not read. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.texts().some((t) => t.startsWith('SOS de ')), 'no alert is invented from a read that failed').toBe(false);
-    expect(appels, 'only Séra was asked, for the SOS list').toEqual([`GET ${SERA_BASE}/ops/sos`]);
+    expect(appelsDuBandeau(appels), 'only Séra was asked, for the SOS list').toEqual([`GET ${SERA_BASE}/ops/sos`]);
+    expect(appels.filter((a) => a.endsWith('/ops/alertes')), 'beside it, only the alert line, for Séra\'s alert list').toEqual([`GET ${SERA_BASE}/ops/alertes`]);
     await partout(screen, ILLISIBLE);
 
     await act(async () => { vi.advanceTimersByTime(RELECTURE); });
-    for (let i = 0; i < 40 && appels.length < 2; i += 1) {
+    for (let i = 0; i < 40 && appelsDuBandeau(appels).length < 2; i += 1) {
       await act(async () => { await new Promise((r) => setTimeout(r, 25)); });
     }
-    expect(appels, 'the strip asks again on its own clock').toEqual([`GET ${SERA_BASE}/ops/sos`, `GET ${SERA_BASE}/ops/sos`]);
+    expect(appelsDuBandeau(appels), 'the strip asks again on its own clock').toEqual([`GET ${SERA_BASE}/ops/sos`, `GET ${SERA_BASE}/ops/sos`]);
     screen.unmount();
   }, 20_000);
 
@@ -157,16 +161,17 @@ describe('the SOS strip says why it cannot read, on every screen, and only to th
       throw new TypeError('Failed to fetch');
     };
     const screen = await demarrer();
-    for (let i = 0; i < 40 && appels.length < 1; i += 1) {
+    for (let i = 0; i < 40 && appelsDuBandeau(appels).length < 1; i += 1) {
       await act(async () => { await new Promise((r) => setTimeout(r, 25)); });
     }
-    expect(appels, 'the strip read once while the console was open').toEqual([`GET ${SERA_BASE}/ops/sos`]);
+    expect(appelsDuBandeau(appels), 'the strip read once while the console was open').toEqual([`GET ${SERA_BASE}/ops/sos`]);
 
+    const ouverte = [...appels];
     screen.unmount();
     await act(async () => { vi.advanceTimersByTime(RELECTURE * 3); });
     for (let i = 0; i < 10; i += 1) {
       await act(async () => { await new Promise((r) => setTimeout(r, 25)); });
     }
-    expect(appels, 'its clock stopped with it: no read after the console is gone').toEqual([`GET ${SERA_BASE}/ops/sos`]);
+    expect(appels, 'its clock stopped with it, and so did the alert line\'s: no read after the console is gone').toEqual(ouverte);
   }, 20_000);
 });

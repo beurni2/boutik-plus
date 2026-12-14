@@ -165,7 +165,7 @@ async function livre(): Promise<Livre> {
   };
   let code: string | null = null;
 
-  return {
+  return (courant = {
     appels,
     lever: async (orderId) => {
       const depuis = iso(-61 * MINUTE);
@@ -216,7 +216,7 @@ async function livre(): Promise<Livre> {
       suspendues.push({ cle, quand, porte, pris: false });
       return ouvrir;
     },
-  };
+  });
 }
 
 beforeEach(() => {
@@ -249,10 +249,15 @@ async function laisser(screen: Screen): Promise<void> {
 }
 
 /** His console, opened on Opérations with both his keys on this browser. */
+/** Where the console's calls stood when he opened Incidents (see `lectures`). */
+let arrivee = 0;
+let courant: Livre | null = null;
+
 async function ouvrirOperations(): Promise<Screen> {
   const screen = await mountEcran(<AppV2 />);
   await act(async () => { await new Promise((r) => setTimeout(r, 900)); });
   await screen.settle();
+  arrivee = courant?.appels.length ?? 0;
   await ouvrir(screen, 'Incidents');
   await attendre(screen, () => screen.shows(PERDU), 'Opérations reached');
   return screen;
@@ -288,7 +293,13 @@ async function doubleTape(screen: Screen, label: string): Promise<void> {
 }
 
 const acks = (l: Livre): number => l.appels.filter((c) => c === 'POST /ops/alertes/ack').length;
-const lectures = (l: Livre): number => l.appels.filter((c) => c === 'GET /ops/alertes').length;
+/**
+ * The room's own reads: since phase 5c the open-alerts line above every other
+ * page reads the same list on « Vue d'ensemble » before he opens Incidents, so
+ * the count starts at his arrival. Every read the line started was asked
+ * before he pressed (the line leaves the screen with that press).
+ */
+const lectures = (l: Livre): number => l.appels.slice(arrivee).filter((c) => c === 'GET /ops/alertes').length;
 /** Where a sentence sits in render order: -1 when it is not on screen. */
 const rang = (screen: Screen, fragment: string): number => screen.texts().findIndex((t) => t.includes(fragment));
 

@@ -153,6 +153,7 @@ describe('BOUTIK-R2 — the same destinations on a wide screen (side menu)', () 
       for (const autre of [...ORDRE, 'Aide', 'Me déconnecter']) expect(screen.canPress(autre), `« ${autre} » left the screen on « ${label} »`).toBe(true);
     }
     await screen.press('Me déconnecter');
+    await screen.press('Oui, me déconnecter'); // it asks first (pack S-30)
     await screen.settle();
     expect(screen.shows('Votre espace Boutik+'), `sign-out did not reach the door: ${JSON.stringify(screen.texts())}`).toBe(true);
     screen.unmount();

@@ -14,15 +14,11 @@ import { sharedColour, boutikColour } from '@platform/ui-tokens';
 /** V2-only tones — absent from the pinned package; source = HANDOFF V2 §1.1. */
 export const V2_COLOUR_DOCKET = [
   { key: 'sheet', value: '#FCF9F2', where: '§1.1 `sheet` — fond bottom sheets; dock à 88 %' },
-  { key: 'toastCheck', value: '#8FD4B4', where: '§1.1 `toastCheck` — coche verte des toasts' },
   { key: 'dangerDeep', value: '#7E1A15', where: '§1.1 `dangerDeep` — encre bannières danger pleines' },
   { key: 'divider', value: '#F3EDDE', where: '§1.1 `divider` — séparateurs internes (meters, processing)' },
   { key: 'grabber', value: '#DDD2BC', where: '§1.1 `grabber` — poignée sheet; border dashed état vide' },
   { key: 'barIdle', value: '#E8DFCC', where: '§1.1 `barIdle` — connecteurs timeline futurs' },
   { key: 'dashDemo', value: '#C9BDA3', where: '§1.1 `dashDemo` — border dashed du bouton [DEMO]' },
-  { key: 'toastFg', value: '#F6F0E4', where: '§1.1 `toastFg` — texte toast' },
-  { key: 'skeleton', value: '#ECE4D4', where: '§1.1 `skeleton` — phase sombre du shimmer' },
-  { key: 'creamCaption', value: '#FFF6E8', where: '§1.1 `creamCaption` — légende du viseur Studio' },
   { key: 'scrim', value: 'rgba(24,18,11,.45)', where: '§1.1 `scrim` — voile derrière sheets' },
   { key: 'celebScrim', value: 'rgba(7,59,46,.95)', where: '§1.1 `celebScrim` — voile célébration' },
 ] as const;
@@ -53,22 +49,16 @@ export const P = {
   gold: boutikColour.gold, //           #C89A3F
   borderCard: sharedColour.hairline, // #EDE4D3
   borderCtl: sharedColour.hairlineStrong, // #E5DCC9
-  disabledBg: sharedColour.disabledCta, //   #DDD5C3
-  disabledFg: sharedColour.disabledCtaFg, // #8A7D6B
   dotIdle: sharedColour.hairlineInput, //    #E0D6C2
   neutralPill: sharedColour.mutedBg, //      #EFE8DA
   cream: boutikColour.onPrimary, //          #F6F1E7
   // V2-only, docketed above
   sheet: D.sheet,
-  toastCheck: D.toastCheck,
   dangerDeep: D.dangerDeep,
   divider: D.divider,
   grabber: D.grabber,
   barIdle: D.barIdle,
   dashDemo: D.dashDemo,
-  toastFg: D.toastFg,
-  skeleton: D.skeleton,
-  creamCaption: D.creamCaption,
   scrim: D.scrim,
   celebScrim: D.celebScrim,
 } as const;
@@ -76,8 +66,6 @@ export const P = {
 /** §1.4 shadow tokens — VERBATIM CSS strings (RN ≥0.76 boxShadow carries spread
  * exactly; the web harness renders the same string). Source: HANDOFF V2 §1.4. */
 export const SH = {
-  btnPrimary: '0 12px 26px -10px rgba(11,91,71,0.5)',
-  btnPrimaryPressed: '0 6px 14px -8px rgba(11,91,71,0.5)',
   card: '0 1px 2px rgba(28,22,15,0.04)',
   cardFloat: '0 1px 2px rgba(28,22,15,0.04), 0 10px 30px -16px rgba(28,22,15,0.14)',
   chipHdr: '0 1px 2px rgba(28,22,15,0.05)',

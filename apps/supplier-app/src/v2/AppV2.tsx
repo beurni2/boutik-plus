@@ -28,6 +28,7 @@ import {
 } from './machine';
 
 import { ToastStack } from './components';
+import { LigneAlertesOuvertes } from '../alertes/ligne';
 import { CadreConsole, SegmentFinances, cheminDe, destinationDe, type Destination } from './cadre';
 import { S01 } from './screens1';
 import { SCommandesReel } from '../commandes/screen';
@@ -187,7 +188,16 @@ export function AppV2({ startTab, startView }: { startTab?: Tab; startView?: Mac
         // SOS-DESK — a rider's open SOS, above every destination and view
         // after boot; held by the frame, outside the content, so no switch
         // unmounts it.
-        haut={st.loading ? null : <SBandeauSos operateur={operateurDoor} />}
+        haut={st.loading ? null : (
+          <>
+            <SBandeauSos operateur={operateurDoor} />
+            {/* His « agree » (2026-12-14): Séra's open alerts counted in ONE
+                line above every page with the menu, not in each room — and
+                not on « Incidents » itself, nor over the product form or the
+                Studio, which « Voir dans Incidents » would close. */}
+            {operateurDoor && v === null && ou !== 'incidents' && <LigneAlertesOuvertes onVoir={() => aller('incidents')} />}
+          </>
+        )}
       >
         {!st.loading && v === null && ou === 'finances' && (
           <SegmentFinances
@@ -230,7 +240,6 @@ export function AppV2({ startTab, startView }: { startTab?: Tab; startView?: Mac
               // renders the key screen — the recovery is one paste away,
               // never a hunt for a vanished tab.
               onKeyCleared={() => setOpsKey(null)}
-              onIncidents={() => aller('incidents')}
               onVoirCommande={(orderId) => {
                 setCommandeDemandee(orderId);
                 d({ t: 'TAB', tab: 'commandes' });

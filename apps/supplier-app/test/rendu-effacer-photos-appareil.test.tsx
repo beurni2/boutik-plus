@@ -88,7 +88,7 @@ describe('« Supprimer définitivement » — the photographs not yet destroyed 
       return routee(url, init);
     };
 
-    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onVoirCommande={() => {}} />);
     await pageFournisseur(screen, COUPE);
     await screen.press('Supprimer définitivement');
     await screen.press('Oui, tout effacer');
@@ -109,7 +109,7 @@ describe('« Supprimer définitivement » — the photographs not yet destroyed 
     // He opens Opérations again, on the device as it was left.
     const reouvert = storage(ferme);
     const fil2 = wire([porteRevoke, ...autourBoard]);
-    const retour = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
+    const retour = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onVoirCommande={() => {}} />);
     expect(retour.shows("2 photos ou vidéos n'ont pas pu être effacées")).toBe(true);
     expect(retour.canPress("Réessayer d'effacer les photos"), 'the way to finish is there and pressable').toBe(true);
     await retour.press("Réessayer d'effacer les photos");
@@ -124,7 +124,7 @@ describe('« Supprimer définitivement » — the photographs not yet destroyed 
   it('when every photograph goes, the device keeps nothing', async () => {
     const appareil = storage({ [OPS_SLOT]: OPS, [PHOTOS_SLOT]: PHOTOS });
     const fil = wire([effacer, porteRevoke, ...autourBoard]);
-    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onVoirCommande={() => {}} />);
     await pageFournisseur(screen, COUPE);
     await screen.press('Supprimer définitivement');
     await screen.press('Oui, tout effacer');

@@ -1,9 +1,7 @@
 import { Component, createElement, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
-import { P } from './v2/palette';
-import { GEO } from './v2/tokens';
-import { role } from './v2/styles';
-import { C07BtnPrimary } from './v2/components/C07BtnPrimary';
+import { LAYOUT, R, SP, TY, ty } from './r2/tokens';
+import { Btn } from './r2/kit';
 import { t } from '../i18n';
 
 /**
@@ -46,11 +44,13 @@ export class LimiteErreur extends Component<{ readonly children: ReactNode }, Et
   override render(): ReactNode {
     if (!this.state.arret) return this.props.children;
     return (
-      <View testID="limite-erreur" style={{ flex: 1, backgroundColor: P.bg, justifyContent: 'center', paddingHorizontal: GEO.screenPad.side }}>
-        <Text style={role({ f: 'BG', w: 700, s: 22, lh: 1.2 }, P.ink)}>{t('limite.titre')}</Text>
-        <Text style={[role({ f: 'IS', w: 400, s: 15, lh: 1.55 }, P.inkSoft), { marginTop: 10 }]}>{t('limite.texte')}</Text>
-        <View style={{ marginTop: 22 }}>
-          <C07BtnPrimary label={t('limite.recharger')} icon="retry" onPress={this.recharger} />
+      <View testID="limite-erreur" style={{ flex: 1, backgroundColor: R.canvas, justifyContent: 'center', padding: SP.x4 }}>
+        <View style={{ width: '100%', maxWidth: LAYOUT.maxReading, alignSelf: 'center', gap: SP.x3 }}>
+          <Text accessibilityRole="header" style={ty(TY.pagePhone, R.ink)}>{t('limite.titre')}</Text>
+          <Text style={ty(TY.body, R.muted)}>{t('limite.texte')}</Text>
+          <View style={{ marginTop: SP.x2, alignItems: 'flex-start' }}>
+            <Btn label={t('limite.recharger')} icon="retry" onPress={this.recharger} />
+          </View>
         </View>
       </View>
     );

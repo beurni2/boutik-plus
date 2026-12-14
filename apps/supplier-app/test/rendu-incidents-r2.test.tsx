@@ -8,6 +8,7 @@ import { AppV2 } from '../src/v2/AppV2';
 import { SZoneIncidents } from '../src/incidents/zone';
 import { LigneAlertesOuvertes } from '../src/alertes/ligne';
 import { ALERTES_RELECTURE_MS } from '../src/alertes/service';
+import { t } from '../src/i18n';
 import { poserActe } from '../src/colis-perdu/acte';
 import { livreLogistique, type LivreDouble } from './alertes-porte-double';
 import { livreHistorique, ouverte, vue } from './alertes-historique-double';
@@ -510,20 +511,31 @@ describe('« À vérifier »: what Shop+ flags on his orders, read on key C', ()
   }, 30_000);
 });
 
-/* ── The line in every other room (his rulings of 2026-11-27/28 kept) ── */
+/* ── The line above every page (his rulings of 2026-11-27/28 kept; his « agree », 2026-12-14) ── */
 
-describe('every other room of the desk keeps one line while Séra holds an alert open', () => {
-  it('how many, and « Voir dans Incidents » reaches the room; after « J’ai vu » the count follows; nothing open, no line', async () => {
+describe('one line above every page with the menu while Séra holds an alert open', () => {
+  it('how many, on every page but Incidents, and « Voir dans Incidents » reaches the room; after « J’ai vu » the count follows; nothing open, no line', async () => {
     storage({ [CLE_OPS_SLOT]: 'cle-ops', [CLE_SERA_SLOT]: OPS });
     const { livre } = brancher([PRET_LIGNE, CODE_LIGNE]);
     const screen = await console_();
-    for (const salle of ['Fournisseurs', 'Revendeuses', 'Livraisons', 'Paramètres']) {
-      await ouvrir(screen, salle);
-      await attendre(screen, () => screen.shows(LIGNE_DEUX), `the line in « ${salle} »`);
-      expect(combien(screen, LIGNE_DEUX), `once in « ${salle} »`).toBe(1);
-      expect(screen.shows(PRET), `the alerts themselves stay in Incidents, not in « ${salle} »`).toBe(false);
+    // The overview, where the console opens: the line is already there.
+    await attendre(screen, () => screen.shows(LIGNE_DEUX), 'the line on the overview');
+    // (The overview is visited last: its own buttons share names with the menu's.)
+    for (const page of ['Finances', 'Commandes', 'Catalogue', 'Fournisseurs', 'Revendeuses', 'Livraisons', 'Paramètres', "Vue d'ensemble"]) {
+      await ouvrir(screen, page);
+      await attendre(screen, () => screen.shows(LIGNE_DEUX), `the line on « ${page} »`);
+      expect(combien(screen, LIGNE_DEUX), `once on « ${page} »`).toBe(1);
+      expect(screen.shows(PRET), `the alerts themselves stay in Incidents, not on « ${page} »`).toBe(false);
       expect(screen.canPress(VOIR_INCIDENTS)).toBe(true);
     }
+    // Not over the product form: « Voir dans Incidents » would close it with his work in it.
+    await ouvrir(screen, 'Catalogue');
+    await attendre(screen, () => screen.canPress(t('produits.lister')), 'the catalogue');
+    await screen.press(t('produits.lister'));
+    await attendre(screen, () => screen.shows(t('publier.titre')), 'the product form');
+    expect(screen.shows(LIGNE_DEUX) || screen.canPress(VOIR_INCIDENTS), 'the line over the product form').toBe(false);
+    await screen.press('Retour');
+    await attendre(screen, () => screen.shows(LIGNE_DEUX), 'the line back on the catalogue');
 
     await screen.press(VOIR_INCIDENTS);
     await attendre(screen, () => screen.shows(PRET) && screen.shows(CODE), 'the Incidents room, with both alerts');
@@ -547,6 +559,22 @@ describe('every other room of the desk keeps one line while Séra holds an alert
     expect(screen.shows(LIGNE_UNE) || screen.shows(VOIR_INCIDENTS), 'nothing open, no line').toBe(false);
     screen.unmount();
   }, 60_000);
+
+  it('only on his console: a browser without his door — a Séra key left in it — shows no line and asks Séra nothing', async () => {
+    // No operator key and no #operateur: a supplier's view of the same browser.
+    (globalThis as { window?: unknown }).window = { location: { hash: '' } };
+    storage({ [CLE_SERA_SLOT]: OPS });
+    const { livre } = brancher([PRET_LIGNE, CODE_LIGNE]);
+    const screen = await console_();
+    await attendre(screen, () => screen.canPress('Vendre un nouveau produit'), 'the home');
+    for (let i = 0; i < 10; i += 1) {
+      await act(async () => { await new Promise((r) => setTimeout(r, 25)); });
+      await screen.settle();
+    }
+    expect(screen.shows(LIGNE_DEUX) || screen.canPress(VOIR_INCIDENTS), 'no line on a supplier\'s screen').toBe(false);
+    expect(livre.lectures(), 'Séra\'s alert list is never asked from it').toBe(0);
+    screen.unmount();
+  }, 20_000);
 });
 
 /* ── What the review found, each walked (phase 5b, handled once) ── */

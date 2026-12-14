@@ -2256,6 +2256,36 @@
     "screenClass": "label"
   },
   {
+    "key": "fournisseur.deconnexion_titre",
+    "fr": "Me déconnecter ?",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.deconnexion_efface",
+    "fr": "Votre code sera retiré de ce téléphone. La liste des commandes gardée ici sera effacée.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "fournisseur.deconnexion_garde",
+    "fr": "Ce que vous avez déjà envoyé reste envoyé. Pour revenir, il faudra taper votre code.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "fournisseur.deconnexion_oui",
+    "fr": "Oui, me déconnecter",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.deconnexion_annuler",
+    "fr": "Annuler",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
     "key": "fournisseur.vide_en_route",
     "fr": "Aucun colis en route. Dès qu'un coursier prend un colis chez vous, il arrive ici.",
     "register": "neutral",

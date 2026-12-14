@@ -98,7 +98,7 @@ describe('the console: « Incidents » and « Fonds » load after it opens', () 
 
   async function ouvrirConsole(zone: 'fournisseurs' | 'incidents' = 'fournisseurs'): Promise<Screen> {
     wire(planche);
-    const screen = await mountEcran(<Console zone={zone} opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
+    const screen = await mountEcran(<Console zone={zone} opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onVoirCommande={() => {}} />);
     await screen.settle();
     return screen;
   }
@@ -133,7 +133,7 @@ describe('the console: « Incidents » and « Fonds » load after it opens', () 
     vi.doMock(FONDS, PANNE);
     // The console's menu changes the zone (BOUTIK-R2 phase 2): the SAME
     // mounted desk is given « fonds », exactly as the frame does it.
-    await screen.rerender(<Console zone="fonds" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
+    await screen.rerender(<Console zone="fonds" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onVoirCommande={() => {}} />);
     await attendre(screen, () => screen.shows(ECHEC), 'the zone saying its load failed');
     expect(screen.shows(CONSOLE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.canPress(PIED), 'the rest of the zone went with this one').toBe(true);

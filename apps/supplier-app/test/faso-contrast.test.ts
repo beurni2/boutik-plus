@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { sharedColour as S, boutikColour as B } from '@platform/ui-tokens';
 // AUDIT-B+2 F-60 — read from the LIVE palette and tokens (the E1 module
 // `src/ui/fp.ts` is retired with the shell it served; same values).
-import { P } from '../src/ui/v2/palette';
 import { TEXTURE } from '../src/ui/v2/tokens';
+import { R } from '../src/ui/r2/tokens';
 
 /**
  * WO-FP-BOUTIK (device review #2) — THE PERMANENT CONTRAST GATE (sera pattern
@@ -55,7 +55,8 @@ const PAIRS: { name: string; fg: string; bg: string; min: number }[] = [
   { name: 'warnFg on warnBg', fg: S.warnFg, bg: S.warnBg, min: AA_NORMAL },
   { name: 'dangerFg on dangerBg (problem)', fg: S.dangerFg, bg: S.dangerBg, min: AA_NORMAL },
   { name: 'mutedFg on mutedBg (neutral chip)', fg: S.mutedFg, bg: S.mutedBg, min: AA_NORMAL },
-  { name: 'toastFg on ink (toast)', fg: P.toastFg, bg: S.ink, min: AA_NORMAL },
+  // BOUTIK-R2's last phase: the toast moved to the R2 kit — its words on its ink.
+  { name: 'surface on ink (toast, R2)', fg: R.surface, bg: R.ink, min: AA_NORMAL },
 ];
 
 // Money surfaces — held to the TOP BAND (AAA). The hero amount + card figures.

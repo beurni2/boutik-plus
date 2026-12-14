@@ -62,7 +62,7 @@ afterEach(() => {
 });
 
 async function versAider() {
-  const screen = await mountEcran(<SOperations zone="parametres" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
+  const screen = await mountEcran(<SOperations zone="parametres" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onVoirCommande={() => {}} />);
   await bureauParametres(screen);
   // BOUTIK-R2 phase 4c: the door is the second tab of Paramètres.
   expect(screen.canPress('Aider une cliente'), 'its tab is on the desk').toBe(true);

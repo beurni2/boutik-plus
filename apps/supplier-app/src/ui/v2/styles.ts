@@ -40,16 +40,6 @@ export const SCROLL = {
   wizard: { paddingTop: GEO.wizardContentPad.top, paddingHorizontal: GEO.wizardContentPad.side, paddingBottom: GEO.wizardContentPad.bottom },
 } as const;
 
-// ── §5 screen-local variants (exact per-anatomy values, cited) ───────────────
-/** S05 fiche action pair — source `.btn-soft.h48` / `.btn-ghost.h48`. */
-export const S05L = {
-  pairSoft: { height: 48, borderRadius: 14 },
-  pairSoftTxt: { fontSize: 14 },
-  pairGhost: { height: 48 },
-} as const;
-/** S17 ready-sheet photo button — C08 with inline `border-radius:14px`. */
-export const S17L = { photoBtn: { borderRadius: 14 } } as const;
-
 // ── C05 Overline ─────────────────────────────────────────────────────────────
 export const C05 = {
   screen: role(T.Overline, P.sub), // 11px, screen level
@@ -84,24 +74,7 @@ export const PRODUCT_PILL = {
   moderation: { label: 'En modération', bg: P.warnBg, fg: P.warnDeep },
 } as const;
 
-// ── C07 lives in components/C07.styles.ts (pilot; kept) ─────────────────────
-
-// ── C08 BtnSoft · C09 BtnGhost · C10 BtnDemo · C11 BackBtn ───────────────────
-export const C08 = {
-  btn: {
-    height: 50, borderRadius: 16, backgroundColor: P.greenSoft,
-    flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'center' as const, gap: 8,
-  },
-  label: { ...role({ f: 'BG', w: 700, s: 15 }, P.greenDeep) },
-} as const;
-export const C09 = {
-  btn: {
-    height: 46, borderRadius: GEO.r.ghost, borderWidth: 1.5, borderColor: P.borderCtl,
-    backgroundColor: 'transparent',
-    alignItems: 'center' as const, justifyContent: 'center' as const,
-  },
-  label: { ...role(T.GhostS, P.ink) },
-} as const;
+// ── C10 BtnDemo ──────────────────────────────────────────────────────────────
 export const C10 = {
   btn: {
     height: 46, borderRadius: 14, borderWidth: 1.5, borderColor: P.dashDemo, borderStyle: 'dashed' as const,
@@ -110,13 +83,6 @@ export const C10 = {
   },
   label: { ...role({ f: 'IS', w: 600, s: 13 }, P.sub) },
   prefix: '\u25B6 ', // « ▶ » U+25B6 (C10 spec; escape — chrome gate scans literals)
-} as const;
-export const C11 = {
-  btn: {
-    width: 40, height: 40, borderRadius: GEO.r.pill, borderWidth: 1, borderColor: P.borderCtl,
-    backgroundColor: P.surface, alignItems: 'center' as const, justifyContent: 'center' as const,
-  },
-  chevron: { size: 17, stroke: P.ink, strokeWidth: 2.1, d: 'M14.5 6l-6 6 6 6' },
 } as const;
 
 // ── C14 ChipVerified ─────────────────────────────────────────────────────
@@ -167,14 +133,6 @@ export const C20 = {
   footVal: { ...role(T.MoneySub, P.cream) },
 } as const;
 
-// ── C21 IconTile size table ──────────────────────────────────────────────────
-export const C21 = {
-  todo: { size: 52, r: 14, glyph: 24 },
-  order: { size: 48, r: GEO.r.iconTileOrder, glyph: 22 },
-  heroFiche: { h: 180, r: GEO.r.hero, glyph: 68 },
-  viseur: { h: 230, r: GEO.r.hero, glyph: 72 },
-} as const;
-
 // ── C22 RowTodo / C23 RowOrder ───────────────────────────────────────────────
 export const C22 = {
   row: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12, padding: 13, borderRadius: GEO.r.row, borderWidth: 1, borderColor: P.borderCard, backgroundColor: P.surface, boxShadow: SHADOW.cardLg },
@@ -204,16 +162,6 @@ export const C25 = {
   total: { ...role(T.RelevTotal, P.ink) },
 } as const;
 
-// ── C27 Banner ───────────────────────────────────────────────────────────────
-export const C27 = {
-  banner: { paddingVertical: 14, paddingHorizontal: 16, borderRadius: GEO.r.banner },
-  txt: { ...role(T.BannerTxt, P.greenDeep) },
-  info: { bg: P.greenSoft, fg: P.greenDeep },
-  warn: { bg: P.warnBg, fg: P.warnDeep },
-  danger: { bg: P.dangerBg, fg: P.dangerDeep },
-  success: { bg: P.successBg, fg: P.successFg },
-} as const;
-
 // ── C28 EmptyState ───────────────────────────────────────────────────────────
 export const C28 = {
   box: { paddingVertical: 22, paddingHorizontal: 16, borderRadius: GEO.r.row, borderWidth: 1, borderColor: P.grabber, borderStyle: 'dashed' as const },
@@ -238,38 +186,12 @@ export const C29 = {
   interruptedTxt: { ...role({ f: 'IS', w: 400, s: 12.5, lh: 1.55 }, P.dangerDeep) },
 } as const;
 
-// ── C30 Toast ────────────────────────────────────────────────────────────────
-export const C30 = {
-  stack: { position: 'absolute' as const, top: 66, left: 0, right: 0, zIndex: 80, alignItems: 'center' as const, gap: 8 },
-  toast: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 8, backgroundColor: P.ink, paddingVertical: 12, paddingHorizontal: 17, borderRadius: GEO.r.pill, maxWidth: '86%' as const, boxShadow: SHADOW.toast },
-  txt: { ...role(T.ToastTxt, P.toastFg) },
-  check: { size: 15, stroke: P.toastCheck, strokeWidth: 2.4 },
-  LIFE_MS: 2800, // §9.9: no exit animation — hard removal
-} as const;
-
 // ── C31 Sheet ────────────────────────────────────────────────────────────────
 export const C31 = {
   scrim: { position: 'absolute' as const, top: 0, left: 0, right: 0, bottom: 0, zIndex: 60, backgroundColor: P.scrim, justifyContent: 'flex-end' as const },
   panel: { backgroundColor: P.sheet, borderTopLeftRadius: GEO.r.sheetTop, borderTopRightRadius: GEO.r.sheetTop, paddingTop: 10, paddingHorizontal: 22, paddingBottom: 44, maxHeight: '86%' as const, boxShadow: SHADOW.sheet },
   grabber: { width: 40, height: 5, borderRadius: GEO.r.pill, backgroundColor: P.grabber, alignSelf: 'center' as const, marginTop: 6, marginBottom: 16 },
   title: { ...role(T.SheetTitle, P.ink) },
-} as const;
-
-// ── C34 Skeleton ──────────────────────────────────────────────────────────────
-export const C34 = {
-  base: P.skeleton,
-  highlight: P.cream,
-  wrap: { flex: 1, paddingVertical: 18, paddingHorizontal: 20, gap: 14 },
-  // S01's 7 exact blocks (§5 S01): [h, w|null=full, r]
-  blocks: [
-    { h: 18, w: 150, r: 9 },
-    { h: 34, w: 230, r: 12 },
-    { h: 86, w: null, r: 20 },
-    { h: 86, w: null, r: 20 },
-    { h: 104, w: null, r: 20, half: true }, // ×2 side by side gap 12
-    { h: 54, w: null, r: 16 },
-  ],
-  BOOT_MS: 750,
 } as const;
 
 // ── C35 Celebration (S40) ────────────────────────────────────────────────────
@@ -285,21 +207,12 @@ export const C35 = {
   dashSeg: { width: 12, height: 6, backgroundColor: P.gold, marginRight: 8 },
 } as const;
 
-// ── C36 TrustCard · C37 MetersList · C38 ProcessingList ──────────────────────
+// ── C36 TrustCard · C38 ProcessingList ───────────────────────────────────────
 export const C36 = {
   card: C17.L,
   current: { borderWidth: 2, borderColor: P.green, boxShadow: SHADOW.trustActive },
   title: { ...role(T.CardTitle, P.ink) },
   body: { ...role({ f: 'IS', w: 400, s: 13, lh: 1.55 }, P.sub), marginTop: 6 },
-} as const;
-export const C37 = {
-  card: { ...C17.L, paddingVertical: 8, paddingHorizontal: 17 },
-  row: { paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: P.divider, flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const },
-  label: { ...role({ f: 'IS', w: 400, s: 13.5 }, P.sub) },
-  pill: { paddingVertical: 4, paddingHorizontal: 10, borderRadius: GEO.r.pill },
-  pillTxt: { ...role({ f: 'IS', w: 700, s: 11 }, P.successFg) },
-  ok: { bg: P.successBg, fg: P.successFg, label: 'OK' },
-  fix: { bg: P.warnBg, fg: P.warnFg, label: 'À corriger' },
 } as const;
 export const C38 = {
   row: { paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: P.divider, flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const },
@@ -311,37 +224,7 @@ export const C38 = {
   MARK_FUTURE: '·',
 } as const;
 
-// ── C39 Viewfinder (Studio) · C40 AvantApres ─────────────────────────────────
-export const C39 = {
-  frame: { height: C21.viseur.h, borderRadius: C21.viseur.r, overflow: 'hidden' as const, alignItems: 'center' as const, justifyContent: 'center' as const },
-  inset: { position: 'absolute' as const, top: 20, left: 20, right: 20, bottom: 20, borderWidth: 2.5, borderColor: 'rgba(255,255,255,0.75)', borderStyle: 'dashed' as const, borderRadius: 16 },
-  caption: { ...role({ f: 'IS', w: 700, s: 12, lsEm: 0.02 }, P.creamCaption), position: 'absolute' as const, bottom: 30, left: 30, right: 30, textAlign: 'center' as const },
-  CAPTION: "Placez l'article dans le cadre",
-} as const;
-/**
- * STUDIO-REVIEW-1 — the two crop guides drawn on a reviewed HERO image.
- *
- * `square` reuses `C39.inset`'s border VERBATIM (planche 446) — only the rect
- * changes, from a fixed 20pt decoration to a derived crop rectangle.
- * `vertical` has NO planche line behind it (listed divergence D-1: the planche
- * had one mock viewfinder, so it had one inset). It is composed from its
- * sibling — same cream, same radius, DERIVED not retyped — and differs only in
- * weight and style, so the pair reads as primary + secondary.
- */
-export const C39G = {
-  square: {
-    borderWidth: C39.inset.borderWidth,
-    borderColor: C39.inset.borderColor,
-    borderStyle: C39.inset.borderStyle,
-    borderRadius: C39.inset.borderRadius,
-  },
-  vertical: {
-    borderWidth: 1.5,
-    borderColor: C39.inset.borderColor,
-    borderStyle: 'solid' as const,
-    borderRadius: C39.inset.borderRadius,
-  },
-} as const;
+// ── C40 AvantApres ────────────────────────────────────────────────────────────
 export const C40 = {
   grid: { marginTop: 12, flexDirection: 'row' as const, gap: 12, alignItems: 'flex-start' as const },
   col: { flex: 1 },
@@ -387,27 +270,4 @@ export const C45 = {
 export const C46 = {
   card: { ...C17.L, paddingVertical: 16, paddingHorizontal: 17 },
   body: { ...role({ f: 'IS', w: 400, s: 13, lh: 1.7 }, P.sub), marginTop: 8 },
-} as const;
-/**
- * ── C49 VignetteProduit ──────────────────────────────────────────────────────
- * PHOTO-À-TRAITER (founder, 2026-08-10) — the small square photograph that now
- * rides the LEFT of an order row, on his console's « À traiter » and on every
- * Commandes card. Warm-paper ground under a picture that has not painted yet
- * (`P.bg`) and the card border (`P.borderCard`), as the old product tile had;
- * the radius is `GEO.r.iconTileOrder` (13) rather than the tile's `GEO.r.row`
- * (18) — a 54px square wants the small-tile curvature, not a card's. No one-off
- * values, and no size other than this one. (`side` was declared here and read
- * by nobody — deleted rather than left as a second place the size can drift.)
- */
-export const C49 = {
-  box: {
-    width: 54,
-    height: 54,
-    borderRadius: GEO.r.iconTileOrder,
-    overflow: 'hidden' as const,
-    borderWidth: 1,
-    borderColor: P.borderCard,
-    backgroundColor: P.bg,
-  },
-  img: { width: '100%' as const, height: '100%' as const },
 } as const;

@@ -159,6 +159,8 @@ async function attendre(screen: Screen, fait: () => boolean, quoi: string): Prom
   expect(fait(), `${quoi} never happened. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
 }
 
+// Phase 5c: the open-alerts line above every page reads Séra's alert list on its own; this walk counts the strip's calls.
+const duBandeau = (l: Livre): string[] => l.appels.filter((c) => c !== 'GET /ops/alertes');
 const acks = (l: Livre): number => l.appels.filter((c) => c === 'POST /ops/sos/ack').length;
 
 describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('SOS-SANS-NOM — an SOS raised with nobody signed in, on the console, pressed against the real Séra book'), () => {
@@ -172,7 +174,7 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('SOS-SANS-NOM — an SOS ra
     expect(screen.texts().some((t) => t.startsWith('Reçu ') && t.includes('heure de Ouagadougou')), 'when Séra received it').toBe(true);
     expect(screen.shows(COURSE), 'no course line: the phone did not say').toBe(false);
     expect(screen.shows(VU_NOMME), 'no promise of a call').toBe(false);
-    expect(l.appels, 'nobody to look up: the roster is never asked').toEqual(['GET /ops/sos']);
+    expect(duBandeau(l), 'nobody to look up: the roster is never asked').toEqual(['GET /ops/sos']);
 
     await screen.press(VU_SANS_NOM);
     await attendre(screen, () => !screen.shows(TITRE), 'the strip emptying on Séra\'s answer');
@@ -220,7 +222,7 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('SOS-SANS-NOM — an SOS ra
     expect(textes.filter((t) => t.includes(COURSE)), 'one course line, the named rider\'s').toEqual(["En course au moment de l'alerte."]);
     expect(textes.filter((t) => t === ORIGINE), 'one origin line, the unknown one\'s').toHaveLength(1);
     expect(screen.canPress(VU_NOMME), 'the named card keeps its answer').toBe(true);
-    expect(l.appels, 'the SOS list, then the roster once for the named rider').toEqual(['GET /ops/sos', 'GET /ops/riders']);
+    expect(duBandeau(l), 'the SOS list, then the roster once for the named rider').toEqual(['GET /ops/sos', 'GET /ops/riders']);
 
     await screen.press(VU_SANS_NOM);
     await attendre(screen, () => !screen.shows(TITRE), 'the unknown one leaving on Séra\'s answer');
