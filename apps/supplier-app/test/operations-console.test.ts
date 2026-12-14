@@ -1238,9 +1238,13 @@ describe('CONSOLE-GT-1 — one column, one masthead, four zones', () => {
     // app's Commandes TAB — the console keeps its four remaining rooms.
     for (const zone of ['revendeuses', 'fournisseurs', 'fonds'] as const) {
       expect(keys.has(`console.zone_${zone}`), `console.zone_${zone} in catalog`).toBe(true);
-      expect(source, zone).toContain(`${zone}: 'console.zone_${zone}'`);
       expect(cadre, zone).toContain(`'console.zone_${zone}'`);
     }
+    for (const zone of ['revendeuses', 'fournisseurs'] as const) expect(source, zone).toContain(`${zone}: 'console.zone_${zone}'`);
+    // BOUTIK-R2 phase 5a (pack F-65): the menu still says « Fonds »; the room's
+    // page is named for what it holds, « Fonds de protection ».
+    expect(source).toContain("fonds: 'fonds.carte_titre'");
+    expect(keys.has('fonds.carte_titre')).toBe(true);
     // the riders' room is named « Livraisons » in the menu and on its page
     expect(source).toContain("coursiers: 'console.zone_livraisons'");
     expect(cadre).toContain("case 'livraisons': return { tab: 'operations', zone: 'coursiers' };");

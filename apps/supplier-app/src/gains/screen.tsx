@@ -1,97 +1,143 @@
-import { useEffect, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
-import { P } from '../ui/v2/palette';
-import { GEO } from '../ui/v2/tokens';
-import { SCROLL, TNUM, role } from '../ui/v2/styles';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { t } from '../i18n';
-import { Banner, BtnSoft, Card, Input } from '../v2/components';
+import { LAYOUT, R, SP, TY, ty } from '../ui/r2/tokens';
+import { Btn, Chip, Field, Meta, Notice, PageHead, Panel } from '../ui/r2/kit';
+import { Ligne, PageRetour } from '../v2/formulaire-r2';
+import { useCouche } from '../ui/retour-web';
 import { formatF } from '../v2/money';
 import {
   clearStoredCleC,
   readStoredCleC,
+  resolveDispatchService,
   resolveGainsService,
   storeCleC,
   type GainRow,
+  type GainsServicePort,
+  type LivraisonRow,
 } from '../operations/dispatch-service';
 import { clearStoredCleCoursiers, readStoredCleCoursiers } from '../coursiers/service';
 import { resolveSeraDispatch, type BoardSera } from '../commandes/sera-service';
-import { nomCoursierPour, ordonnerGains } from './view';
+import { pilluleRemboursement, raisonBlocage } from '../commandes/view';
+import { nomCoursierPour, ordonnerGains, remboursementsDe, type LectureShop } from './view';
 
 /**
- * ═══ RB-3 — « VOS GAINS », the real money tab (founder direction 2026-08-08) ═══
+ * ═══ BOUTIK-R2 phase 5a — FINANCES (pack F-62, F-63, F-64) ═══
  *
- * « The gains tab […] the successful orders completed with the money share
- * well explained between supplier, reseller, and fees and which rider
- * delivered. »
+ * RB-3 (founder direction 2026-08-08): « the successful orders completed with
+ * the money share well explained between supplier, reseller, and fees and
+ * which rider delivered ». Since the redesign: the paid sales as a list, each
+ * sale on its own page, and the refunds Shop+ is carrying.
  *
- * Every franc on this screen is a FROZEN byte of the order's immutable Quote,
- * served by the Shop+ Worker behind key C and rendered field by field — this
- * screen adds nothing, derives nothing, rounds nothing (Ten Laws #1/#2). The
- * Worker refuses to serve any split canon's reconciliation rejects, so a card
- * shown here reconciles to the franc by construction.
+ * Every franc on these screens is a FROZEN byte of the order's immutable
+ * Quote, served by the Shop+ Worker behind key C and rendered field by field —
+ * nothing is added, derived or rounded here (Ten Laws #1/#2). The Worker
+ * serves a sale only when every leg its payment mode owes is confirmed by the
+ * provider, and refuses any split canon's reconciliation rejects.
  *
- * The rider line is Séra's OWN book (the board's live assignments), joined
- * only when the Séra key already sits in its slot — no second door on this
- * screen. An order with no live carrier says so honestly; « livrée » as a
- * settled fact arrives with SE-LIVE-5.
+ * A refund is Shop+'s word from its own order row, never this screen's: no
+ * refund is started, marked or guessed here. Shop+ lists a sale only while it
+ * stands — an order whose refund was asked leaves the sales — so refunds have
+ * their own view, never a line on a sale. « Voir la commande » takes him to
+ * the order in Commandes, where the acts live.
+ *
+ * The rider line is Séra's OWN book, joined only when the Séra key already
+ * sits in its slot — no second door on this screen.
  */
 
-const TITRE = role({ f: 'BG', w: 800, s: 22 }, P.ink);
-const CORPS = role({ f: 'IS', w: 400, s: 13 }, P.sub);
-const PETIT = role({ f: 'IS', w: 400, s: 12 }, P.sub);
-const GROS_MONTANT = role({ f: 'BG', w: 800, s: 24 }, P.greenDeep);
-const LIGNE_NOM = role({ f: 'IS', w: 500, s: 13 }, P.sub);
-const LIGNE_MONTANT = role({ f: 'BG', w: 700, s: 14 }, P.ink);
+const TITRE = ty(TY.bodyStrong, R.ink);
+const CORPS = ty(TY.dense, R.ink);
+const TON = { ok: 'success', alerte: 'danger', attente: 'warning' } as const;
 
-type Etat =
-  | { kind: 'porte' }
+/** Sales (F-62) or refunds (F-64): the choice at the top of Finances. */
+export type VueFinances = 'ventes' | 'remboursements';
+
+type Ventes =
   | { kind: 'chargement' }
   | { kind: 'echec' }
   | { kind: 'pret'; rows: readonly GainRow[]; board: BoardSera | null; incomplet: boolean };
 
-export function SGainsReel() {
-  const service = resolveGainsService();
+export function SGainsReel({ vue = 'ventes', onVoirCommande }: {
+  vue?: VueFinances;
+  /** Opens the order in Commandes; absent, no sale or refund links out. */
+  onVoirCommande?: (orderId: string) => void;
+}) {
+  const service = useMemo(() => resolveGainsService(), []);
   if (service === null) {
     return (
-      <View style={[{ flex: 1 }, SCROLL.tabs]}>
-        <Text style={TITRE}>{t('gains.titre')}</Text>
-        <View style={{ marginTop: 12 }}>
-          <Banner tone="info">{t('gains.pas_relie')}</Banner>
-        </View>
-      </View>
+      <PageFinances>
+        <Notice tone="info">{t('gains.pas_relie')}</Notice>
+      </PageFinances>
     );
   }
-  return <GainsAvecService />;
+  return <FinancesAvecService service={service} vue={vue} onVoirCommande={onVoirCommande} />;
 }
 
-function GainsAvecService() {
+/** The page every state of Finances stands on: one title, then the work. */
+function PageFinances({ outil, children }: { outil?: ReactNode; children: ReactNode }) {
+  const { width } = useWindowDimensions();
+  const large = width >= LAYOUT.breakpointDesktop;
+  return (
+    <ScrollView contentContainerStyle={{ padding: large ? SP.x8 : SP.x4, paddingBottom: SP.x16, gap: SP.x4 }} showsVerticalScrollIndicator={false}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: SP.x3 }}>
+        <PageHead title={t('console.nav_finances')} wide={large} />
+        {outil}
+      </View>
+      <View style={{ gap: SP.x3, width: '100%', maxWidth: LAYOUT.maxReading }}>{children}</View>
+    </ScrollView>
+  );
+}
+
+function FinancesAvecService({ service, vue, onVoirCommande }: {
+  service: GainsServicePort;
+  vue: VueFinances;
+  onVoirCommande: ((orderId: string) => void) | undefined;
+}) {
   const [cle, setCle] = useState<string | null>(() => readStoredCleC());
-  const [etat, setEtat] = useState<Etat>({ kind: cle === null ? 'porte' : 'chargement' });
   const [cleDraft, setCleDraft] = useState('');
+  const [ventes, setVentes] = useState<Ventes>({ kind: 'chargement' });
+  const [shop, setShop] = useState<LectureShop>({ kind: 'lecture' });
   const [recharge, setRecharge] = useState(0);
+  /** The sale open on its own page (F-63). */
+  const [ouvert, setOuvert] = useState<string | null>(null);
 
   useEffect(() => {
     if (cle === null) return void 0;
-    const service = resolveGainsService();
-    if (service === null) return void 0;
     let alive = true;
-    setEtat({ kind: 'chargement' });
+    setVentes((prev) => (prev.kind === 'pret' ? prev : { kind: 'chargement' }));
+    setShop((prev) => (prev.kind === 'lu' ? prev : { kind: 'lecture' }));
+    // A key either read refuses sends him to the door. It is forgotten only if
+    // it is still the key this device holds (another room may have saved a new one).
+    const refusee = (): void => {
+      alive = false;
+      if (readStoredCleC() === cle) clearStoredCleC();
+      setVentes({ kind: 'chargement' });
+      setShop({ kind: 'lecture' });
+      setOuvert(null);
+      setCle(null);
+    };
+    // Both reads ride key C side by side and land on their own: the sales never
+    // wait for Shop+'s order rows, which only the refunds use.
+    const dispatch = resolveDispatchService();
+    if (dispatch === null) setShop({ kind: 'echec' });
+    else {
+      void dispatch.listLivraisons(cle).then((l) => {
+        if (!alive) return;
+        if (!l.ok && l.reason === 'bad_key') return refusee();
+        setShop(l.ok ? { kind: 'lu', rows: l.rows, incomplet: l.incomplet } : { kind: 'echec' });
+      });
+    }
     void (async () => {
-      const answer = await service.listGains(cle);
+      const g = await service.listGains(cle);
       if (!alive) return;
-      if (!answer.ok) {
-        if (answer.reason === 'bad_key') {
-          clearStoredCleC();
-          setCle(null);
-          setEtat({ kind: 'porte' });
-        } else {
-          setEtat({ kind: 'echec' });
-        }
+      if (!g.ok && g.reason === 'bad_key') return refusee();
+      if (!g.ok) {
+        setVentes({ kind: 'echec' });
         return;
       }
       // The rider join is BEST EFFORT and never blocks the money: the Séra
       // key may be absent from this device, the Worker unreachable — the
-      // cards still render, the carrier line says what it honestly can.
+      // sales still show, the carrier line says what it honestly can.
       let board: BoardSera | null = null;
       const cleSera = readStoredCleCoursiers();
       const sera = resolveSeraDispatch();
@@ -99,128 +145,229 @@ function GainsAvecService() {
         const b = await sera.board(cleSera);
         if (!alive) return;
         if (b.kind === 'ok') board = b.value;
-        else if (b.kind === 'bad_key') clearStoredCleCoursiers();
+        else if (b.kind === 'bad_key' && readStoredCleCoursiers() === cleSera) clearStoredCleCoursiers();
       }
-      setEtat({ kind: 'pret', rows: ordonnerGains(answer.rows), board, incomplet: answer.incomplet });
+      setVentes({ kind: 'pret', rows: ordonnerGains(g.rows), board, incomplet: g.incomplet });
     })();
     return () => {
       alive = false;
     };
-  }, [cle, recharge]);
+  }, [service, cle, recharge]);
 
-  return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={SCROLL.tabs}>
-      <Text style={TITRE}>{t('gains.titre')}</Text>
-      <Text style={[CORPS, { marginTop: 4 }]}>{t('gains.explique')}</Text>
+  // The sale's page is a layer: the browser's Back closes it first.
+  useCouche(ouvert === null ? null : `finance:${ouvert}`, () => setOuvert(null));
+  // Switching to the refunds closes the sale's page; so does a new read that
+  // no longer holds the sale (he opened it while « Actualiser » was on its way).
+  useEffect(() => setOuvert(null), [vue]);
+  const vente = ouvert !== null && ventes.kind === 'pret' ? ventes.rows.find((r) => r.orderId === ouvert) : undefined;
+  useEffect(() => {
+    if (ouvert !== null && ventes.kind === 'pret' && vente === undefined) setOuvert(null);
+  }, [ouvert, ventes, vente]);
 
-      {etat.kind === 'porte' ? (
-        <Card variant="Llg" style={{ marginTop: 14 }}>
-          <Banner tone="info">{t('gains.cle_requise')}</Banner>
-          <View style={{ marginTop: 10, gap: 8 }}>
-            <Input label={t('commandes.cle_c_placeholder')} value={cleDraft} onChangeText={setCleDraft} />
-            <BtnSoft
+  if (cle === null) {
+    return (
+      <PageFinances>
+        <Panel style={{ gap: SP.x3 }}>
+          <Text style={CORPS}>{t('gains.cle_requise')}</Text>
+          <Field label={t('commandes.cle_c_placeholder')} value={cleDraft} onChangeText={setCleDraft} />
+          <View style={{ alignSelf: 'flex-start' }}>
+            <Btn
               label={t('commandes.cle_entrer')}
+              icon="check"
               onPress={() => {
-                if (cleDraft.trim() === '') return void 0;
-                storeCleC(cleDraft.trim());
-                setCle(cleDraft.trim());
+                const k = cleDraft.trim();
+                if (k === '') return;
+                storeCleC(k);
+                setCleDraft('');
+                setCle(k);
               }}
             />
           </View>
-        </Card>
-      ) : etat.kind === 'chargement' ? (
-        <Text style={[CORPS, { marginTop: 14 }]}>{t('commandes.chargement')}</Text>
-      ) : etat.kind === 'echec' ? (
-        <View style={{ marginTop: 14, gap: 8 }}>
-          <Text style={CORPS}>{t('commandes.echec')}</Text>
-          <BtnSoft label={t('commandes.reessayer')} onPress={() => setRecharge((n) => n + 1)} />
-        </View>
-      ) : etat.rows.length === 0 && !etat.incomplet ? (
+        </Panel>
+      </PageFinances>
+    );
+  }
+
+  if (vue === 'ventes' && vente !== undefined && ventes.kind === 'pret') {
+    return (
+      <PageVente
+        row={vente}
+        coursier={nomCoursierPour(vente.orderId, ventes.board)}
+        onRetour={() => setOuvert(null)}
+        onVoirCommande={onVoirCommande}
+      />
+    );
+  }
+
+  const actualiser = <Btn kind="quiet" icon="retry" label={t('operations.actualiser')} onPress={() => setRecharge((n) => n + 1)} />;
+
+  if (vue === 'remboursements') {
+    return (
+      <PageFinances outil={actualiser}>
+        <Remboursements shop={shop} onVoirCommande={onVoirCommande} onReessayer={() => setRecharge((n) => n + 1)} />
+      </PageFinances>
+    );
+  }
+
+  return (
+    <PageFinances outil={actualiser}>
+      {ventes.kind === 'chargement' ? (
+        <Meta>{t('commandes.chargement')}</Meta>
+      ) : ventes.kind === 'echec' ? (
+        <>
+          <Notice tone="warning">{t('commandes.echec')}</Notice>
+          <View style={{ alignSelf: 'flex-start' }}>
+            <Btn kind="secondary" icon="retry" label={t('commandes.reessayer')} onPress={() => setRecharge((n) => n + 1)} />
+          </View>
+        </>
+      ) : ventes.rows.length === 0 && !ventes.incomplet ? (
         // DISPATCH-PAGES-1 (verifier MAJOR): a capped sweep with zero rows is
         // NOT « aucun gain » — it falls through to the list arm, where the
         // partial declaration stands over however little the sweep held.
-
-        <Card variant="Llg" style={{ marginTop: 14 }}>
-          <Text style={CORPS}>{t('gains.vide')}</Text>
-        </Card>
+        <Notice tone="info">{t('gains.vide')}</Notice>
       ) : (
-        <View style={{ marginTop: 14, gap: 12 }}>
+        <>
           {/* DISPATCH-PAGES-1 — the sweep hit its page cap with more standing:
-              the cards below are real and newest-first, and the money read is
+              the rows below are real and newest-first, and the money read is
               DECLARED partial (B3's law) rather than served as the whole. */}
-          {etat.incomplet && <Banner tone="warn">{t('suivi.incomplet')}</Banner>}
-          <Text style={PETIT}>{t('gains.reconcilie')}</Text>
-          {etat.rows.map((row) => (
-            <CarteGain key={row.orderId} row={row} coursier={nomCoursierPour(row.orderId, etat.board)} />
+          {ventes.incomplet && <Notice tone="warning">{t('suivi.incomplet')}</Notice>}
+          <Meta>{t('gains.reconcilie')}</Meta>
+          {ventes.rows.map((row) => (
+            <RangeeVente key={row.orderId} row={row} onOuvrir={() => setOuvert(row.orderId)} />
           ))}
-          <BtnSoft label={t('commandes.reessayer')} onPress={() => setRecharge((n) => n + 1)} />
-        </View>
+        </>
       )}
-    </ScrollView>
+    </PageFinances>
   );
 }
 
-/** One sale, part by part — every figure the frozen quote's OWN, in the
- *  app's one FCFA formatter. No sums happen here: the parts and the total
- *  are each stored bytes, and canon already proved they meet to the franc. */
-function CarteGain({ row, coursier }: { row: GainRow; coursier: string | null }) {
+/** F-62 — one paid sale in the list: which order, where it stands, what the buyer paid. */
+function RangeeVente({ row, onOuvrir }: { row: GainRow; onOuvrir: () => void }) {
+  const quand = `${t('gains.commande_du')} ${row.createdAt.slice(0, 10)}`;
+  return (
+    <Pressable onPress={onOuvrir} accessibilityRole="button" accessibilityLabel={`${t('finances.detail')} · ${row.orderId}`}>
+      {({ pressed }) => (
+        <Panel style={[{ gap: SP.x1 }, pressed ? { backgroundColor: R.brandSoft } : null]}>
+          <Text style={TITRE} numberOfLines={1}>{row.orderId}</Text>
+          <Meta>{row.zoneTo !== '' ? `${quand} · ${row.zoneTo}` : quand}</Meta>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x2 }}>
+            <Chip tone="success" label={t('finances.paiement_confirme')} />
+            {row.livree && <Chip tone="success" label={t('gains.livree')} />}
+          </View>
+          <Ligne label={t('gains.total')} valeur={formatF(row.split.buyerTotal)} fort />
+        </Panel>
+      )}
+    </Pressable>
+  );
+}
+
+/**
+ * F-63 — ONE SALE ON ITS OWN PAGE, part by part: what the buyer paid, the
+ * products' sub-total, each party's share, the fees that were frozen with it,
+ * the delivery; then where it stands (« État de règlement »: delivered by Séra or not).
+ * No sums happen here: every figure is a stored byte, and canon already proved
+ * they meet to the franc.
+ */
+function PageVente({ row, coursier, onRetour, onVoirCommande }: {
+  row: GainRow;
+  coursier: string | null;
+  onRetour: () => void;
+  onVoirCommande: ((orderId: string) => void) | undefined;
+}) {
   const s = row.split;
   return (
-    <Card variant="Llg">
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Text style={[PETIT, TNUM]} numberOfLines={1}>
-          {`${t('gains.commande_du')} ${row.createdAt.slice(0, 10)}`}
-        </Text>
-        <Text style={[PETIT, TNUM]} numberOfLines={1}>{row.orderId}</Text>
-      </View>
-      {row.zoneTo !== '' ? (
-        <Text style={[PETIT, { marginTop: 2 }]} numberOfLines={1}>{row.zoneTo}</Text>
-      ) : null}
+    <PageRetour titre={t('finances.detail')} sous={`${row.orderId} · ${t('gains.commande_du')} ${row.createdAt.slice(0, 10)}`} onRetour={onRetour}>
+      <Notice tone="success" check>{t('finances.paiement_prestataire')}</Notice>
+      <Panel>
+        <Ligne label={t('gains.total')} valeur={formatF(s.buyerTotal)} fort />
+        <Ligne label={t('finances.sous_total')} valeur={formatF(s.productSubtotal)} />
+        <Ligne label={t('gains.part_fournisseur')} valeur={formatF(s.sellerNet)} />
+        <Ligne label={t('gains.part_revendeuse')} valeur={formatF(s.resellerNet)} />
+        {/* FRAIS-ZERO (founder 2026-08-25): a « 0 F » fee line would name a
+            charge that does not exist — so none shows at today's rate. STOCK-VRAI-1
+            (AUDIT-B+2 F-54): an order quoted BEFORE that day still carries its
+            fees, and without their lines its parts fell short of « La cliente a
+            payé ». A fee line shows exactly when its frozen amount is not zero. */}
+        {s.sellerPlatformFee !== 0 && <Ligne label={t('gains.frais_fournisseur')} valeur={formatF(s.sellerPlatformFee)} />}
+        {s.resellerPlatformFee !== 0 && <Ligne label={t('gains.frais_revendeuse')} valeur={formatF(s.resellerPlatformFee)} />}
+        <Ligne label={t('gains.livraison')} valeur={formatF(s.deliveryFee)} />
+      </Panel>
+      <Meta>{t('gains.reconcilie')}</Meta>
 
-      {row.livree ? (
-        // SE-LIVE-5c — the ecosystem's badge words, only when Séra's validated
-        // signal folded the settlement records: never a default, never a guess.
-        <View style={{ marginTop: 8, alignSelf: 'flex-start', backgroundColor: P.successBg, borderRadius: GEO.r.pill, paddingVertical: 4, paddingHorizontal: 10 }}>
-          <Text style={role({ f: 'IS', w: 700, s: 11.5 }, P.successFg)}>{t('gains.livree')}</Text>
-        </View>
-      ) : null}
-
-      <Text style={[LIGNE_NOM, { marginTop: 10 }]}>{t('gains.total')}</Text>
-      <Text style={[GROS_MONTANT, TNUM]}>{formatF(s.buyerTotal)}</Text>
-
-      {/* FRAIS-ZERO (founder 2026-08-25): a « 0 F » fee line would name a
-          charge that does not exist — so none shows at today's rate. STOCK-VRAI-1
-          (AUDIT-B+2 F-54): an order quoted BEFORE that day still carries its
-          fees, and without their lines its parts fell short of « La cliente a
-          payé ». A fee line shows exactly when its frozen amount is not zero. */}
-      <View style={{ marginTop: 10, gap: 6 }}>
-        <LigneGain nom={t('gains.part_fournisseur')} montant={s.sellerNet} />
-        <LigneGain nom={t('gains.part_revendeuse')} montant={s.resellerNet} />
-        {s.sellerPlatformFee !== 0 && <LigneGain nom={t('gains.frais_fournisseur')} montant={s.sellerPlatformFee} />}
-        {s.resellerPlatformFee !== 0 && <LigneGain nom={t('gains.frais_revendeuse')} montant={s.resellerPlatformFee} />}
-        <LigneGain nom={t('gains.livraison')} montant={s.deliveryFee} />
-      </View>
-
-      <View style={{ marginTop: 10, borderTopWidth: 1, borderTopColor: P.divider, paddingTop: 8 }}>
+      <Panel style={{ gap: SP.x2 }}>
+        {/* SE-LIVE-5c — the ecosystem's badge words, only when Séra's validated
+            signal folded the settlement records: never a default, never a guess. */}
+        {row.livree ? <Chip tone="success" label={t('gains.livree')} /> : <Text style={CORPS}>{t('finances.pas_livree')}</Text>}
         {coursier !== null ? (
-          <Text style={LIGNE_NOM} numberOfLines={1}>{`${t('gains.coursier')} ${coursier}`}</Text>
-        ) : row.livree ? (
+          // Séra's live board names who CARRIES it: « Livrée par » only once delivered.
+          <Text style={CORPS} numberOfLines={1}>{`${t(row.livree ? 'gains.coursier' : 'finances.coursier')} ${coursier}`}</Text>
+        ) : row.livree ? null : (
           // Delivered: the live board no longer carries this course, and
           // « pas encore connu » would read as doubt about a finished thing.
-          null
-        ) : (
-          <Text style={PETIT}>{t('gains.coursier_inconnu')}</Text>
+          <Meta>{t('gains.coursier_inconnu')}</Meta>
         )}
-      </View>
-    </Card>
+      </Panel>
+
+      {onVoirCommande !== undefined && (
+        <View style={{ alignSelf: 'flex-start' }}>
+          <Btn label={t('finances.voir_commande')} onPress={() => onVoirCommande(row.orderId)} />
+        </View>
+      )}
+    </PageRetour>
   );
 }
 
-function LigneGain({ nom, montant }: { nom: string; montant: number }) {
+/**
+ * F-64 — THE REFUNDS SHOP+ IS CARRYING: which order, where its refund stands
+ * and, when it cannot finish by itself, why. Read only: the provider confirms
+ * a refund, nobody marks one by hand; the order's own page holds the acts.
+ */
+function Remboursements({ shop, onVoirCommande, onReessayer }: {
+  shop: LectureShop;
+  onVoirCommande: ((orderId: string) => void) | undefined;
+  onReessayer: () => void;
+}) {
+  if (shop.kind === 'lecture') return <Meta>{t('commandes.chargement')}</Meta>;
+  if (shop.kind === 'echec') {
+    return (
+      <>
+        <Notice tone="warning">{t('commandes.echec')}</Notice>
+        <View style={{ alignSelf: 'flex-start' }}>
+          <Btn kind="secondary" icon="retry" label={t('commandes.reessayer')} onPress={onReessayer} />
+        </View>
+      </>
+    );
+  }
+  const rows = remboursementsDe(shop.rows);
   return (
-    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-      <Text style={LIGNE_NOM} numberOfLines={1}>{nom}</Text>
-      <Text style={[LIGNE_MONTANT, TNUM]}>{formatF(montant)}</Text>
-    </View>
+    <>
+      {shop.incomplet && <Notice tone="warning">{t('suivi.incomplet')}</Notice>}
+      <Meta>{t('finances.remb_sens')}</Meta>
+      {rows.length === 0 && !shop.incomplet ? (
+        <Notice tone="info">{t('finances.remb_vide')}</Notice>
+      ) : (
+        rows.map((r) => <RangeeRemboursement key={r.orderId} row={r} onVoirCommande={onVoirCommande} />)
+      )}
+    </>
+  );
+}
+
+function RangeeRemboursement({ row, onVoirCommande }: { row: LivraisonRow; onVoirCommande: ((orderId: string) => void) | undefined }) {
+  const pill = pilluleRemboursement(row.remboursement);
+  const raison = raisonBlocage(row.remboursement);
+  const quand = `${t('gains.commande_du')} ${row.createdAt.slice(0, 10)}`;
+  const contenu = (pressed: boolean) => (
+    <Panel style={[{ gap: SP.x1 }, pressed ? { backgroundColor: R.brandSoft } : null]}>
+      <Text style={TITRE} numberOfLines={1}>{row.orderId}</Text>
+      <Meta>{row.zoneTo !== '' ? `${quand} · ${row.zoneTo}` : quand}</Meta>
+      {pill !== null && <Chip tone={TON[pill.ton]} label={t(pill.label)} />}
+      {raison !== null && <Text style={CORPS}>{t(raison)}</Text>}
+    </Panel>
+  );
+  if (onVoirCommande === undefined) return contenu(false);
+  return (
+    <Pressable onPress={() => onVoirCommande(row.orderId)} accessibilityRole="button" accessibilityLabel={`${t('finances.voir_commande')} · ${row.orderId}`}>
+      {({ pressed }) => contenu(pressed)}
+    </Pressable>
   );
 }

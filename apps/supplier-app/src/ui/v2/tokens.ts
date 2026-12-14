@@ -95,5 +95,5 @@ export const Z = { sheet: 60, toast: 80, celebration: 90 } as const;
 /** §1.7 — pressed scales (.15s; Accueil CTA also swaps to btnPrimaryPressed). */
 export const PRESSED = {
   ctaFull: 0.98, rowTodoOrder: 0.98, tileHalfBtn: 0.97,
-  chipCategory: 0.95, back: 0.92,
+  back: 0.92,
 } as const;

@@ -187,7 +187,8 @@ export type ZoneConsole = 'revendeuses' | 'fournisseurs' | 'fonds' | 'coursiers'
 const TITRE_ZONE: Readonly<Record<ZoneConsole, string>> = {
   revendeuses: 'console.zone_revendeuses',
   fournisseurs: 'console.zone_fournisseurs',
-  fonds: 'console.zone_fonds',
+  // Pack F-65: the room is named for what it holds.
+  fonds: 'fonds.carte_titre',
   coursiers: 'console.zone_livraisons',
   incidents: 'console.nav_incidents',
   parametres: 'console.nav_parametres',
@@ -604,7 +605,8 @@ function SBoard({ zone, service, opsKey, onBadKeyReset }: {
     <PageBureau
       titre={t(TITRE_ZONE[zone])}
       // Paramètres has no list to refresh; its tab « État des services » has its own act.
-      outil={zone !== 'parametres' && (view.kind === 'board' || view.kind === 'empty')
+      // The fund reads its own book, with its own « Actualiser la liste ».
+      outil={zone !== 'parametres' && zone !== 'fonds' && (view.kind === 'board' || view.kind === 'empty')
         ? <Btn kind="quiet" icon="retry" label={t('operations.actualiser')} onPress={() => { void load(); }} />
         : undefined}
     >

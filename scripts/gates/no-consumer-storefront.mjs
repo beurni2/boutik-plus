@@ -177,5 +177,16 @@ if (isMainModule) runScanGate({
     { file: 'apps/supplier-app/test/rendu-revendeuses-r2.e2e.test.tsx', pattern: 'checkout-route', ruling: 'the Shop+ Worker’s own Durable Object binding name, wired as its config declares, in the Revendeuses desk walk (BOUTIK-R2 phase 4b)' },
     { file: 'apps/supplier-app/test/rendu-parametres-r2.e2e.test.tsx', pattern: 'storefront', ruling: 'the Shop+ Worker’s own Durable Object binding name, wired as its config declares, in the Paramètres desk walk (BOUTIK-R2 phase 4c)' },
     { file: 'apps/supplier-app/test/rendu-parametres-r2.e2e.test.tsx', pattern: 'checkout-route', ruling: 'the Shop+ Worker’s own Durable Object binding name, wired as its config declares, in the Paramètres desk walk (BOUTIK-R2 phase 4c)' },
+    /**
+     * BOUTIK-R2 phase 5a (pack F-62…F-64) — Finances reads the SAME two
+     * carved-out founder key-C doors (paid sales, Shop+'s order rows for the
+     * refunds). The walk drives the screen over those two wires; the e2e seeds
+     * Shop+'s OWN Worker the way Shop+'s suite does (a buyer order paid in its
+     * sandbox) so the screen can be held to that ledger. No buyer surface and
+     * no order path exist in Boutik+; the order is made inside Shop+'s Worker.
+     */
+    { file: 'apps/supplier-app/test/rendu-finances-r2.test.tsx', pattern: 'checkout-route', ruling: 'the Finances screen’s walk over the gains/dispatch wires (BOUTIK-R2 phase 5a)' },
+    { file: 'apps/supplier-app/test/rendu-finances-r2.e2e.test.tsx', pattern: 'checkout-route', ruling: 'Shop+’s own Worker routes and binding names, seeded as Shop+’s suite seeds them, in the Finances walk (BOUTIK-R2 phase 5a)' },
+    { file: 'apps/supplier-app/test/rendu-finances-r2.e2e.test.tsx', pattern: 'storefront', ruling: 'Shop+’s own Worker routes and binding names, seeded as Shop+’s suite seeds them, in the Finances walk (BOUTIK-R2 phase 5a)' },
   ],
 });

@@ -291,7 +291,7 @@ async function partout(screen: Screen, sos: boolean): Promise<void> {
     ["Vue d'ensemble", () => screen.canPress('Vendre un nouveau produit')],
     ['Catalogue', () => screen.canPress('Lister un produit — gratuit')],
     ['Commandes', () => screen.shows('La liste n’est pas arrivée.')],
-    ['Finances', () => screen.shows('Vos gains')],
+    ['Finances', () => screen.canPress('Ventes payées') && screen.texts().filter((x) => x === 'Finances').length >= 2], // the choice AND the page's own title
     // Coming back mounts the section again: its own read brings the alert back.
     ['Incidents', () => screen.shows(PERDU) && screen.shows(TITRE)],
   ];

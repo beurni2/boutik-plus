@@ -119,14 +119,7 @@ export const C11 = {
   chevron: { size: 17, stroke: P.ink, strokeWidth: 2.1, d: 'M14.5 6l-6 6 6 6' },
 } as const;
 
-// ── C13 ChipCategory · C14 ChipVerified ──────────────────────────────────
-export const C13 = {
-  chip: { height: 42, paddingHorizontal: 16, borderRadius: GEO.r.pill, borderWidth: 1.5, alignItems: 'center' as const, justifyContent: 'center' as const },
-  active: { borderColor: P.green, backgroundColor: P.greenSoft },
-  inactive: { borderColor: P.borderCtl, backgroundColor: P.surface },
-  txt: { ...role({ f: 'IS', w: 600, s: 14 }, P.ink) },
-  txtActive: { color: P.greenDeep },
-} as const;
+// ── C14 ChipVerified ─────────────────────────────────────────────────────
 export const C14 = {
   chip: {
     height: 38, paddingHorizontal: 14, borderRadius: GEO.r.pill, borderWidth: 1, borderColor: P.borderCtl,

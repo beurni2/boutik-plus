@@ -1,5 +1,5 @@
 import type { BoardSera } from '../commandes/sera-service';
-import type { GainRow } from '../operations/dispatch-service';
+import type { GainRow, LivraisonRow } from '../operations/dispatch-service';
 
 /**
  * RB-3 — the Gains tab's pure decisions (founder direction 2026-08-08:
@@ -33,3 +33,22 @@ export function nomCoursierPour(orderId: string, board: BoardSera | null): strin
   const rider = board.riders.find((r) => r.riderId === affectation.riderId);
   return rider !== undefined ? rider.displayName : affectation.riderId;
 }
+
+/**
+ * BOUTIK-R2 phase 5a (pack F-64) — the refunds Shop+ is carrying, from the
+ * one key-C read the Commandes tab already makes. A refund that cannot finish
+ * by itself first, then those under way, then those done; newest first in
+ * each. « Rien à rembourser » is not a refund and is left out.
+ */
+export function remboursementsDe(rows: readonly LivraisonRow[]): LivraisonRow[] {
+  const rang = (r: LivraisonRow): number => (r.remboursement?.etat === 'bloque' ? 0 : r.remboursement?.etat === 'en_cours' ? 1 : 2);
+  return rows
+    .filter((r) => r.remboursement !== undefined && r.remboursement.etat !== 'rien')
+    .sort((a, b) => rang(a) - rang(b) || Date.parse(b.createdAt) - Date.parse(a.createdAt) || (a.orderId < b.orderId ? -1 : 1));
+}
+
+/** What the key-C read of Shop+'s orders gave this screen. */
+export type LectureShop =
+  | { readonly kind: 'lecture' }
+  | { readonly kind: 'echec' }
+  | { readonly kind: 'lu'; readonly rows: readonly LivraisonRow[]; readonly incomplet: boolean };

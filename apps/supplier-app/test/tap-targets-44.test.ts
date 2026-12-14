@@ -19,6 +19,8 @@ import { LAYOUT } from '../src/ui/r2/tokens';
  * with the demo screens that held them — the chip opened « Notre engagement »
  * and the link opened the sign-up walkthrough, and he chose to unlink both.
  * Their pins went with them; the category chip's box and the control stay.
+ * BOUTIK-R2 phase 5a: the category chip itself left the console with the old
+ * fund room, its last user, so its box check retired with it.
  *
  * ── WHY THESE ARE FIXED WITH LAYOUT AND NOT `hitSlop` ──────────────────────
  * The house idiom in this repo is `hitSlop={8}` (kit.tsx, studio-real.tsx,
@@ -52,27 +54,12 @@ const lire = (rel: string): string => readFileSync(join(import.meta.dirname, '..
  * instead of duplicated. A second copy of a bounding helper is a second set of bounds to
  * get wrong — which is precisely what happened.
  */
-const CHIP_FIN = 'export function Input';
 
 describe('§5 doctrine — every tap target reaches 44 px on the SHIPPED web root', () => {
   it('the C14 pill keeps its 38 px design token — the fix must not resize the visual chip', () => {
     const styles = lire('src/ui/v2/styles.ts');
     const c14 = bloc(styles, 'export const C14', 'export const C16');
     expect(c14, 'the painted pill height changed — that is a design change, not an a11y fix').toContain('height: 38');
-  });
-
-  it('the CATEGORY chip carries one too — it is the whole navigation of the fournisseur surface', () => {
-    // ⚠ THE GATE MISSED THIS ONCE (verifier, 2026-08-10): it covered
-    // ChipVerified and not ChipCategory, so a 42 px painted pill became the
-    // only way a supplier moves between his four screens while CI stayed
-    // green. The same F18 box, and now the same guard.
-    const src = lire('src/v2/components.tsx');
-    const region = bloc(src, 'export const ChipCategory', CHIP_FIN, 200);
-    expect(region, 'ChipCategory no longer uses the 44 px hit style').toContain('chipCatHit');
-    expect(region, 'the painted pill must stay the design token, inside the box').toContain('s.chipCat,');
-    const hit = bloc(src, 'chipCatHit:', '},');
-    expect(hit, 'the touch box fell below the 44 px doctrine minimum').toContain('minHeight: 44');
-    expect(hit, 'a 44 px box with top-aligned text still reads as a thin strip').toContain("justifyContent: 'center'");
   });
 
   /**
@@ -83,14 +70,14 @@ describe('§5 doctrine — every tap target reaches 44 px on the SHIPPED web roo
    */
   it('BackBtn: a 44 px touch box around the painted 40 px circle, laid out as 40', () => {
     const src = lire('src/v2/components.tsx');
-    const back = bloc(src, 'export const BackBtn', '// ── chips');
+    const back = bloc(src, 'export const BackBtn', '// ── input');
     expect(back, 'BackBtn no longer presses through the 44 px box').toContain('s.backHit');
     expect(back, 'the painted circle must stay the C11 token, inside the box').toContain('<View style={s.backBtn}>');
     const hit = bloc(src, 'backHit:', '},', 20);
     expect(hit).toContain('minWidth: 44');
     expect(hit).toContain('minHeight: 44');
     expect(hit, 'without the −2 margin the header grows by 4 px').toContain('margin: -2');
-    expect(bloc(lire('src/ui/v2/styles.ts'), 'export const C11', 'export const C13'), 'the painted circle moved off 40').toContain('width: 40, height: 40');
+    expect(bloc(lire('src/ui/v2/styles.ts'), 'export const C11', 'export const C14'), 'the painted circle moved off 40').toContain('width: 40, height: 40');
   });
 
   it('the photo role chip and the Studio\'s « Retirer » are 44 px boxes', () => {

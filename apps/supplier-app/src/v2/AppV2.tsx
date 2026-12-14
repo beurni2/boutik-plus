@@ -31,7 +31,7 @@ import { ToastStack } from './components';
 import { CadreConsole, SegmentFinances, cheminDe, destinationDe, type Destination } from './cadre';
 import { S01 } from './screens1';
 import { SCommandesReel } from '../commandes/screen';
-import { SGainsReel } from '../gains/screen';
+import { SGainsReel, type VueFinances } from '../gains/screen';
 import { SAccueilReel } from '../accueil/screen';
 import { SListerReal, type ListingSession } from './lister-real';
 import { SProduitsReal, type ProduitsCache } from './produits-real';
@@ -137,11 +137,18 @@ export function AppV2({ startTab, startView }: { startTab?: Tab; startView?: Mac
   // (`destinationDe`), and opening one sets both (`cheminDe`).
   const [zoneOps, setZoneOps] = useState<ZoneConsole>('fournisseurs');
   const ou = destinationDe(st.tab, zoneOps);
+  // BOUTIK-R2 phase 5a — the sales or the refunds, when Finances is on its
+  // own tab; and the order a Finances page asked Commandes to open.
+  const [vueFinances, setVueFinances] = useState<VueFinances>('ventes');
+  const [commandeDemandee, setCommandeDemandee] = useState<string | null>(null);
   const aller = (dest: Destination): void => {
+    setCommandeDemandee(null);
+    // Finances from the menu opens on its first view, the paid sales.
+    if (dest === 'finances') setVueFinances('ventes');
     // From a room of the desk, Finances opens « Fonds », itself a room of the
     // desk: the desk stays mounted, so a code he created and has not handed
     // over yet, or a key half typed, is still there when he comes back.
-    // Everywhere else it opens « Gains »; the choice at the top switches.
+    // Everywhere else it opens « Ventes payées »; the choice at the top switches.
     if (dest === 'finances' && operateurDoor && st.tab === 'operations') {
       setZoneOps('fonds');
       return;
@@ -154,6 +161,7 @@ export function AppV2({ startTab, startView }: { startTab?: Tab; startView?: Mac
   // operator key is typed — never in whichever room was open last. (The
   // photo key is typed in Paramètres since phase 4c.)
   const dPages = (a: A): void => {
+    if (a.t === 'TAB') setCommandeDemandee(null);
     if (a.t === 'TAB' && a.tab === 'operations') setZoneOps('fournisseurs');
     d(a);
   };
@@ -181,11 +189,19 @@ export function AppV2({ startTab, startView }: { startTab?: Tab; startView?: Mac
         // unmounts it.
         haut={st.loading ? null : <SBandeauSos operateur={operateurDoor} />}
       >
-        {!st.loading && v === null && ou === 'finances' && operateurDoor && (
+        {!st.loading && v === null && ou === 'finances' && (
           <SegmentFinances
-            fonds={st.tab === 'operations'}
-            onGains={() => d({ t: 'TAB', tab: 'argent' })}
-            onFonds={() => { setZoneOps('fonds'); d({ t: 'TAB', tab: 'operations' }); }}
+            ouvert={st.tab === 'operations' ? 'fonds' : vueFinances}
+            fonds={operateurDoor}
+            onChoisir={(c) => {
+              if (c === 'fonds') {
+                setZoneOps('fonds');
+                d({ t: 'TAB', tab: 'operations' });
+                return;
+              }
+              setVueFinances(c);
+              d({ t: 'TAB', tab: 'argent' });
+            }}
           />
         )}
         {st.loading ? (
@@ -204,7 +220,7 @@ export function AppV2({ startTab, startView }: { startTab?: Tab; startView?: Mac
             // RB-1 (founder direction 2026-08-08) — the REAL paid-order book,
             // not the demo store: the console's board and Livraisons flows
             // live here now, and the console zones are retired.
-            <SCommandesReel />
+            <SCommandesReel ouvrir={commandeDemandee} />
           ) : st.tab === 'operations' ? (
             <SOperations
               zone={zoneOps}
@@ -218,7 +234,13 @@ export function AppV2({ startTab, startView }: { startTab?: Tab; startView?: Mac
           ) : (
             // RB-3 (founder direction 2026-08-08) — the REAL gains: each paid
             // order's frozen money split behind key C, never the demo ledger.
-            <SGainsReel />
+            <SGainsReel
+              vue={vueFinances}
+              onVoirCommande={(orderId) => {
+                setCommandeDemandee(orderId);
+                d({ t: 'TAB', tab: 'commandes' });
+              }}
+            />
           )
         ) : v.s === 'add' ? (
           // COMBINED SLICE (founder reversal): « Lister un produit » opens HIS

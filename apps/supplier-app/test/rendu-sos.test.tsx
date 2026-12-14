@@ -67,8 +67,8 @@ async function partout(screen: Screen, attendu: string): Promise<void> {
     ['Catalogue', () => screen.canPress("Entrer votre clé d'opérateur")],
     ['Commandes', () => screen.shows('Votre clé d’opérateur')],
     // Finances before Incidents: from a room of the desk, Finances opens
-    // « Fonds » (the desk stays mounted); from Commandes it opens « Gains ».
-    ['Finances', () => screen.shows('Vos gains')],
+    // « Fonds » (the desk stays mounted); from Commandes it opens « Ventes payées ».
+    ['Finances', () => screen.canPress('Ventes payées') && screen.texts().filter((x) => x === 'Finances').length >= 2], // the choice AND the page's own title
     ['Incidents', () => screen.canPress('Ouvrir avec cette clé')],
   ];
   for (const [onglet, ici] of lieux) {

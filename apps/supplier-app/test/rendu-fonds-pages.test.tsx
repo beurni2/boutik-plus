@@ -120,6 +120,19 @@ function carte(screen: Screen, orderId: string, ids: readonly string[]): string[
 
 const fois = (screen: Screen, texte: string): number => screen.texts().filter((t) => t === texte).length;
 
+/** BOUTIK-R2 phase 5a (pack F-69) — what one claim's OWN page says: opened
+ *  from its row, read once `attendu` is there, then « Retour » to the list. */
+async function saPage(screen: Screen, orderId: string, attendu: string): Promise<string[]> {
+  await screen.press(orderId);
+  await attendre(screen, () => screen.shows(attendu), `« ${attendu} » on the page of ${orderId}`);
+  const textes = screen.texts();
+  expect(textes, 'the claim\'s page names its order').toContain(orderId);
+  expect(screen.canPress('Ouvrir une réclamation'), 'a page of its own, not the list').toBe(false);
+  await screen.press('Retour');
+  await attendre(screen, () => screen.canPress('Ouvrir une réclamation'), 'back on the list');
+  return textes;
+}
+
 /** Holds back every request whose address `aRetenir` names until `lacher()`;
  *  each is then answered by the book as it is AT THAT MOMENT, as a slow
  *  network does. Only `fetch` is wrapped. `demandes` is every address the
@@ -174,35 +187,33 @@ describe('a seller-fault claim says what is true, and shows the buyer’s refund
     ligne('ord-cliente', { etat: 'fait' }),
   ];
 
-  it('the old line is gone; each seller card says it refunds no one, then that order’s own refund in the Commandes words', async () => {
+  it('the old line is gone; each seller claim\'s page says it refunds no one, then that order\'s own refund in the Commandes words', async () => {
     const stored = storage({ [FONDS_SLOT]: CLE_FONDS, [CLE_C_SLOT]: 'cle-c' });
     const livre = livreFondsSubstitut({ cle: CLE_FONDS, claims: LIVRE, mode: 'pages' });
     const fil = wire([livre.route, shop(SHOP)]);
     const screen = await mountEcran(<SZoneFonds />);
-    await attendre(screen, () => screen.shows('Cliente remboursée'), 'the refund beside the claim');
+    await attendre(screen, () => fil.calls.some((c) => c.path === '/checkout/dispatch'), 'the refunds read');
+    await attendre(screen, () => screen.shows('ord-rembourse'), 'the claims');
 
     expect(screen.shows(ANCIENNE_LIGNE), 'the old line still reads as a refund under way').toBe(false);
-    expect(fois(screen, NE_REMBOURSE_PAS), 'one line per seller-fault claim').toBe(4);
 
-    const rembourse = carte(screen, 'ord-rembourse', IDS);
+    const rembourse = await saPage(screen, 'ord-rembourse', 'Cliente remboursée');
     expect(rembourse).toContain(NE_REMBOURSE_PAS);
     expect(rembourse).toContain(SELON_SHOP);
-    expect(rembourse, 'its own refund, done').toContain('Cliente remboursée');
 
-    const bloque = carte(screen, 'ord-bloque', IDS);
-    expect(bloque).toContain('Remboursement bloqué');
+    const bloque = await saPage(screen, 'ord-bloque', 'Remboursement bloqué');
+    expect(bloque).toContain(NE_REMBOURSE_PAS);
     expect(bloque).toContain('Le service de paiement a refusé de rembourser la cliente. Appelez le service de paiement avec ce numéro de commande.');
     expect(bloque, 'a blocked refund is never called done').not.toContain('Cliente remboursée');
 
-    const sans = carte(screen, 'ord-sans-remb', IDS);
-    expect(sans, 'Shop+ holds no refund for it, said as that').toContain(AUCUN);
+    const sans = await saPage(screen, 'ord-sans-remb', AUCUN);
+    expect(sans).toContain(NE_REMBOURSE_PAS);
     expect(sans.join(' '), 'no refund word on a guess').not.toMatch(/Cliente remboursée|Rien à rembourser|Remboursement en cours/);
 
-    const absente = carte(screen, 'ord-absente', IDS);
-    expect(absente, 'an order Shop+ did not send is said as one').toContain(INTROUVABLE);
-    expect(absente.join(' '), 'never another order’s refund').not.toMatch(/Cliente remboursée|Rien à rembourser|Remboursement/);
+    const absente = await saPage(screen, 'ord-absente', INTROUVABLE);
+    expect(absente.join(' '), 'never another order’s refund').not.toMatch(/Cliente remboursée|Rien à rembourser|Remboursement (bloqué|en cours)/);
 
-    const cliente = carte(screen, 'ord-cliente', IDS);
+    const cliente = await saPage(screen, 'ord-cliente', 'Faute cliente');
     expect(cliente, 'a buyer-fault claim carries no seller line').not.toContain(NE_REMBOURSE_PAS);
     expect(cliente).not.toContain(SELON_SHOP);
 
@@ -216,19 +227,21 @@ describe('a seller-fault claim says what is true, and shows the buyer’s refund
     // « Actualiser » reads the book and the refunds again; the tree survives.
     await screen.press('Actualiser la liste');
     await attendre(screen, () => fil.calls.filter((c) => c.path === '/checkout/dispatch').length === 2, 'the refunds read again');
-    await attendre(screen, () => screen.shows('Cliente remboursée'), 'the refund back on screen');
-    expect(screen.canPress('Nouvelle réclamation'), 'the desk is still usable').toBe(true);
+    await saPage(screen, 'ord-rembourse', 'Cliente remboursée');
+    expect(screen.canPress('Ouvrir une réclamation'), 'the desk is still usable').toBe(true);
     screen.unmount();
   }, 30_000);
 
-  it('with no key C on this device, each seller card says where to type it, and nothing is asked of Shop+', async () => {
+  it('with no key C on this device, each seller claim\'s page says where to type it, and nothing is asked of Shop+', async () => {
     storage({ [FONDS_SLOT]: CLE_FONDS });
     const livre = livreFondsSubstitut({ cle: CLE_FONDS, claims: LIVRE, mode: 'pages' });
     const fil = wire([livre.route, shop(SHOP)]);
     const screen = await mountEcran(<SZoneFonds />);
-    await attendre(screen, () => screen.shows(NE_REMBOURSE_PAS), 'the seller cards');
-    expect(fois(screen, SANS_CLE), 'the honest sentence on each seller card').toBe(4);
-    expect(screen.shows('Cliente remboursée') || screen.shows(AUCUN), 'no refund said without reading it').toBe(false);
+    await attendre(screen, () => screen.shows('ord-rembourse'), 'the claims');
+    for (const x of ['ord-rembourse', 'ord-bloque', 'ord-sans-remb', 'ord-absente']) {
+      const page = await saPage(screen, x, SANS_CLE);
+      expect(page.join(' '), 'no refund said without reading it').not.toMatch(/Cliente remboursée|Shop\+ n'a aucun/);
+    }
     expect(fil.calls.some((c) => c.path === '/checkout/dispatch')).toBe(false);
     screen.unmount();
   }, 30_000);
@@ -238,11 +251,14 @@ describe('a seller-fault claim says what is true, and shows the buyer’s refund
     const livre = livreFondsSubstitut({ cle: CLE_FONDS, claims: LIVRE, mode: 'pages' });
     const fil = wire([livre.route, shop(SHOP)]);
     const screen = await mountEcran(<SZoneFonds />);
-    await attendre(screen, () => screen.shows(ILLISIBLE), 'the « not read » sentence');
-    expect(fois(screen, ILLISIBLE)).toBe(4);
+    await attendre(screen, () => fil.calls.some((c) => c.path === '/checkout/dispatch'), 'the refunds read');
+    await attendre(screen, () => screen.shows('ord-rembourse'), 'the claims');
+    for (const x of ['ord-rembourse', 'ord-bloque', 'ord-sans-remb', 'ord-absente']) {
+      const page = await saPage(screen, x, ILLISIBLE);
+      expect(page).not.toContain('Cliente remboursée');
+    }
     expect(fil.calls.filter((c) => c.path === '/checkout/dispatch').length).toBe(1);
     expect(stored.get(CLE_C_SLOT), 'the desk rewrote or cleared key C').toBe('cle-c-perimee');
-    expect(screen.shows('Cliente remboursée')).toBe(false);
     screen.unmount();
   }, 30_000);
 
@@ -251,14 +267,17 @@ describe('a seller-fault claim says what is true, and shows the buyer’s refund
     let panne = true;
     const livre = livreFondsSubstitut({ cle: CLE_FONDS, claims: LIVRE, mode: 'pages' });
     const enPanne: Route = (path) => (panne && path === '/checkout/dispatch' ? { status: 503, json: {} } : null);
-    wire([enPanne, livre.route, shop(SHOP)]);
+    const fil = wire([enPanne, livre.route, shop(SHOP)]);
     const screen = await mountEcran(<SZoneFonds />);
-    await attendre(screen, () => screen.shows(ILLISIBLE), 'the « not read » sentence');
-    expect(screen.shows('Cliente remboursée')).toBe(false);
+    await attendre(screen, () => fil.calls.some((c) => c.path === '/checkout/dispatch'), 'the refunds read');
+    await attendre(screen, () => screen.shows('ord-rembourse'), 'the claims');
+    const avant = await saPage(screen, 'ord-rembourse', ILLISIBLE);
+    expect(avant).not.toContain('Cliente remboursée');
     panne = false;
     await screen.press('Actualiser la liste');
-    await attendre(screen, () => screen.shows('Cliente remboursée'), 'the refund after the retry');
-    expect(screen.shows(ILLISIBLE)).toBe(false);
+    await attendre(screen, () => fil.calls.filter((c) => c.path === '/checkout/dispatch').length === 2, 'the refunds read again');
+    const apres = await saPage(screen, 'ord-rembourse', 'Cliente remboursée');
+    expect(apres).not.toContain(ILLISIBLE);
     screen.unmount();
   }, 30_000);
 
@@ -329,9 +348,9 @@ describe('the desk reads only what it shows: the open claims and one closed page
     for (const x of PAGE_IDS) expect(fois(screen, x), `${x} shows once`).toBe(1);
     expect(screen.shows(PLUS_ANCIENNES), 'the end is reached: no button that leads nowhere').toBe(false);
     // The older seller claim gets its refund from the read already made.
-    expect(carte(screen, id(2), PAGE_IDS)).toContain('Remboursement en cours');
+    await saPage(screen, id(2), 'Remboursement en cours');
     expect(fil.calls.filter((c) => c.path === '/checkout/dispatch').length, 'one Shop+ read for the whole view').toBe(1);
-    expect(screen.canPress('Nouvelle réclamation'), 'the tree survived the tap').toBe(true);
+    expect(screen.canPress('Ouvrir une réclamation'), 'the tree survived the tap').toBe(true);
     screen.unmount();
   }, 30_000);
 
@@ -421,7 +440,7 @@ describe('the desk reads only what it shows: the open claims and one closed page
     screen.unmount();
   }, 30_000);
 
-  it('a first view with no seller-fault claim, then an older page that brings one: Shop+ is read once, and the card gets its refund', async () => {
+  it('a first view with no seller-fault claim, then an older page that brings one: Shop+ is read once, and its page gets its refund', async () => {
     storage({ [FONDS_SLOT]: CLE_FONDS, [CLE_C_SLOT]: 'cle-c' });
     const g = (n: number): string => `ord-g${String(n).padStart(2, '0')}`;
     // 23 closed buyer claims, except g02 (on the older page), a seller's.
@@ -436,9 +455,10 @@ describe('the desk reads only what it shows: the open claims and one closed page
     expect(screen.shows(g(2))).toBe(false);
     expect(fil.calls.some((c) => c.path === '/checkout/dispatch'), 'no seller-fault claim shown: nothing asked of Shop+').toBe(false);
     await screen.press(PLUS_ANCIENNES);
-    await attendre(screen, () => screen.shows('Cliente remboursée'), 'the refund of the older seller-fault claim');
-    expect(carte(screen, g(2), idsG)).toContain('Cliente remboursée');
-    expect(screen.shows(LECTURE), 'never « reading » for ever').toBe(false);
+    await attendre(screen, () => fil.calls.some((c) => c.path === '/checkout/dispatch'), 'Shop+ read for the older seller-fault claim');
+    await attendre(screen, () => screen.shows(g(2)), 'the older page');
+    const page = await saPage(screen, g(2), 'Cliente remboursée');
+    expect(page, 'never « reading » for ever').not.toContain(LECTURE);
     expect(fil.calls.filter((c) => c.path === '/checkout/dispatch').length, 'one Shop+ read').toBe(1);
     for (const x of idsG) expect(fois(screen, x), `${x} shows once`).toBe(1);
     screen.unmount();
@@ -508,7 +528,7 @@ describe('the desk reads only what it shows: the open claims and one closed page
     await attendre(screen, () => screen.shows(id(1)), 'the older page');
     for (const x of PAGE_IDS) expect(fois(screen, x), `${x} shows once`).toBe(1);
     expect(screen.shows(PLUS_ANCIENNES)).toBe(false);
-    expect(screen.canPress('Nouvelle réclamation'), 'the tree survived the taps').toBe(true);
+    expect(screen.canPress('Ouvrir une réclamation'), 'the tree survived the taps').toBe(true);
     screen.unmount();
   }, 30_000);
 });

@@ -183,7 +183,9 @@ describe('RB-3 — [source-text checks] the tab’s discipline', () => {
   const app = readFileSync(join(import.meta.dirname, '..', 'src/v2/AppV2.tsx'), 'utf8');
 
   it('the argent tab mounts the REAL gains — the demo ledger is unrouted', () => {
-    expect(app).toContain('<SGainsReel />');
+    // BOUTIK-R2 phase 5a: the shell tells it which view is open, and where an order opens.
+    expect(app).toContain('<SGainsReel');
+    expect(app).toContain('vue={vueFinances}');
     expect(app).not.toContain('S32Argent');
   });
 
@@ -198,10 +200,10 @@ describe('RB-3 — [source-text checks] the tab’s discipline', () => {
   });
 
   it('SE-LIVE-5c — « Livrée par Séra » renders ONLY from the served livree fact', () => {
-    expect(screen).toContain("{t('gains.livree')}");
-    expect(screen).toContain('row.livree ?');
-    // the badge is gated by the row's own field, never unconditioned
-    expect(screen.match(/gains\.livree/g)?.length).toBe(1);
+    // BOUTIK-R2 phase 5a: on the sale's row and on its page — each behind the row's own field.
+    expect(screen.match(/gains\.livree/g)?.length).toBe(2);
+    expect(screen).toContain("{row.livree && <Chip tone=\"success\" label={t('gains.livree')} />}");
+    expect(screen).toContain("{row.livree ? <Chip tone=\"success\" label={t('gains.livree')} /> :");
   });
 
   it('no demo import; the service resolves or the screen says « pas relié »', () => {
@@ -211,19 +213,18 @@ describe('RB-3 — [source-text checks] the tab’s discipline', () => {
   });
 
   it('every franc rendered is a STORED field through the ONE formatter — nothing derived', () => {
-    // the four figures the founder reads, each the quote's own byte: the total
-    // renders through formatF directly, the parts ride LigneGain's montant
-    // prop — whose ONLY render is formatF(montant). FRAIS-ZERO (founder
+    // the figures the founder reads, each the quote's own byte through formatF
+    // (BOUTIK-R2 phase 5a: one line each on the sale's page). FRAIS-ZERO (founder
     // 2026-08-25): a « 0 F » fee line would name a charge that does not exist;
     // STOCK-VRAI-1 (AUDIT-B+2 F-54): an older order's fees DO exist, so each fee
     // line renders exactly when its frozen amount is not zero.
     expect(screen).toContain('formatF(s.buyerTotal)');
-    for (const champ of ['s.sellerNet', 's.resellerNet', 's.deliveryFee']) {
-      expect(screen, `${champ} must be rendered`).toContain(`montant={${champ}}`);
+    for (const champ of ['s.productSubtotal', 's.sellerNet', 's.resellerNet', 's.deliveryFee']) {
+      expect(screen, `${champ} must be rendered`).toContain(`valeur={formatF(${champ})}`);
     }
-    expect(screen).toContain("{s.sellerPlatformFee !== 0 && <LigneGain nom={t('gains.frais_fournisseur')} montant={s.sellerPlatformFee} />}");
-    expect(screen).toContain("{s.resellerPlatformFee !== 0 && <LigneGain nom={t('gains.frais_revendeuse')} montant={s.resellerPlatformFee} />}");
-    expect(screen).toContain('formatF(montant)');
+    expect(screen).toContain("{s.sellerPlatformFee !== 0 && <Ligne label={t('gains.frais_fournisseur')} valeur={formatF(s.sellerPlatformFee)} />}");
+    expect(screen).toContain("{s.resellerPlatformFee !== 0 && <Ligne label={t('gains.frais_revendeuse')} valeur={formatF(s.resellerPlatformFee)} />}");
+    expect(screen).toContain('formatF(row.split.buyerTotal)');
     // no arithmetic on the split anywhere in the screen
     expect(screen).not.toMatch(/split\.\w+\s*[+\-*/]/);
     expect(screen).not.toMatch(/s\.\w+\s*[+\-*/]/);
