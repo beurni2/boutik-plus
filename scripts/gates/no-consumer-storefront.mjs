@@ -164,5 +164,16 @@ if (isMainModule) runScanGate({
     { file: 'services/offer-service/test/envoi-pendant-retrait.e2e.test.ts', pattern: 'storefront', ruling: 'the STOREFRONT service binding the outbox sends to while « Retirer » lands, asked what it received' },
     { file: 'services/offer-service/test/rearme-pendant-envoi.e2e.test.ts', pattern: 'storefront', ruling: 'the STOREFRONT service binding the outbox sends to while « prêt » is pressed again' },
     { file: 'services/offer-service/test/rayon-lecture.test.ts', pattern: 'storefront', ruling: 'names where Shop+ sets its wait on the catalogue read (its storefront service), the bound the batched read stays under' },
+    /**
+     * BOUTIK-R2 phase 4b: the Revendeuses desk is walked on Shop+'s REAL
+     * Worker (his key-C reseller-account doors: give a code, cut, reopen).
+     * The neighbour finder names that Shop+ service and its bundle command;
+     * the walk wires the Worker's own Durable Object binding names as its
+     * config declares them. Founder-only reads and acts on Shop+, no buyer
+     * surface, no order created, no money moves in Boutik+.
+     */
+    { file: 'apps/supplier-app/test/bundle-voisin.ts', pattern: 'storefront', ruling: 'names the Shop+ service (and its bundle command) the Revendeuses desk walk runs on (BOUTIK-R2 phase 4b)' },
+    { file: 'apps/supplier-app/test/rendu-revendeuses-r2.e2e.test.tsx', pattern: 'storefront', ruling: 'the Shop+ Worker’s own Durable Object binding name, wired as its config declares, in the Revendeuses desk walk (BOUTIK-R2 phase 4b)' },
+    { file: 'apps/supplier-app/test/rendu-revendeuses-r2.e2e.test.tsx', pattern: 'checkout-route', ruling: 'the Shop+ Worker’s own Durable Object binding name, wired as its config declares, in the Revendeuses desk walk (BOUTIK-R2 phase 4b)' },
   ],
 });

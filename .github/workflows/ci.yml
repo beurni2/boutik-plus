@@ -102,6 +102,14 @@ jobs:
           set -euo pipefail
           pnpm install --frozen-lockfile --filter @platform/protection-service...
           pnpm --filter @platform/protection-service bundle:worker
+      # The Revendeuses desk walk drives Shop+'s real reseller-account doors (give a code, cut, reopen).
+      - name: Build shop-plus's service bundle
+        working-directory: ${{ github.workspace }}/../shop-plus
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile --filter @shop-plus/storefront-service...
+          pnpm --filter "@shop-plus/storefront-service^..." build
+          pnpm --filter @shop-plus/storefront-service bundle:worker:combined
       - run: pnpm build
       - name: Run every invariant gate (positives + negative fixtures)
         run: bash scripts/run-gates.sh

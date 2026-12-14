@@ -10,6 +10,7 @@ import { SAccueilReel } from '../src/accueil/screen';
 import { SCommandesReel } from '../src/commandes/screen';
 import { SProduitsReal } from '../src/v2/produits-real';
 import { initialState } from '../src/v2/machine';
+import { bureauRevendeuses, ongletVentes } from './revendeuses-nav';
 
 /**
  * CROISSANCE-1 · CATALOGUE-PAGES-1 (AUDIT-B+2 slice 5: F-04 d, F-05, F-89 c)
@@ -487,7 +488,8 @@ describe('F-72 — the revendeuses board joins its pages and never ranks a row n
     process.env['EXPO_PUBLIC_SHOP_CHECKOUT_BASE'] = 'http://shop.test';
     storage({ [OPS_SLOT]: OPS, 'boutik.livraisons.cle': CLE_C });
     const screen = await mountEcran(<SOperations zone="revendeuses" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
-    await screen.press('Suivi des revendeuses');
+    await bureauRevendeuses(screen);
+    await ongletVentes(screen);
     await screen.settle();
     return screen;
   }

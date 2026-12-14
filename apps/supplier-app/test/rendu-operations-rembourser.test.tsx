@@ -5,6 +5,7 @@ import { pageFournisseur } from './fournisseurs-nav';
 import { SOperations } from '../src/operations/screen';
 import { SProduitsReal } from '../src/v2/produits-real';
 import { initialState } from '../src/v2/machine';
+import { bureauRevendeuses } from './revendeuses-nav';
 
 /**
  * ═══ RENDU-RÉEL — THE OPÉRATIONS CONSOLE, FOR REMBOURSABLE-1 ═══
@@ -142,10 +143,10 @@ describe('F-69 — opening the console reads no buyer\'s contact', () => {
     storage({ 'boutik.operateur.cle': OPS, 'boutik.livraisons.cle': 'cle-c' });
     const w = wire([...reseller, ...console_([])]);
     const screen = await mountEcran(<SOperations zone="revendeuses" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
-    await screen.settle();
+    await bureauRevendeuses(screen);
     await screen.settle();
     expect(w.calls.some((c) => c.path === '/checkout/dispatch'), 'the console pulled every buyer\'s contact').toBe(false);
-    expect(screen.canPress('Aider une cliente Shop+'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.canPress('Aider une cliente'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     screen.unmount();
   });
 
@@ -157,8 +158,7 @@ describe('F-69 — opening the console reads no buyer\'s contact', () => {
       ...console_([]),
     ]);
     const screen = await mountEcran(<SOperations zone="revendeuses" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
-    await screen.settle();
-    await screen.settle();
+    await bureauRevendeuses(screen);
     expect(screen.shows('Clé Shop+')).toBe(true);
     expect(screen.shows('Livraisons'), 'the door still says « Livraisons »').toBe(false);
     await screen.type('mauvaise-cle');

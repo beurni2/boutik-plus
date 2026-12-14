@@ -2,6 +2,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route } from './rendu';
 import { SOperations } from '../src/operations/screen';
+import { bureauRevendeuses, ongletClientes } from './revendeuses-nav';
 
 /**
  * ═══ RENDU-RÉEL — « AIDER UNE CLIENTE » (COMPTE-CLIENTE-2), DRIVEN ═══
@@ -58,10 +59,10 @@ afterEach(() => {
 
 async function versAider() {
   const screen = await mountEcran(<SOperations zone="revendeuses" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
-  await screen.settle();
-  await screen.settle();
-  expect(screen.canPress('Aider une cliente Shop+'), 'the fourth door is on the chooser').toBe(true);
-  await screen.press('Aider une cliente Shop+');
+  await bureauRevendeuses(screen);
+  // BOUTIK-R2 phase 4b: the chooser's third door is the desk's third tab.
+  expect(screen.canPress('Aider une cliente'), 'its tab is on the desk').toBe(true);
+  await ongletClientes(screen);
   await screen.settle();
   return screen;
 }
@@ -87,8 +88,9 @@ describe('« Aider une cliente » — her way back, from his console', () => {
     await screen.settle();
     expect(screen.shows(CODE), 'noted, the code leaves the screen').toBe(false);
     expect(screen.canPress('Créer le code'), 'and the form is back for the next').toBe(true);
-    // The way back to the chooser is always there.
-    expect(screen.canPress('Retour')).toBe(true);
+    // The other two tabs are always there.
+    expect(screen.canPress('Comptes')).toBe(true);
+    expect(screen.canPress('Ventes')).toBe(true);
     screen.unmount();
   });
 

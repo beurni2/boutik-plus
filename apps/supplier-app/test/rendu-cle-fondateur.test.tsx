@@ -2,6 +2,7 @@ import React, { useCallback, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route, type Screen } from './rendu';
 import { ajouterFournisseur, pageFournisseur } from './fournisseurs-nav';
+import { bureauRevendeuses } from './revendeuses-nav';
 import { SListerReal, type ListingSession } from '../src/v2/lister-real';
 import type { CaptureSet } from '../src/v2/studio-real';
 import { SProduitsReal } from '../src/v2/produits-real';
@@ -537,7 +538,9 @@ describe('OPÉRATIONS — the photo key door, and every key can be forgotten her
       (path) => (path === '/reseller/suivi' ? { status: 200, json: { ok: true, lignes: [], total: 0 } } : null),
     ]);
     const screen = await mountEcran(<SOperations zone="revendeuses" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
-    // Key C's own section comes first; the operator key's is at the foot.
+    // BOUTIK-R2 phase 4b: the desk comes with the room. Key C's own section
+    // comes first; the operator key's is at the foot.
+    await bureauRevendeuses(screen);
     await screen.press('Oublier la clé sur cet appareil', 0);
     expect(store.has('boutik.livraisons.cle')).toBe(false);
     expect(screen.canPress('Ouvrir avec la clé Shop+'), 'the key-C door is back').toBe(true);

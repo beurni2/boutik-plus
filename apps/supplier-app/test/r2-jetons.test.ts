@@ -32,6 +32,11 @@ import { describe, expect, it } from 'vitest';
  *   · phase 4a (Fournisseurs): the supplier list, the add page and each
  *     supplier's own page with his card. The desk's old page title (C04) lost
  *     its last user with the desk's new header, and its check retired.
+ *   · phase 4b (Revendeuses): the three tabs, the accounts list, each
+ *     reseller's own page, the sales board and « Aider une cliente ». The old
+ *     parts they replace (section heads, state pills, the code card) were
+ *     drawn inside the console screen itself, never in the old kit, so no old
+ *     check retires.
  *
  * Bound: it says which tokens a file draws with. It does not say the page
  * looks right — that is his eyes on a real phone.
@@ -65,6 +70,7 @@ export const PARTIES_R2: readonly string[] = [
   'src/coursiers/exclusions.tsx',
   'src/coursiers/coursier-absent.tsx',
   'src/operations/fournisseurs.tsx',
+  'src/operations/revendeuses.tsx',
 ];
 
 /** The old look's style modules: a moved part imports none of them. */
