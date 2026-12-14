@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act } from 'react-test-renderer';
 import { mountEcran, storage, wiredEnv, type Screen } from './rendu';
-import { ouvrir } from './console-nav';
+import { ouvrir, ouvrirAlerte, retour } from './console-nav';
 import { AppV2 } from '../src/v2/AppV2';
 import { quandOuaga } from '../src/sos/view';
 import { SERA, miniflareDuDepot } from './bundle-voisin';
@@ -179,8 +179,10 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('FILS — a message to Shop
     const screen = await ouvrirOperations();
     await attendre(screen, () => screen.shows(TITRE), 'the alert on screen');
     expect(screen.shows(`Commande ${O}`), 'which order').toBe(true);
-    expect(screen.shows(MESSAGES.livraison), 'what the message says').toBe(true);
     expect(screen.shows(depuis(signale)), 'since when, on the Ouagadougou clock').toBe(true);
+    // BOUTIK-R2 phase 5b (pack F-84): what it says, and « J'ai vu », are on the alert's own page.
+    await ouvrirAlerte(screen, TITRE);
+    expect(screen.shows(MESSAGES.livraison), 'what the message says').toBe(true);
     expect(screen.shows(SUITE), 'that it waits at Séra').toBe(true);
     expect(screen.shows(SUITE_COURSE), 'no step he cannot take').toBe(false);
     expect(screen.shows(ILLISIBLE), 'read, not skipped').toBe(false);
@@ -210,8 +212,14 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('FILS — a message to Shop
 
     const screen = await ouvrirOperations();
     await attendre(screen, () => combien(screen, TITRE) === 4, 'the four alerts on screen');
-    for (const mot of mots) expect(combien(screen, MESSAGES[mot]), MESSAGES[mot]).toBe(1);
-    expect(combien(screen, SUITE)).toBe(4);
+    for (const [i, mot] of mots.entries()) {
+      await ouvrirAlerte(screen, `Commande ord-fils-walk-m${i + 1}`);
+      expect(combien(screen, MESSAGES[mot]), MESSAGES[mot]).toBe(1);
+      expect(combien(screen, SUITE)).toBe(1);
+      for (const vue of vues) expect(screen.texts().some((t) => t.includes(vue.id)), `« ${vue.id} » never on screen`).toBe(false);
+      await retour(screen);
+      await attendre(screen, () => combien(screen, TITRE) === 4, 'back on the list');
+    }
     for (const vue of vues) expect(screen.texts().some((t) => t.includes(vue.id)), `« ${vue.id} » never on screen`).toBe(false);
     expect(screen.texts().some((t) => t.includes('message_not_delivered')), 'no Séra word on screen').toBe(false);
     expect(screen.shows(ILLISIBLE), 'every entry read').toBe(false);

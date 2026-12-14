@@ -509,7 +509,7 @@ describe('OPÉRATIONS — the supplier whose access was cut', () => {
         { supplierId: COUPE, mintedAt: '2026-07-02T08:00:00.000Z', revelable: true, revokedAt: '2026-08-11T15:00:00.000Z' },
       ]),
     );
-    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
     await screen.settle();
 
     // HIS SENTENCE: the supplier is still there to be found.
@@ -542,7 +542,7 @@ describe('OPÉRATIONS — the supplier whose access was cut', () => {
         { supplierId: COUPE, mintedAt: '2026-07-02T08:00:00.000Z', revelable: true, revokedAt: '2026-08-11T15:00:00.000Z' },
       ]),
     );
-    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
     await screen.settle();
     await pageFournisseur(screen, ACTIF);
     expect(screen.canPress("Couper l'accès"), 'the live door still cuts').toBe(true);
@@ -563,7 +563,7 @@ describe('OPÉRATIONS — the supplier whose access was cut', () => {
     const w = wire(
       console_([{ supplierId: COUPE, mintedAt: '2026-07-02T08:00:00.000Z', revelable: true, revokedAt: '2026-08-11T15:00:00.000Z' }]),
     );
-    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
     await screen.settle();
     await pageFournisseur(screen, COUPE);
 
@@ -595,7 +595,7 @@ describe('OPÉRATIONS — the supplier whose access was cut', () => {
       (path, _b, _s, headers) => (path === '/media/revoke' ? (headers['x-write-key'] === 'cle-revoke' ? { status: 200, json: { status: 'revoked', ref: 'media/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' } } : { status: 401, json: { error: 'unauthorized' } }) : null),
       ...console_([{ supplierId: COUPE, mintedAt: '2026-07-02T08:00:00.000Z', revelable: true, revokedAt: '2026-08-11T15:00:00.000Z' }]),
     ]);
-    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
     await screen.settle();
     await pageFournisseur(screen, COUPE);
     await screen.press('Supprimer définitivement');
@@ -624,7 +624,7 @@ describe('OPÉRATIONS — the supplier whose access was cut', () => {
           : null,
       ...console_([{ supplierId: COUPE, mintedAt: '2026-07-02T08:00:00.000Z', revelable: true, revokedAt: '2026-08-11T15:00:00.000Z' }]),
     ]);
-    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
     await screen.settle();
     await pageFournisseur(screen, COUPE);
     await screen.press('Supprimer définitivement');
@@ -642,7 +642,7 @@ describe('OPÉRATIONS — the supplier whose access was cut', () => {
 
   it('an ACTIVE supplier is never offered the erase at all', async () => {
     wire(console_([{ supplierId: ACTIF, mintedAt: '2026-08-01T08:00:00.000Z', revelable: true }]));
-    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
     await screen.settle();
     await pageFournisseur(screen, ACTIF);
     expect(screen.canPress("Couper l'accès"), 'his page is open').toBe(true);
@@ -674,7 +674,7 @@ describe('OPÉRATIONS — the supplier whose access was cut', () => {
       (path, _b, _s, headers) => (path === '/media/revoke' ? (headers['x-write-key'] === 'cle-revoke' ? { status: 200, json: { status: 'revoked', ref: REF } } : { status: 401, json: { error: 'unauthorized' } }) : null),
       ...console_([{ supplierId: COUPE, mintedAt: '2026-07-02T08:00:00.000Z', revelable: true, revokedAt: '2026-08-11T15:00:00.000Z' }]),
     ]);
-    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
     await screen.settle();
     await pageFournisseur(screen, COUPE);
     await screen.press('Supprimer définitivement');

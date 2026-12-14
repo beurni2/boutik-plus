@@ -7074,6 +7074,156 @@
     "screenClass": "instruction"
   },
   {
+    "key": "incidents.sos_haut",
+    "fr": "Les SOS des coursiers s’affichent en haut de chaque page, jusqu’à votre réponse.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "incidents.alertes_titre",
+    "fr": "Alertes Séra",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "incidents.alertes_vide",
+    "fr": "Séra n’a pas d’alerte ouverte.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "incidents.alerte_vue",
+    "fr": "Séra a noté que vous avez vu l’alerte. Elle est maintenant dans les alertes déjà vues.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "incidents.alerte_fermee",
+    "fr": "Cette alerte n’est plus ouverte chez Séra.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "incidents.pas_vue",
+    "fr": "Pas encore vue",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "incidents.vue",
+    "fr": "Vue",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "incidents.source_sera",
+    "fr": "Signalé par Séra.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "incidents.source_shop",
+    "fr": "Signalé par Shop+.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "incidents.vu_sens",
+    "fr": "Dire à Séra que vous avez vu l’alerte ne règle pas le problème lui-même.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "incidents.vue_sens",
+    "fr": "Une alerte vue n’est pas forcément réglée.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "incidents.historique_sous",
+    "fr": "Les plus récentes d’abord.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "incidents.ligne_une",
+    "fr": "Une alerte Séra est ouverte.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "incidents.ligne_n",
+    "fr": "{n} alertes Séra sont ouvertes.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "incidents.ligne_partielle",
+    "fr": "Des alertes Séra sont ouvertes. La console n’a pas pu toutes les lire.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "incidents.voir",
+    "fr": "Voir dans Incidents",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "incidents.verifier_titre",
+    "fr": "À vérifier",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "incidents.verifier_sous",
+    "fr": "Ce que Shop+ signale sur vos commandes.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "incidents.verifier_lecture",
+    "fr": "Lecture chez Shop+…",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "incidents.verifier_vide",
+    "fr": "Shop+ ne signale rien à vérifier.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "incidents.verifier_partiel",
+    "fr": "La liste est très longue : certaines commandes ne sont pas affichées.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "incidents.verifier_sans_cle",
+    "fr": "Pour voir ce que Shop+ signale, tapez d’abord la clé Shop+ dans Paramètres.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "incidents.verifier_refusee",
+    "fr": "Shop+ a refusé la clé. Tapez-la à nouveau dans Paramètres.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "incidents.verifier_echec",
+    "fr": "Shop+ n’a pas répondu. Réessayez.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "incidents.verifier_voir",
+    "fr": "Voir les éléments à vérifier",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
     "key": "reprog.section",
     "fr": "Prochain passage à fixer",
     "register": "neutral",

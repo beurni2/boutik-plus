@@ -2,7 +2,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act } from 'react-test-renderer';
 import { mountEcran, storage, wire, wiredEnv, type Screen } from './rendu';
-import { ouvrir } from './console-nav';
+import { ouvrir, ouvrirAlerte, retour } from './console-nav';
 import { AppV2 } from '../src/v2/AppV2';
 
 /**
@@ -153,9 +153,13 @@ describe('Séra\'s alerts on Opérations: each state it cannot read says so, and
     const screen = await ouvrirOperations();
     await attendre(screen, () => screen.shows(TITRE) && screen.shows(ILLISIBLE), 'the good alert and the sentence');
     expect(screen.shows('Commande ord-lisible')).toBe(true);
-    expect(screen.canPress(VU), 'the alert it read can be closed').toBe(true);
     expect(rang(screen, ILLISIBLE), 'the sentence first, above the alert').toBeLessThan(rang(screen, TITRE));
     expect(screen.texts().some((t) => t.includes('un_probleme_nouveau') || t.includes('ord-9')), 'nothing of the unread entry is guessed').toBe(false);
+    // BOUTIK-R2 phase 5b (pack F-84): the alert it read opens on its own page, where it can be closed.
+    await ouvrirAlerte(screen, TITRE);
+    expect(screen.canPress(VU), 'the alert it read can be closed').toBe(true);
+    await retour(screen);
+    await attendre(screen, () => screen.shows(ILLISIBLE) && screen.shows(PERDU), 'back on the list, the sentence still there');
     await partout(screen);
     screen.unmount();
   }, 20_000);

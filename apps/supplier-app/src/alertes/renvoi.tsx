@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import { Text, View } from 'react-native';
-import { P } from '../ui/v2/palette';
-import { role } from '../ui/v2/styles';
 import { t } from '../i18n';
-import { BtnGhost, C07BtnPrimary } from '../v2/components';
+import { R, SP, TY, ty } from '../ui/r2/tokens';
+import { Btn, Meta, Notice } from '../ui/r2/kit';
 import { mintCommandId } from '../offline/commandId';
 import { readStoredCleCoursiers, resolveCoursiersService } from '../coursiers/service';
 import {
@@ -32,8 +31,8 @@ import {
  * console's first load carries only that button.
  */
 
-const CORPS = role({ f: 'IS', w: 400, s: 13 }, P.sub);
-const PETIT = role({ f: 'IS', w: 400, s: 12 }, P.sub);
+const CORPS = ty(TY.dense, R.ink);
+const PETIT = ty(TY.meta, R.muted);
 
 /**
  * Séra's refusal in the desk's words, but one: course_non_reprogrammee. On
@@ -81,39 +80,42 @@ export function RenvoiAnnulee({ orderId, onCleRefusee }: { orderId: string; onCl
   const fait = ui.faits.find((f) => f.kind === 'renvoi');
   if (fait !== undefined && fait.kind === 'renvoi') {
     return (
-      <View style={{ gap: 4 }}>
-        <Text style={CORPS}>{`${fait.orderId} — ${t(fait.colis === null ? 'reprog.renvoi_fait' : 'reprog.renvoi_fait_colis')}`}</Text>
+      <View style={{ gap: SP.x1 }}>
+        <Notice tone="success" check>{`${fait.orderId} — ${t(fait.colis === null ? 'reprog.renvoi_fait' : 'reprog.renvoi_fait_colis')}`}</Notice>
         {(fait.colis === null ? [] : renvoiArticles(fait.colis)).map((a) => (
           <Text key={`${a.orderId}-${a.key}`} style={PETIT}>{`${a.orderId} — ${t(a.key)}`}</Text>
         ))}
       </View>
     );
   }
-  if (ui.enVol === acte) return <Text style={CORPS}>{t('reprog.en_cours')}</Text>;
+  if (ui.enVol === acte) return <Meta>{t('reprog.en_cours')}</Meta>;
   if (ui.demande === acte) {
     return (
-      <View style={{ gap: 8 }}>
-        <Text style={CORPS}>{t('reprog.renvoi_titre')}</Text>
+      <View style={{ gap: SP.x2 }}>
+        <Text style={ty(TY.bodyStrong, R.ink)}>{t('reprog.renvoi_titre')}</Text>
         <Text style={PETIT}>{orderId}</Text>
         {/* The money sentence is what the decision means, read before every act. */}
         <Text style={CORPS}>{t('reprog.renvoi_confirm')}</Text>
-        <C07BtnPrimary label={t('reprog.renvoi_confirmer')} icon="check" onPress={() => void renvoyer()} />
-        <BtnGhost label={t('coursiers.course_annuler')} onPress={() => setUi((prev) => annuler(prev))} />
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x2 }}>
+          <Btn label={t('reprog.renvoi_confirmer')} icon="check" onPress={() => void renvoyer()} />
+          <Btn kind="quiet" label={t('coursiers.course_annuler')} onPress={() => setUi((prev) => annuler(prev))} />
+        </View>
       </View>
     );
   }
   const echec = ui.echecs[acte];
   return (
-    <View style={{ gap: 6 }}>
-      <BtnGhost
+    <View style={{ gap: SP.x2, alignItems: 'flex-start' }}>
+      <Btn
+        kind="secondary"
         label={t('reprog.renvoyer')}
         onPress={() => {
           setSansCle(false);
           setUi((prev) => demander(prev, acte));
         }}
       />
-      {echec !== undefined ? <Text style={CORPS}>{t(echec)}</Text> : null}
-      {sansCle ? <Text style={CORPS}>{t('alertes.sans_cle')}</Text> : null}
+      {echec !== undefined ? <Notice tone="warning">{t(echec)}</Notice> : null}
+      {sansCle ? <Notice tone="warning">{t('alertes.sans_cle')}</Notice> : null}
     </View>
   );
 }

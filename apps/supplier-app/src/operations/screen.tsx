@@ -1,11 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { rafraichirQuandVisible } from '../ui/rafraichir';
 import { noterInacheve, oublierInacheve, produitsInacheves, type Inacheve } from './produits-inacheves';
-import { ScrollView, Text, View, useWindowDimensions } from 'react-native';
-import { P } from '../ui/v2/palette';
-import { role } from '../ui/v2/styles';
+import { ScrollView, View, useWindowDimensions } from 'react-native';
 import { t } from '../i18n';
-import { BtnGhost, Card } from '../v2/components';
 import { Btn, Field, Meta, Notice, PageHead, Panel, SectionTitle } from '../ui/r2/kit';
 import { LAYOUT, SP } from '../ui/r2/tokens';
 import { ZoneFournisseurs, type PageFournisseurs, type RaisonEffacer } from './fournisseurs';
@@ -59,18 +56,18 @@ import {
   type SuiviRead,
 } from './view';
 import { effacerPhotosAppareilDabord, garderPhotosRestantes, photosRestantes as photosRestantesTenues, reessayerPhotosRestantes } from '../supply/media';
-import { SAlertesSera } from '../alertes/section';
+import { LigneAlertesOuvertes } from '../alertes/ligne';
 import { mintCommandId } from '../offline/commandId';
 
-/** Founder choice 17 — three heavy sections load after the console opens, never in its first load. */
+/** Founder choice 17 — heavy sections load after the console opens, never in its first load. */
 const sectionFonds = (): Promise<typeof import('../fonds/zone')> => import('../fonds/zone');
-const sectionColisPerdu = (): Promise<typeof import('../colis-perdu/section')> => import('../colis-perdu/section');
+/** BOUTIK-R2 phase 5b — Incidents (Séra's alerts and those already seen, a lost
+ *  parcel, what Shop+ flags) is ONE file, drawn only once he opens the room. */
+const sectionIncidents = (): Promise<typeof import('../incidents/zone')> => import('../incidents/zone');
 const sectionCoursiers = (): Promise<typeof import('../coursiers/zone')> => import('../coursiers/zone');
 /** BOUTIK-R2 phases 4b and 4c — Revendeuses and Paramètres are drawn only once
  *  he opens one of them, both from ONE file (`bureau-shop.ts` says why). */
 const sectionBureauShop = (): Promise<typeof import('./bureau-shop')> => import('./bureau-shop');
-/** The alerts already seen come only when he asks for them. */
-const sectionAlertesVues = (): Promise<typeof import('../alertes/historique')> => import('../alertes/historique');
 
 /**
  * A section whose file comes after the console opens. A file that does not
@@ -103,42 +100,14 @@ function SectionPlusTard<M>({ charger, attente, titre, children }: {
   if (section === 'chargement') return <>{attente}</>;
   if (section === 'echec') {
     return (
-      <Card variant="Llg" style={{ marginTop: 16, gap: 8 }}>
-        {titre !== undefined ? <Text style={role({ f: 'BG', w: 800, s: 17 }, P.ink)}>{titre}</Text> : null}
-        <Text style={role({ f: 'IS', w: 400, s: 13 }, P.sub)}>{t('coursiers.acte_echoue')}</Text>
-        <View style={{ alignItems: 'flex-start' }}>
-          <BtnGhost label={t('coursiers.reessayer')} onPress={demander} />
-        </View>
-      </Card>
-    );
-  }
-  return <>{children(section.m)}</>;
-}
-
-/**
- * « Voir les alertes déjà vues », under Séra's open alerts; the desk it opens
- * closes with « Fermer ». Not linked to Séra, the line above already says so.
- */
-function SAlertesVues() {
-  const [ouvert, setOuvert] = useState(false);
-  const base = process.env.EXPO_PUBLIC_SERA_LOGISTICS_BASE;
-  if (typeof base !== 'string' || base.trim() === '') return null;
-  if (!ouvert) {
-    return (
-      <View style={{ marginTop: 12, alignItems: 'flex-start' }}>
-        <BtnGhost label={t('alertes.historique_ouvrir')} onPress={() => setOuvert(true)} />
+      <View style={{ marginTop: SP.x4, gap: SP.x3, alignItems: 'flex-start' }}>
+        {titre !== undefined ? <SectionTitle>{titre}</SectionTitle> : null}
+        <Notice tone="warning">{t('coursiers.acte_echoue')}</Notice>
+        <Btn kind="secondary" icon="retry" label={t('coursiers.reessayer')} onPress={demander} />
       </View>
     );
   }
-  return (
-    <SectionPlusTard
-      charger={sectionAlertesVues}
-      attente={<Text style={[role({ f: 'IS', w: 400, s: 13 }, P.sub), { marginTop: 16 }]}>{t('alertes.historique_lecture')}</Text>}
-      titre={t('alertes.historique_titre')}
-    >
-      {(m) => <m.SHistoriqueAlertes onFermer={() => setOuvert(false)} />}
-    </SectionPlusTard>
-  );
+  return <>{children(section.m)}</>;
 }
 
 /**
@@ -180,7 +149,7 @@ const REFRESH_EVERY_MS = 60_000;
 
 /** BOUTIK-R2 phase 2 — the zone is chosen by the console's menu now (the
  *  frame maps Fournisseurs, Revendeuses, Livraisons, Finances › Fonds,
- *  Incidents and Paramètres here). « incidents » shows the alerts block alone. */
+ *  Incidents and Paramètres here). « incidents » is its own room since phase 5b. */
 export type ZoneConsole = 'revendeuses' | 'fournisseurs' | 'fonds' | 'coursiers' | 'incidents' | 'parametres';
 
 /** The page's own name is the destination he chose in the menu. */
@@ -203,11 +172,15 @@ const PAGE_REV_DEPART: PageRevendeuses = { onglet: 'comptes', compte: null };
 /** BOUTIK-R2 phase 4c — no service read yet, on any key. */
 const LECTURES_VIDES: Lectures = {};
 
-export function SOperations({ zone, opsKey, onKeySaved, onKeyCleared }: {
+export function SOperations({ zone, opsKey, onKeySaved, onKeyCleared, onIncidents, onVoirCommande }: {
   zone: ZoneConsole;
   opsKey: string | null;
   onKeySaved: (key: string) => void;
   onKeyCleared: () => void;
+  /** The way to « Incidents » from the open-alerts line of every other room. */
+  onIncidents: () => void;
+  /** « Voir la commande » on an order Shop+ flags: its page in Commandes. */
+  onVoirCommande: (orderId: string) => void;
 }) {
   const service = useMemo<OperationsServicePort | null>(() => resolveOperationsService(), []);
   if (opsKey === null) return <SCleOperateur titre={t(TITRE_ZONE[zone])} onKeySaved={onKeySaved} />;
@@ -216,6 +189,8 @@ export function SOperations({ zone, opsKey, onKeySaved, onKeyCleared }: {
       zone={zone}
       service={service}
       opsKey={opsKey}
+      onIncidents={onIncidents}
+      onVoirCommande={onVoirCommande}
       onBadKeyReset={() => {
         clearStoredOpsKey();
         onKeyCleared();
@@ -281,11 +256,13 @@ function PageBureau({ titre, outil, children }: { titre: string; outil?: ReactNo
 
 /* ─────────────────────────────── the board ───────────────────────────────── */
 
-function SBoard({ zone, service, opsKey, onBadKeyReset }: {
+function SBoard({ zone, service, opsKey, onBadKeyReset, onIncidents, onVoirCommande }: {
   zone: ZoneConsole;
   service: OperationsServicePort | null;
   opsKey: string;
   onBadKeyReset: () => void;
+  onIncidents: () => void;
+  onVoirCommande: (orderId: string) => void;
 }) {
   const [read, setRead] = useState<OperationsRead>(() =>
     service === null ? { kind: 'not_configured' } : { kind: 'loading' },
@@ -605,8 +582,9 @@ function SBoard({ zone, service, opsKey, onBadKeyReset }: {
     <PageBureau
       titre={t(TITRE_ZONE[zone])}
       // Paramètres has no list to refresh; its tab « État des services » has its own act.
-      // The fund reads its own book, with its own « Actualiser la liste ».
-      outil={zone !== 'parametres' && zone !== 'fonds' && (view.kind === 'board' || view.kind === 'empty')
+      // The fund reads its own book, with its own « Actualiser la liste »;
+      // Incidents' reads re-read by themselves and each has its own « Réessayer ».
+      outil={zone !== 'parametres' && zone !== 'fonds' && zone !== 'incidents' && (view.kind === 'board' || view.kind === 'empty')
         ? <Btn kind="quiet" icon="retry" label={t('operations.actualiser')} onPress={() => { void load(); }} />
         : undefined}
     >
@@ -615,16 +593,24 @@ function SBoard({ zone, service, opsKey, onBadKeyReset }: {
       <View style={{ width: '100%', maxWidth: LAYOUT.maxReading }}>
         <Meta>{t('console.auto')}</Meta>
 
-        <SAlertesSera />
-        <SAlertesVues />
+        {/* BOUTIK-R2 phase 5b — Séra's open alerts and « Colis perdu en route »
+            live in « Incidents »; every other room keeps one line while an
+            alert is open (his 2026-11-27/28 rulings: none is missed). */}
+        {zone !== 'incidents' && <LigneAlertesOuvertes onVoir={onIncidents} />}
+        {zone === 'incidents' && (
+          <SectionPlusTard
+            charger={sectionIncidents}
+            attente={<View style={{ marginTop: SP.x4 }}><Meta>{t('coursiers.chargement')}</Meta></View>}
+            titre={t('console.nav_incidents')}
+          >
+            {(m) => <m.SZoneIncidents onVoirCommande={onVoirCommande} />}
+          </SectionPlusTard>
+        )}
 
-        {/* COLIS-PERDU — founder ruling 2026-11-27: next to the SOS alerts, in every zone,
-            whatever the board's own read says (it answers on Séra's key, not this one). */}
-        <SectionPlusTard charger={sectionColisPerdu} attente={null} titre={t('perdu.titre')}>
-          {(m) => <m.SColisPerdu />}
-        </SectionPlusTard>
-
-        {view.kind === 'loading' && (
+        {/* The board's own lines are about the orders' board: Incidents draws
+            none of it, so they stay out of its pages (the door's refusal and
+            an unconfigured door still show: they are the desk's access). */}
+        {view.kind === 'loading' && zone !== 'incidents' && (
           <View style={{ marginTop: SP.x4 }}>
             <Meta>{t(view.message)}</Meta>
           </View>
@@ -643,7 +629,7 @@ function SBoard({ zone, service, opsKey, onBadKeyReset }: {
           </View>
         )}
 
-        {view.kind === 'failed' && (
+        {view.kind === 'failed' && zone !== 'incidents' && (
           <View style={{ marginTop: SP.x4, gap: SP.x3, alignItems: 'flex-start' }}>
             <Notice tone="warning">{t(view.message)}</Notice>
             <Btn label={t('operations.reessayer')} icon="retry" onPress={() => { void load(); }} />
@@ -652,7 +638,7 @@ function SBoard({ zone, service, opsKey, onBadKeyReset }: {
 
         {/* CROISSANCE-1 — the page cap stopped the read: what is shown is
             true, and it is said that it is not everything. */}
-        {read.kind === 'ok' && read.incomplet === true && (
+        {read.kind === 'ok' && read.incomplet === true && zone !== 'incidents' && (
           <View style={{ marginTop: SP.x3 }}>
             <Notice tone="warning">{t('operations.carnet_partiel')}</Notice>
           </View>
@@ -661,7 +647,7 @@ function SBoard({ zone, service, opsKey, onBadKeyReset }: {
         {/* RB-1 — the urgent line used to jump to the commandes ZONE; that
             work lives in the app's Commandes TAB now. The line stays as a
             fact (it still reads from the same board), pointing him there. */}
-        {view.kind === 'board' && view.relancer.length > 0 && (
+        {view.kind === 'board' && view.relancer.length > 0 && zone !== 'incidents' && (
           <View style={{ marginTop: SP.x3 }}>
             <Notice tone="warning">{t('console.urgent_onglet').replace('{n}', String(view.relancer.length))}</Notice>
           </View>
@@ -730,7 +716,7 @@ function SBoard({ zone, service, opsKey, onBadKeyReset }: {
         {zone === 'fonds' && (
           <SectionPlusTard
             charger={sectionFonds}
-            attente={<Text style={[role({ f: 'IS', w: 400, s: 13 }, P.sub), { marginTop: 16 }]}>{t('coursiers.chargement')}</Text>}
+            attente={<View style={{ marginTop: SP.x4 }}><Meta>{t('coursiers.chargement')}</Meta></View>}
           >
             {(m) => <m.SZoneFonds />}
           </SectionPlusTard>
@@ -738,7 +724,7 @@ function SBoard({ zone, service, opsKey, onBadKeyReset }: {
         {zone === 'coursiers' && (
           <SectionPlusTard
             charger={sectionCoursiers}
-            attente={<Text style={[role({ f: 'IS', w: 400, s: 13 }, P.sub), { marginTop: 16 }]}>{t('coursiers.chargement')}</Text>}
+            attente={<View style={{ marginTop: SP.x4 }}><Meta>{t('coursiers.chargement')}</Meta></View>}
           >
             {(m) => <m.SZoneCoursiers />}
           </SectionPlusTard>

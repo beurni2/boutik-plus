@@ -10,8 +10,10 @@ import { SZoneCoursiers } from '../src/coursiers/zone';
  * ═══ RENDU-RÉEL — A SECTION THAT LOADS LATER COSTS ONLY ITSELF WHEN ITS FILE DOES NOT COME ═══
  *
  * Three parts of the founder's console are their own files, fetched after the
- * console opens: « Colis perdu en route » (on every zone), the « Fonds » zone,
- * and « Ne porte jamais pour ce fournisseur » on the riders desk. On a page
+ * console opens: the « Incidents » room (BOUTIK-R2 phase 5b: Séra's alerts,
+ * « Colis perdu en route » and « À vérifier », which no other room carries
+ * any more), the « Fonds » zone, and « Ne porte jamais pour ce fournisseur »
+ * on the riders desk. On a page
  * opened with no network after a release, such a file may not come. Each walk:
  *   · the file does not arrive: the console stays (the page's own boundary
  *     never takes it over), the section says « Ça n'a pas marché. Réessayez. »
@@ -35,7 +37,7 @@ import { SZoneCoursiers } from '../src/coursiers/zone';
  * · APPEARANCE: nothing.
  */
 
-const PERDU = '../src/colis-perdu/section';
+const INCIDENTS = '../src/incidents/zone';
 const FONDS = '../src/fonds/zone';
 const EXCLUSIONS = '../src/coursiers/exclusions';
 const PANNE = (): never => {
@@ -50,7 +52,7 @@ const CONSOLE = 'La page se met à jour toute seule, chaque minute.';
 /** The foot of every zone: pressable means the rest of the zone is still his. */
 const PIED = 'Oublier la clé sur cet appareil';
 
-const PERDU_TITRE = 'Colis perdu en route';
+const SALLE = 'Incidents';
 const PERDU_SENS = 'Vous seul le déclarez, et seulement quand un coursier a le colis en main.';
 const PERDU_PAS_RELIE = "Cette console n'est pas reliée à Séra. Aucun colis ne peut être déclaré perdu ici.";
 const FONDS_CLE = 'Clé du fonds';
@@ -69,7 +71,7 @@ async function attendre(screen: Screen, fait: () => boolean, quoi: string): Prom
 }
 
 afterEach(() => {
-  vi.doUnmock(PERDU);
+  vi.doUnmock(INCIDENTS);
   vi.doUnmock(FONDS);
   vi.doUnmock(EXCLUSIONS);
   delete (globalThis as { fetch?: unknown }).fetch;
@@ -77,7 +79,7 @@ afterEach(() => {
   delete process.env['EXPO_PUBLIC_SERA_LOGISTICS_BASE'];
 });
 
-describe('the console: « Colis perdu en route » and « Fonds » load after it opens', () => {
+describe('the console: « Incidents » and « Fonds » load after it opens', () => {
   /** What the board reads, answered emptily: the board is not this walk's subject. */
   const planche: Route[] = [
     (path) => (path === '/fulfillment/orders' ? { status: 200, json: { ok: true, orders: [] } } : null),
@@ -94,27 +96,28 @@ describe('the console: « Colis perdu en route » and « Fonds » load after it 
     storage({ 'boutik.operateur.cle': OPS });
   });
 
-  async function ouvrirConsole(): Promise<Screen> {
+  async function ouvrirConsole(zone: 'fournisseurs' | 'incidents' = 'fournisseurs'): Promise<Screen> {
     wire(planche);
-    const screen = await mountEcran(<Console zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const screen = await mountEcran(<Console zone={zone} opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
     await screen.settle();
     return screen;
   }
 
-  it('« Colis perdu en route » does not arrive: the console stays, the section says so under its title, and « Réessayer » loads it', async () => {
-    vi.doMock(PERDU, PANNE);
-    const screen = await ouvrirConsole();
-    await attendre(screen, () => screen.shows(ECHEC), 'the section saying its load failed');
+  it('« Incidents » does not arrive: the console stays, the room says so under its name, and « Réessayer » loads it', async () => {
+    vi.doMock(INCIDENTS, PANNE);
+    const screen = await ouvrirConsole('incidents');
+    await attendre(screen, () => screen.shows(ECHEC), 'the room saying its load failed');
 
     // The tree survived: his console is still there, and its doors still open.
     expect(screen.shows(CONSOLE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
-    expect(screen.canPress(PIED), 'the rest of the zone went with the section').toBe(true);
-    // It is said where the section stands, under the section's own title.
-    expect(screen.shows(PERDU_TITRE), 'the failure line does not say which section failed').toBe(true);
-    expect(screen.shows(PERDU_SENS), 'the section claimed to have loaded').toBe(false);
+    expect(screen.canPress(PIED), 'the rest of the zone went with the room').toBe(true);
+    // It is said where the room stands, under the room's own name.
+    const t = screen.texts();
+    expect(t[t.indexOf(ECHEC) - 1], 'the failure line does not say what failed').toBe(SALLE);
+    expect(screen.shows(PERDU_SENS), 'the room claimed to have loaded').toBe(false);
     expect(screen.canPress(REESSAYER), 'no way to try the load again').toBe(true);
 
-    vi.doUnmock(PERDU);
+    vi.doUnmock(INCIDENTS);
     await screen.press(REESSAYER);
     await attendre(screen, () => screen.shows(PERDU_SENS), 'the real section after « Réessayer »');
     expect(screen.shows(PERDU_PAS_RELIE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
@@ -124,15 +127,15 @@ describe('the console: « Colis perdu en route » and « Fonds » load after it 
 
   it('« Fonds » does not arrive: the console stays, the zone says so, and « Réessayer » opens the fund\'s door', async () => {
     const screen = await ouvrirConsole();
-    await attendre(screen, () => screen.shows(PERDU_SENS), 'the lost-parcel section, loaded for real');
+    await attendre(screen, () => screen.canPress(PIED), 'the console, opened on « fournisseurs »');
+    expect(screen.shows(PERDU_SENS), 'no lost-parcel section outside « Incidents »').toBe(false);
 
     vi.doMock(FONDS, PANNE);
     // The console's menu changes the zone (BOUTIK-R2 phase 2): the SAME
     // mounted desk is given « fonds », exactly as the frame does it.
-    await screen.rerender(<Console zone="fonds" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    await screen.rerender(<Console zone="fonds" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
     await attendre(screen, () => screen.shows(ECHEC), 'the zone saying its load failed');
     expect(screen.shows(CONSOLE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
-    expect(screen.shows(PERDU_SENS), 'the lost-parcel section went with the zone').toBe(true);
     expect(screen.canPress(PIED), 'the rest of the zone went with this one').toBe(true);
     expect(screen.shows(FONDS_CLE), 'the zone claimed to have loaded').toBe(false);
     expect(screen.canPress(REESSAYER), 'no way to try the load again').toBe(true);

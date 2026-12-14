@@ -1,23 +1,26 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
-import { P } from '../ui/v2/palette';
-import { role } from '../ui/v2/styles';
 import { t } from '../i18n';
-import { Banner, BtnGhost, BtnSoft, C07BtnPrimary, Card, Input } from '../v2/components';
+import { R, SP, TY, ty } from '../ui/r2/tokens';
+import { Btn, Field, Meta, Notice, Panel, SectionTitle } from '../ui/r2/kit';
+import { TeteDePage } from '../operations/fournisseurs';
 import { mintCommandId } from '../offline/commandId';
 import { formatF } from '../v2/money';
 import { rafraichirQuandVisible } from '../ui/rafraichir';
+import { useCouche } from '../ui/retour-web';
 import { clearStoredCleCoursiers, readStoredCleCoursiers } from '../coursiers/service';
 import { resolveColisPerdu, type ColisEnMain, type Montant } from './service';
 import { aRenvoyer, montantTape, phraseFin, phraseReponse } from './view';
 import { abonnerActe, lireActe, poserActe, poserIssue, type Acte, type Issue } from './acte';
 
 /**
- * ═══ COLIS-PERDU — « Colis perdu en route », at the top of Opérations ═══
+ * ═══ COLIS-PERDU — « Colis perdu en route », in the « Incidents » room ═══
  *
- * Founder ruling 2026-11-27: the button sits in Opérations, next to the SOS
- * alerts, under the masthead across every zone. The open declaration lives
- * in `./acte`, not here, so leaving the tab never drops one in flight.
+ * Founder ruling 2026-11-27 put the button next to the SOS alerts, across
+ * every zone; BOUTIK-R2 phase 5b (pack F-76, F-77) puts it in « Incidents »,
+ * beside Séra's alerts, and each step of a declaration on a page of the room.
+ * The open declaration lives in `./acte`, not here, so leaving the room never
+ * drops one in flight, and the room opens on it again.
  *
  * Four steps, one primary action each: choose the parcel a rider holds → one
  * empty amount per order he still holds (a package's orders that already
@@ -27,9 +30,8 @@ import { abonnerActe, lireActe, poserActe, poserIssue, type Acte, type Issue } f
  * so a retry can never open a second claim.
  */
 
-const TITRE = role({ f: 'BG', w: 800, s: 17 }, P.ink);
-const CORPS = role({ f: 'IS', w: 400, s: 13 }, P.sub);
-const NOM = role({ f: 'BG', w: 800, s: 15 }, P.ink);
+const CORPS = ty(TY.dense, R.ink);
+const NOM = ty(TY.bodyStrong, R.ink);
 
 /** The list re-reads at the console's own pace while no declaration is open. */
 const RELECTURE_MS = 60_000;
@@ -139,37 +141,46 @@ export function SColisPerdu() {
     void charger();
   }, [charger]);
 
+  // A step of a declaration is a page of the room: the browser's Back leaves
+  // it as its « Retour » does. While Séra is being asked there is no way back:
+  // the page keeps its entry, and a Back pressed then is held and re-armed (a
+  // new key pushes a fresh entry), so it never leaves the console either.
+  const [retenus, setRetenus] = useState(0);
+  useCouche(
+    acte === null ? null : acte.etape === 'envoi' ? `perdu:${acte.colis.orderId}:envoi:${retenus}` : `perdu:${acte.colis.orderId}`,
+    () => {
+      const etape = lireActe()?.etape;
+      if (etape === 'envoi') setRetenus((n) => n + 1);
+      else if (etape === 'issue') fermer();
+      else poserActe(null);
+    },
+  );
+
   if (!relie) {
     return (
       <Cadre>
-        <Banner tone="warn">{t('perdu.pas_relie')}</Banner>
+        <Notice tone="warning">{t('perdu.pas_relie')}</Notice>
       </Cadre>
     );
   }
 
   if (acte !== null) {
-    return <Cadre><Etape acte={acte} onActe={poserActe} onEnvoyer={envoyer} onFermer={fermer} /></Cadre>;
+    return <Etape acte={acte} onActe={poserActe} onEnvoyer={envoyer} onFermer={fermer} />;
   }
 
   return (
     <Cadre>
-      {lecture.kind === 'chargement' ? <Text style={CORPS}>{t('perdu.chargement')}</Text> : null}
-      {lecture.kind === 'sans_cle' ? (
-        <>
-          <Banner tone="warn">{t('perdu.sans_cle')}</Banner>
-          <BtnGhost label={t('perdu.reessayer')} onPress={() => { void charger(); }} />
-        </>
-      ) : null}
-      {lecture.kind === 'echec' ? (
-        <>
-          <Banner tone="warn">{t('perdu.echec_lecture')}</Banner>
-          <BtnGhost label={t('perdu.reessayer')} onPress={() => { void charger(); }} />
-        </>
-      ) : null}
-      {lecture.kind === 'ok' && lecture.colis.length === 0 ? <Text style={CORPS}>{t('perdu.vide')}</Text> : null}
+      {lecture.kind === 'chargement' && <Meta>{t('perdu.chargement')}</Meta>}
+      {(lecture.kind === 'sans_cle' || lecture.kind === 'echec') && (
+        <View style={{ gap: SP.x2, alignItems: 'flex-start' }}>
+          <Notice tone="warning">{t(lecture.kind === 'sans_cle' ? 'perdu.sans_cle' : 'perdu.echec_lecture')}</Notice>
+          <Btn kind="secondary" icon="retry" label={t('perdu.reessayer')} onPress={() => { void charger(); }} />
+        </View>
+      )}
+      {lecture.kind === 'ok' && lecture.colis.length === 0 && <Meta>{t('perdu.vide')}</Meta>}
       {lecture.kind === 'ok'
         ? lecture.colis.map((c) => (
-            <View key={c.orderId} style={{ gap: 8, borderTopWidth: 1, borderTopColor: P.divider, paddingTop: 12 }}>
+            <Panel key={c.orderId} style={{ gap: SP.x2 }}>
               {phraseColis(c) !== null ? <Text style={NOM}>{phraseColis(c)}</Text> : null}
               <Articles colis={c} tenues />
               {c.sansCourse ? <Text style={CORPS}>{t('perdu.sans_course')}</Text> : null}
@@ -178,16 +189,19 @@ export function SColisPerdu() {
               {c.inconnues !== undefined ? (
                 <>
                   {c.inconnues.map((id) => <Text key={`inconnue-${id}`} style={CORPS}>{t('perdu.garde_pas_lue').replace('{ref}', id)}</Text>)}
-                  <Banner tone="info">{t('perdu.lecture_inconnue')}</Banner>
+                  <Notice tone="info">{t('perdu.lecture_inconnue')}</Notice>
                 </>
               ) : (
-                <BtnSoft
-                  label={t('perdu.choisir')}
-                  icon="alertTriangle"
-                  onPress={() => poserActe({ etape: 'montants', colis: c, saisies: {} })}
-                />
+                <View style={{ alignItems: 'flex-start' }}>
+                  <Btn
+                    kind="secondary"
+                    label={t('perdu.choisir')}
+                    icon="alertTriangle"
+                    onPress={() => poserActe({ etape: 'montants', colis: c, saisies: {} })}
+                  />
+                </View>
               )}
-            </View>
+            </Panel>
           ))
         : null}
     </Cadre>
@@ -196,11 +210,31 @@ export function SColisPerdu() {
 
 function Cadre({ children }: { children: ReactNode }) {
   return (
-    <Card variant="Llg" style={{ marginTop: 16, gap: 10 }}>
-      <Text style={TITRE}>{t('perdu.titre')}</Text>
-      <Text style={CORPS}>{t('perdu.sens')}</Text>
+    <View style={{ marginTop: SP.x6, gap: SP.x3 }}>
+      <SectionTitle>{t('perdu.titre')}</SectionTitle>
+      <Meta>{t('perdu.sens')}</Meta>
       {children}
-    </Card>
+    </View>
+  );
+}
+
+/** F-76 / F-77 — each step of a declaration on a page of the room, the parcel named at its head. */
+function PagePerte({ colis, onRetour, children }: { colis: ColisEnMain; onRetour: (() => void) | null; children: ReactNode }) {
+  const sous = phraseColis(colis) ?? undefined;
+  return (
+    <View style={{ marginTop: SP.x4, gap: SP.x4 }}>
+      {onRetour !== null ? (
+        <TeteDePage titre={t('perdu.titre')} sous={sous} onRetour={onRetour} />
+      ) : (
+        // While Séra is being asked there is no way back: the answer lands on this page.
+        <View style={{ gap: SP.x1 }}>
+          <Text accessibilityRole="header" style={ty(TY.section, R.ink)}>{t('perdu.titre')}</Text>
+          {sous !== undefined && <Meta>{sous}</Meta>}
+        </View>
+      )}
+      <Articles colis={colis} tenues={false} />
+      {children}
+    </View>
   );
 }
 
@@ -216,89 +250,91 @@ function Etape({ acte, onActe, onEnvoyer, onFermer }: {
     const tousLus = lus.every((m) => m.amount !== null);
     const unFaux = colis.commandes.some((id) => (acte.saisies[id] ?? '').trim() !== '' && montantTape(acte.saisies[id] ?? '') === null);
     return (
-      <>
-        <Text style={NOM}>{phraseColis(colis)}</Text>
-        <Articles colis={colis} tenues={false} />
+      <PagePerte colis={colis} onRetour={() => onActe(null)}>
         <Text style={CORPS}>{t(colis.finies !== undefined ? 'perdu.montant_sens_reste' : 'perdu.montant_sens')}</Text>
         {colis.commandes.map((orderId) => (
-          <Input
+          <Field
             key={orderId}
             label={t('perdu.montant_article').replace('{ref}', orderId)}
             value={acte.saisies[orderId] ?? ''}
-            keyboardType="number-pad"
+            chiffres
             onChangeText={(v) => onActe({ ...acte, saisies: { ...acte.saisies, [orderId]: v } })}
           />
         ))}
-        {unFaux ? <Text style={CORPS}>{t('perdu.montant_invalide')}</Text> : null}
-        <C07BtnPrimary
-          label={t('perdu.continuer')}
-          icon="check"
-          disabled={!tousLus}
-          onPress={() => {
-            if (!tousLus) return;
-            onActe({ etape: 'confirmer', colis, montants: lus.map((m) => ({ orderId: m.orderId, amount: m.amount! })) });
-          }}
-        />
-        <BtnGhost label={t('perdu.annuler')} onPress={() => onActe(null)} />
-      </>
+        {unFaux && <Notice tone="warning">{t('perdu.montant_invalide')}</Notice>}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x2 }}>
+          <Btn
+            label={t('perdu.continuer')}
+            icon="check"
+            disabled={!tousLus}
+            onPress={() => {
+              if (!tousLus) return;
+              onActe({ etape: 'confirmer', colis, montants: lus.map((m) => ({ orderId: m.orderId, amount: m.amount! })) });
+            }}
+          />
+          <Btn kind="quiet" label={t('perdu.annuler')} onPress={() => onActe(null)} />
+        </View>
+      </PagePerte>
     );
   }
 
-  const lignes = acte.montants.map((m) => (
-    <Text key={m.orderId} style={CORPS}>
-      {t('perdu.ligne_montant').replace('{ref}', m.orderId).replace('{montant}', formatF(m.amount))}
-    </Text>
-  ));
+  const lignes = (
+    <Panel style={{ gap: SP.x1 }}>
+      {acte.montants.map((m) => (
+        <Text key={m.orderId} style={CORPS}>
+          {t('perdu.ligne_montant').replace('{ref}', m.orderId).replace('{montant}', formatF(m.amount))}
+        </Text>
+      ))}
+    </Panel>
+  );
 
   if (acte.etape === 'confirmer') {
     return (
-      <>
-        <Text style={NOM}>{phraseColis(colis)}</Text>
-        <Articles colis={colis} tenues={false} />
+      <PagePerte colis={colis} onRetour={() => onActe(null)}>
         {lignes}
-        <Banner tone="warn">{t('perdu.final')}</Banner>
+        <Notice tone="warning">{t('perdu.final')}</Notice>
         <Text style={CORPS}>{t(colis.finies !== undefined ? 'perdu.suite_reste' : 'perdu.suite')}</Text>
-        <C07BtnPrimary
-          label={t('perdu.oui')}
-          icon="check"
-          // Minted once, here: every send of this declaration carries it.
-          onPress={() => { void onEnvoyer(colis, acte.montants, mintCommandId()); }}
-        />
-        <BtnGhost label={t('perdu.annuler')} onPress={() => onActe(null)} />
-      </>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x2 }}>
+          <Btn
+            kind="danger"
+            label={t('perdu.oui')}
+            icon="check"
+            // Minted once, here: every send of this declaration carries it.
+            onPress={() => { void onEnvoyer(colis, acte.montants, mintCommandId()); }}
+          />
+          <Btn kind="quiet" label={t('perdu.annuler')} onPress={() => onActe(null)} />
+        </View>
+      </PagePerte>
     );
   }
 
   if (acte.etape === 'envoi') {
     return (
-      <>
-        <Text style={NOM}>{phraseColis(colis)}</Text>
-        <Articles colis={colis} tenues={false} />
+      <PagePerte colis={colis} onRetour={null}>
         {lignes}
-        <C07BtnPrimary label={t('perdu.envoi')} icon="check" disabled onPress={() => {}} />
-      </>
+        <View style={{ alignItems: 'flex-start' }}>
+          <Btn label={t('perdu.envoi')} icon="check" disabled onPress={() => {}} />
+        </View>
+      </PagePerte>
     );
   }
 
   const { reponse } = acte;
+  const reessayer = reponse.kind === 'sans_cle' || aRenvoyer(reponse);
   return (
-    <>
-      <Text style={NOM}>{phraseColis(colis)}</Text>
-      <Articles colis={colis} tenues={false} />
+    <PagePerte colis={colis} onRetour={onFermer}>
       {lignes}
-      <Banner tone={declare(reponse) ? 'success' : 'warn'}>{phraseIssue(reponse, colis.finies !== undefined)}</Banner>
-      {reponse.kind === 'sans_cle' || aRenvoyer(reponse) ? (
-        <>
-          <C07BtnPrimary
+      <Notice tone={declare(reponse) ? 'success' : 'warning'} check={declare(reponse)}>{phraseIssue(reponse, colis.finies !== undefined)}</Notice>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x2 }}>
+        {reessayer && (
+          <Btn
             label={t('perdu.reessayer')}
             icon="retry"
             onPress={() => { void onEnvoyer(colis, acte.montants, acte.commandId); }}
           />
-          <BtnGhost label={t('perdu.fermer')} onPress={onFermer} />
-        </>
-      ) : (
-        <C07BtnPrimary label={t('perdu.fermer')} icon="check" onPress={onFermer} />
-      )}
-    </>
+        )}
+        {reessayer ? <Btn kind="quiet" label={t('perdu.fermer')} onPress={onFermer} /> : <Btn label={t('perdu.fermer')} icon="check" onPress={onFermer} />}
+      </View>
+    </PagePerte>
   );
 }

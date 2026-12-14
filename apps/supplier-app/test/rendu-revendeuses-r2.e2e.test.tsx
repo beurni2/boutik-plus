@@ -131,7 +131,7 @@ function brancher(): void {
 }
 
 async function bureau(): Promise<Screen> {
-  const screen = await mountEcran(<SOperations zone="revendeuses" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+  const screen = await mountEcran(<SOperations zone="revendeuses" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onIncidents={() => {}} onVoirCommande={() => {}} />);
   await bureauRevendeuses(screen);
   for (let i = 0; i < 100 && screen.shows('Lecture des comptes'); i += 1) {
     await new Promise((r) => setTimeout(r, 5));

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Text } from 'react-native';
-import { P } from '../ui/v2/palette';
-import { role } from '../ui/v2/styles';
+import { Pressable, Text, View } from 'react-native';
 import { t } from '../i18n';
-import { Banner, BtnGhost, C07BtnPrimary, Card } from '../v2/components';
+import { R, SP, TY, ty } from '../ui/r2/tokens';
+import { Btn, Chip, Meta, Notice, Panel, SectionTitle } from '../ui/r2/kit';
+import { TeteDePage } from '../operations/fournisseurs';
 import { rafraichirQuandVisible } from '../ui/rafraichir';
 import { quandOuaga } from '../sos/view';
 import { clearStoredCleCoursiers, readStoredCleCoursiers } from '../coursiers/service';
@@ -11,44 +11,59 @@ import { ALERTES_RELECTURE_MS, resolveAlertesService, type AlerteOuverte } from 
 import { ligneCommande, phraseArgent, phraseDepuis, phraseGarde, phraseMessage, suiteAlerte, titreAlerte } from './view';
 
 /**
- * ═══ ALERTES — Séra's open problems, first on Opérations ═══
+ * ═══ ALERTES — Séra's open problems, in the « Incidents » room ═══
  *
- * Mounted first under Opérations' masthead (ruled 2026-11-28), below
- * the rider SOS strip that sits above every tab. While Séra holds an alert
- * open, it shows here, in Séra's order, until Séra itself answers his
- * « J'ai vu » with the alert closed. Every state is said, never implied: not
- * linked to Séra, no Séra key on this browser, Séra not answering, an entry
- * of Séra's list it could not read. With nothing open, the section takes no
- * space.
+ * BOUTIK-R2 phase 5b (pack F-74, F-84): the open alerts are rows in the
+ * Incidents room, each opening its own page; every other room keeps one line
+ * with their count (`./ligne.tsx`). While Séra holds an alert open, it shows,
+ * in Séra's order, until Séra itself answers his « J'ai vu » with the alert
+ * closed. « J'ai vu » closes the ALERT at Séra; it never says the problem is
+ * solved. Every state is said, never implied: not linked to Séra, no Séra key
+ * on this browser, Séra not answering, an entry of Séra's list it could not
+ * read, and the honest empty list.
  *
  * A refused key never takes an alert away: what was shown was read from Séra,
  * and Séra still holds it open. It re-reads once a minute while the page is
- * in front of him, and at once on his return (CROISSANCE-1).
+ * in front of him, and at once on his return (CROISSANCE-1). The room keeps
+ * this section mounted while one of its other pages is open (`visible`), so
+ * an alert he closed never comes back from a read that left before.
  */
 
 /** The way home of a cancelled order's sealed parcel, loaded on his first press with the riders desk it belongs to — never with the console. */
 const actesRenvoi = (): Promise<typeof import('../coursiers/zone')> => import('../coursiers/zone');
 
-const TITRE = role({ f: 'BG', w: 800, s: 15 }, P.ink);
-const CORPS = role({ f: 'IS', w: 400, s: 13 }, P.sub);
+const TITRE = ty(TY.bodyStrong, R.ink);
+const CORPS = ty(TY.dense, R.ink);
 
 type Envoi = 'envoi' | 'echec' | 'sans_cle';
 
-export function SAlertesSera() {
+export function SAlertesSera({ page, onPage, visible }: {
+  /** The alert whose page is open, by its id; null: the list. */
+  page: string | null;
+  onPage: (id: string | null) => void;
+  /** False while another page of the room is open: the reads go on, nothing is drawn. */
+  visible: boolean;
+}) {
   const base = process.env.EXPO_PUBLIC_SERA_LOGISTICS_BASE;
   const relie = typeof base === 'string' && base.trim() !== '';
   const [cle, setCle] = useState<string | null>(() => readStoredCleCoursiers());
   const [alertes, setAlertes] = useState<readonly AlerteOuverte[]>([]);
+  const [lu, setLu] = useState(false);
   const [illisible, setIllisible] = useState(false);
   const [entreesIllisibles, setEntreesIllisibles] = useState(false);
   const [dernierLu, setDernierLu] = useState<string | null>(null);
   const [envois, setEnvois] = useState<Readonly<Record<string, Envoi>>>({});
+  /** What the list says after a page closed by itself: his « J'ai vu » landed, or Séra closed it. */
+  const [apres, setApres] = useState<'vue' | 'fermee' | null>(null);
   const lectureEnCours = useRef(false);
   const envoisEnCours = useRef(new Set<string>());
   // Séra never reopens a closed alert: a read that left before his close
   // landed must not bring it back.
   const fermees = useRef(new Set<string>());
   const monte = useRef(true);
+  // The page open NOW: an answer that lands after he moved on must not close another page.
+  const pageOuverte = useRef(page);
+  pageOuverte.current = page;
 
   const sansCle = useCallback((): void => {
     setCle(null);
@@ -58,7 +73,7 @@ export function SAlertesSera() {
 
   const cleRefusee = useCallback((refusee: string): void => {
     // Cleared on 401, like every other key in this console, but only if it is
-    // still the key Séra refused: one typed meanwhile in « Coursiers » stays.
+    // still the key Séra refused: one typed meanwhile in « Livraisons » stays.
     if (readStoredCleCoursiers() === refusee) clearStoredCleCoursiers();
     const k = readStoredCleCoursiers();
     if (k === null) sansCle();
@@ -67,7 +82,7 @@ export function SAlertesSera() {
 
   const charger = useCallback(async (): Promise<void> => {
     if (lectureEnCours.current) return;
-    // Read from the browser each time: the key is typed in « Coursiers ».
+    // Read from the browser each time: the key is typed in « Livraisons ».
     const k = readStoredCleCoursiers();
     if (k === null) {
       sansCle();
@@ -78,21 +93,22 @@ export function SAlertesSera() {
     if (service === null) return;
     lectureEnCours.current = true;
     try {
-      const lu = await service.lire();
+      const lecture = await service.lire();
       if (!monte.current) return;
-      if (lu.kind === 'bad_key') {
+      if (lecture.kind === 'bad_key') {
         cleRefusee(k);
         return;
       }
-      if (lu.kind !== 'ok') {
+      if (lecture.kind !== 'ok') {
         // What was read before stays: an alert he was shown must not vanish
         // because the network did.
         setIllisible(true);
         return;
       }
-      setAlertes(lu.alertes.filter((a) => !fermees.current.has(a.id)));
-      setEntreesIllisibles(lu.entreesIllisibles);
+      setAlertes(lecture.alertes.filter((a) => !fermees.current.has(a.id)));
+      setEntreesIllisibles(lecture.entreesIllisibles);
       setIllisible(false);
+      setLu(true);
       setDernierLu(new Date().toISOString());
     } finally {
       lectureEnCours.current = false;
@@ -111,11 +127,24 @@ export function SAlertesSera() {
     };
   }, [charger]);
 
+  // An alert whose page is open and that Séra no longer holds open (closed
+  // from another screen, or by Séra): its page closes, and the list says why.
+  // When the read held entries it could not understand, the alert may be one
+  // of them: the page closes on the list's own « could not be read », never on
+  // « closed ».
+  const ouverte = page === null ? undefined : alertes.find((a) => a.id === page);
+  useEffect(() => {
+    if (page !== null && lu && ouverte === undefined) {
+      setApres(entreesIllisibles ? null : 'fermee');
+      onPage(null);
+    }
+  }, [page, lu, ouverte, entreesIllisibles, onPage]);
+
   const marquerVu = useCallback(async (id: string): Promise<void> => {
     if (envoisEnCours.current.has(id)) return;
     const k = readStoredCleCoursiers();
     if (k === null) {
-      // No key to close it with: the card says where the key goes, and nothing is sent.
+      // No key to close it with: the page says where the key goes, and nothing is sent.
       setEnvois((e) => ({ ...e, [id]: 'sans_cle' }));
       return;
     }
@@ -130,7 +159,7 @@ export function SAlertesSera() {
       const r = await service.marquerVu(id);
       if (!monte.current) return;
       if (r.kind === 'vu') {
-        // Only Séra's word takes the alert away.
+        // Only Séra's word takes the alert away; its page goes back to the list.
         fermees.current.add(id);
         setAlertes((a) => a.filter((x) => x.id !== id));
         setEnvois((e) => {
@@ -138,6 +167,9 @@ export function SAlertesSera() {
           delete reste[id];
           return reste;
         });
+        // His page, if it is still the one in front of him; the list, if he is on it.
+        if (pageOuverte.current === id || pageOuverte.current === null) setApres('vue');
+        if (pageOuverte.current === id) onPage(null);
         return;
       }
       setEnvois((e) => ({ ...e, [id]: 'echec' }));
@@ -145,39 +177,84 @@ export function SAlertesSera() {
     } finally {
       envoisEnCours.current.delete(id);
     }
-  }, [cleRefusee]);
+  }, [cleRefusee, onPage]);
 
-  if (!relie) return <Ligne texte={t('alertes.pas_relie')} />;
-  if (cle === null && alertes.length === 0) return <Ligne texte={t('alertes.sans_cle')} />;
-  if (alertes.length === 0 && !illisible && !entreesIllisibles) return null;
+  if (!visible) return null;
   const maintenant = new Date();
+
+  if (ouverte !== undefined) {
+    return (
+      <PageAlerte
+        a={ouverte}
+        maintenant={maintenant}
+        envoi={envois[ouverte.id]}
+        sansCle={cle === null}
+        onRetour={() => onPage(null)}
+        onVu={() => void marquerVu(ouverte.id)}
+        onCleRefusee={cleRefusee}
+      />
+    );
+  }
+
   return (
-    <>
-      {cle === null ? <Ligne texte={t('alertes.sans_cle')} /> : null}
-      {illisible ? (
-        <Ligne
-          texte={dernierLu === null
-            ? t('alertes.illisible')
-            : t('alertes.illisible_depuis').replace('{quand}', quandOuaga(dernierLu, maintenant))}
-        />
-      ) : entreesIllisibles ? (
-        <Ligne texte={t('alertes.illisible')} />
-      ) : null}
-      {alertes.map((a) => (
-        <CarteAlerte key={a.id} a={a} maintenant={maintenant} envoi={envois[a.id]} onVu={() => void marquerVu(a.id)} onCleRefusee={cleRefusee} />
-      ))}
-    </>
+    <View style={{ marginTop: SP.x5, gap: SP.x3 }}>
+      <SectionTitle>{t('incidents.alertes_titre')}</SectionTitle>
+      {apres !== null && <Notice tone={apres === 'vue' ? 'success' : 'info'} check={apres === 'vue'}>{t(apres === 'vue' ? 'incidents.alerte_vue' : 'incidents.alerte_fermee')}</Notice>}
+      {!relie ? (
+        <Notice tone="warning">{t('alertes.pas_relie')}</Notice>
+      ) : (
+        <>
+          {cle === null && <Notice tone="warning">{t('alertes.sans_cle')}</Notice>}
+          {illisible ? (
+            <Notice tone="warning">
+              {dernierLu === null
+                ? t('alertes.illisible')
+                : t('alertes.illisible_depuis').replace('{quand}', quandOuaga(dernierLu, maintenant))}
+            </Notice>
+          ) : entreesIllisibles ? (
+            <Notice tone="warning">{t('alertes.illisible')}</Notice>
+          ) : null}
+          {cle !== null && !lu && !illisible && <Meta>{t('alertes.historique_lecture')}</Meta>}
+          {lu && alertes.length === 0 && !illisible && !entreesIllisibles && <Meta>{t('incidents.alertes_vide')}</Meta>}
+          {alertes.map((a) => (
+            <RangeeAlerte key={a.id} a={a} maintenant={maintenant} onOuvrir={() => { setApres(null); onPage(a.id); }} />
+          ))}
+        </>
+      )}
+    </View>
   );
 }
 
-function Ligne({ texte }: { texte: string }) {
-  return <Banner tone="warn" style={{ marginTop: 16 }}>{texte}</Banner>;
+/** F-74 — one open alert in the list: what, which order, since when, not seen yet. */
+function RangeeAlerte({ a, maintenant, onOuvrir }: { a: AlerteOuverte; maintenant: Date; onOuvrir: () => void }) {
+  const depuis = phraseDepuis(a, maintenant);
+  return (
+    <Pressable onPress={onOuvrir} accessibilityRole="button" accessibilityLabel={`${titreAlerte(a)} · ${ligneCommande(a)}`}>
+      {({ pressed }) => (
+        <Panel style={[{ gap: SP.x1 }, pressed ? { backgroundColor: R.brandSoft } : null]}>
+          <Text style={TITRE}>{titreAlerte(a)}</Text>
+          <Text style={CORPS}>{ligneCommande(a)}</Text>
+          {depuis !== '' && <Meta>{depuis}</Meta>}
+          <Chip tone="warning" label={t('incidents.pas_vue')} />
+        </Panel>
+      )}
+    </Pressable>
+  );
 }
 
-function CarteAlerte({ a, maintenant, envoi, onVu, onCleRefusee }: {
+/**
+ * F-84 — ONE ALERT ON ITS OWN PAGE: what Séra says, the order or parcel, the
+ * facts it carries, what to do next, the way home of a cancelled sealed
+ * parcel where Séra allows it, then « J'ai vu ». The page says that « J'ai vu »
+ * closes the alert and does not solve what it is about.
+ */
+function PageAlerte({ a, maintenant, envoi, sansCle, onRetour, onVu, onCleRefusee }: {
   a: AlerteOuverte;
   maintenant: Date;
   envoi: Envoi | undefined;
+  /** No Séra key on this browser any more (refused, or never typed): said where it goes. */
+  sansCle: boolean;
+  onRetour: () => void;
   onVu: () => void;
   onCleRefusee: (cle: string) => void;
 }) {
@@ -187,25 +264,31 @@ function CarteAlerte({ a, maintenant, envoi, onVu, onCleRefusee }: {
   const argent = phraseArgent(a);
   const suite = suiteAlerte(a);
   return (
-    <Card variant="Llg" style={{ marginTop: 16, gap: 8 }}>
-      <Text style={TITRE}>{titreAlerte(a)}</Text>
-      <Text style={CORPS}>{ligneCommande(a)}</Text>
-      {message !== null ? <Text style={CORPS}>{message}</Text> : null}
-      {depuis !== '' ? <Text style={CORPS}>{depuis}</Text> : null}
-      {garde !== null ? <Text style={CORPS}>{garde}</Text> : null}
-      {argent !== null ? <Text style={CORPS}>{argent}</Text> : null}
-      {suite !== null ? <Text style={CORPS}>{suite}</Text> : null}
+    <View style={{ marginTop: SP.x4, gap: SP.x4 }}>
+      <TeteDePage titre={titreAlerte(a)} sous={ligneCommande(a)} onRetour={onRetour} />
+      <Panel style={{ gap: SP.x2 }}>
+        <Chip tone="warning" label={t('incidents.pas_vue')} />
+        {depuis !== '' && <Text style={CORPS}>{depuis}</Text>}
+        {message !== null && <Text style={CORPS}>{message}</Text>}
+        {garde !== null && <Text style={CORPS}>{garde}</Text>}
+        {argent !== null && <Text style={CORPS}>{argent}</Text>}
+        <Meta>{t('incidents.source_sera')}</Meta>
+      </Panel>
+      {suite !== null && <Notice tone="info">{suite}</Notice>}
       {/* A cancelled order's sealed parcel is on no desk of missed deliveries: its way home is offered here. */}
-      {a.scenario === 'order_cancelled_after_seal' ? <RenvoiSurAlerte orderId={a.orderId} onCleRefusee={onCleRefusee} /> : null}
-      {envoi === 'echec' ? <Text style={CORPS}>{t('alertes.ack_echec')}</Text> : null}
-      {envoi === 'sans_cle' ? <Text style={CORPS}>{t('alertes.sans_cle')}</Text> : null}
-      <C07BtnPrimary
-        label={envoi === 'envoi' ? t('sos.envoi') : t('alertes.vu')}
-        icon="check"
-        disabled={envoi === 'envoi'}
-        onPress={onVu}
-      />
-    </Card>
+      {a.scenario === 'order_cancelled_after_seal' && <RenvoiSurAlerte orderId={a.orderId} onCleRefusee={onCleRefusee} />}
+      <View style={{ gap: SP.x2, alignItems: 'flex-start' }}>
+        <Meta>{t('incidents.vu_sens')}</Meta>
+        {envoi === 'echec' && <Notice tone="warning">{t('alertes.ack_echec')}</Notice>}
+        {(envoi === 'sans_cle' || sansCle) && <Notice tone="warning">{t('alertes.sans_cle')}</Notice>}
+        <Btn
+          label={envoi === 'envoi' ? t('sos.envoi') : t('alertes.vu')}
+          icon="check"
+          disabled={envoi === 'envoi'}
+          onPress={onVu}
+        />
+      </View>
+    </View>
   );
 }
 
@@ -215,15 +298,16 @@ function RenvoiSurAlerte({ orderId, onCleRefusee }: { orderId: string; onCleRefu
   const [echec, setEchec] = useState(false);
   if (m !== null) return <m.RenvoiAnnulee orderId={orderId} onCleRefusee={onCleRefusee} />;
   return (
-    <>
-      <BtnGhost
+    <View style={{ gap: SP.x2, alignItems: 'flex-start' }}>
+      <Btn
+        kind="secondary"
         label={t('reprog.renvoyer')}
         onPress={() => {
           setEchec(false);
           actesRenvoi().then((mod) => setM(() => mod), () => setEchec(true));
         }}
       />
-      {echec ? <Text style={CORPS}>{t('coursiers.acte_echoue')}</Text> : null}
-    </>
+      {echec && <Notice tone="warning">{t('coursiers.acte_echoue')}</Notice>}
+    </View>
   );
 }
