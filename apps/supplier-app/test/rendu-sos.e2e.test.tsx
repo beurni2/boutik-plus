@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, type ReactTestInstance } from 'react-test-renderer';
 import { mountEcran, storage, wiredEnv, type Screen } from './rendu';
+import { ouvrir } from './console-nav';
 import { armerPermissionCamera } from './doubles/expo-camera';
 import { AppV2 } from '../src/v2/AppV2';
 import { t } from '../src/i18n';
@@ -211,19 +212,21 @@ const etatDe = async (l: Livre, commandId: string): Promise<string | undefined> 
 /** Every screen of the console, each reached and still itself, with the alert above it. */
 async function partout(screen: Screen, attendu: string): Promise<void> {
   const lieux: [string, () => boolean][] = [
-    ['Accueil', () => screen.canPress('Vendre un nouveau produit')],
-    ['Produits', () => screen.canPress('Ouvrir Opérations')],
+    ["Vue d'ensemble", () => screen.canPress('Vendre un nouveau produit')],
+    ['Catalogue', () => screen.canPress("Entrer votre clé d'opérateur")],
     ['Commandes', () => screen.shows('Votre clé d’opérateur')],
-    ['Opérations', () => screen.canPress('Ouvrir les opérations')],
-    ['Gains', () => screen.shows('Vos gains')],
+    // Finances before Incidents: from a room of the desk, Finances opens
+    // « Fonds » (the desk stays mounted); from Commandes it opens « Gains ».
+    ['Finances', () => screen.shows('Vos gains')],
+    ['Incidents', () => screen.canPress('Ouvrir avec cette clé')],
   ];
   for (const [onglet, ici] of lieux) {
-    await screen.press(onglet);
+    await ouvrir(screen, onglet);
     expect(ici(), `« ${onglet} » is reached and is itself`).toBe(true);
     expect(screen.shows(attendu), `« ${onglet} »: the alert is above it`).toBe(true);
     expect(screen.canPress(VU), `« ${onglet} »: « ${VU} » is pressable`).toBe(true);
   }
-  await screen.press('Accueil');
+  await ouvrir(screen, "Vue d'ensemble");
   await screen.press('Vendre un nouveau produit');
   expect(screen.shows('Nouveau produit'), 'the wizard is reached').toBe(true);
   expect(screen.shows(attendu), 'the wizard: the alert is above it').toBe(true);
@@ -244,7 +247,7 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('SOS-DESK — a rider\'s SO
     await partout(screen, TITRE);
 
     // His answer, from the Gains tab: the strip is the same strip everywhere.
-    await screen.press('Gains');
+    await ouvrir(screen, 'Finances');
     const relacher = l.retenir('POST /ops/sos/ack', 'avant');
     await doubleTape(screen, VU);
     expect(acks(l), 'two quick presses send ONE answer').toBe(1);
@@ -379,7 +382,7 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('SOS-DESK — a rider\'s SO
     expect(screen.shows(SANS_CLE), 'and the strip says where the key goes, above it').toBe(true);
     expect(screen.canPress(VU), 'the button is there to try again').toBe(true);
 
-    // He types the good key again in « Coursiers »: the next read keeps the alert, and his answer lands.
+    // He types the good key again in « Livraisons »: the next read keeps the alert, and his answer lands.
     stored.set(CLE_SERA, OPS);
     await tic(screen);
     await attendre(screen, () => !screen.shows(SANS_CLE) && lectures(l) === 2, 'a read with the good key');
@@ -393,7 +396,7 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('SOS-DESK — a rider\'s SO
 
   it('a read refused after a good read keeps the alert it read and says where the key goes, even with no operator door; a good read without it takes it away', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-    // No operator door on this browser: only the Séra key typed in « Coursiers ».
+    // No operator door on this browser: only the Séra key typed in « Livraisons ».
     (globalThis as { window?: unknown }).window = { location: { hash: '' } };
     const l = await livre();
     await l.lever('sos-walk-8', null);
@@ -432,7 +435,7 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('SOS-DESK — a rider\'s SO
     const enRoute = l.retenir('GET /ops/sos', 'avant');
     const screen = await demarrer();
     await attendre(screen, () => lectures(l) === 1, 'the first read leaving with the old key');
-    // He saves the new key in « Coursiers » while that read is on its way.
+    // He saves the new key in « Livraisons » while that read is on its way.
     stored.set(CLE_SERA, OPS);
     enRoute();
     for (let i = 0; i < 20; i += 1) {

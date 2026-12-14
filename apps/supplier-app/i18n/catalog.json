@@ -42,12 +42,6 @@
     "screenClass": "general"
   },
   {
-    "key": "accueil.greeting",
-    "fr": "Nd'waoga",
-    "register": "selling",
-    "screenClass": "selling_surface"
-  },
-  {
     "key": "accueil.greeting_sub",
     "fr": "{n} produits en ligne · vous n'avancez rien, jamais.",
     "register": "selling",
@@ -136,12 +130,6 @@
     "fr": "Données d’essai — rien ici n’est réel.",
     "register": "neutral",
     "screenClass": "label"
-  },
-  {
-    "key": "nav.tab_accueil",
-    "fr": "Accueil",
-    "register": "neutral",
-    "screenClass": "general"
   },
   {
     "key": "nav.tab_produits",
@@ -889,7 +877,7 @@
   },
   {
     "key": "produits.inventaire_refuse",
-    "fr": "Liste partielle : seuls vos produits sont affichés. Vérifiez votre clé, onglet Opérations.",
+    "fr": "Liste partielle : seuls vos produits sont affichés. Vérifiez votre clé d'opérateur dans Fournisseurs.",
     "register": "neutral",
     "screenClass": "general"
   },
@@ -1309,7 +1297,7 @@
   },
   {
     "key": "publier.pour_sans_cle_hint",
-    "fr": "Pas de liste ici : votre clé n’est pas enregistrée sur cet appareil. Vous pouvez l’entrer dans l’onglet Opérations. Sinon, laissez vide pour vous, ou écrivez l’identifiant exact du fournisseur.",
+    "fr": "Pas de liste ici : votre clé n’est pas enregistrée sur cet appareil. Vous pouvez l’entrer dans Fournisseurs. Sinon, laissez vide pour vous, ou écrivez l’identifiant exact du fournisseur.",
     "register": "neutral",
     "screenClass": "instruction"
   },
@@ -1327,13 +1315,13 @@
   },
   {
     "key": "publier.pour_mon_code_absent_hint",
-    "fr": "Vous n’avez pas encore de code personnel. Créez le vôtre dans Opérations, puis publiez.",
+    "fr": "Vous n’avez pas encore de code personnel. Créez le vôtre dans Fournisseurs, puis publiez.",
     "register": "neutral",
     "screenClass": "instruction"
   },
   {
     "key": "publier.err_mon_code_absent",
-    "fr": "Vous n’avez pas encore de code personnel. Créez le vôtre dans Opérations, puis publiez à nouveau.",
+    "fr": "Vous n’avez pas encore de code personnel. Créez le vôtre dans Fournisseurs, puis publiez à nouveau.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -1512,12 +1500,6 @@
     "screenClass": "instruction"
   },
   {
-    "key": "operations.titre",
-    "fr": "Opérations",
-    "register": "neutral",
-    "screenClass": "general"
-  },
-  {
     "key": "operations.chargement",
     "fr": "Lecture des ventes payées…",
     "register": "neutral",
@@ -1543,7 +1525,7 @@
   },
   {
     "key": "operations.cle_ouvrir",
-    "fr": "Ouvrir les opérations",
+    "fr": "Ouvrir avec cette clé",
     "register": "neutral",
     "screenClass": "general"
   },
@@ -3210,12 +3192,6 @@
     "screenClass": "label"
   },
   {
-    "key": "console.zone_coursiers",
-    "fr": "Coursiers",
-    "register": "neutral",
-    "screenClass": "label"
-  },
-  {
     "key": "coursiers.zone",
     "fr": "Coursiers Séra",
     "register": "neutral",
@@ -3505,7 +3481,7 @@
   },
   {
     "key": "coursiers.exclu_sans_liste",
-    "fr": "Pas de liste ici : votre clé n’est pas enregistrée sur cet appareil. Vous pouvez l’entrer dans l’onglet Opérations.",
+    "fr": "Pas de liste ici : votre clé n’est pas enregistrée sur cet appareil. Vous pouvez l’entrer dans Fournisseurs.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -3721,7 +3697,7 @@
   },
   {
     "key": "commandes.incidents_pas_relie",
-    "fr": "Pour voir les incidents ici, ouvrez une fois la zone Fonds avec votre clé du fonds.",
+    "fr": "Pour voir les incidents ici, ouvrez une fois Fonds, dans Finances, avec votre clé du fonds.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -4135,7 +4111,7 @@
   },
   {
     "key": "commandes.annuler_remis",
-    "fr": "Le fournisseur a déjà remis le colis à un coursier. Si ce coursier ne revient pas, appuyez d'abord sur « Le coursier ne revient pas » dans Coursiers. Puis annulez ici.",
+    "fr": "Le fournisseur a déjà remis le colis à un coursier. Si ce coursier ne revient pas, appuyez d'abord sur « Le coursier ne revient pas » dans Livraisons. Puis annulez ici.",
     "register": "money",
     "screenClass": "status"
   },
@@ -4189,7 +4165,7 @@
   },
   {
     "key": "console.urgent_onglet",
-    "fr": "{n} commande(s) attendent un appel — ouvrez l’onglet Commandes.",
+    "fr": "{n} commande(s) attendent un appel — ouvrez Commandes.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -4405,7 +4381,7 @@
   },
   {
     "key": "confier.course_payee_suite",
-    "fr": "Dans « Coursiers », touchez « Retirer cette course » : si le coursier n'a pas encore le colis, « Reprendre » vous sera proposé.",
+    "fr": "Dans « Livraisons », touchez « Retirer cette course » : si le coursier n'a pas encore le colis, « Reprendre » vous sera proposé.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -4429,7 +4405,7 @@
   },
   {
     "key": "confier.blocage_certif",
-    "fr": "pas encore certifié — passez par l'onglet Coursiers",
+    "fr": "pas encore certifié — passez par Livraisons",
     "register": "neutral",
     "screenClass": "label"
   },
@@ -4537,7 +4513,7 @@
   },
   {
     "key": "accueil.sans_cle",
-    "fr": "Vos ventes arrivent ici avec votre clé, onglet Opérations.",
+    "fr": "Vos ventes arrivent ici avec votre clé d'opérateur.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -4545,12 +4521,6 @@
     "key": "accueil.ventes_payees",
     "fr": "Ventes payées",
     "register": "money",
-    "screenClass": "label"
-  },
-  {
-    "key": "accueil.pretes_confier",
-    "fr": "Prêtes à confier",
-    "register": "neutral",
     "screenClass": "label"
   },
   {
@@ -4570,6 +4540,12 @@
     "fr": "Ouvrir les Commandes",
     "register": "neutral",
     "screenClass": "label"
+  },
+  {
+    "key": "accueil.chiffres_partiels",
+    "fr": "Chiffres incomplets : une clé manque ici, ou une lecture a échoué. Le détail est dans Commandes.",
+    "register": "neutral",
+    "screenClass": "status"
   },
   {
     "key": "gains.livree",
@@ -5047,7 +5023,7 @@
   },
   {
     "key": "coursiers.course_reprise_chez_lui",
-    "fr": "Le coursier a déjà pris le colis chez le vendeur, la course reste donc avec lui. Si la cliente refuse le colis, il le ramène au vendeur. Si la livraison est manquée, elle revient sur la console Séra, dans « Prochain passage à fixer ». Si le colis est perdu, déclarez-le dans Opérations, « Colis perdu en route ».",
+    "fr": "Le coursier a déjà pris le colis chez le vendeur, la course reste donc avec lui. Si la cliente refuse le colis, il le ramène au vendeur. Si la livraison est manquée, elle revient sur la console Séra, dans « Prochain passage à fixer ». Si le colis est perdu, déclarez-le dans Incidents, « Colis perdu en route ».",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -5479,7 +5455,7 @@
   },
   {
     "key": "console.ouvrir_operations",
-    "fr": "Ouvrir Opérations",
+    "fr": "Entrer votre clé d'opérateur",
     "register": "neutral",
     "screenClass": "label"
   },
@@ -5491,7 +5467,7 @@
   },
   {
     "key": "publier.sans_cle",
-    "fr": "Pour publier, entrez d'abord votre clé d'opérateur dans l'onglet Opérations.",
+    "fr": "Pour publier, entrez d'abord votre clé d'opérateur.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -5509,31 +5485,31 @@
   },
   {
     "key": "produits.sans_cle",
-    "fr": "Vos produits s'affichent ici avec votre clé d'opérateur. Entrez-la une fois dans l'onglet Opérations.",
+    "fr": "Vos produits s'affichent ici avec votre clé d'opérateur. Entrez-la une fois.",
     "register": "neutral",
     "screenClass": "status"
   },
   {
     "key": "produits.cle_refusee",
-    "fr": "Votre clé d'opérateur n'a pas été acceptée. Entrez-la à nouveau dans l'onglet Opérations.",
+    "fr": "Votre clé d'opérateur n'a pas été acceptée. Entrez-la à nouveau.",
     "register": "neutral",
     "screenClass": "status"
   },
   {
     "key": "produits.supprimer_cle_photos",
-    "fr": "Pour supprimer ce produit et ses photos, enregistrez d'abord la clé des photos dans Opérations.",
+    "fr": "Pour supprimer ce produit et ses photos, enregistrez d'abord la clé des photos dans Fournisseurs.",
     "register": "neutral",
     "screenClass": "status"
   },
   {
     "key": "photos.restantes_une",
-    "fr": "1 photo ou vidéo n'a pas pu être effacée. Vérifiez le réseau et la clé des photos dans Opérations, puis réessayez.",
+    "fr": "1 photo ou vidéo n'a pas pu être effacée. Vérifiez le réseau et la clé des photos dans Fournisseurs, puis réessayez.",
     "register": "neutral",
     "screenClass": "status"
   },
   {
     "key": "photos.restantes_n",
-    "fr": "{n} photos ou vidéos n'ont pas pu être effacées. Vérifiez le réseau et la clé des photos dans Opérations, puis réessayez.",
+    "fr": "{n} photos ou vidéos n'ont pas pu être effacées. Vérifiez le réseau et la clé des photos dans Fournisseurs, puis réessayez.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -5786,12 +5762,6 @@
   {
     "key": "nav.tab_gains",
     "fr": "Gains",
-    "register": "neutral",
-    "screenClass": "label"
-  },
-  {
-    "key": "nav.tab_operations",
-    "fr": "Opérations",
     "register": "neutral",
     "screenClass": "label"
   },
@@ -6169,7 +6139,7 @@
   },
   {
     "key": "sos.sans_cle",
-    "fr": "Les alertes SOS des coursiers ont besoin de la clé Séra. Tapez-la dans Opérations, puis « Coursiers ».",
+    "fr": "Les alertes SOS des coursiers ont besoin de la clé Séra. Tapez-la dans Livraisons.",
     "register": "neutral",
     "screenClass": "instruction"
   },
@@ -6247,7 +6217,7 @@
   },
   {
     "key": "perdu.sans_cle",
-    "fr": "Pour déclarer un colis perdu, tapez d'abord la clé Séra dans « Coursiers ».",
+    "fr": "Pour déclarer un colis perdu, tapez d'abord la clé Séra dans « Livraisons ».",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -6349,13 +6319,13 @@
   },
   {
     "key": "perdu.pas_chez_livreur",
-    "fr": "Séra dit que le coursier n'a pas ce colis en main. Une partie est peut-être déjà déclarée : regardez la course dans « Coursiers » avant de recommencer.",
+    "fr": "Séra dit que le coursier n'a pas ce colis en main. Une partie est peut-être déjà déclarée : regardez la course dans « Livraisons » avant de recommencer.",
     "register": "neutral",
     "screenClass": "status"
   },
   {
     "key": "perdu.course_finie",
-    "fr": "Cette course n'est plus en route chez Séra. Le colis est peut-être déjà déclaré : regardez dans « Coursiers » avant de recommencer.",
+    "fr": "Cette course n'est plus en route chez Séra. Le colis est peut-être déjà déclaré : regardez dans « Livraisons » avant de recommencer.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -6385,7 +6355,7 @@
   },
   {
     "key": "perdu.cle_refusee",
-    "fr": "Séra a refusé la clé. Tapez-la de nouveau dans « Coursiers ».",
+    "fr": "Séra a refusé la clé. Tapez-la de nouveau dans « Livraisons ».",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -6397,7 +6367,7 @@
   },
   {
     "key": "perdu.custody_refuse",
-    "fr": "Séra a refusé la déclaration. Une partie est peut-être déjà faite : regardez la course dans « Coursiers » avant de recommencer.",
+    "fr": "Séra a refusé la déclaration. Une partie est peut-être déjà faite : regardez la course dans « Livraisons » avant de recommencer.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -6589,7 +6559,7 @@
   },
   {
     "key": "alertes.sans_cle",
-    "fr": "Les alertes Séra ont besoin de la clé Séra. Tapez-la dans « Coursiers ».",
+    "fr": "Les alertes Séra ont besoin de la clé Séra. Tapez-la dans « Livraisons ».",
     "register": "neutral",
     "screenClass": "instruction"
   },
@@ -6829,7 +6799,7 @@
   },
   {
     "key": "alertes.suite_verif_bloquee",
-    "fr": "Cinq essais ont été refusés au ramassage. Le coursier n'a pas pris le colis : le vendeur le garde. Appelez le vendeur et le coursier, puis débloquez dans Opérations, « Coursiers ».",
+    "fr": "Cinq essais ont été refusés au ramassage. Le coursier n'a pas pris le colis : le vendeur le garde. Appelez le vendeur et le coursier, puis débloquez dans Livraisons.",
     "register": "neutral",
     "screenClass": "instruction"
   },
@@ -6847,7 +6817,7 @@
   },
   {
     "key": "alertes.suite_code_bloque",
-    "fr": "Cinq mauvais codes ont été tapés. Rien n'a été remis : le coursier garde le colis. Appelez la cliente et le coursier, puis débloquez dans Opérations, « Coursiers ».",
+    "fr": "Cinq mauvais codes ont été tapés. Rien n'a été remis : le coursier garde le colis. Appelez la cliente et le coursier, puis débloquez dans Livraisons.",
     "register": "neutral",
     "screenClass": "instruction"
   },
@@ -6865,7 +6835,7 @@
   },
   {
     "key": "alertes.suite_retour_bloque",
-    "fr": "Cinq essais ont été refusés au retour. Le coursier garde le colis. Appelez le vendeur et le coursier, puis débloquez dans Opérations, « Coursiers ».",
+    "fr": "Cinq essais ont été refusés au retour. Le coursier garde le colis. Appelez le vendeur et le coursier, puis débloquez dans Livraisons.",
     "register": "neutral",
     "screenClass": "instruction"
   },
@@ -7640,6 +7610,66 @@
   {
     "key": "fournisseur.ouvrir_de",
     "fr": "Ouvrir : {nom}",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "console.nav_ensemble",
+    "fr": "Vue d'ensemble",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "console.nav_catalogue",
+    "fr": "Catalogue",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "console.nav_finances",
+    "fr": "Finances",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "console.nav_incidents",
+    "fr": "Incidents",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "console.groupe_commerce",
+    "fr": "Commerce",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "console.groupe_reseau",
+    "fr": "Réseau",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "console.groupe_gestion",
+    "fr": "Gestion",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "console.menu",
+    "fr": "Menu",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "console.menu_fermer",
+    "fr": "Fermer le menu",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "console.marque",
+    "fr": "Boutik+",
     "register": "neutral",
     "screenClass": "label"
   }

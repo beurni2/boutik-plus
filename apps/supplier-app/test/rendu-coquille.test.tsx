@@ -156,7 +156,7 @@ describe('F-57 — the phone\'s Back walks back through the wizard, then leaves 
   });
 });
 
-describe('F-50 — the console says which tab he is on, and announces what it tells him', () => {
+describe('F-50 — the console says which destination he is on, and announces what it tells him', () => {
   it('the REAL console: one tab is aria-selected, it moves with his tap; the toast area is a polite live region', async () => {
     storage({ [OPS_SLOT]: OPS });
     wire([]);
@@ -173,9 +173,12 @@ describe('F-50 — the console says which tab he is on, and announces what it te
           expect(n.props['accessibilityRole'], 'a selected state on a non-tab is not announced').toBe('tab');
           return n.findAll((c) => typeof c.children[0] === 'string').map((c) => c.children[0]).join('');
         });
-    expect(choisis(), 'the tab he is on must be STATED, not only painted').toEqual([t('nav.tab_accueil')]);
-    await screen.press(t('nav.tab_produits'));
-    expect(choisis()).toEqual([t('nav.tab_produits')]);
+    // BOUTIK-R2 phase 2: on a phone the destinations live behind « Menu ».
+    await screen.press(t('console.menu'));
+    expect(choisis(), 'the tab he is on must be STATED, not only painted').toEqual([t('console.nav_ensemble')]);
+    await screen.press(t('console.nav_catalogue'), 0);
+    await screen.press(t('console.menu'));
+    expect(choisis()).toEqual([t('console.nav_catalogue')]);
     const annonces = screen.tree.root.findAll((n) => typeof n.type === 'string' && n.props['aria-live'] === 'polite');
     expect(annonces.length, 'the toasts are not announced').toBe(1);
     screen.unmount();

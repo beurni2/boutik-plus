@@ -2,6 +2,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react-test-renderer';
 import { mountEcran, storage, wire, wiredEnv, type Route, type Screen } from './rendu';
+import { ouvrir } from './console-nav';
 import { AppV2 } from '../src/v2/AppV2';
 import { poserActe } from '../src/colis-perdu/acte';
 
@@ -169,7 +170,7 @@ async function ouvrirOperations(): Promise<Screen> {
   // The shell boots on a real ¾ s timer before the Dock shows.
   await act(async () => { await new Promise((r) => setTimeout(r, 900)); });
   await screen.settle();
-  await screen.press('Opérations');
+  await ouvrir(screen, 'Incidents');
   for (let i = 0; i < 20; i += 1) {
     await act(async () => { await new Promise((r) => setTimeout(r, 25)); });
     await screen.settle();
@@ -259,7 +260,7 @@ describe('the honest states before anything is sent', () => {
     const w = brancher([]);
     const screen = await ouvrirOperations();
     expect(screen.shows(TITRE)).toBe(true);
-    expect(screen.shows('Pour déclarer un colis perdu, tapez d\'abord la clé Séra dans « Coursiers ».')).toBe(true);
+    expect(screen.shows('Pour déclarer un colis perdu, tapez d\'abord la clé Séra dans « Livraisons ».')).toBe(true);
     expect(screen.canPress(DECLARER)).toBe(false);
     expect(w.calls.some((c) => c.path === '/ops/board')).toBe(false);
     screen.unmount();
@@ -282,7 +283,7 @@ describe('the honest states before anything is sent', () => {
     const disque = storage(CLES);
     brancher([(path) => (path === '/ops/board' ? { status: 401, json: { error: 'unauthorized' } } : null)]);
     const screen = await ouvrirOperations();
-    expect(screen.shows('Pour déclarer un colis perdu, tapez d\'abord la clé Séra dans « Coursiers ».'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows('Pour déclarer un colis perdu, tapez d\'abord la clé Séra dans « Livraisons ».'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(disque.has(CLE_SERA), 'the refused key is not kept').toBe(false);
     expect(disque.get('boutik.operateur.cle'), 'his Boutik+ ops key is another door, untouched').toBe(OPS);
     screen.unmount();
@@ -405,8 +406,8 @@ describe('a send that does not come back is « not known », never « declared �
 
 const DECLARE = "Séra a déclaré le colis perdu. L'acheteur sera remboursé en entier, et le coursier est libre.";
 const NON_SU = "Séra n'a pas répondu. On ne sait pas encore si le colis est déclaré. Réessayez.";
-const SANS_CLE = 'Pour déclarer un colis perdu, tapez d\'abord la clé Séra dans « Coursiers ».';
-const CLE_REFUSEE = 'Séra a refusé la clé. Tapez-la de nouveau dans « Coursiers ».';
+const SANS_CLE = 'Pour déclarer un colis perdu, tapez d\'abord la clé Séra dans « Livraisons ».';
+const CLE_REFUSEE = 'Séra a refusé la clé. Tapez-la de nouveau dans « Livraisons ».';
 const CHARGEMENT = 'On lit chez Séra les colis que les coursiers ont en main…';
 const VIDE = "Aucun coursier n'a de colis en main en ce moment.";
 const OUI = 'Oui, déclarer perdu';
@@ -416,10 +417,10 @@ const reessais = (screen: Screen) => screen.texts().filter((x) => x === 'Réessa
 
 describe('each refusal Séra gives by name is said by name, and ends the act', () => {
   const cas: [string, number, unknown, string][] = [
-    ['no_active_course', 409, { ok: false, reason: 'no_active_course' }, "Cette course n'est plus en route chez Séra. Le colis est peut-être déjà déclaré : regardez dans « Coursiers » avant de recommencer."],
+    ['no_active_course', 409, { ok: false, reason: 'no_active_course' }, "Cette course n'est plus en route chez Séra. Le colis est peut-être déjà déclaré : regardez dans « Livraisons » avant de recommencer."],
     ['montants_incomplets', 400, { ok: false, reason: 'montants_incomplets' }, "Séra attend un montant pour chaque commande du colis. Rien n'a été déclaré."],
     ['malformed', 400, { ok: false, reason: 'malformed' }, "Séra n'a pas pu lire la demande. Rien n'a été déclaré."],
-    ['custody_refused', 409, { ok: false, reason: 'custody_refused', detail: 'refused' }, 'Séra a refusé la déclaration. Une partie est peut-être déjà faite : regardez la course dans « Coursiers » avant de recommencer.'],
+    ['custody_refused', 409, { ok: false, reason: 'custody_refused', detail: 'refused' }, 'Séra a refusé la déclaration. Une partie est peut-être déjà faite : regardez la course dans « Livraisons » avant de recommencer.'],
   ];
   for (const [nom, status, corps, phrase] of cas) {
     it(`${status} ${nom}: its sentence, no « Réessayer », and « Fermer » gives the list back`, async () => {
@@ -497,7 +498,7 @@ describe('leaving the tab never drops a declaration in flight', () => {
     await jusquALaConfirmation(screen);
     await screen.press(OUI);
     expect(screen.shows('Envoi à Séra…')).toBe(true);
-    await screen.press('Accueil');
+    await ouvrir(screen, "Vue d'ensemble");
     await attendre(screen, () => !screen.shows(TITRE));
     expect(screen.shows(TITRE), 'Opérations is gone from the screen').toBe(false);
     reponse.lacher();
@@ -507,7 +508,7 @@ describe('leaving the tab never drops a declaration in flight', () => {
     }
     // Board reads made on the way back are held: the oldest will land last.
     w.tenir.v = true;
-    await screen.press('Opérations');
+    await ouvrir(screen, 'Incidents');
     await attendre(screen, () => screen.shows(DECLARE));
     expect(screen.shows(DECLARE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(w.envois).toHaveLength(1);
@@ -541,13 +542,13 @@ describe('leaving the tab never drops a declaration in flight', () => {
     const screen = await ouvrirOperations();
     await jusquALaConfirmation(screen);
     await screen.press(OUI);
-    await screen.press('Accueil');
+    await ouvrir(screen, "Vue d'ensemble");
     await attendre(screen, () => !screen.shows(TITRE));
     reponse.lacher();
     for (let i = 0; i < 4; i += 1) {
       await act(async () => { await new Promise((r) => setTimeout(r, 25)); });
     }
-    await screen.press('Opérations');
+    await ouvrir(screen, 'Incidents');
     await attendre(screen, () => screen.shows(NON_SU));
     expect(screen.shows(NON_SU), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
 
@@ -570,7 +571,7 @@ describe('leaving the tab never drops a declaration in flight', () => {
 });
 
 const PAS_FINI = "Séra n'a pas pu finir la déclaration. Réessayez : ce qui est déjà fait ne sera pas refait.";
-const GARDE_REFUSE = 'Séra a refusé la déclaration. Une partie est peut-être déjà faite : regardez la course dans « Coursiers » avant de recommencer.';
+const GARDE_REFUSE = 'Séra a refusé la déclaration. Une partie est peut-être déjà faite : regardez la course dans « Livraisons » avant de recommencer.';
 
 /**
  * Séra's two custody answers on the declare door, on the harness's checked

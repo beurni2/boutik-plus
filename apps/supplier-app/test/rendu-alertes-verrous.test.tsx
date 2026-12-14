@@ -2,6 +2,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act } from 'react-test-renderer';
 import { mountEcran, storage, wire, wiredEnv, type Screen } from './rendu';
+import { ouvrir } from './console-nav';
 import { AppV2 } from '../src/v2/AppV2';
 import { quandOuaga } from '../src/sos/view';
 import { livreLogistique, type LivreDouble } from './alertes-porte-double';
@@ -39,19 +40,19 @@ const VERROUS = [
     scenario: 'pickup_check_locked',
     titre: 'Vérification au ramassage bloquée',
     depuis: (quand: string) => `Bloquée par Séra ${quandOuaga(quand, new Date())}, heure de Ouagadougou.`,
-    suite: "Cinq essais ont été refusés au ramassage. Le coursier n'a pas pris le colis : le vendeur le garde. Appelez le vendeur et le coursier, puis débloquez dans Opérations, « Coursiers ».",
+    suite: "Cinq essais ont été refusés au ramassage. Le coursier n'a pas pris le colis : le vendeur le garde. Appelez le vendeur et le coursier, puis débloquez dans Livraisons.",
   },
   {
     scenario: 'drop_code_locked',
     titre: 'Code de la cliente bloqué',
     depuis: (quand: string) => `Bloqué par Séra ${quandOuaga(quand, new Date())}, heure de Ouagadougou.`,
-    suite: "Cinq mauvais codes ont été tapés. Rien n'a été remis : le coursier garde le colis. Appelez la cliente et le coursier, puis débloquez dans Opérations, « Coursiers ».",
+    suite: "Cinq mauvais codes ont été tapés. Rien n'a été remis : le coursier garde le colis. Appelez la cliente et le coursier, puis débloquez dans Livraisons.",
   },
   {
     scenario: 'return_handover_locked',
     titre: 'Retour chez le vendeur bloqué',
     depuis: (quand: string) => `Bloqué par Séra ${quandOuaga(quand, new Date())}, heure de Ouagadougou.`,
-    suite: 'Cinq essais ont été refusés au retour. Le coursier garde le colis. Appelez le vendeur et le coursier, puis débloquez dans Opérations, « Coursiers ».',
+    suite: 'Cinq essais ont été refusés au retour. Le coursier garde le colis. Appelez le vendeur et le coursier, puis débloquez dans Livraisons.',
   },
 ] as const;
 
@@ -100,7 +101,7 @@ async function ouvrirOperations(): Promise<Screen> {
   const screen = await mountEcran(<AppV2 />);
   await act(async () => { await new Promise((r) => setTimeout(r, 900)); });
   await screen.settle();
-  await screen.press('Opérations');
+  await ouvrir(screen, 'Incidents');
   await attendre(screen, () => screen.shows(PERDU), 'Opérations reached');
   return screen;
 }

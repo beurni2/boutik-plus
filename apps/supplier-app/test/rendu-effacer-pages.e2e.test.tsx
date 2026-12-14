@@ -230,7 +230,7 @@ describe('« Supprimer définitivement » over two pages — each page\'s photog
       return routee(url, init);
     }) as unknown as typeof globalThis.fetch;
 
-    const screen = await mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     await attendre(screen, () => screen.canPress('Supprimer définitivement'), 'the erase control on his cut row');
     await screen.press('Supprimer définitivement');
     await screen.press('Oui, tout effacer');
@@ -256,7 +256,7 @@ describe('« Supprimer définitivement » over two pages — each page\'s photog
     // He opens Opérations again, on the device as it was left.
     const reouvert = storage(ferme);
     globalThis.fetch = routee;
-    const retour = await mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const retour = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     await attendre(retour, () => retour.canPress("Réessayer d'effacer les photos"), 'the way to finish');
     expect(retour.shows("24 photos ou vidéos n'ont pas pu être effacées")).toBe(true);
     await retour.press("Réessayer d'effacer les photos");

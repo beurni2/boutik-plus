@@ -205,6 +205,8 @@ describe('ACCUEIL — « À faire maintenant », the head of his queue', () => {
 describe('ACCUEIL — the counts count what they say (STOCK-VRAI-1, F-53)', () => {
   const CLE_C_SLOT = 'boutik.livraisons.cle';
   const CLE_SERA_SLOT = 'boutik.coursiers.cle';
+  const CLE_FONDS_SLOT = 'boutik.fonds.cle';
+  const PARTIELS = 'Chiffres incomplets : une clé manque ici, ou une lecture a échoué. Le détail est dans Commandes.';
   const T = '2026-09-28T08:00:00.000Z';
   const vente = (orderId: string, productName: string, fulfillment?: Record<string, string>) => ({
     ...SANS_PHOTO, orderId, productName, paidAt: T, ...(fulfillment !== undefined ? { fulfillment } : {}),
@@ -231,15 +233,15 @@ describe('ACCUEIL — the counts count what they say (STOCK-VRAI-1, F-53)', () =
     productVersionId: 'pv', zoneTo: 'Gounghin', remboursement, aVerifier: null,
     refusParAcheteuse: false, colis: null, signalement: null,
   });
-  const dispatch = (statut = 200): Route => (path) =>
+  const dispatch = (statut = 200, commandes = LIVRE): Route => (path) =>
     path === '/checkout/dispatch'
       ? statut === 200
-        ? { status: 200, json: { ok: true, orders: LIVRE.map((o) => ligne(o.orderId, o.orderId === 'ord-remboursee' ? { etat: 'en_cours' } : null)) as never } }
+        ? { status: 200, json: { ok: true, orders: commandes.map((o) => ligne(o.orderId, o.orderId === 'ord-remboursee' ? { etat: 'en_cours' } : null)) as never } }
         : { status: statut, json: { error: 'unauthorized' } }
       : null;
   const gains: Route = (path) => (path === '/checkout/gains' ? { status: 200, json: { ok: true, gains: [] } } : null);
-  /** Séra's board, one live course on ord-confiee — the recorded row form. */
-  const planche: Route = (path) =>
+  /** Séra's board, a live course on each order named (ord-confiee unless told) — the recorded row form. */
+  const planche = (commandes: readonly string[] = ['ord-confiee']): Route => (path) =>
     path === '/ops/board'
       ? {
           status: 200,
@@ -247,11 +249,11 @@ describe('ACCUEIL — the counts count what they say (STOCK-VRAI-1, F-53)', () =
             ok: true,
             board: {
               queued: [], riders: [], aReprogrammer: [], enDeuxiemePassage: [], manifestes: {}, finDeService: {}, colisEnCourse: {},
-              assignments: [{
-                ackDeadline: T, assignedAt: T, assignmentId: 'as-1', correlationId: 'corr-1', dispatcherId: 'fondateur',
-                lease: { riderId: 'rider-1', taskId: 'task-1', version: 1 },
-                orderId: 'ord-confiee', riderId: 'rider-1', status: 'acknowledged', taskId: 'task-1',
-              }],
+              assignments: commandes.map((orderId, i) => ({
+                ackDeadline: T, assignedAt: T, assignmentId: `as-${i + 1}`, correlationId: `corr-${i + 1}`, dispatcherId: 'fondateur',
+                lease: { riderId: 'rider-1', taskId: `task-${i + 1}`, version: 1 },
+                orderId, riderId: 'rider-1', status: 'acknowledged', taskId: `task-${i + 1}`,
+              })),
             },
           },
         }
@@ -270,7 +272,10 @@ describe('ACCUEIL — the counts count what they say (STOCK-VRAI-1, F-53)', () =
 
   it('one product on sale → « 1 produit en ligne »; the refund is neither « à faire » nor paid; the course Séra carries is not « prête »', async () => {
     storage({ [OPS_KEY_SLOT]: 'cle-ops', [CLE_C_SLOT]: 'cle-c', [CLE_SERA_SLOT]: 'cle-sera' });
-    const w = wire([livre(LIVRE), offres, dispatch(), gains, planche]);
+    // A second course on the road, so « En route » (2) can never be read off
+    // « Prêt à livrer » (1).
+    const book = [...LIVRE, vente('ord-confiee-2', 'Panier confié', { acceptedAt: T, readyAt: T })];
+    const w = wire([livre(book), offres, dispatch(200, book), gains, planche(['ord-confiee', 'ord-confiee-2'])]);
     const screen = await mountEcran(<SAccueilReel d={() => {}} opsKey="cle-ops" />);
     await screen.settle();
     const textes = screen.texts();
@@ -287,18 +292,53 @@ describe('ACCUEIL — the counts count what they say (STOCK-VRAI-1, F-53)', () =
     expect(screen.shows('Bazin riche')).toBe(true);
     expect(screen.shows('Pagne remboursé')).toBe(false);
     expect(apres(textes, 'À faire maintenant')).toBe('1');
-    // paid sales: attente, prêt, confiée — not the refund, not the refusal
-    expect(apres(textes, 'Ventes payées')).toBe('3');
-    // prêtes à confier: the ready one Séra does not carry yet
-    expect(apres(textes, 'Prêtes à confier')).toBe('1');
+    // paid sales: attente, prêt, the two confiées — not the refund, not the refusal
+    expect(apres(textes, 'Ventes payées')).toBe('4');
+    // prêt à livrer: the ready one Séra does not carry yet
+    expect(apres(textes, 'Prêt à livrer')).toBe('1');
+    // BOUTIK-R2 phase 2 (pack F-03): every other stage of the SAME book, a count
+    // each — the course Séra carries is en route; the refund and the refusal
+    // are incidents.
+    expect(apres(textes, 'En route')).toBe('2');
+    expect(apres(textes, 'Incidents')).toBe('2');
+    // No fund key on this device: the claims are not read, and the page SAYS
+    // its counts are short of a source (pack F-03/F-05).
+    expect(screen.shows(PARTIELS)).toBe(true);
     screen.unmount();
+  });
+
+  it('the fund key is here: a claimed order counts as an incident, as in Commandes — and with all four read, no « incomplets » line', async () => {
+    process.env['EXPO_PUBLIC_PROTECTION_BASE'] = 'http://fonds.test';
+    try {
+      storage({ [OPS_KEY_SLOT]: 'cle-ops', [CLE_C_SLOT]: 'cle-c', [CLE_SERA_SLOT]: 'cle-sera', [CLE_FONDS_SLOT]: 'cle-fonds' });
+      // The recorded claim row form (rendu-commandes-incidents-lecture): one
+      // open claim, on the order that was ready.
+      const reclamation = {
+        claim: { orderId: 'ord-pret', reason: 'non_conforme', amount: 12000, faultClass: 'seller', evidenceBundleId: 'ev-1', state: 'opened' },
+        openedAt: T, refundRequired: true, advanced: [],
+      };
+      const fonds: Route = (path, _b, q) =>
+        path === '/claims' ? { status: 200, json: { claims: q.get('part') === 'open' ? [reclamation] : [], nextBefore: null } } : null;
+      const w = wire([livre(LIVRE), offres, dispatch(), gains, planche(), fonds]);
+      const screen = await mountEcran(<SAccueilReel d={() => {}} opsKey="cle-ops" />);
+      await screen.settle();
+      await screen.settle();
+      const textes = screen.texts();
+      expect(w.calls.find((c) => c.path === '/claims')?.headers['authorization'], 'read with HIS fund key').toBe('Bearer cle-fonds');
+      expect(apres(textes, 'Incidents'), `on screen: ${JSON.stringify(textes)}`).toBe('3');
+      expect(apres(textes, 'Prêt à livrer')).toBe('0');
+      expect(screen.shows(PARTIELS), 'every source read: the counts are whole').toBe(false);
+      screen.unmount();
+    } finally {
+      delete process.env['EXPO_PUBLIC_PROTECTION_BASE'];
+    }
   });
 
   // Verifier MINOR (STOCK-VRAI-1): the road facts are extra reads that may walk
   // many pages; the home's queue must not wait on them.
   it('a slow Shop+ read never holds back « À faire maintenant »: the book shows first, the refund leaves when Shop+ answers', async () => {
     storage({ [OPS_KEY_SLOT]: 'cle-ops', [CLE_C_SLOT]: 'cle-c', [CLE_SERA_SLOT]: 'cle-sera' });
-    wire([livre(LIVRE), offres, dispatch(), gains, planche]);
+    wire([livre(LIVRE), offres, dispatch(), gains, planche()]);
     // Shop+'s dispatch read is held — only the network is doubled, as ever.
     const reseau = globalThis.fetch;
     let lacher!: () => void;
@@ -461,7 +501,7 @@ describe('OPÉRATIONS — the supplier whose access was cut', () => {
         { supplierId: COUPE, mintedAt: '2026-07-02T08:00:00.000Z', revelable: true, revokedAt: '2026-08-11T15:00:00.000Z' },
       ]),
     );
-    const screen = await mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     await screen.settle();
 
     // HIS SENTENCE: the supplier is still there to be found.
@@ -491,7 +531,7 @@ describe('OPÉRATIONS — the supplier whose access was cut', () => {
         { supplierId: COUPE, mintedAt: '2026-07-02T08:00:00.000Z', revelable: true, revokedAt: '2026-08-11T15:00:00.000Z' },
       ]),
     );
-    const screen = await mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     await screen.settle();
     expect(screen.canPress('Couper l’accès') || screen.canPress("Couper l'accès"), 'the live door still cuts').toBe(true);
     expect(screen.shows('Créé le 2026-08-01'), 'and still reads as a live door').toBe(true);
@@ -507,7 +547,7 @@ describe('OPÉRATIONS — the supplier whose access was cut', () => {
     const w = wire(
       console_([{ supplierId: COUPE, mintedAt: '2026-07-02T08:00:00.000Z', revelable: true, revokedAt: '2026-08-11T15:00:00.000Z' }]),
     );
-    const screen = await mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     await screen.settle();
 
     expect(screen.canPress('Supprimer définitivement')).toBe(true);
@@ -538,7 +578,7 @@ describe('OPÉRATIONS — the supplier whose access was cut', () => {
       (path, _b, _s, headers) => (path === '/media/revoke' ? (headers['x-write-key'] === 'cle-revoke' ? { status: 200, json: { status: 'revoked', ref: 'media/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' } } : { status: 401, json: { error: 'unauthorized' } }) : null),
       ...console_([{ supplierId: COUPE, mintedAt: '2026-07-02T08:00:00.000Z', revelable: true, revokedAt: '2026-08-11T15:00:00.000Z' }]),
     ]);
-    const screen = await mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     await screen.settle();
     await screen.press('Supprimer définitivement');
     await screen.settle();
@@ -566,7 +606,7 @@ describe('OPÉRATIONS — the supplier whose access was cut', () => {
           : null,
       ...console_([{ supplierId: COUPE, mintedAt: '2026-07-02T08:00:00.000Z', revelable: true, revokedAt: '2026-08-11T15:00:00.000Z' }]),
     ]);
-    const screen = await mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     await screen.settle();
     await screen.press('Supprimer définitivement');
     await screen.settle();
@@ -583,7 +623,7 @@ describe('OPÉRATIONS — the supplier whose access was cut', () => {
 
   it('an ACTIVE supplier is never offered the erase at all', async () => {
     wire(console_([{ supplierId: ACTIF, mintedAt: '2026-08-01T08:00:00.000Z', revelable: true }]));
-    const screen = await mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     await screen.settle();
     // Cut him off first — a one-way door must not sit beside a live supplier.
     expect(screen.shows('Supprimer définitivement')).toBe(false);
@@ -613,7 +653,7 @@ describe('OPÉRATIONS — the supplier whose access was cut', () => {
       (path, _b, _s, headers) => (path === '/media/revoke' ? (headers['x-write-key'] === 'cle-revoke' ? { status: 200, json: { status: 'revoked', ref: REF } } : { status: 401, json: { error: 'unauthorized' } }) : null),
       ...console_([{ supplierId: COUPE, mintedAt: '2026-07-02T08:00:00.000Z', revelable: true, revokedAt: '2026-08-11T15:00:00.000Z' }]),
     ]);
-    const screen = await mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     await screen.settle();
     await screen.press('Supprimer définitivement');
     await screen.settle();
@@ -635,6 +675,45 @@ describe('OPÉRATIONS — the supplier whose access was cut', () => {
     expect(screen.shows("La suppression n'a pas abouti. Réessayez.")).toBe(false);
     // The tree survived, and the row can still be acted on.
     expect(screen.canPress('Redonner un code')).toBe(true);
+    screen.unmount();
+  });
+});
+
+/**
+ * BOUTIK-R2 phase 2 (pack F-04, F-05) — Vue d'ensemble: each source speaks for
+ * itself. His products not read must be SAID beside them, with a way to read
+ * again — never the warm tagline standing in for a list that did not come — and
+ * the order book, read well, stays whole beside it. With no key, the page says
+ * where his sales come from and offers the one tap to the key.
+ */
+describe('VUE D\'ENSEMBLE — one source failing costs only itself', () => {
+  it('the product read fails: it is said, the queue stays, and « Réessayer » reads the products again', async () => {
+    storage({ [OPS_KEY_SLOT]: 'cle-ops' });
+    const w = wire([livre([{ ...SANS_PHOTO, orderId: 'ord-1', productName: 'Bazin riche', paidAt: '2026-09-28T08:00:00.000Z' }]), (path) => (path === '/offers' ? { status: 503, json: { error: 'unavailable' } } : null)]);
+    const screen = await mountEcran(<SAccueilReel d={() => {}} opsKey="cle-ops" />);
+    await screen.settle();
+    expect(screen.shows("Vos produits ne s'affichent pas pour le moment."), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows('Bazin riche'), 'the order book, read well, stays whole').toBe(true);
+    const avant = w.calls.filter((c) => c.path === '/offers').length;
+    const livreAvant = w.calls.filter((c) => c.path === '/fulfillment/orders').length;
+    await screen.press('Réessayer');
+    expect(w.calls.filter((c) => c.path === '/offers').length, '« Réessayer » reads the products again').toBeGreaterThan(avant);
+    // …and ONLY the products: the orders are neither asked again nor put back
+    // to « loading » while the products are re-read.
+    expect(w.calls.filter((c) => c.path === '/fulfillment/orders').length, 'the orders are not asked again').toBe(livreAvant);
+    expect(screen.shows('Bazin riche'), 'the queue stayed through the retry').toBe(true);
+    screen.unmount();
+  });
+
+  it('no key: where his sales come from, and the one tap to the key', async () => {
+    storage({});
+    wire([]);
+    const vus: string[] = [];
+    const screen = await mountEcran(<SAccueilReel d={(a) => vus.push(a.t === 'TAB' ? `TAB:${a.tab}` : a.t)} opsKey={null} />);
+    expect(screen.shows("Vos ventes arrivent ici avec votre clé d'opérateur.")).toBe(true);
+    await screen.press("Entrer votre clé d'opérateur");
+    expect(vus).toEqual(['TAB:operations']);
+    expect(screen.canPress('Vendre un nouveau produit'), 'with no sales to show, the new product is the one action').toBe(true);
     screen.unmount();
   });
 });

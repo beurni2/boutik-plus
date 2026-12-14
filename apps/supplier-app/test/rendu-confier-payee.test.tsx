@@ -32,7 +32,7 @@ import type { LivraisonRow } from '../src/operations/dispatch-service';
 const CLE_SLOT = 'boutik.coursiers.cle';
 const T = '2026-08-13T09:00:00.000Z';
 const PAYEE = "La cliente a payé. La course reste sur le tableau jusqu'à la fin de sa route.";
-const SUITE = "Dans « Coursiers », touchez « Retirer cette course » : si le coursier n'a pas encore le colis, « Reprendre » vous sera proposé.";
+const SUITE = "Dans « Livraisons », touchez « Retirer cette course » : si le coursier n'a pas encore le colis, « Reprendre » vous sera proposé.";
 
 const ROW: PaidOrderRow = {
   orderId: 'ord-payee-1',
@@ -157,7 +157,7 @@ afterEach(() => {
 });
 
 describe('RETOUR-NOMMÉ-1 — « Retirer la course » on « Confier » for an order whose buyer paid', () => {
-  it('Séra keeps the paid course: the card says why in his words, takes the retire away, says the way through « Coursiers » (« Retirer cette course », then « Reprendre » while the rider does not have the parcel), and the board, asked again, shows who has the course', async () => {
+  it('Séra keeps the paid course: the card says why in his words, takes the retire away, says the way through « Livraisons » (« Retirer cette course », then « Reprendre » while the rider does not have the parcel), and the board, asked again, shows who has the course', async () => {
     const w = wire(livreSera().routes);
     const screen = await mountEcran(<ConfierCoursier row={ROW} buyer={BUYER} />);
     await screen.settle();

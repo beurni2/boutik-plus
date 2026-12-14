@@ -36,7 +36,7 @@ import { FournisseurApp } from '../src/fournisseur/FournisseurApp';
 const OPS_KEY_SLOT = 'boutik.operateur.cle';
 const ANNULER = 'Annuler et rembourser';
 const OUI = 'Oui, annuler et rembourser';
-const REMIS = 'Le fournisseur a déjà remis le colis à un coursier. Si ce coursier ne revient pas, appuyez d\'abord sur « Le coursier ne revient pas » dans Coursiers. Puis annulez ici.';
+const REMIS = 'Le fournisseur a déjà remis le colis à un coursier. Si ce coursier ne revient pas, appuyez d\'abord sur « Le coursier ne revient pas » dans Livraisons. Puis annulez ici.';
 const EN_VERIFICATION = 'Un coursier vérifie ce colis en ce moment. Réessayez dans un instant.';
 const FAIT = 'Vous avez annulé cette commande. La cliente sera remboursée.';
 const DEJA_PRETE = 'Le colis est déjà prêt : il ne peut plus être annulé ici.';

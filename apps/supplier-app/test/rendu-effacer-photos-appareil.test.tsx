@@ -87,7 +87,7 @@ describe('« Supprimer définitivement » — the photographs not yet destroyed 
       return routee(url, init);
     };
 
-    const screen = await mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     await screen.press('Supprimer définitivement');
     await screen.press('Oui, tout effacer');
     await attendre(screen, () => revocations === 2, 'the second photograph reaching the media door');
@@ -107,7 +107,7 @@ describe('« Supprimer définitivement » — the photographs not yet destroyed 
     // He opens Opérations again, on the device as it was left.
     const reouvert = storage(ferme);
     const fil2 = wire([porteRevoke, ...autourBoard]);
-    const retour = await mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const retour = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     expect(retour.shows("2 photos ou vidéos n'ont pas pu être effacées")).toBe(true);
     expect(retour.canPress("Réessayer d'effacer les photos"), 'the way to finish is there and pressable').toBe(true);
     await retour.press("Réessayer d'effacer les photos");
@@ -122,7 +122,7 @@ describe('« Supprimer définitivement » — the photographs not yet destroyed 
   it('when every photograph goes, the device keeps nothing', async () => {
     const appareil = storage({ [OPS_SLOT]: OPS, [PHOTOS_SLOT]: PHOTOS });
     const fil = wire([effacer, porteRevoke, ...autourBoard]);
-    const screen = await mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     await screen.press('Supprimer définitivement');
     await screen.press('Oui, tout effacer');
     await screen.settle();

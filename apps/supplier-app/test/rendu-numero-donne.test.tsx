@@ -98,7 +98,7 @@ function livre(depart: Ligne[], prochain = 13): { routes: Route[]; lignes: Ligne
   return { routes, lignes };
 }
 
-const monter = () => mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+const monter = () => mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
 const envois = (w: ReturnType<typeof wire>) => w.calls.filter((c) => c.path === '/fulfillment/supplier-code' && c.method === 'POST');
 
 beforeEach(() => {

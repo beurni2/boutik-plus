@@ -17,7 +17,6 @@ export const V2_COLOUR_DOCKET = [
   { key: 'toastCheck', value: '#8FD4B4', where: '§1.1 `toastCheck` — coche verte des toasts' },
   { key: 'dangerDeep', value: '#7E1A15', where: '§1.1 `dangerDeep` — encre bannières danger pleines' },
   { key: 'divider', value: '#F3EDDE', where: '§1.1 `divider` — séparateurs internes (meters, processing)' },
-  { key: 'dockBorder', value: '#EBE2D0', where: '§1.1 `dockBorder` — border-top du dock' },
   { key: 'grabber', value: '#DDD2BC', where: '§1.1 `grabber` — poignée sheet; border dashed état vide' },
   { key: 'barIdle', value: '#E8DFCC', where: '§1.1 `barIdle` — connecteurs timeline futurs' },
   { key: 'dashDemo', value: '#C9BDA3', where: '§1.1 `dashDemo` — border dashed du bouton [DEMO]' },
@@ -27,7 +26,6 @@ export const V2_COLOUR_DOCKET = [
   { key: 'scrim', value: 'rgba(24,18,11,.45)', where: '§1.1 `scrim` — voile derrière sheets' },
   { key: 'celebScrim', value: 'rgba(7,59,46,.95)', where: '§1.1 `celebScrim` — voile célébration' },
   { key: 'pauseBadge', value: 'rgba(28,23,16,.72)', where: '§1.1 `pauseBadge` — badge « EN PAUSE » (flow-state, PHASE0-DELTAS Δ2)' },
-  { key: 'dock88', value: 'rgba(252,249,242,.88)', where: '§1.1 `sheet` note — dock à 88 %' },
 ] as const;
 
 const D = Object.fromEntries(V2_COLOUR_DOCKET.map((e) => [e.key, e.value])) as {
@@ -66,7 +64,6 @@ export const P = {
   toastCheck: D.toastCheck,
   dangerDeep: D.dangerDeep,
   divider: D.divider,
-  dockBorder: D.dockBorder,
   grabber: D.grabber,
   barIdle: D.barIdle,
   dashDemo: D.dashDemo,
@@ -76,7 +73,6 @@ export const P = {
   scrim: D.scrim,
   celebScrim: D.celebScrim,
   pauseBadge: D.pauseBadge,
-  dock88: D.dock88,
 } as const;
 
 /** §1.4 shadow tokens — VERBATIM CSS strings (RN ≥0.76 boxShadow carries spread

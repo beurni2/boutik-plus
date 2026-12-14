@@ -72,7 +72,7 @@ const autourBoard = (codes: Record<string, unknown>[]): Route[] => [
 ];
 const coupe = (supplierId: string) => ({ supplierId, mintedAt: '2026-07-02T08:00:00.000Z', revelable: true, revokedAt: '2026-08-11T15:00:00.000Z' });
 
-const monter = () => mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+const monter = () => mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
 
 beforeEach(() => {
   wiredEnv();

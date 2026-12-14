@@ -58,7 +58,7 @@ describe('F-02 — « Couper l\'accès » is never blind to the buyers still wai
         { supplierId: CALME, mintedAt: '2026-08-03T08:00:00.000Z', revelable: true, commandesOuvertes: 0 },
       ]),
     );
-    const screen = await mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     await screen.settle();
     expect(screen.texts(), `On screen: ${JSON.stringify(screen.texts())}`).toContain(
       '2 commandes payées ne sont pas terminées. Couper l’accès ne les annule pas : voyez-les dans Commandes.',
@@ -82,7 +82,7 @@ describe('F-33 — nothing vanishes while a buyer is paying', () => {
         path === '/fulfillment/supplier/effacer' ? { status: 409, json: { ok: false, reason: 'paiement_en_cours' } } : null,
       ...console_([{ supplierId: COUPE, mintedAt: '2026-07-02T08:00:00.000Z', revelable: true, revokedAt: '2026-09-20T15:00:00.000Z', commandesOuvertes: 0 }]),
     ]);
-    const screen = await mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     await screen.settle();
     await screen.press('Supprimer définitivement');
     await screen.press('Oui, tout effacer');
@@ -133,9 +133,8 @@ describe('F-69 — opening the console reads no buyer\'s contact', () => {
   it('with key C on the device, Revendeuses opens and not one dispatch page is read', async () => {
     storage({ 'boutik.operateur.cle': OPS, 'boutik.livraisons.cle': 'cle-c' });
     const w = wire([...reseller, ...console_([])]);
-    const screen = await mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="revendeuses" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     await screen.settle();
-    await screen.press('Revendeuses');
     await screen.settle();
     expect(w.calls.some((c) => c.path === '/checkout/dispatch'), 'the console pulled every buyer\'s contact').toBe(false);
     expect(screen.canPress('Aider une cliente Shop+'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
@@ -149,9 +148,8 @@ describe('F-69 — opening the console reads no buyer\'s contact', () => {
         path.startsWith('/reseller/') && headers['authorization'] === 'Bearer mauvaise-cle' ? { status: 401, json: { error: 'unauthorized' } } : null,
       ...console_([]),
     ]);
-    const screen = await mountEcran(<SOperations opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
+    const screen = await mountEcran(<SOperations zone="revendeuses" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} />);
     await screen.settle();
-    await screen.press('Revendeuses');
     await screen.settle();
     expect(screen.shows('Clé Shop+')).toBe(true);
     expect(screen.shows('Livraisons'), 'the door still says « Livraisons »').toBe(false);

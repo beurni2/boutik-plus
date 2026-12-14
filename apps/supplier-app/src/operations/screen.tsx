@@ -6,7 +6,7 @@ import { P } from '../ui/v2/palette';
 import { GEO } from '../ui/v2/tokens';
 import { SCROLL, TNUM, role } from '../ui/v2/styles';
 import { t } from '../i18n';
-import { Banner, BtnGhost, BtnSoft, C07BtnPrimary, Card, ChipCategory, Input, Overline, PageTitle } from '../v2/components';
+import { Banner, BtnGhost, BtnSoft, C07BtnPrimary, Card, Input, Overline, PageTitle } from '../v2/components';
 import { formatF } from '../v2/money';
 import {
   clearStoredClePhotos,
@@ -169,14 +169,28 @@ const REFRESH_EVERY_MS = 60_000;
  * « make it look like a multibillion dollar company console » — the order is
  * about STRUCTURE, and structure is what changed: the one endless scroll became
  * FOUR ZONES behind one nav (Commandes · Livraisons · Revendeuses ·
- * Fournisseurs), inside ONE measured column, under ONE masthead. Every state
+ * Fournisseurs), inside ONE measured column, under ONE masthead. (BOUTIK-R2
+ * phase 2: that nav is the console's own menu now — the zone arrives as a
+ * prop, and the page takes the name of the room he chose.) Every state
  * machine, every handler, every honest state is byte-for-byte the code that was
  * already proven — this layer only decides where things stand and how they
  * dress. Kit components and palette tokens only; zero new colours, zero new
  * radii (§5: no snowflake styling in app code).
  */
 
-type ZoneConsole = 'revendeuses' | 'fournisseurs' | 'fonds' | 'coursiers';
+/** BOUTIK-R2 phase 2 — the zone is chosen by the console's menu now (the
+ *  frame maps Fournisseurs, Revendeuses, Livraisons, Finances › Fonds and
+ *  Incidents here). « incidents » shows the alerts block alone. */
+export type ZoneConsole = 'revendeuses' | 'fournisseurs' | 'fonds' | 'coursiers' | 'incidents';
+
+/** The page's own name is the destination he chose in the menu. */
+const TITRE_ZONE: Readonly<Record<ZoneConsole, string>> = {
+  revendeuses: 'console.zone_revendeuses',
+  fournisseurs: 'console.zone_fournisseurs',
+  fonds: 'console.zone_fonds',
+  coursiers: 'console.zone_livraisons',
+  incidents: 'console.nav_incidents',
+};
 
 /** CONSOLE-REV-1 — the Revendeuses zone shows ONE of its three at a time, and
  *  `menu` is the chooser he lands on. */
@@ -251,15 +265,17 @@ function CarteCodeUnique({ pour, code, note, vuLabel, onVu }: {
   );
 }
 
-export function SOperations({ opsKey, onKeySaved, onKeyCleared }: {
+export function SOperations({ zone, opsKey, onKeySaved, onKeyCleared }: {
+  zone: ZoneConsole;
   opsKey: string | null;
   onKeySaved: (key: string) => void;
   onKeyCleared: () => void;
 }) {
   const service = useMemo<OperationsServicePort | null>(() => resolveOperationsService(), []);
-  if (opsKey === null) return <SCleOperateur onKeySaved={onKeySaved} />;
+  if (opsKey === null) return <SCleOperateur titre={t(TITRE_ZONE[zone])} onKeySaved={onKeySaved} />;
   return (
     <SBoard
+      zone={zone}
       service={service}
       opsKey={opsKey}
       onBadKeyReset={() => {
@@ -280,14 +296,14 @@ export function SOperations({ opsKey, onKeySaved, onKeyCleared }: {
  * seeing what he pastes beats masking it (« Oublier la clé sur cet appareil »
  * at the foot of the board removes it).
  */
-function SCleOperateur({ onKeySaved }: { onKeySaved: (key: string) => void }) {
+function SCleOperateur({ titre, onKeySaved }: { titre: string; onKeySaved: (key: string) => void }) {
   const [draft, setDraft] = useState('');
   const trimmed = draft.trim();
   return (
     <ScrollView contentContainerStyle={SCROLL.tabs} showsVerticalScrollIndicator={false}>
       <Colonne>
         <Overline>{t('console.surtitre')}</Overline>
-        <PageTitle>{t('operations.titre')}</PageTitle>
+        <PageTitle>{titre}</PageTitle>
         <Card variant="Llg" style={{ marginTop: 18 }}>
           <Text style={role({ f: 'BG', w: 800, s: 17 }, P.ink)}>{t('operations.cle_libelle')}</Text>
           <Text style={[role({ f: 'IS', w: 400, s: 13 }, P.sub), { marginTop: 6 }]}>
@@ -318,7 +334,8 @@ function SCleOperateur({ onKeySaved }: { onKeySaved: (key: string) => void }) {
 
 /* ─────────────────────────────── the board ───────────────────────────────── */
 
-function SBoard({ service, opsKey, onBadKeyReset }: {
+function SBoard({ zone, service, opsKey, onBadKeyReset }: {
+  zone: ZoneConsole;
   service: OperationsServicePort | null;
   opsKey: string;
   onBadKeyReset: () => void;
@@ -335,10 +352,10 @@ function SBoard({ service, opsKey, onBadKeyReset }: {
   const [codeDraft, setCodeDraft] = useState('');
   /** His contact cards: the name he typed at admission labels each number on his list. */
   const [contacts, setContacts] = useState<readonly SupplierContact[]>([]);
-  // CONSOLE-GT-1 — which zone the founder is looking at. Pure navigation: no
-  // read waits for it (everything loads at mount exactly as before), and no
-  // section's STATE lives behind it — a zone switch hides pixels, never facts.
-  const [zone, setZone] = useState<ZoneConsole>('fournisseurs');
+  // CONSOLE-GT-1 — which zone the founder is looking at, chosen in the
+  // console's menu (BOUTIK-R2 phase 2). Pure navigation: no read waits for it
+  // (everything loads at mount exactly as before), and no section's STATE
+  // lives behind it — a zone switch hides pixels, never facts.
 
   // `force` exists because of a real defect the verifier caught: the 60-second
   // background re-read holds `inFlight`, so the re-read AFTER a successful
@@ -592,7 +609,7 @@ function SBoard({ service, opsKey, onBadKeyReset }: {
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
           <View style={{ flex: 1, paddingRight: 12 }}>
             <Overline>{t('console.surtitre')}</Overline>
-            <PageTitle>{t('operations.titre')}</PageTitle>
+            <PageTitle>{t(TITRE_ZONE[zone])}</PageTitle>
           </View>
           {(view.kind === 'board' || view.kind === 'empty') && (
             <BtnGhost label={t('operations.actualiser')} onPress={() => { void load(); }} />
@@ -655,23 +672,6 @@ function SBoard({ service, opsKey, onBadKeyReset }: {
             <Banner tone="warn">{t('console.urgent_onglet').replace('{n}', String(view.relancer.length))}</Banner>
           </View>
         )}
-
-        {/* ═══ THE ZONE NAV — four rooms instead of one corridor ═══
-             CONSOLE-REV-1 — the doors do not lock when the BOARD cannot be
-             read. These chips used to vanish on `loading`/`failed`/`bad_key`,
-             which is the commandes read failing: Livraisons and Revendeuses
-             answer on a different key and were still perfectly readable, but
-             he had no way to walk to them. Now that `SLivraisons` survives that
-             same failure (see its mount below), hiding its doors would have
-             stranded him inside whichever room he was standing in. */}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 16 }}>
-          <ChipCategory label={t('console.zone_revendeuses')} active={zone === 'revendeuses'} onPress={() => setZone('revendeuses')} />
-          <ChipCategory label={t('console.zone_fournisseurs')} active={zone === 'fournisseurs'} onPress={() => setZone('fournisseurs')} />
-          <ChipCategory label={t('console.zone_fonds')} active={zone === 'fonds'} onPress={() => setZone('fonds')} />
-          {/* SE-LIVE-4e-B+ — « Coursiers »: the founder mints the code a rider
-              types to enter Séra. Founder order 2026-08-06: no separate URL. */}
-          <ChipCategory label={t('console.zone_coursiers')} active={zone === 'coursiers'} onPress={() => setZone('coursiers')} />
-        </View>
 
         {/* RB-1 (founder order 2026-08-08): the Commandes board and the
             Livraisons zone moved to the app's Commandes TAB — real data, same

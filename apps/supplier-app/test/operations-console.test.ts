@@ -1241,18 +1241,23 @@ describe('CONSOLE-GT-1 — one column, one masthead, four zones', () => {
   const screenSource = () =>
     readFileSync(join(import.meta.dirname, '..', 'src/operations/screen.tsx'), 'utf8');
 
-  it('the four zones exist, each reachable from the nav, each label from the catalog', () => {
+  it('the four zones exist, each reachable from the console menu, each label from the catalog', () => {
     const source = screenSource();
+    // BOUTIK-R2 phase 2a: the zone chips retired — the console's own menu
+    // (src/v2/cadre.tsx) now leads to each room, and the room names itself.
+    const cadre = readFileSync(join(import.meta.dirname, '..', 'src/v2/cadre.tsx'), 'utf8');
     const keys = new Set(catalog.map((e) => e.key));
     // RB-1 (founder order 2026-08-08): commandes and livraisons moved to the
     // app's Commandes TAB — the console keeps its four remaining rooms.
-    for (const zone of ['revendeuses', 'fournisseurs', 'fonds', 'coursiers'] as const) {
+    for (const zone of ['revendeuses', 'fournisseurs', 'fonds'] as const) {
       expect(keys.has(`console.zone_${zone}`), `console.zone_${zone} in catalog`).toBe(true);
-      expect(source, zone).toContain(`t('console.zone_${zone}')`);
-      expect(source, zone).toContain(`onPress={() => setZone('${zone}')}`);
+      expect(source, zone).toContain(`${zone}: 'console.zone_${zone}'`);
+      expect(cadre, zone).toContain(`'console.zone_${zone}'`);
     }
-    // the nav is kit chips, not a bespoke widget
-    expect(source).toContain('<ChipCategory');
+    // the riders' room is named « Livraisons » in the menu and on its page
+    expect(source).toContain("coursiers: 'console.zone_livraisons'");
+    expect(cadre).toContain("case 'livraisons': return { tab: 'operations', zone: 'coursiers' };");
+    expect(source).not.toContain('<ChipCategory');
   });
 
   it('every console.* key the screen renders exists in the catalog', () => {

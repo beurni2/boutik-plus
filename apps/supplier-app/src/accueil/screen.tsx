@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
-import { P } from '../ui/v2/palette';
-import { SCROLL, TNUM, role } from '../ui/v2/styles';
-import { GEO } from '../ui/v2/tokens';
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { LAYOUT, R, SP, TY, ty } from '../ui/r2/tokens';
+import { Btn, Chip, Meta, Notice, PageHead, Panel, SectionTitle, StatTile } from '../ui/r2/kit';
 import { t } from '../i18n';
-import { Banner, BtnSoft, C07BtnPrimary, Card, Overline, PageTitle, VignetteProduit } from '../v2/components';
+import { VignetteProduit } from '../v2/components';
 import type { A } from '../v2/machine';
 import { resolveMediaBase } from '../supply/media';
 import { photoUri } from '../supply/produits-view';
@@ -13,6 +12,7 @@ import { resolveOperationsService, type PaidOrderRow } from '../operations/servi
 import { readStoredCleC, resolveDispatchService, resolveGainsService } from '../operations/dispatch-service';
 import { readStoredCleCoursiers } from '../coursiers/service';
 import { resolveSeraDispatch } from '../commandes/sera-service';
+import { readStoredCleFonds, resolveFondsService } from '../fonds/service';
 import { attenteDepuis, segmenter } from '../commandes/view';
 import { plusAnciennes, produitsEnLigne, stockBas, ventesPayees } from './view';
 
@@ -35,7 +35,8 @@ import { plusAnciennes, produitsEnLigne, stockBas, ventesPayees } from './view';
  *     rows, never a summed franc (client-side money sums are forbidden;
  *     the Gains tab serves the money, frozen).
  *
- * NO DOOR LIVES HERE. The ops key is typed in Opérations and only READ here:
+ * NO DOOR LIVES HERE. The ops key is typed at the operator's key door (one
+ * tap away: « Entrer votre clé d'opérateur ») and only READ here:
  * a refused key shows the honest sans-clé line and leaves the stored slot
  * alone — clearing another screen's credential from a screen with no door
  * would strand the founder with no way back in from where he stands.
@@ -43,12 +44,6 @@ import { plusAnciennes, produitsEnLigne, stockBas, ventesPayees } from './view';
  * Without the key (any other person opening the web app): products, the
  * wizard, the promise banner — and no order data at all.
  */
-
-const SOUS = role({ f: 'IS', w: 400, s: 14, lh: 1.5 }, P.sub);
-const CORPS = role({ f: 'IS', w: 400, s: 13 }, P.sub);
-const PETIT = role({ f: 'IS', w: 400, s: 12 }, P.sub);
-const NOM_ROW = role({ f: 'IS', w: 700, s: 14.5 }, P.ink);
-const CHIFFRE = role({ f: 'BG', w: 800, s: 26 }, P.greenDeep);
 
 /**
  * STOCK-VRAI-1 (AUDIT-B+2 F-53) — the road facts the Commandes tab reads, read
@@ -59,28 +54,41 @@ const CHIFFRE = role({ f: 'BG', w: 800, s: 26 }, P.greenDeep);
  * is — the home has no door, and clearing another screen's key from here would
  * strand him (see the header). A failed read leaves its set empty: the book's
  * own marks still class every order.
+ *
+ * BOUTIK-R2 phase 2a (pack F-03/F-05) — the fund's claims join the same way,
+ * with the fund key only if it is already here, so « Incidents » counts what
+ * the Commandes tab counts. And the page is TOLD when any of the four could
+ * not be read (no key, or a failed read): a count short of a source is never
+ * shown as a complete one.
  */
-async function faitsDeRoute(): Promise<{ enRoute: Set<string>; livrees: Set<string>; remboursees: Set<string> }> {
+async function faitsDeRoute(): Promise<{ enRoute: Set<string>; livrees: Set<string>; remboursees: Set<string>; signalees: Set<string>; complet: boolean }> {
   const enRoute = new Set<string>();
   const livrees = new Set<string>();
   const remboursees = new Set<string>();
+  const signalees = new Set<string>();
+  let lus = 0;
   const cleSera = readStoredCleCoursiers();
   const sera = cleSera === null ? null : resolveSeraDispatch();
   const cleC = readStoredCleC();
   const gains = cleC === null ? null : resolveGainsService();
   const dispatch = cleC === null ? null : resolveDispatchService();
+  const cleFonds = readStoredCleFonds();
+  const fonds = cleFonds === null ? null : resolveFondsService();
   await Promise.all([
     cleSera !== null && sera !== null
-      ? sera.board(cleSera).then((b) => { if (b.kind === 'ok') for (const a of b.value.affectations) enRoute.add(a.orderId); })
+      ? sera.board(cleSera).then((b) => { if (b.kind === 'ok') { lus += 1; for (const a of b.value.affectations) enRoute.add(a.orderId); } })
       : null,
     cleC !== null && gains !== null
-      ? gains.listGains(cleC).then((g) => { if (g.ok) for (const r of g.rows) if (r.livree) livrees.add(r.orderId); })
+      ? gains.listGains(cleC).then((g) => { if (g.ok) { lus += 1; for (const r of g.rows) if (r.livree) livrees.add(r.orderId); } })
       : null,
     cleC !== null && dispatch !== null
-      ? dispatch.listLivraisons(cleC).then((l) => { if (l.ok) for (const r of l.rows) if (r.remboursement !== undefined) remboursees.add(r.orderId); })
+      ? dispatch.listLivraisons(cleC).then((l) => { if (l.ok) { lus += 1; for (const r of l.rows) if (r.remboursement !== undefined) remboursees.add(r.orderId); } })
+      : null,
+    cleFonds !== null && fonds !== null
+      ? fonds.lireSignalees(cleFonds).then((f) => { if (f.ok) { lus += 1; for (const id of f.orderIds) signalees.add(id); } })
       : null,
   ]);
-  return { enRoute, livrees, remboursees };
+  return { enRoute, livrees, remboursees, signalees, complet: lus === 4 };
 }
 
 type Offres =
@@ -93,7 +101,11 @@ type Ventes =
   | { kind: 'sans_cle' }
   | { kind: 'chargement' }
   | { kind: 'echec' }
-  | { kind: 'ok'; aTraiter: readonly PaidOrderRow[]; enAttente: number; pretes: number; total: number; incomplet: boolean };
+  | {
+      kind: 'ok'; aTraiter: readonly PaidOrderRow[]; enAttente: number; pretes: number; enRoute: number; incidents: number; total: number; incomplet: boolean;
+      /** The road facts: not landed yet, all four read, or one short (no key, or a failed read). */
+      faits: 'attente' | 'complet' | 'partiel';
+    };
 
 export function SAccueilReel({ d, opsKey }: { d: (a: A) => void; opsKey: string | null }) {
   // PHOTO-À-TRAITER — read once per mount, exactly as `produits-real.tsx` does.
@@ -102,7 +114,10 @@ export function SAccueilReel({ d, opsKey }: { d: (a: A) => void; opsKey: string 
   const mediaBase = useMemo(() => resolveMediaBase(), []);
   const [offres, setOffres] = useState<Offres>({ kind: 'chargement' });
   const [ventes, setVentes] = useState<Ventes>({ kind: opsKey === null ? 'sans_cle' : 'chargement' });
-  const [recharge, setRecharge] = useState(0);
+  // One retry per source (pack F-05): re-reading the products never takes the
+  // orders back to « loading », nor asks their services again.
+  const [rechargeOffres, setRechargeOffres] = useState(0);
+  const [rechargeVentes, setRechargeVentes] = useState(0);
 
   useEffect(() => {
     let alive = true;
@@ -116,6 +131,13 @@ export function SAccueilReel({ d, opsKey }: { d: (a: A) => void; opsKey: string 
         setOffres(r.ok ? { kind: 'ok', rows: r.value.items } : { kind: 'echec' });
       });
     }
+    return () => {
+      alive = false;
+    };
+  }, [rechargeOffres]);
+
+  useEffect(() => {
+    let alive = true;
     const operations = resolveOperationsService();
     if (opsKey === null || operations === null) {
       setVentes({ kind: 'sans_cle' });
@@ -130,21 +152,25 @@ export function SAccueilReel({ d, opsKey }: { d: (a: A) => void; opsKey: string 
           setVentes(r.reason === 'bad_key' ? { kind: 'sans_cle' } : { kind: 'echec' });
           return;
         }
-        // No fund key here, so claimed orders are not split out — the
-        // Commandes tab (which reads the claims book) holds incident truth.
+        // The fund's claims split out the incidents when its key is here
+        // (BOUTIK-R2 phase 2a), as in the Commandes tab.
         // STOCK-VRAI-1 (F-53) — the road facts ARE read (above): an order Séra
         // carries is no longer « prête à confier », and one Shop+ is refunding
         // is neither « à faire » nor a paid sale.
-        const peindre = (faits: Awaited<ReturnType<typeof faitsDeRoute>>) => {
-          const s = segmenter(r.orders, new Set(), faits.enRoute, faits.livrees, faits.remboursees);
+        const peindre = (faits: Awaited<ReturnType<typeof faitsDeRoute>> | null) => {
+          const f = faits ?? { enRoute: new Set<string>(), livrees: new Set<string>(), remboursees: new Set<string>(), signalees: new Set<string>() };
+          const s = segmenter(r.orders, f.signalees, f.enRoute, f.livrees, f.remboursees);
           setVentes({
             kind: 'ok',
             aTraiter: plusAnciennes(s.a_traiter, 3),
             enAttente: s.a_traiter.length,
             pretes: s.pret.length,
-            total: ventesPayees(r.orders, faits.remboursees),
+            enRoute: s.en_route.length,
+            incidents: s.incidents.length,
+            total: ventesPayees(r.orders, f.remboursees),
             // CROISSANCE-1 — counts from a book the page cap stopped are « at least ».
             incomplet: r.incomplet === true,
+            faits: faits === null ? 'attente' : faits.complet ? 'complet' : 'partiel',
           });
         };
         // The book is the home's own content and shows the moment it answers,
@@ -152,7 +178,7 @@ export function SAccueilReel({ d, opsKey }: { d: (a: A) => void; opsKey: string 
         // key. The road facts (up to many pages each) refine it when they land,
         // as the Commandes tab does: a slow Shop+ or Séra never holds back
         // « À faire maintenant » (verifier MINOR, STOCK-VRAI-1).
-        peindre({ enRoute: new Set(), livrees: new Set(), remboursees: new Set() });
+        peindre(null);
         void faitsLus.then((faits) => {
           if (alive) peindre(faits);
         });
@@ -161,119 +187,108 @@ export function SAccueilReel({ d, opsKey }: { d: (a: A) => void; opsKey: string 
     return () => {
       alive = false;
     };
-  }, [opsKey, recharge]);
+  }, [opsKey, rechargeVentes]);
 
+  // BOUTIK-R2 phase 2 (pack F-03, F-04, F-05) — one page, read top to bottom
+  // in the order of what needs him: the queue, then every other stage of the
+  // same book as a COUNT (never a franc), then his stock. Each source says for
+  // itself when it could not be read; the others stay whole.
+  const { width } = useWindowDimensions();
+  const large = width >= LAYOUT.breakpointDesktop;
+  const versCommandes = (): void => d({ t: 'TAB', tab: 'commandes' });
+  // One primary action: the queue while it holds an order, otherwise a new
+  // product (pack F-04 — nothing to do yet is where selling starts).
+  const queue = ventes.kind === 'ok' && ventes.enAttente > 0;
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={SCROLL.tabs} showsVerticalScrollIndicator={false}>
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
-        <PageTitle style={{ lineHeight: 28 * 1.1 }}>{t('accueil.greeting')}</PageTitle>
-      </View>
-      <Text style={[SOUS, { marginTop: 8 }]}>
-        {offres.kind === 'ok'
-          ? ((p) => t(p.key).replace('{n}', String(p.n)))(produitsEnLigne(offres.rows))
-          : t('accueil.tagline')}
-      </Text>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: large ? SP.x8 : SP.x4, gap: SP.x4 }} showsVerticalScrollIndicator={false}>
+      <PageHead
+        title={t('console.nav_ensemble')}
+        sub={offres.kind === 'ok' ? ((p) => t(p.key).replace('{n}', String(p.n)))(produitsEnLigne(offres.rows)) : t('accueil.tagline')}
+        wide={large}
+      />
 
       {ventes.kind === 'sans_cle' ? (
-        <Text style={[CORPS, { marginTop: 18 }]}>{t('accueil.sans_cle')}</Text>
+        <>
+          <Notice tone="info">{t('accueil.sans_cle')}</Notice>
+          <Btn kind="secondary" label={t('console.ouvrir_operations')} onPress={() => d({ t: 'TAB', tab: 'operations' })} />
+        </>
       ) : ventes.kind === 'chargement' ? (
-        <Text style={[CORPS, { marginTop: 18 }]}>{t('commandes.chargement')}</Text>
+        <Meta>{t('commandes.chargement')}</Meta>
       ) : ventes.kind === 'echec' ? (
-        <View style={{ marginTop: 18, gap: 8 }}>
-          <Text style={CORPS}>{t('commandes.echec')}</Text>
-          <BtnSoft label={t('commandes.reessayer')} onPress={() => setRecharge((n) => n + 1)} />
-        </View>
+        <>
+          <Notice tone="warning">{t('commandes.echec')}</Notice>
+          <Btn kind="secondary" icon="retry" label={t('commandes.reessayer')} onPress={() => setRechargeVentes((n) => n + 1)} />
+        </>
       ) : (
         <>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: SP.x2 }}>
+            <SectionTitle>{t('accueil.section_todo')}</SectionTitle>
+            <Chip tone={ventes.enAttente > 0 ? 'danger' : 'neutral'} label={String(ventes.enAttente)} />
+          </View>
           {ventes.aTraiter.length > 0 ? (
-            <>
-              <View style={{ marginTop: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Overline>{t('accueil.section_todo')}</Overline>
-                <View style={{ backgroundColor: P.dangerBg, borderRadius: GEO.r.pill, paddingVertical: 3, paddingHorizontal: 9 }}>
-                  <Text style={[role({ f: 'IS', w: 700, s: 11 }, P.dangerFg), TNUM]}>{ventes.enAttente}</Text>
-                </View>
-              </View>
-              <View style={{ marginTop: 10, gap: GEO.gap.listRow }}>
-                {ventes.aTraiter.map((row) => {
-                  const brut = attenteDepuis(row.paidAt, Date.now());
-                  const attente = brut === 'commandes.instant' ? t(brut) : brut;
-                  return (
-                    <Pressable key={row.orderId} onPress={() => d({ t: 'TAB', tab: 'commandes' })} accessibilityRole="button">
-                      <Card style={{ paddingVertical: 13, paddingHorizontal: 15 }}>
-                        {/* PHOTO-À-TRAITER — the photograph leads the row, and
-                            the text keeps its own column so a row WITHOUT one
-                            reads identically to the row he has today. */}
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: GEO.gap.grid }}>
-                          <VignetteProduit uri={photoUri(row.productPhotoRef, mediaBase)} />
-                          <View style={{ flex: 1 }}>
-                            <Text style={NOM_ROW} numberOfLines={1}>
-                              {row.productName !== '' ? row.productName : row.orderId}
-                            </Text>
-                            <Text style={[PETIT, { marginTop: 3 }]} numberOfLines={1}>
-                              {`${attente}${row.zoneTo !== '' ? ` · ${row.zoneTo}` : ''}`}
-                            </Text>
-                            {/* STOCK-VENDU-1b — the OVERSOLD mark: this sale
-                                arrived while the counter said zero. Money
-                                moved; the stock may not exist — he must know
-                                before he prepares it. */}
-                            {row.oversold === true && (
-                              <Text style={[role({ f: 'IS', w: 700, s: 11.5 }, P.dangerFg), { marginTop: 3 }]} numberOfLines={1}>
-                                {t('commandes.vendu_stock_zero')}
-                              </Text>
-                            )}
-                          </View>
-                        </View>
-                      </Card>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </>
+            ventes.aTraiter.map((row) => {
+              const brut = attenteDepuis(row.paidAt, Date.now());
+              const attente = brut === 'commandes.instant' ? t(brut) : brut;
+              return (
+                <Pressable key={row.orderId} onPress={versCommandes} accessibilityRole="button">
+                  <Panel style={{ flexDirection: 'row', alignItems: 'center', gap: SP.x3 }}>
+                    {/* PHOTO-À-TRAITER — the photograph leads the row, and the
+                        text keeps its own column so a row WITHOUT one reads
+                        the same. */}
+                    <VignetteProduit uri={photoUri(row.productPhotoRef, mediaBase)} />
+                    <View style={{ flex: 1, gap: SP.x1 }}>
+                      <Text style={ty(TY.bodyStrong, R.ink)} numberOfLines={1}>
+                        {row.productName !== '' ? row.productName : row.orderId}
+                      </Text>
+                      <Meta>{`${attente}${row.zoneTo !== '' ? ` · ${row.zoneTo}` : ''}`}</Meta>
+                      {/* STOCK-VENDU-1b — the OVERSOLD mark: this sale arrived
+                          while the counter said zero. He must know before he
+                          prepares it. */}
+                      {row.oversold === true && <Meta strong color={R.dangerText}>{t('commandes.vendu_stock_zero')}</Meta>}
+                    </View>
+                  </Panel>
+                </Pressable>
+              );
+            })
           ) : (
-            <Text style={[CORPS, { marginTop: 18 }]}>{t('commandes.vide_a_traiter')}</Text>
+            <Meta>{t('commandes.vide_a_traiter')}</Meta>
           )}
-
-          <View style={{ marginTop: 16, flexDirection: 'row', gap: GEO.gap.grid }}>
-            <Card style={{ flex: 1, paddingVertical: 14, paddingHorizontal: 15 }}>
-              <Text style={PETIT}>{t('accueil.ventes_payees')}</Text>
-              <Text style={[CHIFFRE, TNUM, { marginTop: 4 }]}>{ventes.total}</Text>
-            </Card>
-            <Card style={{ flex: 1, paddingVertical: 14, paddingHorizontal: 15 }}>
-              <Text style={PETIT}>{t('accueil.pretes_confier')}</Text>
-              <Text style={[CHIFFRE, TNUM, { marginTop: 4 }]}>{ventes.pretes}</Text>
-            </Card>
+          <Btn kind={queue ? 'primary' : 'secondary'} label={t('accueil.voir_commandes')} onPress={versCommandes} />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x3 }}>
+            <StatTile label={t('commandes.seg_pret')} value={ventes.pretes} />
+            <StatTile label={t('commandes.seg_en_route')} value={ventes.enRoute} />
+            <StatTile label={t('commandes.seg_incidents')} value={ventes.incidents} />
+            <StatTile label={t('accueil.ventes_payees')} value={ventes.total} />
           </View>
           {/* CROISSANCE-1 — the counts above came from a book the page cap
               stopped: they are real, and not everything. */}
-          {ventes.incomplet && (
-            <Text style={[PETIT, { marginTop: 8 }]}>{t('operations.carnet_partiel')}</Text>
-          )}
-          <View style={{ marginTop: 10 }}>
-            <BtnSoft label={t('accueil.voir_commandes')} onPress={() => d({ t: 'TAB', tab: 'commandes' })} />
-          </View>
+          {ventes.incomplet && <Meta>{t('operations.carnet_partiel')}</Meta>}
+          {ventes.faits === 'partiel' && <Meta>{t('accueil.chiffres_partiels')}</Meta>}
         </>
       )}
 
-      <View style={{ marginTop: 16 }}>
-        <C07BtnPrimary label={t('accueil.card_nouveau')} icon="plus" onPress={() => d({ t: 'OPEN_WIZ' })} />
-      </View>
+      <Btn kind={queue ? 'secondary' : 'primary'} icon="plus" label={t('accueil.card_nouveau')} onPress={() => d({ t: 'OPEN_WIZ' })} />
 
+      {offres.kind === 'chargement' && <Meta>{t('produits.chargement')}</Meta>}
+      {offres.kind === 'indisponible' && <Meta>{t('produits.non_configure')}</Meta>}
+      {offres.kind === 'echec' && (
+        <>
+          <Notice tone="warning">{t('produits.lecture_echec')}</Notice>
+          <Btn kind="secondary" icon="retry" label={t('commandes.reessayer')} onPress={() => setRechargeOffres((n) => n + 1)} />
+        </>
+      )}
       {offres.kind === 'ok' && stockBas(offres.rows).length > 0 ? (
-        <Card style={{ marginTop: 14, paddingVertical: 15, paddingHorizontal: 16 }}>
-          <Overline level="card">{t('accueil.stock_bas')}</Overline>
-          <View style={{ marginTop: 8, gap: 4 }}>
-            {stockBas(offres.rows).map((o) => (
-              <Text key={o.offerId} style={CORPS} numberOfLines={1}>
-                {`${o.name} · ${t('accueil.reste')} ${o.available}`}
-              </Text>
-            ))}
-          </View>
-        </Card>
+        <Panel style={{ gap: SP.x2 }}>
+          <SectionTitle>{t('accueil.stock_bas')}</SectionTitle>
+          {stockBas(offres.rows).map((o) => (
+            <Text key={o.offerId} style={ty(TY.dense, R.ink)} numberOfLines={1}>
+              {`${o.name} · ${t('accueil.reste')} ${o.available}`}
+            </Text>
+          ))}
+        </Panel>
       ) : null}
 
-      <Banner tone="info" style={{ marginTop: 14 }}>
-        {t('fp.accueil_gratuite_note')}
-      </Banner>
+      <Notice tone="info">{t('fp.accueil_gratuite_note')}</Notice>
     </ScrollView>
   );
 }

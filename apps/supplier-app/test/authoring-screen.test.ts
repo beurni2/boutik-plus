@@ -36,7 +36,7 @@ describe('ONE PATH, HIS — the wizard is the flow and the new screen is gone', 
   });
 
   it("view 'add' renders SListerReal, which renders HIS S20Wizard — not a new form", () => {
-    expect(shell).toMatch(/v\.s === 'add' \?[\s\S]{0,600}<SListerReal st=\{st\} d=\{d\} captures=\{captures\}/);
+    expect(shell).toMatch(/v\.s === 'add' \?[\s\S]{0,600}<SListerReal st=\{st\} d=\{dPages\} captures=\{captures\}/);
     // `photos` joined the wizard's props under the founder device ruling
     // (2026-07-26: "able to see all photos taken") — the verify step shows all
     // three SHIPPED derivatives, not the hero alone.

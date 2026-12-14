@@ -9,13 +9,6 @@
    "valuePass": true
   },
   {
-   "case": "C02",
-   "total": 3,
-   "mismatches": 0,
-   "frozen": 0,
-   "valuePass": true
-  },
-  {
    "case": "C18",
    "total": 9,
    "mismatches": 0,
@@ -58,22 +51,8 @@
    "valuePass": true
   },
   {
-   "case": "C03",
-   "total": 6,
-   "mismatches": 0,
-   "frozen": 0,
-   "valuePass": true
-  },
-  {
    "case": "C14",
    "total": 7,
-   "mismatches": 0,
-   "frozen": 0,
-   "valuePass": true
-  },
-  {
-   "case": "C01",
-   "total": 2,
    "mismatches": 0,
    "frozen": 0,
    "valuePass": true
@@ -764,30 +743,6 @@
    "verdict": "FROZEN(§9.2)"
   },
   {
-   "case": "C02",
-   "el": "band",
-   "prop": "height",
-   "expected": "6px",
-   "built": "6px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C02",
-   "el": "cycle",
-   "prop": "segment-widths",
-   "expected": "18,6,8,6",
-   "built": "18,6,8,6",
-   "verdict": "pass"
-  },
-  {
-   "case": "C02",
-   "el": "cycle",
-   "prop": "segment-colors",
-   "expected": "rgb(11, 91, 71)|rgb(244, 239, 230)|rgb(200, 154, 63)|rgb(244, 239, 230)",
-   "built": "rgb(11, 91, 71)|rgb(244, 239, 230)|rgb(200, 154, 63)|rgb(244, 239, 230)",
-   "verdict": "pass"
-  },
-  {
    "case": "C18",
    "el": "card",
    "prop": "padding",
@@ -1092,54 +1047,6 @@
    "verdict": "pass"
   },
   {
-   "case": "C03",
-   "el": "bar",
-   "prop": "pad-top",
-   "expected": "8px",
-   "built": "8px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C03",
-   "el": "bar",
-   "prop": "pad-h",
-   "expected": "10px",
-   "built": "10px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C03",
-   "el": "bar",
-   "prop": "pad-bottom",
-   "expected": "28px",
-   "built": "28px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C03",
-   "el": "bar",
-   "prop": "bg",
-   "expected": "rgba(252, 249, 242, 0.88)",
-   "built": "rgba(252, 249, 242, 0.88)",
-   "verdict": "pass"
-  },
-  {
-   "case": "C03",
-   "el": "bar",
-   "prop": "border-top",
-   "expected": "1px rgb(235, 226, 208)",
-   "built": "1px rgb(235, 226, 208)",
-   "verdict": "pass"
-  },
-  {
-   "case": "C03",
-   "el": "item",
-   "prop": "active-fg",
-   "expected": "rgb(7, 59, 46)",
-   "built": "rgb(7, 59, 46)",
-   "verdict": "pass"
-  },
-  {
    "case": "C14",
    "el": "chip",
    "prop": "height",
@@ -1193,22 +1100,6 @@
    "prop": "shadow",
    "expected": "rgba(28,22,15,0.05)|0px|1px|2px|0px",
    "built": "rgba(28,22,15,0.05)|0px|1px|2px|0px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C01",
-   "el": "zone",
-   "prop": "height",
-   "expected": "54px",
-   "built": "54px",
-   "verdict": "pass"
-  },
-  {
-   "case": "C01",
-   "el": "zone",
-   "prop": "frame-width",
-   "expected": "402px",
-   "built": "402px",
    "verdict": "pass"
   },
   {

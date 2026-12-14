@@ -101,7 +101,7 @@ describe('LISTER-POUR-1b — whom the publication is for', () => {
     // him « ce fournisseur », the wording that sent him looking for a stranger.
     const sien = byKey.get('publier.err_mon_code_absent')!.fr;
     expect(sien.includes('code personnel')).toBe(true);
-    expect(sien.includes('Opérations')).toBe(true);
+    expect(sien.includes('Fournisseurs')).toBe(true); // the room where the code is made
     expect(sien.toLowerCase().includes('ce fournisseur')).toBe(false);
     expect(sien).not.toBe(refus); // two cases, two sentences
   });

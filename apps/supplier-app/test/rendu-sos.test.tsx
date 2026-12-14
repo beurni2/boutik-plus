@@ -2,6 +2,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react-test-renderer';
 import { mountEcran, storage, wire, wiredEnv, type Screen } from './rendu';
+import { ouvrir } from './console-nav';
 import { AppV2 } from '../src/v2/AppV2';
 
 /**
@@ -62,23 +63,25 @@ const duBandeau = (screen: Screen): string[] => screen.texts().filter((t) => DU_
  */
 async function partout(screen: Screen, attendu: string): Promise<void> {
   const lieux: [string, () => boolean][] = [
-    ['Accueil', () => screen.canPress('Vendre un nouveau produit')],
-    ['Produits', () => screen.canPress('Ouvrir Opérations')],
+    ["Vue d'ensemble", () => screen.canPress('Vendre un nouveau produit')],
+    ['Catalogue', () => screen.canPress("Entrer votre clé d'opérateur")],
     ['Commandes', () => screen.shows('Votre clé d’opérateur')],
-    ['Opérations', () => screen.canPress('Ouvrir les opérations')],
-    ['Gains', () => screen.shows('Vos gains')],
+    // Finances before Incidents: from a room of the desk, Finances opens
+    // « Fonds » (the desk stays mounted); from Commandes it opens « Gains ».
+    ['Finances', () => screen.shows('Vos gains')],
+    ['Incidents', () => screen.canPress('Ouvrir avec cette clé')],
   ];
   for (const [onglet, ici] of lieux) {
-    await screen.press(onglet);
+    await ouvrir(screen, onglet);
     expect(ici(), `« ${onglet} » is reached and is itself`).toBe(true);
     expect(screen.shows(attendu), `« ${onglet} »: the strip says « ${attendu} »`).toBe(true);
   }
-  await screen.press('Accueil');
+  await ouvrir(screen, "Vue d'ensemble");
   await screen.press('Vendre un nouveau produit');
   expect(screen.shows('Nouveau produit'), 'the wizard is reached').toBe(true);
   expect(screen.shows(attendu), `the wizard: the strip says « ${attendu} »`).toBe(true);
   await screen.press('Terminer');
-  expect(screen.canPress('Accueil'), 'and he can leave it').toBe(true);
+  expect(screen.canPress('Menu'), 'and he can leave it').toBe(true);
 }
 
 describe('the SOS strip says why it cannot read, on every screen, and only to the founder', () => {

@@ -22,7 +22,8 @@ import { TILE_GRADIENT } from '../ui/v2/palette';
 // ── §3.1 state ────────────────────────────────────────────────────────────────
 // CONSOLE-1: 'operations' is the founder's operator surface. It is a TAB like
 // any other to the machine (pure, no special case); WHO SEES IT is decided at
-// the shell (AppV2) — the Dock shows it only when the operator key is present.
+// the shell (AppV2) — the console's menu shows its rooms only once the
+// operator door is open (BOUTIK-R2 phase 2, `cadre.tsx`).
 export type Tab = 'home' | 'produits' | 'commandes' | 'argent' | 'operations';
 export type View = null | { s: 'add' | 'studio' };
 // `code` and `zone` are ADDITIVE (combined slice): the product code (derived

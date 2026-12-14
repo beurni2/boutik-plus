@@ -46,16 +46,12 @@ export const T = {
   PillTxt: { f: 'IS', w: 700, s: 11 }, // 10.5 Argent rows · 11.5 fiche chips · 10 tile badges
   Overline: { f: 'IS', w: 700, s: 11, lsEm: 0.1, upper: true }, // 10.5 intra-carte at site
   CelebLabel: { f: 'IS', w: 700, s: 11, lsEm: 0.12, upper: true },
-  TabLabel: { f: 'IS', w: 700, s: 10.5, lsEm: 0.01 },
   Input: { f: 'IS', w: 400, s: 16 },
 } as const satisfies Record<string, TypeRole>;
 
 /** §1.3 — geometry (frame · paddings · gaps · radii · hit targets). */
 export const GEO = {
   frame: { w: 402, h: 874 },
-  statusZone: 54,
-  stripeH: 6,
-  stripeCycle: [18, 6, 8, 6] as const, // vert · crème · or · crème = 38px period
   screenPad: { side: 20, top: 16, bottomTabs: 150, bottomStacked: 60 },
   wizardContentPad: { top: 18, side: 20, bottom: 120 },
   wizardFooterPad: { top: 14, side: 20, bottom: 40 },
@@ -64,10 +60,10 @@ export const GEO = {
   r: {
     sheetTop: 30, hero: 22, cardL: 20, row: 18, banner: 18, encartCode: 18,
     bannerS: 16, stepperValue: 16, ctaL: 16, avantApresFrame: 16,
-    ctaM: 14, input: 14, ghost: 14, iconTile: 14, iconTileOrder: 13, dockItem: 14,
+    ctaM: 14, input: 14, ghost: 14, iconTile: 14, iconTileOrder: 13,
     echTime: 10, pill: 99,
   },
-  hit: { min: 38, back: 40, stepper: 52, dockItem: 51 },
+  hit: { min: 38, back: 40, stepper: 52 },
 } as const;
 
 /** §1.4 — shadows, exhaustive (CSS strings; RN boxShadow carries spread). */
@@ -102,10 +98,10 @@ export const TEXTURE = {
 } as const;
 
 /** §1.6 — stacking. */
-export const Z = { dock: 30, sheet: 60, toast: 80, celebration: 90 } as const;
+export const Z = { sheet: 60, toast: 80, celebration: 90 } as const;
 
 /** §1.7 — pressed scales (.15s; Accueil CTA also swaps to btnPrimaryPressed). */
 export const PRESSED = {
   ctaFull: 0.98, rowTodoOrder: 0.98, tileHalfBtn: 0.97, chipSegment: 0.96,
-  chipCategory: 0.95, dockItem: 0.94, back: 0.92, stepper: 0.9,
+  chipCategory: 0.95, back: 0.92, stepper: 0.9,
 } as const;

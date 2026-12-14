@@ -50,25 +50,6 @@ export const S05L = {
 /** S17 ready-sheet photo button — C08 with inline `border-radius:14px`. */
 export const S17L = { photoBtn: { borderRadius: 14 } } as const;
 
-// ── C03 Dock ──────────────────────────────────────────────────────────────────
-export const C03 = {
-  bar: {
-    position: 'absolute' as const, left: 0, right: 0, bottom: 0, zIndex: 30,
-    flexDirection: 'row' as const,
-    paddingTop: 8, paddingHorizontal: 10, paddingBottom: 28,
-    backgroundColor: P.dock88,
-    borderTopWidth: 1, borderTopColor: P.dockBorder,
-  },
-  item: {
-    flex: 1, alignItems: 'center' as const, gap: 3,
-    paddingTop: 8, paddingHorizontal: 2, paddingBottom: 6,
-    borderRadius: GEO.r.dockItem,
-  },
-  itemActive: { backgroundColor: P.greenSoft },
-  label: { ...role(T.TabLabel, P.faint) },
-  labelActive: { color: P.greenDeep },
-} as const;
-
 // ── C04 PageTitle · C05 Overline ─────────────────────────────────────────────
 export const C04 = { title: role(T.PageTitle, P.ink) } as const;
 export const C05 = {

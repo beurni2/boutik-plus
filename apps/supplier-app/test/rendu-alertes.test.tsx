@@ -2,6 +2,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act } from 'react-test-renderer';
 import { mountEcran, storage, wire, wiredEnv, type Screen } from './rendu';
+import { ouvrir } from './console-nav';
 import { AppV2 } from '../src/v2/AppV2';
 
 /**
@@ -26,7 +27,7 @@ const CLE_SERA = 'boutik.coursiers.cle';
 const CLE_OPS = 'boutik.operateur.cle';
 
 const PAS_RELIE = "Les alertes Séra ne peuvent pas s'afficher : cette console n'est pas reliée à Séra.";
-const SANS_CLE = 'Les alertes Séra ont besoin de la clé Séra. Tapez-la dans « Coursiers ».';
+const SANS_CLE = 'Les alertes Séra ont besoin de la clé Séra. Tapez-la dans « Livraisons ».';
 const ILLISIBLE = "Les alertes Séra n'ont pas pu être lues. La console réessaie toute seule.";
 const MASTHEAD = 'La page se met à jour toute seule, chaque minute.';
 const PERDU = 'Colis perdu en route';
@@ -74,7 +75,7 @@ async function ouvrirOperations(): Promise<Screen> {
   // The shell boots on a real ¾ s timer before the Dock shows.
   await act(async () => { await new Promise((r) => setTimeout(r, 900)); });
   await screen.settle();
-  await screen.press('Opérations');
+  await ouvrir(screen, 'Incidents');
   await attendre(screen, () => screen.shows(PERDU), 'Opérations reached');
   return screen;
 }
@@ -84,14 +85,14 @@ const rang = (screen: Screen, fragment: string): number => screen.texts().findIn
 /** Every tab of the console, each reached and still itself; back on Opérations at the end. */
 async function partout(screen: Screen): Promise<void> {
   const lieux: [string, () => boolean][] = [
-    ['Accueil', () => screen.canPress('Vendre un nouveau produit')],
-    ['Produits', () => screen.canPress('Lister un produit — gratuit')],
+    ["Vue d'ensemble", () => screen.canPress('Vendre un nouveau produit')],
+    ['Catalogue', () => screen.canPress('Lister un produit — gratuit')],
     ['Commandes', () => screen.shows('La liste n’est pas arrivée.')],
-    ['Gains', () => screen.shows('Vos gains')],
-    ['Opérations', () => screen.shows(PERDU)],
+    ['Finances', () => screen.shows('Vos gains')],
+    ['Incidents', () => screen.shows(PERDU)],
   ];
   for (const [onglet, ici] of lieux) {
-    await screen.press(onglet);
+    await ouvrir(screen, onglet);
     await attendre(screen, ici, `« ${onglet} » reached and itself`);
   }
 }
