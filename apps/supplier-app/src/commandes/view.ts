@@ -2,6 +2,7 @@ import type { AVerifier, ElementAVerifier, LivraisonRow, RemboursementOperateur 
 import { t as tr } from '../i18n';
 import type { PaidOrderRow, SupplierContact } from '../operations/service';
 import { quandOuaga } from '../sos/view';
+import { dateCourte } from '../supply/produits-view';
 
 /**
  * RB-1 — the Commandes tab's PURE decisions (founder direction 2026-08-08:
@@ -179,6 +180,23 @@ export function lignesRetard(row: PaidOrderRow, maintenant: Date): string[] {
   });
 }
 
+/**
+ * The day each stage was reached, only for the stages the book holds: what he
+ * reads when a supplier or buyer asks « c'était quand ? ».
+ */
+export function datesEtapes(row: PaidOrderRow): string[] {
+  const f = row.fulfillment;
+  const etapes = [
+    ['commandes.acceptee_le', f?.acceptedAt],
+    ['commandes.prete_le', f?.readyAt],
+    ['commandes.livree_le', f?.deliveredAt],
+  ] as const;
+  return etapes.flatMap(([cle, iso]) => {
+    const jour = iso === undefined ? '' : dateCourte(iso);
+    return jour === '' ? [] : [tr(cle).replace('{date}', jour)];
+  });
+}
+
 /** The waiting tone: calm under 4 h, insistent under 24 h, loud beyond — the
  *  trust test says the screen states urgency, it never manufactures it. */
 export function tonAttente(paidAt: string, nowMs: number): 'calme' | 'appuye' | 'fort' {
@@ -230,7 +248,12 @@ export function pilluleCommande(
   if (row.fulfillment?.pickupRefusedAt !== undefined) return { label: 'commandes.pill_ramassage_refuse', ton: 'alerte' };
   if (segment === 'incidents') return { label: 'commandes.pill_incident', ton: 'alerte' };
   if (segment === 'terminees') return { label: 'commandes.pill_livree', ton: 'ok' };
-  if (segment === 'en_route') return { label: 'commandes.pill_en_route', ton: 'ok' };
+  if (segment === 'en_route') {
+    // Refused at her door: it is on its way back to the stall, not to her.
+    return row.fulfillment?.refuseePorteAt !== undefined
+      ? { label: 'commandes.pill_revient', ton: 'attente' }
+      : { label: 'commandes.pill_en_route', ton: 'ok' };
+  }
   if (segment === 'pret') return { label: 'commandes.pill_prete', ton: 'ok' };
   return row.fulfillment?.acceptedAt !== undefined
     ? { label: 'commandes.pill_acceptee', ton: 'attente' }

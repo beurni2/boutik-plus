@@ -56,6 +56,8 @@ export interface TableauLeviers {
   readonly deuxiemes: readonly DeuxiemePassage[];
   /** By rider id. */
   readonly gardes: Readonly<Record<string, GardeCoursier>>;
+  /** Courses in progress by rider id: the board's live assignments, one per order. */
+  readonly courses: Readonly<Record<string, number>>;
 }
 
 const VERROUS: readonly Verrou[] = ['pickup_check', 'return_handover'];
@@ -139,8 +141,17 @@ export function tableauLeviers(body: unknown): TableauLeviers {
     }
   }
 
+  const commandesPar = new Map<string, Set<string>>();
+  for (const e of liste(pick(board, 'assignments'))) {
+    const riderId = texte(pick(e, 'riderId'));
+    const orderId = texte(pick(e, 'orderId'));
+    if (riderId === '' || orderId === '') continue;
+    commandesPar.set(riderId, (commandesPar.get(riderId) ?? new Set<string>()).add(orderId));
+  }
+  const courses = Object.fromEntries([...commandesPar].map(([riderId, ids]) => [riderId, ids.size]));
+
   const parOrdre = <T extends { orderId: string }>(rows: T[]): T[] => rows.sort((a, b) => (a.orderId < b.orderId ? -1 : 1));
-  return { bloques, partiel: pick(board, 'codesBloquesPartiel') === true, aFixer: parOrdre(aFixer), deuxiemes: parOrdre(deuxiemes), gardes };
+  return { bloques, partiel: pick(board, 'codesBloquesPartiel') === true, aFixer: parOrdre(aFixer), deuxiemes: parOrdre(deuxiemes), gardes, courses };
 }
 
 /** Each locked row's own key: two locks of one course never share a question, a refusal or a command id. */
@@ -339,7 +350,8 @@ export function phraseDepuis(key: 'remise.depuis' | 'reprog.depuis', iso: string
 export type Acte = `remise:${string}` | `fixer:${string}` | `renvoi:${string}` | `fin:${string}`;
 
 export type Fait =
-  | { readonly kind: 'remise'; readonly cle: string; readonly orderIds: readonly string[]; readonly verrou?: Verrou | undefined }
+  // Séra's own answer: 'pas_bloque' means someone unlocked it first, and nothing changed.
+  | { readonly kind: 'remise'; readonly cle: string; readonly orderIds: readonly string[]; readonly status: 'debloque' | 'pas_bloque'; readonly verrou?: Verrou | undefined }
   | { readonly kind: 'fixer'; readonly orderId: string; readonly fenetre: FenetrePassage }
   | { readonly kind: 'renvoi'; readonly orderId: string; readonly colis: RenvoiColis | null }
   | { readonly kind: 'fin'; readonly riderId: string };

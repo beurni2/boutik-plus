@@ -19,6 +19,8 @@ import { SCommandesReel } from '../src/commandes/screen';
  */
 
 const OPS = 'boutik.operateur.cle';
+const REVIENT = 'Revient au fournisseur';
+const REVIENT_LIGNE = "La cliente l'a refusé à la porte. Séra le ramène au fournisseur.";
 const ROW = {
   orderId: 'ord-porte-1', productVersionId: 'pv-porte', productName: 'Pagne refusé', productPhotoRef: '', offerVersion: '1',
   paymentMode: 'FULL_PREPAY', paidAt: '2026-12-01T07:00:00.000Z', zoneTo: 'Gounghin', sellerBasePrice: 10_000,
@@ -45,6 +47,22 @@ describe('an order refused at the buyer\'s door', () => {
     expect(s.shows('Pagne refusé'), `filed as ready to deliver. On screen: ${JSON.stringify(s.texts())}`).toBe(false);
     await s.press('En route');
     expect(s.shows('Pagne refusé'), JSON.stringify(s.texts())).toBe(true);
+    s.unmount();
+  });
+
+  it('says it is coming back to the supplier — on its row and on its page — never « en route » to the buyer', async () => {
+    storage({ [OPS]: 'cle-ops' });
+    wire(routes);
+    const s = await mountEcran(<SCommandesReel />);
+    await s.settle();
+    // The tab (drawn first); on « Tous » the row's own pill may carry the same words.
+    await s.press('En route', 0);
+    expect(s.shows(REVIENT), `its row. On screen: ${JSON.stringify(s.texts())}`).toBe(true);
+    await s.press('Pagne refusé');
+    expect(s.shows(REVIENT_LIGNE), `its page. On screen: ${JSON.stringify(s.texts())}`).toBe(true);
+    expect(s.shows(REVIENT), 'the same word on its page').toBe(true);
+    expect(s.shows('En route avec'), 'no carrier is taking it to the buyer').toBe(false);
+    expect(s.canPress('Retour'), 'the way back to the list').toBe(true);
     s.unmount();
   });
 });

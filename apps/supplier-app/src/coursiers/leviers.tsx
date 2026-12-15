@@ -167,7 +167,7 @@ export function useLeviers(cle: string, onCleRefusee: () => void): Leviers {
         (s, id) => s.debloquer(row.orderIds[0]!, id, row.verrou),
         // Every refusal of a kind reads that kind's one calm sentence; its aide says what to do.
         () => remiseMots(row.verrou).refus,
-        () => ({ kind: 'remise', cle: cleRow, orderIds: row.orderIds, ...(row.verrou !== undefined ? { verrou: row.verrou } : {}) }),
+        (v) => ({ kind: 'remise', cle: cleRow, orderIds: row.orderIds, status: v.status, ...(row.verrou !== undefined ? { verrou: row.verrou } : {}) }),
       );
     },
     fixer: (orderId) => {
@@ -266,11 +266,14 @@ function CodesBloques({ l }: { l: Leviers }) {
     <View style={{ gap: SP.x3 }}>
       <SectionTitle>{t('remise.section')}</SectionTitle>
       {l.ui.faits.map((f, i) =>
-        f.kind === 'remise' ? (
+        f.kind !== 'remise' ? null : f.status === 'pas_bloque' ? (
+          <Notice key={`fait-${i}`} tone="info">{`${f.orderIds.join(' · ')} — ${t('remise.pas_bloque')}`}</Notice>
+        ) : (
           <Notice key={`fait-${i}`} tone="success" check>{`${f.orderIds.join(' · ')} — ${t(remiseMots(f.verrou).fait)}`}</Notice>
-        ) : null,
+        ),
       )}
-      {l.lecture.kind === 'ok' && l.lecture.tableau.bloques.length === 0 ? <Meta>{t('remise.vide')}</Meta> : null}
+      {/* « none » only from a board read whole: a partial read may hide the very code he is looking for. */}
+      {l.lecture.kind === 'ok' && l.lecture.tableau.bloques.length === 0 && !l.lecture.tableau.partiel ? <Meta>{t('remise.vide')}</Meta> : null}
       {l.lecture.kind === 'ok'
         ? l.lecture.tableau.bloques.map((row) => {
             const cleRow = cleRemise(row);

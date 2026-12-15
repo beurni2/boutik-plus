@@ -10,7 +10,7 @@ import {
   resolveCoursiersService,
 } from '../coursiers/service';
 import { mintCommandId } from '../offline/commandId';
-import { CoursierAbsent } from '../coursiers/coursier-absent';
+import { CoursierAbsent, phraseAbsentFait, phraseRefusRemise } from '../coursiers/coursier-absent';
 import { CartePin } from './carte-pin';
 import {
   resolveSeraDispatch,
@@ -185,7 +185,9 @@ function ConfierAvecService({
    *  checked the parcel at the stall and never sealed it: the line that says
    *  so and the way out (`verifiee`), then its « C'est fait » (`absentFait`). */
   const [verifiee, setVerifiee] = useState(false);
-  const [absentFait, setAbsentFait] = useState(false);
+  const [absentFait, setAbsentFait] = useState<string | null>(null);
+  /** His book's refusal by name, kept past the re-read that follows it. */
+  const [absentRefus, setAbsentRefus] = useState<string | null>(null);
   /** VILLE (founder ruling 2026-08-09, « for the quartier section add the
    *  ouagadougou »): single-city operation — the quartier she gave carries
    *  the city into the section AND onto the rider's task line, unless she
@@ -348,7 +350,8 @@ function ConfierAvecService({
     setBusy(true);
     setAvis(null);
     setVerifiee(false);
-    setAbsentFait(false);
+    setAbsentFait(null);
+    setAbsentRefus(null);
     const answer = await service.confier(cle, taskId, riderId);
     setBusy(false);
     if (answer.kind === 'bad_key') {
@@ -472,9 +475,9 @@ function ConfierAvecService({
           <CoursierAbsent
             cle={cle}
             orderId={row.colis?.orderIds[0] ?? row.orderId}
-            onFait={() => {
+            onFait={(ids) => {
               setVerifiee(false);
-              setAbsentFait(true);
+              setAbsentFait(phraseAbsentFait(ids));
               void charger();
             }}
             onRien={() => {
@@ -482,8 +485,9 @@ function ConfierAvecService({
               void charger();
             }}
             // His book had nothing left to clear: the fold closes and the order is read again.
-            onChangee={() => {
+            onChangee={(raison) => {
               setVerifiee(false);
+              setAbsentRefus(phraseRefusRemise(raison));
               void charger();
             }}
             onCleRefusee={() => {
@@ -494,10 +498,12 @@ function ConfierAvecService({
             }}
           />
         </View>
-      ) : absentFait ? (
+      ) : absentFait !== null ? (
         <Notice tone="success" check>
-          {t('coursiers.absent_fait')}
+          {absentFait}
         </Notice>
+      ) : absentRefus !== null ? (
+        <Notice tone="info">{absentRefus}</Notice>
       ) : null}
 
       {/* ═══ REFUS-NOMMÉ — the way out, rendered WITH the refusal ═══

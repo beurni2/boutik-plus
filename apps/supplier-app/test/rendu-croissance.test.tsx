@@ -194,7 +194,7 @@ describe('F-89 c — his board arrives in pages and rests while hidden', () => {
     expect(lus(), 'one board read = two pages').toBe(2);
     // The board counts the orders waiting on a call: three means page two was
     // joined to page one — a board that stopped at the first page says two.
-    expect(screen.shows('3 commande(s) attendent un appel'), `on screen: ${JSON.stringify(screen.texts().slice(0, 8))}`).toBe(true);
+    expect(screen.shows('3 commandes attendent un appel'), `on screen: ${JSON.stringify(screen.texts().slice(0, 8))}`).toBe(true);
     expect(screen.shows('Lecture partielle : le carnet est très long')).toBe(false);
 
     await act(async () => { doc.cacher(); });

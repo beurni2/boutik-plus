@@ -155,7 +155,7 @@ describe('one act on the wire, one command per attempt', () => {
     const b = commencer(demander(refuse, 'remise:asg-1'), 'remise:asg-1', mint)!;
     expect(b.commandId, 'the same act').toBe(a.commandId);
     expect(b.ui.echecs['remise:asg-1'], 'the old refusal is cleared').toBeUndefined();
-    const fait = reussi(b.ui, 'remise:asg-1', { kind: 'remise', cle: 'asg-1', orderIds: ['ord-1'] });
+    const fait = reussi(b.ui, 'remise:asg-1', { kind: 'remise', cle: 'asg-1', orderIds: ['ord-1'], status: 'debloque' });
     const c = commencer(demander(fait, 'remise:asg-1'), 'remise:asg-1', mint)!;
     expect(c.commandId, 'a new act after a yes').not.toBe(a.commandId);
   });
@@ -181,7 +181,7 @@ describe('one act on the wire, one command per attempt', () => {
   });
 
   it('a lock listed again loses its « débloqué »', () => {
-    const ui: LeviersUi = { ...LEVIERS_IDLE, faits: [{ kind: 'remise', cle: 'pickup_check:asg-1', orderIds: ['ord-1'], verrou: 'pickup_check' }] };
+    const ui: LeviersUi = { ...LEVIERS_IDLE, faits: [{ kind: 'remise', cle: 'pickup_check:asg-1', orderIds: ['ord-1'], status: 'debloque', verrou: 'pickup_check' }] };
     const row = { assignmentId: 'asg-1', riderName: 'Awa', orderIds: ['ord-1'], depuis: '', verrou: 'pickup_check' as const };
     expect(remiseRelue(ui, [row]).faits).toEqual([]);
     expect(remiseRelue(ui, [{ ...row, verrou: undefined }]).faits, 'another lock of the same course leaves it').toHaveLength(1);

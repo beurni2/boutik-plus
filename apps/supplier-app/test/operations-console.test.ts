@@ -1484,7 +1484,8 @@ describe('CONSOLE-GT-1 — one column, one masthead, four zones', () => {
     // the console — the line stays board-only and count-gated, and it now
     // points at the app's Commandes TAB by name.
     expect(source).toContain("view.kind === 'board' && view.relancer.length > 0 &&");
-    expect(source).toContain("t('console.urgent_onglet').replace('{n}', String(view.relancer.length))");
+    // French Voice: one order is « attend », several « attendent » — never « (s) ».
+    expect(source).toContain("view.relancer.length === 1 ? t('console.urgent_onglet_un') : t('console.urgent_onglet_n').replace('{n}', String(view.relancer.length))");
   });
 
   it('the one-time code renders through ONE ceremonial card everywhere a plaintext exists once', () => {
