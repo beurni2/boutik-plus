@@ -565,7 +565,7 @@
   },
   {
     "key": "publier.publie",
-    "fr": "C'est publié. Votre produit est en ligne.",
+    "fr": "C'est enregistré. Retrouvez-le dans Catalogue : vous y verrez s'il est en vente.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -601,19 +601,19 @@
   },
   {
     "key": "publier.deja_enregistre",
-    "fr": "Ce produit était déjà enregistré. C'est le premier envoi qui est en ligne.",
+    "fr": "Ce produit était déjà enregistré. C'est le premier envoi qui compte.",
     "register": "neutral",
     "screenClass": "status"
   },
   {
     "key": "publier.photos_manquantes",
-    "fr": "Le produit est en ligne, mais des photos ne sont pas parties. Renvoyez-les avant de quitter cet écran.",
+    "fr": "Le produit est enregistré, mais des photos ne sont pas parties. Il ne sera pas en vente sans photo : renvoyez-les avant de quitter cet écran.",
     "register": "neutral",
     "screenClass": "status"
   },
   {
     "key": "publier.photos_non_config",
-    "fr": "Vos photos sont prêtes, mais l'envoi d'images n'est pas encore relié. Le produit est en ligne sans photo.",
+    "fr": "Vos photos sont prêtes, mais l'envoi d'images n'est pas encore relié. Le produit est enregistré sans photo : il ne sera pas en vente tant qu'il n'en a pas.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -649,7 +649,7 @@
   },
   {
     "key": "publier.sans_photo",
-    "fr": "Ce produit part sans photo.",
+    "fr": "Ce produit est enregistré sans photo. Il ne sera pas en vente tant qu'il n'en a pas.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -727,7 +727,7 @@
   },
   {
     "key": "publier.validite",
-    "fr": "Cette offre reste en ligne un an.",
+    "fr": "Cette offre reste valable un an.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -3061,7 +3061,7 @@
   },
   {
     "key": "fonds.remb_sans_cle",
-    "fr": "Pour voir ici si la cliente est remboursée, entrez une fois la clé Shop+ dans la zone Revendeuses.",
+    "fr": "Pour voir ici si la cliente est remboursée, tapez une fois la clé Shop+ dans Revendeuses.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -5479,7 +5479,7 @@
   },
   {
     "key": "fournisseur.etape_retournee",
-    "fr": "Vous avez confirmé le code de retour. Le colis revient chez vous.",
+    "fr": "Vous avez confirmé le code de retour. Le colis est revenu chez vous.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -7231,13 +7231,13 @@
   },
   {
     "key": "incidents.verifier_sans_cle",
-    "fr": "Pour voir ce que Shop+ signale, tapez d’abord la clé Shop+ dans Paramètres.",
+    "fr": "Pour voir ce que Shop+ signale, tapez d’abord la clé Shop+ dans Revendeuses.",
     "register": "neutral",
     "screenClass": "instruction"
   },
   {
     "key": "incidents.verifier_refusee",
-    "fr": "Shop+ a refusé la clé. Tapez-la à nouveau dans Paramètres.",
+    "fr": "Shop+ a refusé la clé. Tapez-la à nouveau dans Revendeuses.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -8240,6 +8240,330 @@
   {
     "key": "clientes.oui",
     "fr": "Oui, créer le code",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "accueil.chiffres_en_lecture",
+    "fr": "Séra et Shop+ sont encore en lecture : ces chiffres peuvent changer.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "accueil.lectures_titre",
+    "fr": "État des lectures",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "accueil.source_commandes",
+    "fr": "Commandes",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "accueil.source_produits",
+    "fr": "Produits",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "accueil.source_livraisons",
+    "fr": "Livraisons et ventes (Séra, Shop+)",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "accueil.lecture_complete",
+    "fr": "{heure} · complète",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "accueil.lecture_incomplete",
+    "fr": "{heure} · incomplète",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "accueil.lecture_en_cours",
+    "fr": "en cours…",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "accueil.lecture_pas_arrivee",
+    "fr": "pas arrivée",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "publier.quitter_question",
+    "fr": "Quitter sans garder ce que vous avez tapé ?",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "publier.quitter_oui",
+    "fr": "Oui, quitter",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "publier.quitter_non",
+    "fr": "Continuer la saisie",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "publier.cat_question",
+    "fr": "Avec cette catégorie, les détails déjà tapés seront effacés. Changer quand même ?",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "publier.cat_oui",
+    "fr": "Oui, changer",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "publier.cat_non",
+    "fr": "Garder la catégorie",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "publier.a_corriger",
+    "fr": "Avant de continuer, corrigez :",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "publier.err_stock_vide",
+    "fr": "La quantité manque.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "produits.vide_fournisseur",
+    "fr": "Aucun produit pour ce fournisseur.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "produits.voir_tous",
+    "fr": "Voir tous les produits",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "produits.recherche",
+    "fr": "Rechercher un produit (nom ou code)",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "produits.recherche_effacer",
+    "fr": "Effacer",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "produits.recherche_vide",
+    "fr": "Aucun produit ne correspond à cette recherche.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "produits.prolonger_question",
+    "fr": "Prolonger cette offre d'un an ?",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "produits.prolonger_actuelle",
+    "fr": "Aujourd'hui, elle va jusqu'au {date}.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "produits.prolonger_oui",
+    "fr": "Oui, prolonger",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "produits.prolonger_non",
+    "fr": "Garder la date",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "commandes.pill_revient",
+    "fr": "Revient au fournisseur",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "commandes.revient_ligne",
+    "fr": "La cliente l'a refusé à la porte. Séra le ramène au fournisseur.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.acceptee_le",
+    "fr": "Acceptée le {date}",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.prete_le",
+    "fr": "Prête le {date}",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.livree_le",
+    "fr": "Livrée le {date}",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "remise.pas_bloque",
+    "fr": "Ce code n'était plus bloqué. Rien n'a changé.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "fonds.compte_incomplet",
+    "fr": "Au moins {o} ouvertes · {e} en examen. Des lignes ne s'affichent pas.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.retrait_tient",
+    "fr": "Il tient encore ces colis : {ids}. Autorisez d'abord la fin de service, plus haut.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.absent_commandes",
+    "fr": "Commandes concernées : {ids}",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.absent_refus_inconnue",
+    "fr": "Le carnet ne connaît pas cette commande. Rien n'a changé.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.absent_refus_finie",
+    "fr": "Cette commande est déjà terminée. Rien n'a changé.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.absent_refus_parti",
+    "fr": "Le colis a déjà quitté le fournisseur : sa vérification ne peut plus être annulée.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.courses_un",
+    "fr": "1 course en cours",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.courses_n",
+    "fr": "{n} courses en cours",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "console.urgent_onglet_un",
+    "fr": "1 commande attend un appel — ouvrez Commandes.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "console.urgent_onglet_n",
+    "fr": "{n} commandes attendent un appel — ouvrez Commandes.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "fournisseur.acceptes_un",
+    "fr": "1 article accepté sur {m}. Les autres attendent encore votre accord.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "fournisseur.acceptes_n",
+    "fr": "{a} articles acceptés sur {m}. Les autres attendent encore votre accord.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "fournisseur.livre_le",
+    "fr": "Livré le {date}",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "fournisseur.revenu_le",
+    "fr": "Revenu le {date}",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "fournisseur.refuse_le",
+    "fr": "Refusé le {date}",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "fournisseur.annule_le",
+    "fr": "Annulé le {date}",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "fournisseur.pas_pris_le",
+    "fr": "Pas pris par le coursier le {date}",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "fournisseur.perdu_le",
+    "fr": "Déclaré perdu le {date}",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "fournisseur.liste_du",
+    "fr": "Liste reçue le {date} à {heure}.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "fournisseur.code_vide",
+    "fr": "Tapez d'abord votre code.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "fournisseur.photo_indisponible",
+    "fr": "Photo pas disponible",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "fournisseur.retour_deplier",
+    "fr": "Le coursier vous rapporte le colis ?",
     "register": "neutral",
     "screenClass": "label"
   }

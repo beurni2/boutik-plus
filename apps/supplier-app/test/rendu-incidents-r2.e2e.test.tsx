@@ -239,7 +239,7 @@ describe.skipIf(SHOP.raisonSaut !== null)(SHOP.titre('« À vérifier » on the 
   it('a key Shop+ refuses: said, and the key this device held is forgotten', async () => {
     storage({ [CLE_C_SLOT]: 'une-cle-que-shop-ne-connait-pas' });
     const screen = await mountEcran(<SZoneIncidents onVoirCommande={() => {}} />);
-    await attendre(screen, () => screen.shows('Shop+ a refusé la clé. Tapez-la à nouveau dans Paramètres.'), 'the refusal said');
+    await attendre(screen, () => screen.shows('Shop+ a refusé la clé. Tapez-la à nouveau dans Revendeuses.'), 'the refusal said');
     expect(localStorage.getItem(CLE_C_SLOT)).toBeNull();
     expect(screen.canPress(VOIR), 'nothing listed on a refused key').toBe(false);
     screen.unmount();
