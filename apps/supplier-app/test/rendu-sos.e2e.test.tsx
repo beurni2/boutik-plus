@@ -465,6 +465,7 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('SOS-DESK — a rider\'s SO
       await screen.press('Continuer');
       await screen.type('12000', t('publier.champ_prix'));
       await screen.type('1000', t('publier.ligne_commission'));
+      await screen.type('3', t('publier.ligne_stock')); // AUDIT A1 (F-09): the quantity opens empty
       await attendre(screen, () => screen.canPress('Continuer'), '« Continuer » after his figures');
       await screen.press('Continuer');
       await screen.press(t('publier.ouvrir_studio'));

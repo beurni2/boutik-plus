@@ -248,7 +248,10 @@ describe('BELOW THE PUBLISH FLOOR — no figure is stated at all (founder ruling
 
   it('continue is BLOCKED on « Offre » below the floor — the frozen reducer predicate is untouched', () => {
     const src = readFileSync(join(appDir, 'src/v2/screens2.tsx'), 'utf8');
-    expect(src).toMatch(/disabled=\{disabled\.wizContinue\(st\) \|\| \(w\.step === ETAPE\.offre && noNet\) \|\| \(derniere && photosConfirmees !== undefined && !photosConfirmees\.faite\)\}/);
+    // AUDIT A1 (T04): « Continuer » stays pressable and names what to fix — the
+    // block moved from `disabled` into the press, on the SAME predicate.
+    expect(src).toContain('const tenue = !(disabled.wizContinue(st) || (w.step === ETAPE.offre && noNet));');
+    expect(src).toMatch(/onPress=\{\(\) => \(tenue \? d\(\{ t: 'WIZ_NEXT' \}\) : setEssai\(w\.step\)\)\}/);
     expect(src).toContain('const derniere = w.step === ETAPE.verification;');
     const machine = readFileSync(join(appDir, 'src/v2/machine.ts'), 'utf8');
     // the floor is a REAL-FLOW rule and must not have leaked into the demo machine
@@ -275,10 +278,12 @@ describe('BELOW THE PUBLISH FLOOR — no figure is stated at all (founder ruling
     }
     expect(sites, `WIZ_NEXT dispatchers found: ${sites.join(', ')}`).toHaveLength(1);
     expect(sites[0]).toContain('src/v2/screens2.tsx');
-    // and that one site is the footer button whose disabled prop carries the floor
+    // and that one site is the footer button, which dispatches only when the
+    // section holds its floor (AUDIT A1 T04: the press, no longer `disabled`)
     const screens2 = readFileSync(join(appDir, 'src/v2/screens2.tsx'), 'utf8');
+    expect(screens2).toContain('const tenue = !(disabled.wizContinue(st) || (w.step === ETAPE.offre && noNet));');
     expect(screens2).toMatch(
-      /disabled=\{disabled\.wizContinue\(st\) \|\| \(w\.step === ETAPE\.offre && noNet\) \|\| \(derniere && photosConfirmees !== undefined && !photosConfirmees\.faite\)\}\s*\n\s*onPress=\{\(\) => d\(\{ t: 'WIZ_NEXT' \}\)\}/,
+      /disabled=\{\(w\.step === ETAPE\.medias && disabled\.wizContinue\(st\)\) \|\| \(derniere && photosConfirmees !== undefined && !photosConfirmees\.faite\)\}\s*\n\s*onPress=\{\(\) => \(tenue \? d\(\{ t: 'WIZ_NEXT' \}\) : setEssai\(w\.step\)\)\}/,
     );
   });
 

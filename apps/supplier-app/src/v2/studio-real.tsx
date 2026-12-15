@@ -53,7 +53,7 @@ export interface CaptureSet {
 
 type Phase =
   | { kind: 'collecting'; banner: ShootBanner | null }
-  | { kind: 'failed'; reason: string };
+  | { kind: 'failed' };
 
 export function S26StudioReal({ d, onApproved }: { d: (a: A) => void; onApproved: (set: CaptureSet) => void }) {
   const [shots, setShots] = useState<readonly StudioShot[]>([]);
@@ -95,7 +95,7 @@ export function S26StudioReal({ d, onApproved }: { d: (a: A) => void; onApproved
     } catch (err) {
       // A STRIP failure reaches here, not the typed refusal — bytes that cannot
       // be proven clean fail closed, exactly as on the camera path.
-      setPhase({ kind: 'failed', reason: String((err as Error)?.message ?? err) });
+      setPhase({ kind: 'failed' });
     } finally {
       busy.current = false;
     }
@@ -112,7 +112,7 @@ export function S26StudioReal({ d, onApproved }: { d: (a: A) => void; onApproved
     try {
       acceptBatch(await shotsFromAssets(nativeImageSource, assets, PHOTOS_MAX - shots.length));
     } catch (err) {
-      setPhase({ kind: 'failed', reason: String((err as Error)?.message ?? err) });
+      setPhase({ kind: 'failed' });
     } finally {
       busy.current = false;
     }
@@ -137,11 +137,13 @@ export function S26StudioReal({ d, onApproved }: { d: (a: A) => void; onApproved
   if (phase.kind === 'failed') {
     return (
       <PageRetour titre={t('studio.titre')} onRetour={() => d({ t: 'BACK' })}>
-        <Notice tone="warning">{`${t('studio.echec')}\n${phase.reason}`}</Notice>
+        {/* AUDIT A1 (F-10) — the plain sentence alone: the error's own words are a developer's, not his. */}
+        <Notice tone="warning">{t('studio.echec')}</Notice>
         <Btn
           label={t('publier.reessayer')}
           icon="retry"
-          onPress={() => { setShots([]); setPhase({ kind: 'collecting', banner: null }); }}
+          // The photos already kept were proven clean; only the failed one is lost.
+          onPress={() => setPhase({ kind: 'collecting', banner: null })}
         />
       </PageRetour>
     );
@@ -160,7 +162,7 @@ export function S26StudioReal({ d, onApproved }: { d: (a: A) => void; onApproved
       onPick={() => { void pickBatch(); }}
       onDropAssets={(assets) => { void dropBatch(assets); }}
       onShot={onShot}
-      onFailed={(reason) => setPhase({ kind: 'failed', reason })}
+      onFailed={() => setPhase({ kind: 'failed' })}
       onBack={() => d({ t: 'BACK' })}
     >
       {shots.length > 0 && (

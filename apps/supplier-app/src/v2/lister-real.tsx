@@ -60,7 +60,7 @@ import { previewSellerNet, type SellerNetLine } from '../supply/preview';
 import { joindrePhotos, reessayerPhotos, televerserPhotos, type PendingPhotos } from '../supply/joindre-photos';
 import { defaultRoles, publishOrder, roleChipKey, swapToNext, type PhotoRole } from '../studio/roles';
 import type { CaptureSet } from './studio-real';
-import { ETAPE, type A, type S } from './machine';
+import { ETAPE, categorieEffaceReponses, formulaireVierge, reduce, type A, type S } from './machine';
 import { composeVariantes } from './categorie-details';
 import { cleEchecHttp, cleRefus, supplierPourPublication } from './lister-pour';
 import { chipsFournisseurs, lireFournisseurs, type FournisseursRead } from './lister-pour-choix';
@@ -97,7 +97,8 @@ function formFromWiz(wiz: S['wiz']): AuthoringForm {
     // F-98: an untyped box is an empty field — the core refuses it by name.
     basePrice: wiz.B === null ? '' : String(wiz.B),
     resellerCommission: wiz.C === null ? '' : String(wiz.C),
-    available: String(wiz.stock),
+    // F-09: an untyped quantity is an empty field too — never the text « null ».
+    available: wiz.stock === null ? '' : String(wiz.stock),
     // RAYONS-1: the category's structured answers become the ONE canon note —
     // single-field categories byte-identical to what always published.
     variantsNote: composeVariantes(wiz.cat, wiz.details),
@@ -308,8 +309,37 @@ export function SListerReal({ st, d, captures, session, onKeySaved }: {
     if (pub?.kind !== 'sending' && attachNote !== 'sending') quitterResultat();
   });
 
+  /**
+   * F-17 — LEAVING ASKS FIRST once he has typed or chosen anything: « Retour »
+   * on the first section (and the phone's Back there) would close the form
+   * and lose it. The machine's own BACK decides whether it would leave, so a
+   * « Retour » that only steps back to a section he came from never asks.
+   */
+  const [questionQuitter, setQuestionQuitter] = useState(false);
+  const quitterPerdrait =
+    offerService !== null && pub === null && reduce(st, { t: 'BACK' }).s.view === null &&
+    !(formulaireVierge(st.wiz) && pour === '' && captures.current === null && videoEtat.kind === 'aucune');
+  // The question has its own entry above the form's: the phone's Back opens
+  // it, and Back on it closes it — leaving is only ever « Oui, quitter ».
+  // ABOVE, never under: when Back steps him onto the first section, the shell
+  // re-pushes the form's entry in that same commit, and a child's effect runs
+  // before its parent's — so this guard is armed one render later, on top.
+  const [gardeArmee, setGardeArmee] = useState(false);
+  useEffect(() => setGardeArmee(quitterPerdrait), [quitterPerdrait]);
+  useCouche(gardeArmee && quitterPerdrait ? (questionQuitter ? 'quitter:question' : 'quitter:garde') : null, () => setQuestionQuitter((q) => !q));
+  /** T05 — the category he tapped, held while he is asked whether to lose his answers. */
+  const [categorieEnAttente, setCategorieEnAttente] = useState<string | null>(null);
+
   /** The interceptor — see the module header. Everything else passes through. */
   const dd = (a: A): void => {
+    if (a.t === 'BACK' && quitterPerdrait) {
+      setQuestionQuitter(true);
+      return;
+    }
+    if (a.t === 'WIZ_SET' && typeof a.patch.cat === 'string' && a.patch.details === undefined && categorieEffaceReponses(st, a.patch.cat)) {
+      setCategorieEnAttente(a.patch.cat);
+      return;
+    }
     if (a.t === 'WIZ_SET' && 'code' in a.patch) {
       session.current.codeTouched = true;
       d(a);
@@ -564,7 +594,9 @@ export function SListerReal({ st, d, captures, session, onKeySaved }: {
             ) : attachNote === 'done' ? (
               <Notice tone="success" check>{t('publier.photos_jointes')}</Notice>
             ) : captures.current === null ? (
-              <Meta>{t('publier.sans_photo')}</Meta>
+              // F-14: with no photo the offer service does not show it — it is
+              // not on sale, which he must not read as a quiet aside.
+              <Notice tone="warning">{t('publier.sans_photo')}</Notice>
             ) : mediaService === null ? (
               // He SHOT photos and the media seam is unconfigured: silence here
               // would render success over missing photographs (verifier finding).
@@ -726,6 +758,18 @@ export function SListerReal({ st, d, captures, session, onKeySaved }: {
         onRetirer: onRetirerVideo,
       }}
       photosConfirmees={{ faite: photosConfirmees, basculer: () => setPhotosConfirmees((v) => !v) }}
+      quitter={questionQuitter && quitterPerdrait ? { onOui: () => d({ t: 'BACK' }), onNon: () => setQuestionQuitter(false) } : null}
+      categorie={
+        categorieEnAttente === null
+          ? null
+          : {
+              onOui: () => {
+                d({ t: 'WIZ_SET', patch: { cat: categorieEnAttente } });
+                setCategorieEnAttente(null);
+              },
+              onNon: () => setCategorieEnAttente(null),
+            }
+      }
     />
   );
 }

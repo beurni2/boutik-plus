@@ -40,6 +40,9 @@ export type View = null | { s: 'add' | 'studio' };
 // 1 000 F, and those published if he never touched them. `null` and not `0`
 // because a commission of 0 is a real answer he may give.
 //
+// `stock` likewise (audit F-09, « no fabricated defaults »): the form opened
+// on 5, and 5 published if he never looked at it. He types his quantity.
+//
 // BOUTIK-R2 phase 2b (founder card 2026-12-14, « Yes, four sections as in the
 // pack »): the form is FOUR sections, one step each — 0 Informations (category,
 // name, code, the category's questions), 1 Offre (price, commission,
@@ -47,7 +50,7 @@ export type View = null | { s: 'add' | 'studio' };
 // full statement, whom it is for, his photo confirmation, « Publier »). Same
 // fields, same publish, same checks as his five steps.
 export type Wiz = {
-  step: 0 | 1 | 2 | 3; cat: string; name: string; code: string; zone: string; B: number | null; C: number | null; details: readonly string[]; stock: number; photos: boolean;
+  step: 0 | 1 | 2 | 3; cat: string; name: string; code: string; zone: string; B: number | null; C: number | null; details: readonly string[]; stock: number | null; photos: boolean;
   /**
    * BOUTIK-R2 phase 2b — the section he went back FROM with « Modifier » or a
    * section tab, while he has not come forward to it again. « Retour » (and the
@@ -70,7 +73,7 @@ export type S = {
   tseq: number; // toast id sequence
 };
 
-export const WIZ_RESET: Wiz = { step: 0, cat: 'Mode femme', name: '', code: '', zone: '', B: null, C: null, details: detailsParDefaut('Mode femme'), stock: 5, photos: false, retour: null };
+export const WIZ_RESET: Wiz = { step: 0, cat: 'Mode femme', name: '', code: '', zone: '', B: null, C: null, details: detailsParDefaut('Mode femme'), stock: null, photos: false, retour: null };
 
 export function initialState(): S {
   return {
@@ -131,7 +134,12 @@ export const disabled = {
   // input was removed while this gate still demanded it, so Continue could
   // never enable). The published record's zone comes from SUPPLIER_ZONE at
   // formFromWiz; the Wiz field stays, unused, so §9's frozen shape is intact.
-  wizContinue: (s: S) => (s.wiz.step === ETAPE.informations && s.wiz.name.trim() === '') || (s.wiz.step === ETAPE.medias && !s.wiz.photos),
+  // The quantity he has not typed holds « Offre » here, in the reducer, so no
+  // tab, no « Retour » and no future dispatcher can carry an empty one on.
+  wizContinue: (s: S) =>
+    (s.wiz.step === ETAPE.informations && s.wiz.name.trim() === '') ||
+    (s.wiz.step === ETAPE.offre && s.wiz.stock === null) ||
+    (s.wiz.step === ETAPE.medias && !s.wiz.photos),
   /** The section he is on holds every check its « Continuer » holds (the
    *  footer's own conditions: the name, the photos, a price that leaves him a net). */
   sectionTenue: (s: S) =>
@@ -139,8 +147,51 @@ export const disabled = {
     !(s.wiz.step === ETAPE.offre && (s.wiz.B === null || s.wiz.C === null || netLineRefusal(s.wiz.B, s.wiz.C) !== null)),
   wizB: (w: Wiz) => w.B === null || w.B <= 500,
   wizC: (w: Wiz) => w.C === null || w.C <= 0,
-  wizStock: (w: Wiz) => w.stock <= 1,
+  wizStock: (w: Wiz) => w.stock === null || w.stock <= 1,
 };
+
+/** A field of the section he is on whose check is not met. */
+export type ChampAReprendre = 'nom' | 'prix' | 'commission' | 'stock';
+
+/**
+ * T04 — what « Continuer » names when it cannot go on: each field of THIS
+ * section whose check is not met, from the same rules that hold the section
+ * (`wizContinue`, and the net line on « Offre »). Empty ⇒ he may go on.
+ */
+export function champsAReprendre(s: S): readonly ChampAReprendre[] {
+  const w = s.wiz;
+  if (w.step === ETAPE.informations) return w.name.trim() === '' ? ['nom'] : [];
+  if (w.step !== ETAPE.offre) return [];
+  const refus = w.B === null || w.C === null ? null : netLineRefusal(w.B, w.C);
+  const out: ChampAReprendre[] = [];
+  if (w.B === null || refus === 'base_price_invalid' || refus === 'base_price_below_floor') out.push('prix');
+  if (w.C === null || refus === 'commission_invalid' || refus === 'commission_leaves_no_net') out.push('commission');
+  if (w.stock === null) out.push('stock');
+  return out;
+}
+
+/** F-17 — nothing typed or chosen yet: the form is exactly as it opened. */
+export function formulaireVierge(w: Wiz): boolean {
+  const r = WIZ_RESET;
+  return (
+    w.cat === r.cat && w.name === r.name && w.code === r.code && w.B === r.B && w.C === r.C &&
+    w.stock === r.stock && w.photos === r.photos &&
+    w.details.length === r.details.length && w.details.every((v, i) => v === r.details[i])
+  );
+}
+
+/**
+ * T05 — would choosing `cat` wipe answers he TYPED? Asked of the reducer's own
+ * rule (WIZ_SET below), never a copy of it: the answers are swapped away, and
+ * at least one of them was his own words rather than a default.
+ */
+export function categorieEffaceReponses(s: S, cat: string): boolean {
+  if (cat === s.wiz.cat) return false;
+  const apres = reduce(s, { t: 'WIZ_SET', patch: { cat } }).s.wiz.details;
+  if (apres === s.wiz.details) return false;
+  const defauts = detailsParDefaut(s.wiz.cat);
+  return s.wiz.details.some((v, i) => v.trim() !== '' && v !== defauts[i]);
+}
 
 export function reduce(s: S, a: A): { s: S; fx: Effect[] } {
   const fx: Effect[] = [];
@@ -199,7 +250,8 @@ export function reduce(s: S, a: A): { s: S; fx: Effect[] } {
       const name = s.wiz.name.trim() === '' ? 'Robe brodée bogolan' : s.wiz.name;
       const note = composeVariantes(s.wiz.cat, s.wiz.details);
       const p: Product = {
-        id, name, cat: s.wiz.cat, B: s.wiz.B, C: s.wiz.C, stock: s.wiz.stock,
+        // `?? 0` only for the demo record's type: « Offre » never passes without a quantity.
+        id, name, cat: s.wiz.cat, B: s.wiz.B, C: s.wiz.C, stock: s.wiz.stock ?? 0,
         sizes: note === '' ? null : note,
         glyph: NEW_GLYPH, bg: TILE_GRADIENT.nouveau, paused: false, mod: true,
       };

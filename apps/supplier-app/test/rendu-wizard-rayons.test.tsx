@@ -122,9 +122,13 @@ describe('S20 — a car seat listing, end to end through the machine', () => {
     await screen.press('Continuer');
     expect(screen.shows(etape(2)), '« Offre » did not arrive').toBe(true);
     // LISTER-VRAI-1 (F-98): the boxes open empty — he types his own figures.
-    expect(screen.canPress('Continuer'), 'no price typed yet').toBe(false);
+    // AUDIT A1 (T04): « Continuer » is pressable, and without a price it stays here.
+    await screen.press('Continuer');
+    expect(screen.shows(etape(2)), 'no price typed yet').toBe(true);
     await tape(screen, 0, '25000');
     await tape(screen, 1, '2000');
+    // AUDIT A1 (F-09): the quantity opens empty too.
+    await screen.type('4', t('publier.ligne_stock'));
     await screen.press('Continuer');
     expect(screen.shows(t('publier.etape_photos')), '« Médias » did not arrive').toBe(true);
 

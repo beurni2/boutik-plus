@@ -18,7 +18,7 @@ import { formatF, montantSaisi } from './money';
 import { RAYONS, detailChamps } from './categorie-details';
 import { chipChoisi, pourFournisseurHintKey, type ChoixFournisseur, type FournisseursRead } from './lister-pour-choix';
 import type { SellerNetLine } from '../supply/preview';
-import { ETAPE, disabled, type A, type S, type Wiz } from './machine';
+import { ETAPE, champsAReprendre, disabled, type A, type ChampAReprendre, type S, type Wiz } from './machine';
 import { t as tr } from '../i18n';
 import { looksLikeContactNumber } from '@platform/contracts';
 import { PhotoViewer } from './components';
@@ -33,6 +33,32 @@ export type VideoEtat =
   | { readonly kind: 'aucune' }
   | { readonly kind: 'choisie'; readonly durationSec: number }
   | { readonly kind: 'refusee'; readonly key: string };
+
+/** T04 — each field « Continuer » may name, by the label he reads above its box. */
+const LIBELLE_CHAMP: Record<ChampAReprendre, string> = {
+  nom: 'publier.champ_nom',
+  prix: 'publier.champ_prix',
+  commission: 'publier.ligne_commission',
+  stock: 'publier.ligne_stock',
+};
+
+/** A question asked in the page itself before an act that would lose his work. */
+export interface QuestionForm {
+  readonly onOui: () => void;
+  readonly onNon: () => void;
+}
+
+function Question({ texte, oui, non, q }: { texte: string; oui: string; non: string; q: QuestionForm }) {
+  return (
+    <Panel style={{ gap: SP.x3 }}>
+      <Notice tone="warning">{tr(texte)}</Notice>
+      {/* « Oui » is the second, deliberate tap of losing what he typed —
+          and « Continuer » stays the screen's one primary action. */}
+      <Btn kind="danger" label={tr(oui)} onPress={q.onOui} />
+      <Btn kind="quiet" label={tr(non)} onPress={q.onNon} />
+    </Panel>
+  );
+}
 
 const SECTIONS: readonly { readonly etape: Wiz['step']; readonly cle: string }[] = [
   { etape: ETAPE.informations, cle: 'publier.section_informations' },
@@ -64,8 +90,16 @@ const SECTIONS: readonly { readonly etape: Wiz['step']; readonly cle: string }[]
 // back to the typed field under an honestly named hint, never an empty picker.
 // The typed field stays UNCONTROLLED (`defaultValue`), and the marking is
 // COMPUTED from that same value (`chipChoisi`), never from a second copy.
-export function S20Wizard({ st, d, money, heroUri, photos, photosHint, fournisseur, video, photosConfirmees }: { st: S; d: D; money: SellerNetLine; heroUri?: string | undefined; photos?: readonly { readonly label: string; readonly uri: string; readonly onRole?: (() => void) | undefined }[] | undefined; photosHint?: string | undefined; fournisseur?: { readonly value: string; readonly onChange: (v: string) => void; readonly read: FournisseursRead; readonly chips: readonly ChoixFournisseur[]; readonly onRetry: () => void; readonly sienId: string } | undefined; video?: { readonly etat: VideoEtat; readonly onPick: () => void; readonly onRetirer: () => void } | undefined; photosConfirmees?: { readonly faite: boolean; readonly basculer: () => void } | undefined }) {
+//
+// `quitter` / `categorie` — F-17 and T05: the wrapper decides WHEN leaving or a
+// category change would lose what he typed, and holds the act; this screen
+// asks the question in the page while one is open.
+export function S20Wizard({ st, d, money, heroUri, photos, photosHint, fournisseur, video, photosConfirmees, quitter, categorie }: { st: S; d: D; money: SellerNetLine; heroUri?: string | undefined; photos?: readonly { readonly label: string; readonly uri: string; readonly onRole?: (() => void) | undefined }[] | undefined; photosHint?: string | undefined; fournisseur?: { readonly value: string; readonly onChange: (v: string) => void; readonly read: FournisseursRead; readonly chips: readonly ChoixFournisseur[]; readonly onRetry: () => void; readonly sienId: string } | undefined; video?: { readonly etat: VideoEtat; readonly onPick: () => void; readonly onRetirer: () => void } | undefined; photosConfirmees?: { readonly faite: boolean; readonly basculer: () => void } | undefined; quitter?: QuestionForm | null | undefined; categorie?: QuestionForm | null | undefined }) {
   const w = st.wiz;
+  /** T04 — the section where he pressed « Continuer » with a check unmet:
+   *  the fields to fix are named there, from the live checks, until he leaves it. */
+  const [essai, setEssai] = useState<Wiz['step'] | null>(null);
+  const aReprendre = champsAReprendre(st);
   const noNet = money.kind !== 'figure';
   /** An amount he typed, or « — » for a box he has not filled (F-98). */
   const montant = (v: number | null): string => (v === null ? '—' : formatF(v));
@@ -106,14 +140,20 @@ export function S20Wizard({ st, d, money, heroUri, photos, photosHint, fournisse
       <PhotoViewer photo={viewing} onClose={() => setViewing(null)} />
       <View style={{ padding: SP.x4, backgroundColor: R.surface, borderTopWidth: 1, borderTopColor: R.border }}>
         {/* THE BLOCK LIVES HERE, NOT IN THE REDUCER: this footer is the only
-            dispatcher of WIZ_NEXT, so a disabled button keeps the next section
-            unreachable below the floor — and the core refuses it independently
-            anyway (`base_price_below_floor`). The reason is stated in full
-            above; a long sentence in a button would truncate on a small phone. */}
+            dispatcher of WIZ_NEXT, and it dispatches only when the section
+            holds (`tenue` — the same predicate the button's `disabled` used to
+            carry), so the next section stays unreachable below the floor — and
+            the core refuses it independently anyway (`base_price_below_floor`).
+            The reason is stated in full above; a long sentence in a button
+            would truncate on a small phone.
+            T04: « Continuer » stays pressable; with a check unmet it stays on
+            the section and names each field to fix. « Médias » without photos
+            and « Publier » before his confirmation say on the button itself
+            what they wait for. */}
         <Btn
           label={footerLabel}
-          disabled={disabled.wizContinue(st) || (w.step === ETAPE.offre && noNet) || (derniere && photosConfirmees !== undefined && !photosConfirmees.faite)}
-          onPress={() => d({ t: 'WIZ_NEXT' })}
+          disabled={(w.step === ETAPE.medias && disabled.wizContinue(st)) || (derniere && photosConfirmees !== undefined && !photosConfirmees.faite)}
+          onPress={() => (tenue ? d({ t: 'WIZ_NEXT' }) : setEssai(w.step))}
         />
       </View>
     </>
@@ -149,6 +189,10 @@ export function S20Wizard({ st, d, money, heroUri, photos, photosHint, fournisse
       }
       pied={pied}
     >
+      {quitter != null && <Question texte="publier.quitter_question" oui="publier.quitter_oui" non="publier.quitter_non" q={quitter} />}
+      {essai === w.step && aReprendre.length > 0 && (
+        <Notice tone="warning">{[tr('publier.a_corriger'), ...aReprendre.map((c) => tr(LIBELLE_CHAMP[c]))].join('\n')}</Notice>
+      )}
       {w.step === ETAPE.informations && (
         <>
           <Field label={tr('publier.champ_nom')} value={w.name} onChangeText={(v) => d({ t: 'WIZ_SET', patch: { name: v } })} />
@@ -161,6 +205,7 @@ export function S20Wizard({ st, d, money, heroUri, photos, photosHint, fournisse
           {/* RAYONS-1 (founder order 2026-08-23): one shelf per rayon. The
               rayon is GROUPING only; what publishes is the category string. */}
           <SectionTitle>{tr('publier.champ_categorie')}</SectionTitle>
+          {categorie != null && <Question texte="publier.cat_question" oui="publier.cat_oui" non="publier.cat_non" q={categorie} />}
           {RAYONS.map((r) => (
             <View key={r.titre} style={{ gap: SP.x2 }}>
               <Meta strong>{r.titre}</Meta>
@@ -245,12 +290,15 @@ export function S20Wizard({ st, d, money, heroUri, photos, photosHint, fournisse
             </Panel>
           )}
           <Meta>{tr('fp.cliente_paie_explication')}</Meta>
+          {/* F-09: the quantity is typed like the price, and opens empty. */}
           <Compteur
             label={tr('publier.ligne_stock')}
-            value={tr('publier.stock_unites').replace('{n}', String(w.stock))}
-            onMinus={() => !disabled.wizStock(w) && d({ t: 'WIZ_SET', patch: { stock: w.stock - 1 } })}
-            onPlus={() => d({ t: 'WIZ_SET', patch: { stock: w.stock + 1 } })}
+            value={w.stock === null ? '' : String(w.stock)}
+            onChangeText={(v) => d({ t: 'WIZ_SET', patch: { stock: montantSaisi(v) } })}
+            onMinus={() => w.stock !== null && !disabled.wizStock(w) && d({ t: 'WIZ_SET', patch: { stock: w.stock - 1 } })}
+            onPlus={() => d({ t: 'WIZ_SET', patch: { stock: (w.stock ?? 0) + 1 } })}
           />
+          {w.stock === null && <Meta>{tr('publier.err_stock_vide')}</Meta>}
         </>
       )}
       {w.step === ETAPE.medias && (
@@ -318,7 +366,7 @@ export function S20Wizard({ st, d, money, heroUri, photos, photosHint, fournisse
               ) : (
                 <Notice tone="warning">{tr(money.kind === 'refused' ? money.reasonKey : 'publier.prix_a_saisir')}</Notice>
               )}
-              <Ligne label={tr('publier.ligne_stock')} valeur={`${w.stock}`} />
+              <Ligne label={tr('publier.ligne_stock')} valeur={w.stock === null ? '—' : `${w.stock}`} />
             </>
           ))}
           {/* ALL THREE PHOTOGRAPHS (founder device ruling 2026-07-26) — the
