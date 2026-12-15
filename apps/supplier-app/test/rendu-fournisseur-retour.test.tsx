@@ -76,10 +76,13 @@ describe('RETOUR-VIVANT — the return check on the « En route » card', () => 
     await screen.press('En route');
     await screen.settle();
 
-    // The card is on screen, on the road, with the return check under it.
+    // The card is on screen, on the road, with the return check under it —
+    // folded behind one line while nothing says the parcel is coming back
+    // (choice D, audit lane B), and one tap opens it.
     expect(screen.shows('Bazin'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows('Remis au coursier.')).toBe(true);
-    expect(screen.shows('Le coursier vous rapporte le colis ?'), 'the return check must sit on the en-route card').toBe(true);
+    expect(screen.canPress('Le coursier vous rapporte le colis ?'), 'the return check must sit on the en-route card').toBe(true);
+    await screen.press('Le coursier vous rapporte le colis ?');
     expect(screen.canPress('Vérifier le code de retour'), 'the verify button is absent or dead').toBe(true);
     // …and the RAMASSAGE check is not here — a colis on the road is not handed over twice.
     expect(screen.shows('Code de ramassage')).toBe(false);
@@ -124,6 +127,7 @@ describe('RETOUR-VIVANT — the return check on the « En route » card', () => 
     await screen.press('Commandes');
     await screen.press('En route');
     await screen.settle();
+    await screen.press('Le coursier vous rapporte le colis ?');
     await screen.type('AAA-AAA', 'Code de retour du coursier');
     await screen.press('Vérifier le code de retour');
     await screen.settle();

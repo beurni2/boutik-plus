@@ -153,10 +153,13 @@ describe('COLIS-FOURNISSEUR-1 — one card for one colis', () => {
     expect(screen.shows("L'acceptation n'a pas marché"), `failure not said. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.canPress('Accepter le colis'), 'no way to try again').toBe(true);
 
+    // S-08/T10 (audit lane B): the card re-read the book after the stop, so it
+    // says what the book accepted, and the next tap sends only what is left.
+    expect(screen.shows('1 article accepté sur 2.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     livre.acceptEnPanne.clear();
     await screen.press('Accepter le colis');
     await screen.settle();
-    expect(accepts(fil).map((c) => c.body?.['orderId'])).toEqual(['c1', 'c2', 'c1', 'c2']);
+    expect(accepts(fil).map((c) => c.body?.['orderId'])).toEqual(['c1', 'c2', 'c2']);
     expect(livre.marques['c2']?.acceptedAt).toBeDefined();
     expect(screen.canPress('Choisir la photo du colis')).toBe(true);
     screen.unmount();
@@ -219,6 +222,9 @@ describe('COLIS-FOURNISSEUR-1 — one card for one colis', () => {
     await screen.settle();
     expect(screen.shows('Colis · 2 articles'), `the colis is not en route. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows('Sac en cuir')).toBe(true);
+    // Choice D (audit lane B): on a bag simply on the road the return box waits folded.
+    expect(screen.canPress('Vérifier le code de retour')).toBe(false);
+    await screen.press('Le coursier vous rapporte le colis ?');
     expect(screen.canPress('Vérifier le code de retour'), 'the return check is missing on the road').toBe(true);
     screen.unmount();
   });
