@@ -15,7 +15,7 @@ import type { A } from './machine';
 import type { SupplierOfferRow } from '../supply/service';
 import { t as tr } from '../i18n';
 import { FicheVideo } from './fiche-video';
-import { dateCourte, fenetreVente, galleryPhotos, lireQuantite, phraseCachee, photoSlot, stockEtat, type GalleryPhoto, type HiddenReason } from '../supply/produits-view';
+import { dateCourte, fenetreVente, finApresProlonger, galleryPhotos, lireQuantite, phraseCachee, photoSlot, stockEtat, type GalleryPhoto, type HiddenReason } from '../supply/produits-view';
 import { PhotoViewer, SkeletonBoot } from './components';
 import { Ligne, PageRetour } from './formulaire-r2';
 
@@ -310,6 +310,7 @@ export function SOffreFiche({ row, mediaBase, onBack, onDelete, suppressionSansC
   const [prolongeJusqu, setProlongeJusqu] = useState<string | null>(null);
   // AUDIT A1 (F-17) — a year is added for real: the first tap asks, the second sends.
   const [questionProlonger, setQuestionProlonger] = useState(false);
+  const finProlongee = questionProlonger ? finApresProlonger(row.expiry, Date.now()) : null;
   const runProlonger = async () => {
     if (onProlonger === undefined || prolonger === 'pending') return;
     if (enVol.current.prolonger) return;
@@ -472,9 +473,11 @@ export function SOffreFiche({ row, mediaBase, onBack, onDelete, suppressionSansC
           {questionProlonger && prolonger !== 'pending' ? (
             <Panel style={{ gap: SP.x3 }}>
               <Text style={ty(TY.denseStrong, R.ink)}>{tr('produits.prolonger_question')}</Text>
-              {row.expiry !== undefined && row.expiry !== '' && (
+              {/* The current end only while it is still ahead; then the end a « Oui » would give. */}
+              {row.expiry !== undefined && Date.parse(row.expiry) > Date.now() && (
                 <Meta>{tr('produits.prolonger_actuelle').replace('{date}', dateCourte(row.expiry))}</Meta>
               )}
+              {finProlongee !== null && <Meta>{tr('produits.prolonger_nouvelle').replace('{date}', dateCourte(finProlongee))}</Meta>}
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x3 }}>
                 {/* The send is the same as before; `enVol` makes a double tap one send. */}
                 <Btn

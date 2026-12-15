@@ -8554,5 +8554,11 @@
     "fr": "Le coursier vous rapporte le colis ?",
     "register": "neutral",
     "screenClass": "label"
+  },
+  {
+    "key": "produits.prolonger_nouvelle",
+    "fr": "Avec un an de plus : jusqu'au {date}.",
+    "register": "neutral",
+    "screenClass": "status"
   }
 ]

@@ -731,6 +731,9 @@ describe('12 · F-17 — « Prolonger d’un an » asks first', () => {
     await screen.press(t('produits.prolonger'));
     expect(screen.shows(t('produits.prolonger_question')), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows(t('produits.prolonger_actuelle').replace('{date}', dateCourte(FIN)))).toBe(true);
+    // The new end, by the service's own rule: a year after the current end while it is still ahead.
+    const UN_AN = 365 * 24 * 60 * 60 * 1000;
+    expect(screen.shows(t('produits.prolonger_nouvelle').replace('{date}', dateCourte(new Date(Date.parse(FIN) + UN_AN).toISOString()))), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(w.calls.filter((x) => x.path === '/offers/prolonger'), 'sent before he answered').toHaveLength(0);
 
     await screen.press(t('produits.prolonger_non'));
@@ -758,6 +761,24 @@ describe('12 · F-17 — « Prolonger d’un an » asks first', () => {
     await screen.press(t('produits.prolonger'));
     expect(screen.shows(t('produits.prolonger_question'))).toBe(true);
     expect(screen.shows(t('produits.prolonger_actuelle').split('{date}')[0]!)).toBe(false);
+    expect(screen.shows(t('produits.prolonger_nouvelle').split('{date}')[0]!)).toBe(false);
     screen.unmount();
+  });
+
+  it('an end already passed: the new end is a year from today, as the service counts it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-15T10:00:00.000Z'));
+    try {
+      const c = catalogue([rangee('o-1', 'Pagne tissé', MOI, { effective: '2025-11-01T00:00:00.000Z', expiry: '2026-11-01T00:00:00.000Z' })]);
+      wire(c.routes);
+      const screen = await monterCatalogue();
+      await screen.press('Pagne tissé');
+      await screen.press(t('produits.prolonger'));
+      expect(screen.shows(t('produits.prolonger_nouvelle').replace('{date}', dateCourte('2027-12-15T10:00:00.000Z'))), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+      expect(screen.shows(t('produits.prolonger_actuelle').split('{date}')[0]!), 'a passed end said as « Aujourd’hui, elle va jusqu’au »').toBe(false);
+      screen.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
