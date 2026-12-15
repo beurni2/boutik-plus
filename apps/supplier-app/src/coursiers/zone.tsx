@@ -985,7 +985,7 @@ function CoursesDuTableau({ cle, onCleRefusee, visible, ouverte, onOuvrir, onFer
           orderId={orderId}
           onFait={(ids) => fini(phraseAbsentFait(ids))}
           onRien={() => void charger()}
-          onChangee={(raison) => fini(phraseRefusRemise(raison))}
+          onChangee={(raison, ids) => fini(phraseRefusRemise(raison, ids))}
           onCleRefusee={onCleRefusee}
         />
       </Panel>
@@ -1115,10 +1115,10 @@ function CoursesDuTableau({ cle, onCleRefusee, visible, ouverte, onOuvrir, onFer
                           void charger();
                         }}
                         onRien={() => setReprise({ orderId: c.orderId, etape: 'rien' })}
-                        onChangee={(raison) => {
+                        onChangee={(raison, ids) => {
                           setPayee(null);
                           setReprise(null);
-                          setAvisCarte(phraseRefusRemise(raison));
+                          setAvisCarte(phraseRefusRemise(raison, ids));
                           void charger();
                         }}
                         onCleRefusee={onCleRefusee}

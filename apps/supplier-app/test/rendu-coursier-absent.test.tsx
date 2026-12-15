@@ -53,10 +53,11 @@ const CHANGEE = 'Cette course avait déjà changé. Voici le tableau à jour.';
 /** the orders Séra handed back, named after « C'est fait ». */
 const CONCERNEES = 'Commandes concernées : ord-paye';
 /** his book's own refusal, by its name. */
+// Séra already took the course back when the book answers: never « rien n'a changé ».
 const REFUS_NOMME = {
-  unknown_order: "Le carnet ne connaît pas cette commande. Rien n'a changé.",
-  commande_finie: "Cette commande est déjà terminée. Rien n'a changé.",
-  past_stall: 'Le colis a déjà quitté le fournisseur : sa vérification ne peut plus être annulée.',
+  unknown_order: "Séra a repris la course. Le carnet Boutik+ ne connaît pas cette commande : il n'avait rien à effacer.",
+  commande_finie: "Séra a repris la course. Dans le carnet, cette commande est déjà terminée : il n'avait rien à effacer.",
+  past_stall: "Séra a repris la course. Dans le carnet, le colis a déjà quitté le fournisseur : rien n'y est effacé.",
 } as const;
 
 type Absent = 'annule' | 'rien' | 'scelle' | 'muet' | 'cle';
@@ -472,6 +473,8 @@ describe('« Le coursier ne revient pas » on the riders desk', () => {
       await screen.settle();
       expect(w.calls.filter((c) => c.path === '/ops/board').length, `${nom}: the BOARD is asked again`).toBeGreaterThan(lectures);
       expect(screen.shows(REFUS_NOMME[nom]), `${nom}. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+      expect(screen.shows(CONCERNEES), `${nom}: the orders Séra handed back are named here too`).toBe(true);
+      expect(screen.shows("Rien n'a changé"), `${nom}: Séra did change something`).toBe(false);
       expect(screen.shows(FAIT), nom).toBe(false);
       expect(screen.shows(CHANGEE), `${nom}: never the vague sentence`).toBe(false);
       screen.unmount();
@@ -647,6 +650,8 @@ describe('Confier: the course was checked at the supplier and not sealed', () =>
       await screen.settle();
       expect(w.calls.filter((c) => c.path === '/ops/board').length, `${nom}: the BOARD is asked again`).toBeGreaterThan(lectures);
       expect(screen.shows(REFUS_NOMME[nom]), `${nom}. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+      expect(screen.shows(CONCERNEES), `${nom}: the orders Séra handed back are named here too`).toBe(true);
+      expect(screen.shows("Rien n'a changé"), `${nom}: Séra did change something`).toBe(false);
       expect(screen.shows(FAIT), nom).toBe(false);
       expect(screen.canPress('Confier à Awa'), `${nom}: the card is still usable`).toBe(true);
       screen.unmount();

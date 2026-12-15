@@ -8425,7 +8425,7 @@
   },
   {
     "key": "fonds.compte_incomplet",
-    "fr": "Au moins {o} ouvertes · {e} en examen. Des lignes ne s'affichent pas.",
+    "fr": "Dans les lignes lues — Ouvertes : {o} · En examen : {e}. Les autres lignes n'ont pas pu être lues.",
     "register": "money",
     "screenClass": "status"
   },
@@ -8443,19 +8443,19 @@
   },
   {
     "key": "coursiers.absent_refus_inconnue",
-    "fr": "Le carnet ne connaît pas cette commande. Rien n'a changé.",
+    "fr": "Séra a repris la course. Le carnet Boutik+ ne connaît pas cette commande : il n'avait rien à effacer.",
     "register": "neutral",
     "screenClass": "status"
   },
   {
     "key": "coursiers.absent_refus_finie",
-    "fr": "Cette commande est déjà terminée. Rien n'a changé.",
+    "fr": "Séra a repris la course. Dans le carnet, cette commande est déjà terminée : il n'avait rien à effacer.",
     "register": "neutral",
     "screenClass": "status"
   },
   {
     "key": "coursiers.absent_refus_parti",
-    "fr": "Le colis a déjà quitté le fournisseur : sa vérification ne peut plus être annulée.",
+    "fr": "Séra a repris la course. Dans le carnet, le colis a déjà quitté le fournisseur : rien n'y est effacé.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -8485,13 +8485,13 @@
   },
   {
     "key": "fournisseur.acceptes_un",
-    "fr": "1 article accepté sur {m}. Les autres attendent encore votre accord.",
+    "fr": "1 article accepté sur {m}. Il en reste {r} à accepter.",
     "register": "neutral",
     "screenClass": "status"
   },
   {
     "key": "fournisseur.acceptes_n",
-    "fr": "{a} articles acceptés sur {m}. Les autres attendent encore votre accord.",
+    "fr": "{a} articles acceptés sur {m}. Il en reste {r} à accepter.",
     "register": "neutral",
     "screenClass": "status"
   },

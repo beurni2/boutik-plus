@@ -138,7 +138,16 @@ export function S20Wizard({ st, d, money, heroUri, photos, photosHint, fournisse
   const pied = (
     <>
       <PhotoViewer photo={viewing} onClose={() => setViewing(null)} />
-      <View style={{ padding: SP.x4, backgroundColor: R.surface, borderTopWidth: 1, borderTopColor: R.border }}>
+      <View style={{ padding: SP.x4, gap: SP.x3, backgroundColor: R.surface, borderTopWidth: 1, borderTopColor: R.border }}>
+        {/* The questions and « what to fix » sit here, by the button his thumb
+            is on and always in view: drawn at the top of a long, scrolled form
+            they opened out of sight, and Back or a category tap seemed to do
+            nothing. */}
+        {quitter != null && <Question texte="publier.quitter_question" oui="publier.quitter_oui" non="publier.quitter_non" q={quitter} />}
+        {categorie != null && <Question texte="publier.cat_question" oui="publier.cat_oui" non="publier.cat_non" q={categorie} />}
+        {essai === w.step && aReprendre.length > 0 && (
+          <Notice tone="warning">{[tr('publier.a_corriger'), ...aReprendre.map((c) => tr(LIBELLE_CHAMP[c]))].join('\n')}</Notice>
+        )}
         {/* THE BLOCK LIVES HERE, NOT IN THE REDUCER: this footer is the only
             dispatcher of WIZ_NEXT, and it dispatches only when the section
             holds (`tenue` — the same predicate the button's `disabled` used to
@@ -189,10 +198,6 @@ export function S20Wizard({ st, d, money, heroUri, photos, photosHint, fournisse
       }
       pied={pied}
     >
-      {quitter != null && <Question texte="publier.quitter_question" oui="publier.quitter_oui" non="publier.quitter_non" q={quitter} />}
-      {essai === w.step && aReprendre.length > 0 && (
-        <Notice tone="warning">{[tr('publier.a_corriger'), ...aReprendre.map((c) => tr(LIBELLE_CHAMP[c]))].join('\n')}</Notice>
-      )}
       {w.step === ETAPE.informations && (
         <>
           <Field label={tr('publier.champ_nom')} value={w.name} onChangeText={(v) => d({ t: 'WIZ_SET', patch: { name: v } })} />
@@ -205,7 +210,6 @@ export function S20Wizard({ st, d, money, heroUri, photos, photosHint, fournisse
           {/* RAYONS-1 (founder order 2026-08-23): one shelf per rayon. The
               rayon is GROUPING only; what publishes is the category string. */}
           <SectionTitle>{tr('publier.champ_categorie')}</SectionTitle>
-          {categorie != null && <Question texte="publier.cat_question" oui="publier.cat_oui" non="publier.cat_non" q={categorie} />}
           {RAYONS.map((r) => (
             <View key={r.titre} style={{ gap: SP.x2 }}>
               <Meta strong>{r.titre}</Meta>

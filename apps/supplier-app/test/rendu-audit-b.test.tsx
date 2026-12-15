@@ -212,6 +212,9 @@ describe('1 · S-08/T10 — a colis accepted half-way: the card re-reads, says h
 
     expect(screen.shows(t('fournisseur.accepter_echec')), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows('1 article accepté sur 2.'), `the card did not re-read the book. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    // One article left is « il en reste 1 », never « les autres ».
+    expect(screen.shows('Il en reste 1 à accepter.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows('Les autres attendent')).toBe(false);
     expect(screen.canPress('Accepter le colis')).toBe(true);
 
     panne.clear();
@@ -230,6 +233,18 @@ describe('1 · S-08/T10 — a colis accepted half-way: the card re-reads, says h
     await screen.press('Commandes');
     await screen.press('Accepter le colis');
     expect(screen.shows('2 articles acceptés sur 3.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows('Il en reste 1 à accepter.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    screen.unmount();
+  });
+
+  it('three articles, two lost: « 1 article accepté sur 3. Il en reste 2 à accepter. »', async () => {
+    const ids = ['c1', 'c2', 'c3'];
+    const l = livre({ commandes: ids.map((id) => ligne(id, `Article ${id}`, undefined, colis(ids))) });
+    wire([...lectures(l), accepte(l, new Set(['c2', 'c3']))]);
+    const screen = await mountEcran(<FournisseurApp />);
+    await screen.press('Commandes');
+    await screen.press('Accepter le colis');
+    expect(screen.shows('1 article accepté sur 3. Il en reste 2 à accepter.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     screen.unmount();
   });
 });
@@ -248,6 +263,25 @@ describe('2 · S-04 — the calm « à jour » never sits under the stale warnin
     expect(screen.shows(t('fournisseur.liste_pas_a_jour')), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows(t('fournisseur.a_jour')), 'calm completion shown over a failed read').toBe(false);
     expect(screen.canPress('Voir mes commandes')).toBe(true);
+    screen.unmount();
+  });
+
+  it('back on Accueil from memory while its own read is still out: no « à jour » until that read answers', async () => {
+    const l = livre({ commandes: [ligne('l1', 'Panier', { handedOverAt: T, deliveredAt: T })] });
+    wire(lectures(l));
+    const screen = await mountEcran(<FournisseurApp />);
+    expect(screen.shows(t('fournisseur.a_jour'))).toBe(true);
+    await screen.press('Produits');
+    const tenue = retenir('/fulfillment/mine');
+    await screen.press('Accueil');
+    expect(tenue.tenue(), 'the home read is out').toBe(true);
+    expect(screen.shows('Panier') || screen.shows(t('fournisseur.voir_commandes')), 'the remembered list is on screen').toBe(true);
+    expect(screen.shows(t('fournisseur.a_jour')), '« à jour » said of a list whose read has not answered').toBe(false);
+    await act(async () => {
+      tenue.lacher();
+    });
+    await screen.settle();
+    expect(screen.shows(t('fournisseur.a_jour')), `once the read answers: ${JSON.stringify(screen.texts())}`).toBe(true);
     screen.unmount();
   });
 });
@@ -556,12 +590,14 @@ describe('10 · a photo that does not load, or an article with none, says « Pho
     screen.unmount();
   });
 
-  it('a colis article with no photo says so in its box', async () => {
+  it('a colis article with no photo says so in its small box, in words short enough for it', async () => {
     const c = { colis: { packageId: 'pkg-p', orderIds: ['c1', 'c2'] } };
     wire(lectures(livre({ commandes: [ligne('c1', 'Pagne wax', undefined, c), ligne('c2', 'Sac en cuir', undefined, c)] })));
     const screen = await mountEcran(<FournisseurApp />);
     await screen.press('Commandes');
-    expect(screen.texts().filter((x) => x === t('fournisseur.photo_indisponible')), `on screen: ${JSON.stringify(screen.texts())}`).toHaveLength(2);
+    // A 48-point box cannot hold « Photo pas disponible » at the meta size; it says « Sans photo ».
+    expect(screen.texts().filter((x) => x === t('produits.sans_photo')), `on screen: ${JSON.stringify(screen.texts())}`).toHaveLength(2);
+    expect(screen.texts().filter((x) => x === t('fournisseur.photo_indisponible'))).toHaveLength(0);
     screen.unmount();
   });
 

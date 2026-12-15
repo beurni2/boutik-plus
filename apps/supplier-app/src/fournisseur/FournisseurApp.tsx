@@ -266,6 +266,8 @@ function SAccueil({ code, memoire, onCodeCleared, large, onAller }: {
     : { kind: 'loading' },
   );
   const [perimee, setPerimee] = useState<false | 'service' | 'reseau'>(false);
+  /** A read of THIS visit has answered: until then the list on screen may be the remembered one. */
+  const [fraiche, setFraiche] = useState(false);
   const readSeq = useRef(0);
   // One read at a time, as on Commandes: a « Réessayer » or a refresh while a
   // read is out waits for that read instead of sending a second one.
@@ -278,6 +280,7 @@ function SAccueil({ code, memoire, onCodeCleared, large, onAller }: {
     try {
       const res = await service.listMine(code);
       if (seq !== readSeq.current) return; // a newer read owns the screen
+      setFraiche(res.ok);
       if (res.ok) {
         // The first page only: older finished orders never need her hands.
         // Finished rows Historique already read stay in the shared memory; a
@@ -337,8 +340,8 @@ function SAccueil({ code, memoire, onCodeCleared, large, onAller }: {
             <SectionTitle>{t('fournisseur.prochaines_actions')}</SectionTitle>
             {accueil.prochaines.length === 0 ? (
               <>
-                {/* S-04 — « à jour » is said only of a list that IS fresh. */}
-                {perimee === false && <Notice tone="success" check>{t('fournisseur.a_jour')}</Notice>}
+                {/* S-04 — « à jour » is said only of a list that IS fresh: read on this visit, and answered. */}
+                {fraiche && perimee === false && <Notice tone="success" check>{t('fournisseur.a_jour')}</Notice>}
                 <Btn kind="secondary" label={t('fournisseur.voir_commandes')} onPress={() => onAller('commandes', 'commandes')} />
               </>
             ) : (
@@ -1390,9 +1393,17 @@ function Vignette({ uri, cadre }: {
 }) {
   const [rate, setRate] = useState<string | null>(null);
   if (uri === null || rate === uri) {
+    // Under 64 points the full sentence would spill out of the box at the meta size, so the box shows the short words and still names the whole thing aloud.
+    const petite = typeof cadre.width === 'number' && cadre.width < 64;
     return (
-      <View style={{ ...cadre, backgroundColor: R.border, alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={ty(TY.meta, R.muted)}>{t('fournisseur.photo_indisponible')}</Text>
+      <View
+        style={{ ...cadre, backgroundColor: R.border, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}
+        accessible
+        accessibilityLabel={t('fournisseur.photo_indisponible')}
+      >
+        <Text style={[ty(TY.meta, R.muted), { textAlign: 'center' }]} numberOfLines={2}>
+          {t(petite ? 'produits.sans_photo' : 'fournisseur.photo_indisponible')}
+        </Text>
       </View>
     );
   }
@@ -1739,7 +1750,7 @@ function CarteColis({ carte, pret, accepting, acceptEchec, photos, mediaBase, on
           {/* S-08 — what the book already accepted, out of the bag: the rest is what the button sends. */}
           {partiel !== null && (
             <Text style={[ty(TY.metaStrong, R.ink), { marginTop: SP.x2 }]}>
-              {t(partiel.a === 1 ? 'fournisseur.acceptes_un' : 'fournisseur.acceptes_n').replace('{a}', String(partiel.a)).replace('{m}', String(partiel.m))}
+              {t(partiel.a === 1 ? 'fournisseur.acceptes_un' : 'fournisseur.acceptes_n').replace('{a}', String(partiel.a)).replace('{m}', String(partiel.m)).replace('{r}', String(partiel.m - partiel.a))}
             </Text>
           )}
           <View style={{ marginTop: SP.x2 }}>

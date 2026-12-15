@@ -305,8 +305,9 @@ describe('the fund room never calls a book with unreadable lines empty', () => {
     await attendre(s, () => s.canPress('Ouvrir une réclamation'), 'the book read');
     expect(s.shows("Des lignes du registre ne s'affichent pas ici"), `On screen: ${JSON.stringify(s.texts())}`).toBe(true);
     expect(s.shows('Aucune réclamation'), 'not an empty book').toBe(false);
-    expect(s.shows("Au moins 0 ouvertes · 0 en examen. Des lignes ne s'affichent pas.")).toBe(true);
-    expect(s.shows('Ouvertes : 0'), 'never a plain zero').toBe(false);
+    // The zeros are said as what was READ, never as the book's whole count, and with no broken plural.
+    expect(s.shows("Dans les lignes lues — Ouvertes : 0 · En examen : 0. Les autres lignes n'ont pas pu être lues."), `On screen: ${JSON.stringify(s.texts())}`).toBe(true);
+    expect(s.texts().some((x) => x.startsWith('Ouvertes : 0')), 'never a plain zero').toBe(false);
     s.unmount();
   });
 
@@ -323,7 +324,8 @@ describe('the fund room never calls a book with unreadable lines empty', () => {
     wire([livre.route]);
     const s = await mountEcran(<SZoneFonds />);
     await attendre(s, () => s.shows('ord-a'), 'the claims');
-    expect(s.shows("Au moins 1 ouvertes · 0 en examen. Des lignes ne s'affichent pas."), `On screen: ${JSON.stringify(s.texts())}`).toBe(true);
+    expect(s.shows("Dans les lignes lues — Ouvertes : 1 · En examen : 0. Les autres lignes n'ont pas pu être lues."), `On screen: ${JSON.stringify(s.texts())}`).toBe(true);
+    expect(s.shows('1 ouvertes'), 'a broken plural').toBe(false);
     s.unmount();
   });
 

@@ -87,11 +87,16 @@ export function phraseAbsentFait(orderIds: readonly string[]): string {
   return orderIds.length === 0 ? fait : `${fait} ${t('coursiers.absent_commandes').replace('{ids}', orderIds.join(' · '))}`;
 }
 
-/** His book's refusal, said by its own name: why nothing was left to clear. */
-export function phraseRefusRemise(raison: RemiseRefusNomme): string {
-  return t(
+/**
+ * His book's refusal, said by its own name: why it had nothing to clear. Séra
+ * already took the course back by then, so the orders it handed back are named
+ * as after « C'est fait ».
+ */
+export function phraseRefusRemise(raison: RemiseRefusNomme, orderIds: readonly string[]): string {
+  const refus = t(
     raison === 'unknown_order' ? 'coursiers.absent_refus_inconnue' : raison === 'commande_finie' ? 'coursiers.absent_refus_finie' : 'coursiers.absent_refus_parti',
   );
+  return orderIds.length === 0 ? refus : `${refus} ${t('coursiers.absent_commandes').replace('{ids}', orderIds.join(' · '))}`;
 }
 
 /** The orders Séra handed back, kept for this page's life until the book's half answers. */
@@ -141,8 +146,8 @@ export function CoursierAbsent({
   /** Both halves answered: the orders Séra handed back (the book's own list when Séra's is not known here). */
   onFait: (orderIds: readonly string[]) => void;
   onRien: () => void;
-  /** His book refused by name: the order had moved on, nothing is left to clear. */
-  onChangee: (raison: RemiseRefusNomme) => void;
+  /** His book refused by name after Séra's yes: the book had nothing to clear; the orders Séra handed back when known here. */
+  onChangee: (raison: RemiseRefusNomme, orderIds: readonly string[]) => void;
   onCleRefusee: () => void;
 }) {
   // An order whose act is on the wire, unanswered or owed by his book opens where it stands; a question he armed does not wait for him.
@@ -173,7 +178,7 @@ export function CoursierAbsent({
     rendusParSera.delete(orderId);
     if (r.ok) onFait(rendus ?? r.orderIds);
     // The two unnamed reasons returned above; what is left is the book's refusal by name.
-    else onChangee(r.reason as RemiseRefusNomme);
+    else onChangee(r.reason as RemiseRefusNomme, rendus ?? []);
   };
 
   const confirmer = async (): Promise<void> => {

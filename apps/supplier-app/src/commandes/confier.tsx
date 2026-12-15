@@ -485,9 +485,9 @@ function ConfierAvecService({
               void charger();
             }}
             // His book had nothing left to clear: the fold closes and the order is read again.
-            onChangee={(raison) => {
+            onChangee={(raison, ids) => {
               setVerifiee(false);
-              setAbsentRefus(phraseRefusRemise(raison));
+              setAbsentRefus(phraseRefusRemise(raison, ids));
               void charger();
             }}
             onCleRefusee={() => {
