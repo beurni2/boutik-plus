@@ -772,3 +772,50 @@ describe('14 · T11/T12/T14 — the readiness send and the pickup check, under s
     screen.unmount();
   });
 });
+
+/* ─────────────── 15 · the return check, held to the pickup check's two rules ─────────────── */
+
+describe('15 · the return check: « not yours » is its own sentence, and a failed re-check takes back the old green', () => {
+  it('the door answers 404 not_yours_or_unknown: « Ça ne marche pas pour cette commande », not « Pas de réponse »', async () => {
+    const l = livre({ commandes: [ligne('e1', 'Bazin', { acceptedAt: T, readyAt: T, handedOverAt: T, refuseePorteAt: T })] });
+    wire([...lectures(l), (path) => (path === '/fulfillment/retour/verify' ? { status: 404, json: { ok: false, reason: 'not_yours_or_unknown' } } : null)]);
+    const screen = await mountEcran(<FournisseurApp />);
+    await screen.press('Commandes');
+    await screen.press('En route');
+    await screen.type('RTR-1', 'Code de retour du coursier');
+    await screen.press(t('retour.verifier'));
+    expect(screen.shows(t('fournisseur.pret_impossible')), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(t('retour.echec_reseau'))).toBe(false);
+    expect(screen.shows(t('retour.confirme'))).toBe(false);
+    screen.unmount();
+  });
+
+  it('a return code confirmed, then a second check that fails: the old green is gone, on the card and after the card moves on', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const l = livre({ commandes: [ligne('e1', 'Bazin', { acceptedAt: T, readyAt: T, handedOverAt: T, refuseePorteAt: T })] });
+    let reseau = true;
+    wire([...lectures(l), (path) => {
+      if (path !== '/fulfillment/retour/verify') return null;
+      if (!reseau) return { status: 503, json: { ok: false, reason: 'sera_unreachable' } };
+      marques(l, 'e1')['returnedAt'] = T;
+      return { status: 200, json: { ok: true, verdict: 'confirme' } };
+    }]);
+    const screen = await mountEcran(<FournisseurApp />);
+    await screen.press('Commandes');
+    await screen.press('En route');
+    await screen.type('RTR-1', 'Code de retour du coursier');
+    await screen.press(t('retour.verifier'));
+    expect(screen.shows(t('retour.confirme'))).toBe(true);
+    reseau = false;
+    await screen.press(t('retour.verifier'));
+    expect(screen.shows(t('retour.echec_reseau')), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(t('retour.confirme')), 'the old green stayed on the card after a failed check').toBe(false);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    await screen.settle();
+    expect(screen.shows(t('retour.titre')), 'the card left « En route »').toBe(false);
+    expect(screen.shows(t('retour.confirme')), `a held green outlived the failed check: ${JSON.stringify(screen.texts())}`).toBe(false);
+    screen.unmount();
+  });
+});

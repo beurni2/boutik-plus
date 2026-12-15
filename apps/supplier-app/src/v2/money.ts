@@ -14,9 +14,11 @@
  * client shows what the server derived in prod.
  *
  * Format (§3.5 · WO-FCFA re-pin, founder order 2026-07-18): toLocaleString
- * ('fr-FR') with thousands separator normalized to U+202F (fallback U+00A0,
- * NEVER U+0020), then money.currencySuffix from @platform/ui-tokens/legacy
- * (canon v1.0.1 = U+202F + « FCFA ») — the suffix is never hardcoded here.
+ * ('fr-FR') with thousands separator normalized to U+00A0 (the re-pin's named
+ * fallback, made the rule by his choice H of 2026-12-15; NEVER U+0020), then
+ * money.currencySuffix from @platform/ui-tokens/legacy (canon v1.0.1 = U+202F
+ * + « FCFA ») with its space swapped the same way — the suffix is never
+ * hardcoded here.
  * tnum + nowrap at the text sites.
  */
 import { money } from '@platform/ui-tokens/legacy';
@@ -24,11 +26,16 @@ import { money } from '@platform/ui-tokens/legacy';
 export const fee = (B: number): number => Math.round(B * 0); // FRAIS-ZERO (founder 2026-08-25): rate 0
 export const net = (B: number, C: number): number => B - C - fee(B);
 
-const NNBSP = ' ';
+// Choice H (founder card 2026-12-15): U+00A0, the fallback the re-pin named.
+// The body face, Instrument Sans, has no U+202F glyph (fp-font-pipeline pins
+// its cmap), so U+202F drew « 12 000 FCFA » as « 12000FCFA ». The suffix is
+// still the canon token's; only its space is swapped.
+const ESPACE = '\u00a0';
+const SUFFIXE = money.currencySuffix.replace(/\u202f/g, ESPACE);
 export function formatF(n: number): string {
   const s = n.toLocaleString('fr-FR');
-  // normalize any locale-emitted group separator to U+202F (never U+0020)
-  return `${s.replace(/[  ]/g, NNBSP)}${money.currencySuffix}`;
+  // normalize any locale-emitted group separator to U+00A0 (never U+0020, never U+202F)
+  return `${s.replace(/[\u00a0\u202f]/g, ESPACE)}${SUFFIXE}`;
 }
 
 /**

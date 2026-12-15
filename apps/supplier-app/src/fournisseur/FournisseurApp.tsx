@@ -962,13 +962,17 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
    *  must stay under his eyes — the coursier still has to validate on his
    *  phone before the colis changes hands — and the row moves to the archive
    *  on his next refresh, when the book is re-asked. */
-  const verifierRetour = async (orderId: string, dit: string, cle: string, nom: string): Promise<'confirme' | 'non_confirme' | 'echec'> => {
+  const verifierRetour = async (orderId: string, dit: string, cle: string, nom: string): Promise<VerdictRamassage> => {
     if (service === null) return 'echec';
+    // As the pickup check: a new check takes back the green an earlier one left held.
+    setTenus((prev) => prev.filter((x) => x.cle !== cle));
     try {
       const res = await service.verifierRetour(code, orderId, dit);
       if (res.ok && res.verdict === 'confirme') tenir(cle, nom, 'retour.confirme');
       if (res.ok) return res.verdict;
       if (res.reason === 'bad_code') setRead({ kind: 'bad_code' });
+      // The book does not know this parcel as his: its own sentence, never « no answer ».
+      if (res.reason === 'not_yours_or_unknown') return 'impossible';
       return 'echec';
     } catch {
       return 'echec';
@@ -1330,10 +1334,10 @@ function VerifierRamassage({ onVerifier }: { onVerifier: (dit: string) => Promis
  * naming the act (reprenez / ne reprenez pas); a network refusal is its own
  * honest sentence, never dressed as a verdict.
  */
-function VerifierRetour({ onVerifier }: { onVerifier: (dit: string) => Promise<'confirme' | 'non_confirme' | 'echec'> }) {
+function VerifierRetour({ onVerifier }: { onVerifier: (dit: string) => Promise<VerdictRamassage> }) {
   const [dit, setDit] = useState('');
   const [busy, setBusy] = useState(false);
-  const [verdict, setVerdict] = useState<'confirme' | 'non_confirme' | 'echec' | null>(null);
+  const [verdict, setVerdict] = useState<VerdictRamassage | null>(null);
   const verifier = async (): Promise<void> => {
     if (busy || dit.trim() === '') return;
     setBusy(true);
@@ -1353,6 +1357,8 @@ function VerifierRetour({ onVerifier }: { onVerifier: (dit: string) => Promise<'
         <Notice tone="warning">{t('retour.non_confirme')}</Notice>
       ) : verdict === 'echec' ? (
         <Notice tone="warning">{t('retour.echec_reseau')}</Notice>
+      ) : verdict === 'impossible' ? (
+        <Notice tone="warning">{t('fournisseur.pret_impossible')}</Notice>
       ) : null}
     </View>
   );
@@ -1420,7 +1426,7 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
   onChoisirPhoto: () => void;
   onEnvoyer: () => void;
   onVerifierRamassage: (dit: string) => Promise<VerdictRamassage>;
-  onVerifierRetour: (dit: string) => Promise<'confirme' | 'non_confirme' | 'echec'>;
+  onVerifierRetour: (dit: string) => Promise<VerdictRamassage>;
   onRefuser: () => Promise<'fait' | 'trop_tard' | 'echec'>;
   refusTropTard: boolean;
 }) {
@@ -1652,7 +1658,7 @@ function CarteColis({ carte, pret, accepting, acceptEchec, photos, mediaBase, on
   onChoisirPhoto: () => void;
   onEnvoyer: () => void;
   onVerifierRamassage: (dit: string) => Promise<VerdictRamassage>;
-  onVerifierRetour: (dit: string) => Promise<'confirme' | 'non_confirme' | 'echec'>;
+  onVerifierRetour: (dit: string) => Promise<VerdictRamassage>;
   onRefuser: (orderId: string) => Promise<'fait' | 'trop_tard' | 'echec'>;
   refusTropTard: ReadonlySet<string>;
 }) {

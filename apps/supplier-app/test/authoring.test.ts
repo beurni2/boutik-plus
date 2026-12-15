@@ -294,12 +294,13 @@ describe('the product code — derived, visible, editable, and unique enough for
 });
 
 describe('money rendering goes through the ONE existing formatter', () => {
-  it('amounts render with the canon suffix and U+202F grouping — not a second formatter', () => {
+  it('amounts render with the canon suffix and U+00A0 grouping (choice H, 2026-12-15) — not a second formatter', () => {
     const r = buildCreateOffer(FORM, CTX);
     if (!r.ok) return;
     const rendered = formatF(r.command.draft.basePrice);
     expect(rendered).toContain('FCFA'); // canon suffix from ui-tokens, never a bare F
-    expect(rendered).toMatch(/ /); // narrow no-break space grouping
+    expect(rendered).toMatch(/\u00a0/); // no-break space grouping: the body face draws it (choice H)
+    expect(rendered).not.toMatch(/\u202f/); // the body face has no glyph for the narrow one
     expect(rendered).not.toMatch(/ /); // never a plain ASCII space as separator
   });
 });

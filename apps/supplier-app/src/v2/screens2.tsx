@@ -298,7 +298,7 @@ export function S20Wizard({ st, d, money, heroUri, photos, photosHint, fournisse
             onMinus={() => w.stock !== null && !disabled.wizStock(w) && d({ t: 'WIZ_SET', patch: { stock: w.stock - 1 } })}
             onPlus={() => d({ t: 'WIZ_SET', patch: { stock: (w.stock ?? 0) + 1 } })}
           />
-          {w.stock === null && <Meta>{tr('publier.err_stock_vide')}</Meta>}
+          {(w.stock === null || w.stock < 1) && <Meta>{tr('publier.err_stock_vide')}</Meta>}
         </>
       )}
       {w.step === ETAPE.medias && (

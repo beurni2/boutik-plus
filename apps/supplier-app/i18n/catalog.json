@@ -4326,12 +4326,6 @@
     "screenClass": "status"
   },
   {
-    "key": "console.urgent_onglet",
-    "fr": "{n} commande(s) attendent un appel — ouvrez Commandes.",
-    "register": "neutral",
-    "screenClass": "status"
-  },
-  {
     "key": "confier.pas_relie",
     "fr": "L'adresse du service Séra n'est pas renseignée pour cette version.",
     "register": "neutral",
@@ -5864,12 +5858,6 @@
   {
     "key": "publier.ligne_stock",
     "fr": "Stock disponible",
-    "register": "neutral",
-    "screenClass": "label"
-  },
-  {
-    "key": "publier.stock_unites",
-    "fr": "{n} unités",
     "register": "neutral",
     "screenClass": "label"
   },
@@ -8359,7 +8347,7 @@
   },
   {
     "key": "produits.recherche",
-    "fr": "Rechercher un produit (nom ou code)",
+    "fr": "Rechercher un produit par son nom",
     "register": "neutral",
     "screenClass": "label"
   },

@@ -245,7 +245,7 @@ describe('PRIX & COMMISSION — he types them himself (F-98), and a box never go
     await screen.press('Continuer');
     expect(etat.st?.wiz.step, 'price alone is not enough — the commission is his to type too').toBe(ETAPE.offre);
     await tape(screen, 1, '1000');
-    expect(screen.shows('11 000 FCFA'), 'the net he receives, once both are typed').toBe(true);
+    expect(screen.shows('11\u00a0000\u00a0FCFA'), 'the net he receives, once both are typed').toBe(true);
     expect(screen.canPress('Continuer')).toBe(true);
 
     // He CLEARS his commission: the box is empty again, never a 0 he did not type (verifier MINOR).

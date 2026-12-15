@@ -134,11 +134,12 @@ export const disabled = {
   // input was removed while this gate still demanded it, so Continue could
   // never enable). The published record's zone comes from SUPPLIER_ZONE at
   // formFromWiz; the Wiz field stays, unused, so §9's frozen shape is intact.
-  // The quantity he has not typed holds « Offre » here, in the reducer, so no
-  // tab, no « Retour » and no future dispatcher can carry an empty one on.
+  // The quantity he has not typed (or a typed 0: the old counter never went
+  // under 1) holds « Offre » here, in the reducer, so no tab, no « Retour »
+  // and no future dispatcher can carry an empty one on.
   wizContinue: (s: S) =>
     (s.wiz.step === ETAPE.informations && s.wiz.name.trim() === '') ||
-    (s.wiz.step === ETAPE.offre && s.wiz.stock === null) ||
+    (s.wiz.step === ETAPE.offre && (s.wiz.stock === null || s.wiz.stock < 1)) ||
     (s.wiz.step === ETAPE.medias && !s.wiz.photos),
   /** The section he is on holds every check its « Continuer » holds (the
    *  footer's own conditions: the name, the photos, a price that leaves him a net). */
@@ -166,7 +167,7 @@ export function champsAReprendre(s: S): readonly ChampAReprendre[] {
   const out: ChampAReprendre[] = [];
   if (w.B === null || refus === 'base_price_invalid' || refus === 'base_price_below_floor') out.push('prix');
   if (w.C === null || refus === 'commission_invalid' || refus === 'commission_leaves_no_net') out.push('commission');
-  if (w.stock === null) out.push('stock');
+  if (w.stock === null || w.stock < 1) out.push('stock');
   return out;
 }
 

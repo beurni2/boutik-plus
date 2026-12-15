@@ -58,7 +58,7 @@ const SECONDARY = ['DemoSupplyService'];
  */
 const REQUIRED = [
   'supplier-founder-001',
-  'Ce produit part sans photo',
+  'Le code produit manque.', // was « Ce produit part sans photo » until that sentence was reworded (R2 audit fixes)
   // THE CANON MONEY LAW SHIPS (founder rounding ruling, 2026-07-25). This is
   // `assertIntegerFcfa`'s message from @platform/contracts money/rounding-law —
   // ASCII, a data literal, and present in the measured artifact (verified before

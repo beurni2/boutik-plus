@@ -408,6 +408,24 @@ describe('5 · F-09 — the quantity starts empty and must be typed', () => {
     expect(reduce(s, { t: 'WIZ_NEXT' }).s.wiz.step).toBe(ETAPE.offre);
     expect(reduce(reduce(s, { t: 'WIZ_SET', patch: { stock: 2 } }).s, { t: 'WIZ_NEXT' }).s.wiz.step).toBe(ETAPE.medias);
   });
+
+  it('a typed 0 is no quantity to sell: « Offre » holds and names it, as the old counter never went under 1', async () => {
+    let s = reduce(reduce(initialState(), { t: 'OPEN_WIZ' }).s, { t: 'WIZ_SET', patch: { name: 'Pagne' } }).s;
+    s = reduce(s, { t: 'WIZ_NEXT' }).s;
+    s = reduce(s, { t: 'WIZ_SET', patch: { B: 12_000, C: 1_000, stock: 0 } }).s;
+    expect(reduce(s, { t: 'WIZ_NEXT' }).s.wiz.step, 'zero units went on to « Médias »').toBe(ETAPE.offre);
+
+    wire([roster, livre().route]);
+    const screen = await mountEcran(<Coquille depart={(st) => ({ ...st, wiz: { ...st.wiz, step: ETAPE.offre, name: 'Sac en raphia', code: 'SAC-RAPH-01' } })} />);
+    await screen.type('12000', t('publier.champ_prix'));
+    await screen.type('1000', t('publier.ligne_commission'));
+    await screen.type('0', t('publier.ligne_stock'));
+    expect(screen.shows(t('publier.err_stock_vide'))).toBe(true);
+    await screen.press('Continuer');
+    expect(etat.st?.wiz.step).toBe(ETAPE.offre);
+    expect(screen.shows([t('publier.a_corriger'), t('publier.ligne_stock')].join('\n')), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    screen.unmount();
+  });
 });
 
 describe('6 · F-17 — leaving the form after typing asks first; an untouched form leaves at once', () => {

@@ -43,19 +43,29 @@ describe('§3.5 — formatting (WO-FCFA re-pin, founder order 2026-07-18: suffix
     expect(money.currencySuffix).toBe('\u202fFCFA');
   });
 
-  it('formatF emits U+202F group separators and the canon suffix — never U+0020 groups, never hardcoded', () => {
-    expect(formatF(18_700)).toBe('18\u202f700\u202fFCFA');
-    expect(formatF(12_750)).toBe('12\u202f750\u202fFCFA');
-    expect(formatF(8_500)).toBe('8\u202f500\u202fFCFA');
-    expect(formatF(4_675)).toBe('4\u202f675\u202fFCFA');
-    expect(formatF(10_200)).toBe('10\u202f200\u202fFCFA');
-    expect(formatF(500)).toBe('500\u202fFCFA'); // no group separator under 1000
+  // Choice H (founder card 2026-12-15, « Yes, all eight as recommended »): the
+  // app's body face, Instrument Sans, has no U+202F glyph (fp-font-pipeline pins
+  // it), so « 12 000 FCFA » was drawn « 12000FCFA ». Amounts take U+00A0, the
+  // fallback the 2026-07-18 re-pin already named; the suffix still comes from
+  // the canon token, only its space is swapped. Never U+0020, never U+202F.
+  it('formatF emits U+00A0 group separators and the canon suffix with U+00A0 — never U+0020, never U+202F, never hardcoded', () => {
+    expect(formatF(18_700)).toBe('18\u00a0700\u00a0FCFA');
+    expect(formatF(12_750)).toBe('12\u00a0750\u00a0FCFA');
+    expect(formatF(8_500)).toBe('8\u00a0500\u00a0FCFA');
+    expect(formatF(4_675)).toBe('4\u00a0675\u00a0FCFA');
+    expect(formatF(10_200)).toBe('10\u00a0200\u00a0FCFA');
+    expect(formatF(1_250_000)).toBe('1\u00a0250\u00a0000\u00a0FCFA');
+    expect(formatF(500)).toBe('500\u00a0FCFA'); // no group separator under 1000
+    for (const n of [0, 500, 18_700, 1_250_000]) {
+      expect(formatF(n), `${n}: a space the body face cannot draw`).not.toMatch(/[\u202f\u0020]/);
+      expect(formatF(n).endsWith(money.currencySuffix.replace('\u202f', '\u00a0')), `${n}: the canon suffix`).toBe(true);
+    }
   });
 
-  it('the grouped DIGITS stay byte-identical to the board (the Phase-0 board predates FCFA and renders « F » — founder-ordered display divergence, values unchanged)', () => {
+  it('the grouped DIGITS stay the board\'s (the Phase-0 board predates FCFA and renders « F » — founder-ordered display divergence, values unchanged; choice H swaps only the space)', () => {
     const all = TABLE.moneyStrings.map((m) => m.text).join('\n');
     for (const n of [18_700, 12_750, 8_500, 4_675, 10_200]) {
-      const grouped = formatF(n).slice(0, -money.currencySuffix.length);
+      const grouped = formatF(n).slice(0, -money.currencySuffix.length).replace(/\u00a0/g, '\u202f');
       expect(all, n + ' grouped digits byte-identical on the board').toContain(grouped + ' F');
     }
   });
