@@ -643,7 +643,9 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onVoirCommande }: {
             fact (it still reads from the same board), pointing him there. */}
         {view.kind === 'board' && view.relancer.length > 0 && zone !== 'incidents' && (
           <View style={{ marginTop: SP.x3 }}>
-            <Notice tone="warning">{t('console.urgent_onglet').replace('{n}', String(view.relancer.length))}</Notice>
+            <Notice tone="warning">
+              {view.relancer.length === 1 ? t('console.urgent_onglet_un') : t('console.urgent_onglet_n').replace('{n}', String(view.relancer.length))}
+            </Notice>
           </View>
         )}
 

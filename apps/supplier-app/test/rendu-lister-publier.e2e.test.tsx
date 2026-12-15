@@ -192,7 +192,7 @@ async function attendre(screen: Screen, fait: () => boolean, quoi: string): Prom
 }
 
 /** The LEDGER: what the offer Worker itself holds, read with his key. */
-async function inventaire(): Promise<{ offerId: string; supplierId: string; name: string; assetRefs: string[]; basePrice: number; resellerCommission: number }[]> {
+async function inventaire(): Promise<{ offerId: string; supplierId: string; name: string; assetRefs: string[]; basePrice: number; resellerCommission: number; available: number }[]> {
   const res = await offre.dispatchFetch('http://offer/offers/inventaire', { headers: { Authorization: `Bearer ${OPS}` } });
   expect(res.status).toBe(200);
   return ((await res.json()) as { items: never[] }).items;
@@ -221,6 +221,7 @@ describe('F-15 — « Publier » on the real wizard reaches the real product ser
     await screen.press('Continuer');
     await screen.type('12000', t('publier.champ_prix'));
     await screen.type('1000', t('publier.ligne_commission'));
+    await screen.type('3', t('publier.ligne_stock')); // AUDIT A1 (F-09): the quantity opens empty
     await attendre(screen, () => screen.canPress('Continuer'), '« Continuer » after his figures');
     await screen.press('Continuer');
 
@@ -241,11 +242,13 @@ describe('F-15 — « Publier » on the real wizard reaches the real product ser
     // What went on the wire: ONE create, carrying the name he typed and his figures.
     const creations = appels.filter((a) => a.method === 'POST' && a.path === '/offers');
     expect(creations, '« Publier » sent no create — it reached something else').toHaveLength(1);
-    const corps = creations[0]!.body as { product?: { name?: string; supplierId?: string }; draft?: { basePrice?: number; resellerCommission?: number }; assets?: unknown };
+    const corps = creations[0]!.body as { product?: { name?: string; supplierId?: string }; draft?: { basePrice?: number; resellerCommission?: number }; available?: number; assets?: unknown };
     expect(corps.product?.name).toBe(NOM);
     expect(corps.product?.supplierId).toBe(SUPPLIER_ID);
     expect(corps.draft?.basePrice).toBe(12_000);
     expect(corps.draft?.resellerCommission).toBe(1_000);
+    // AUDIT A1 (F-09): the quantity HE typed — no default he never counted.
+    expect(corps.available, 'the quantity he typed').toBe(3);
     expect(corps.assets, 'the create carried no photographs').toBeDefined();
 
     // The LEDGER, not the screen: the offer Worker holds it, for him, with photographs.
@@ -254,6 +257,7 @@ describe('F-15 — « Publier » on the real wizard reaches the real product ser
     expect(ligne!.supplierId).toBe(SUPPLIER_ID);
     expect(ligne!.basePrice).toBe(12_000);
     expect(ligne!.resellerCommission).toBe(1_000);
+    expect(ligne!.available, 'the ledger holds the quantity he typed').toBe(3);
     expect(ligne!.assetRefs.length, 'the product went live without its photographs').toBeGreaterThanOrEqual(3);
     // …and every photograph it names is really stored by the media Worker.
     for (const ref of ligne!.assetRefs.filter((r) => !r.startsWith('private/'))) {
@@ -324,6 +328,7 @@ async function jusquAuControle(screen: Screen, nom: string): Promise<void> {
   await screen.press('Continuer');
   await screen.type('12000', t('publier.champ_prix'));
   await screen.type('1000', t('publier.ligne_commission'));
+  await screen.type('3', t('publier.ligne_stock')); // AUDIT A1 (F-09): the quantity opens empty
   await attendre(screen, () => screen.canPress('Continuer'), '« Continuer » after his figures');
   await screen.press('Continuer');
   await screen.press(t('publier.ouvrir_studio'));
@@ -439,6 +444,7 @@ describe('photos légères — every photograph « Publier » sends fits its bud
     await screen.press('Continuer');
     await screen.type('12000', t('publier.champ_prix'));
     await screen.type('1000', t('publier.ligne_commission'));
+    await screen.type('3', t('publier.ligne_stock')); // AUDIT A1 (F-09): the quantity opens empty
     await attendre(screen, () => screen.canPress('Continuer'), '« Continuer » after his figures');
     await screen.press('Continuer');
     await screen.press(t('publier.ouvrir_studio'));

@@ -35,7 +35,8 @@ export type FondsVue =
       readonly kind: 'livre';
       readonly livre: LivreFonds;
       readonly groupes: readonly GroupeFaute[];
-      /** true when the book holds no claim at all — the encouraging empty. */
+      /** true when the book holds no claim at all — the encouraging empty. A
+       *  line it could not read is a claim it may hold: never empty then. */
       readonly vide: boolean;
     };
 
@@ -68,7 +69,7 @@ export function fondsVue(read: FondsRead): FondsVue {
     kind: 'livre',
     livre: lecture.livre,
     groupes,
-    vide: lecture.livre.reclamations.length === 0,
+    vide: lecture.livre.reclamations.length === 0 && lecture.livre.nonReconnues === 0,
   };
 }
 

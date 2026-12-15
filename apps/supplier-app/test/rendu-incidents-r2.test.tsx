@@ -71,8 +71,8 @@ const ILLISIBLE = "Les alertes Séra n'ont pas pu être lues. La console réessa
 const PAS_RELIE = "Les alertes Séra ne peuvent pas s'afficher : cette console n'est pas reliée à Séra.";
 /** A line the real Worker may send one day and this console cannot read: harsher than the door, never kinder. */
 const INCONNUE = (orderId: string, since: string) => ({ id: `un_probleme_nouveau:${orderId}`, scenario: 'un_probleme_nouveau', orderId, since });
-const VERIF_SANS_CLE = 'Pour voir ce que Shop+ signale, tapez d’abord la clé Shop+ dans Paramètres.';
-const VERIF_REFUSEE = 'Shop+ a refusé la clé. Tapez-la à nouveau dans Paramètres.';
+const VERIF_SANS_CLE = 'Pour voir ce que Shop+ signale, tapez d’abord la clé Shop+ dans Revendeuses.';
+const VERIF_REFUSEE = 'Shop+ a refusé la clé. Tapez-la à nouveau dans Revendeuses.';
 const VERIF_ECHEC = 'Shop+ n’a pas répondu. Réessayez.';
 
 const iso = (offsetMs: number): string => new Date(Date.now() + offsetMs).toISOString();

@@ -248,6 +248,43 @@ export function aAccepterDuColis(articles: readonly CommandeVue[]): string[] {
   return articles.filter((a) => a.etape === 'a_accepter').map((a) => a.orderId);
 }
 
+/**
+ * S-08/T10 — a colis the book holds HALF accepted: how many of the articles
+ * still in play it holds as accepted, out of how many. Read from the book's
+ * marks only, so the card never claims an acceptance the book did not make;
+ * null when none or all are.
+ */
+export function acceptesDuColis(articles: readonly CommandeVue[]): { readonly a: number; readonly m: number } | null {
+  const vivants = articles.filter((x) => !HORS_ROUTE.includes(x.etape));
+  const a = vivants.filter((x) => x.etape !== 'a_accepter').length;
+  return a > 0 && a < vivants.length ? { a, m: vivants.length } : null;
+}
+
+/**
+ * S-22 — the day a finished order ended, in the words of HOW it ended, read
+ * from the row's own mark for that end (the founder's cancel and his own
+ * refusal share `refusedAt`; `etapeOf` already told them apart).
+ */
+export function finDe(row: CommandeVue): { readonly cle: string; readonly iso: string } | null {
+  const f = row.fulfillment;
+  const [cle, iso]: readonly [string | null, string | undefined] =
+    row.etape === 'livree' ? ['fournisseur.livre_le', f?.deliveredAt]
+    : row.etape === 'retournee' ? ['fournisseur.revenu_le', f?.returnedAt]
+    : row.etape === 'refusee' ? ['fournisseur.refuse_le', f?.refusedAt]
+    : row.etape === 'annulee' ? ['fournisseur.annule_le', f?.refusedAt]
+    : row.etape === 'ramassage_refuse' ? ['fournisseur.pas_pris_le', f?.pickupRefusedAt]
+    : row.etape === 'perdue' ? ['fournisseur.perdu_le', f?.lostAt]
+    : [null, undefined];
+  return cle === null || iso === undefined ? null : { cle, iso };
+}
+
+/** A colis ended when the last of its articles ended the way its card says. */
+export function finDeCarte(c: CarteFournisseur): { readonly cle: string; readonly iso: string } | null {
+  if (c.kind === 'commande') return finDe(c.commande);
+  const fins = c.articles.filter((a) => a.etape === c.etape).map(finDe).filter((x) => x !== null);
+  return fins.sort((x, y) => (x.iso < y.iso ? 1 : -1))[0] ?? null;
+}
+
 /** The rows as his cards: a colis's articles gathered on one card, in the
  *  order the package lists them. */
 function cartesDe(rows: readonly CommandeVue[]): CarteFournisseur[] {

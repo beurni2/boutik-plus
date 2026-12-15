@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, View, useWindowDimensions } from 'react-native';
 import { LAYOUT, SP } from '../ui/r2/tokens';
-import { Btn, Meta, Notice, PageHead } from '../ui/r2/kit';
+import { Btn, Field, Meta, Notice, PageHead } from '../ui/r2/kit';
 import { t } from '../i18n';
 import { S03Produits, SOffreFiche, type StockConfirme } from './screens1';
 import { Choix, ChoixListe } from './formulaire-r2';
@@ -132,6 +132,12 @@ export function SProduitsReal({ st, d, supplierId, cache }: {
   const [choix, setChoix] = useState<string>(() => (readStoredOpsKey() !== null ? TOUS : ''));
   /** Whose product each row is — only ever the id the READ was scoped to. */
   const [attribue, setAttribue] = useState<readonly RangeeAttribuee[]>([]);
+  /** AUDIT A1 (F-06) — the name he wrote on each supplier's card, by id. A
+   *  supplier with no card, or a failed read, keeps his id on the button. */
+  const [noms, setNoms] = useState<Readonly<Record<string, string>>>({});
+  /** AUDIT A1 (F-07) — the search text. Held here, so opening a product and
+   *  coming back keeps it. */
+  const [recherche, setRecherche] = useState('');
 
   /**
    * THE DOOR-HOLDERS HALF, RE-READ ON EVERY LOAD — not once at mount.
@@ -149,9 +155,10 @@ export function SProduitsReal({ st, d, supplierId, cache }: {
     const opsKey = readStoredOpsKey();
     const ops = resolveOperationsService();
     if (opsKey === null || ops === null) return;
-    const res = await lireFournisseurs(ops, opsKey);
+    const [res, cartes] = await Promise.all([lireFournisseurs(ops, opsKey), ops.listSupplierContacts(opsKey)]);
     // REPLACED, not merged — a revoked code must be able to LEAVE.
     if (res.kind === 'liste') setCodes((tenu) => memeEnsemble(tenu, [...new Set(res.ids)]));
+    if (cartes.ok) setNoms(Object.fromEntries(cartes.contacts.filter((c) => c.name.trim() !== '').map((c) => [c.supplierId, c.name])));
   };
   const codesRef = useRef<() => Promise<void>>(async () => {});
   codesRef.current = lireCodes;
@@ -511,7 +518,7 @@ export function SProduitsReal({ st, d, supplierId, cache }: {
         {chips.map((c) => (
           <Choix
             key={c.id}
-            label={c.labelKey !== null ? t(c.labelKey) : c.id}
+            label={c.labelKey !== null ? t(c.labelKey) : (noms[c.id] ?? c.id)}
             actif={choix === c.id}
             onPress={() => {
               setChoix(c.id);
@@ -532,7 +539,18 @@ export function SProduitsReal({ st, d, supplierId, cache }: {
         d={d}
         header
         onOpen={setOpenOffer}
-        filtre={filtre}
+        filtre={
+          <>
+            {filtre}
+            <Field label={t('produits.recherche')} value={recherche} onChangeText={setRecherche} />
+            {recherche !== '' && (
+              <View style={{ alignSelf: 'flex-start' }}>
+                <Btn label={t('produits.recherche_effacer')} kind="quiet" onPress={() => setRecherche('')} />
+              </View>
+            )}
+          </>
+        }
+        recherche={recherche}
         {...(montreAttribution(attribue.map((a) => a.supplierId))
           ? { attribution: attribue.map((a) => a.supplierId) }
           : {})}
@@ -581,9 +599,24 @@ export function SProduitsReal({ st, d, supplierId, cache }: {
 
   // `empty` and `not_configured` — both honest states, neither an error, and
   // NEITHER reachable from a failed read (that is `produitsView`'s job).
+  // AUDIT A1 (F-07) — one supplier with nothing listed is not an empty
+  // catalogue: said as his, with one tap back to every product.
+  const fournisseurVide = view.kind === 'empty' && chips.length > 0 && choix !== TOUS;
   return (
     <Shell d={d}>
-      <Notice tone="info">{t(view.message)}</Notice>
+      <Notice tone="info">{t(fournisseurVide ? 'produits.vide_fournisseur' : view.message)}</Notice>
+      {fournisseurVide && (
+        <View style={{ alignSelf: 'flex-start' }}>
+          <Btn
+            label={t('produits.voir_tous')}
+            kind="quiet"
+            onPress={() => {
+              setChoix(TOUS);
+              void load(TOUS);
+            }}
+          />
+        </View>
+      )}
       {/* The supplier choice stays (pack F-07): a supplier with nothing
           listed must never strand him away from the others. It carries the
           photos notice with it. */}

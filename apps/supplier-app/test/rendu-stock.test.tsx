@@ -378,6 +378,12 @@ describe('STOCK-VRAI-1 (F-03) — the count takes off the parcels waiting for th
   });
 });
 
+/** AUDIT A1 (F-17): « Prolonger d’un an » asks first — his act is the press, then « Oui, prolonger ». */
+async function prolonger(screen: Awaited<ReturnType<typeof monter>>): Promise<void> {
+  await screen.press('Prolonger d’un an');
+  await screen.press('Oui, prolonger');
+}
+
 describe('STOCK-VRAI-1 (F-12) — the end of its year is said, and « Prolonger d’un an » brings it back', () => {
   it('a live product says « En ligne jusqu’au » its end date', async () => {
     const { hiddenReason: _h, ...vivant } = gele();
@@ -402,7 +408,7 @@ describe('STOCK-VRAI-1 (F-12) — the end of its year is said, and « Prolonger 
     expect(screen.shows('Prolongez-la d’un an pour la remettre en ligne.')).toBe(true);
     expect(screen.canPress('Prolonger d’un an'), 'the way back must be reachable').toBe(true);
 
-    await screen.press('Prolonger d’un an');
+    await prolonger(screen);
     const posts = w.calls.filter((c) => c.path === '/offers/prolonger');
     expect(posts).toHaveLength(1);
     expect(posts[0]?.method).toBe('POST');
@@ -425,11 +431,11 @@ describe('STOCK-VRAI-1 (F-12) — the end of its year is said, and « Prolonger 
     const w = wire(svc.routes);
     const screen = await monter();
     await screen.press('Pagne tissé');
-    await screen.press('Prolonger d’un an');
+    await prolonger(screen);
     expect(screen.shows('La prolongation n’a pas abouti')).toBe(true);
     expect(screen.canPress('Prolonger d’un an'), 'a failed act must leave a way out').toBe(true);
     refuse = false;
-    await screen.press('Prolonger d’un an');
+    await prolonger(screen);
     expect(w.calls.filter((c) => c.path === '/offers/prolonger')).toHaveLength(2);
     expect(screen.shows('La prolongation n’a pas abouti')).toBe(false);
     expect(screen.shows(`Son année de vente est finie`)).toBe(false);
@@ -445,11 +451,11 @@ describe('STOCK-VRAI-1 (F-12) — the end of its year is said, and « Prolonger 
     const w = wire(svc.routes);
     const screen = await monter();
     await screen.press('Pagne tissé');
-    await screen.press('Prolonger d’un an');
+    await prolonger(screen);
     expect(screen.shows('La prolongation n’a pas abouti')).toBe(true);
     expect(screen.canPress('Prolonger d’un an'), 'a failed act must leave a way out').toBe(true);
     perdu = false;
-    await screen.press('Prolonger d’un an');
+    await prolonger(screen);
     const posts = w.calls.filter((c) => c.path === '/offers/prolonger');
     expect(posts).toHaveLength(2);
     expect(posts[1]?.body?.['commandId'], 'the retry must carry the first press’s command').toBe(posts[0]?.body?.['commandId']);
@@ -466,7 +472,7 @@ describe('STOCK-VRAI-1 (F-12) — the end of its year is said, and « Prolonger 
     const screen = await monter();
     await screen.press('Pagne tissé');
     svc.state.inventaireEnPanne = true;
-    await screen.press('Prolonger d’un an');
+    await prolonger(screen);
     const fin = svc.state.rangees[0]!.expiry!;
     expect(screen.shows(`C’est fait : son année de vente va jusqu’au ${dateCourte(fin)}.`), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows('Son année de vente est finie')).toBe(false);

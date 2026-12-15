@@ -191,5 +191,6 @@ if (isMainModule) runScanGate({
     { file: 'apps/supplier-app/test/rendu-incidents-r2.test.tsx', pattern: 'checkout-route', ruling: 'the Incidents room’s « À vérifier » walk over the dispatch/count wires (BOUTIK-R2 phase 5b)' },
     { file: 'apps/supplier-app/test/rendu-incidents-r2.e2e.test.tsx', pattern: 'checkout-route', ruling: 'Shop+’s own Worker routes and binding names, seeded as Shop+’s suite seeds them, in the Incidents walk (BOUTIK-R2 phase 5b)' },
     { file: 'apps/supplier-app/test/rendu-incidents-r2.e2e.test.tsx', pattern: 'storefront', ruling: 'Shop+’s own Worker routes and binding names, seeded as Shop+’s suite seeds them, in the Incidents walk (BOUTIK-R2 phase 5b)' },
+    { file: 'apps/supplier-app/test/rendu-audit-a1.test.tsx', pattern: 'checkout-route', ruling: 'the overview’s walk over the dispatch/gains wires, held and released to show each read’s state (R2 audit fixes)' },
   ],
 });

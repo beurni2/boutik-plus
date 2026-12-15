@@ -20,11 +20,13 @@ import {
   HORS_ROUTE,
   PRET_REPOS,
   aAccepterDuColis,
+  acceptesDuColis,
   accueilVue,
   etapeDeCarte,
   revientCarte,
   fournisseurVue,
   colisRevient,
+  finDeCarte,
   modeVisible,
   phraseRemise,
   pretChoisir,
@@ -42,7 +44,7 @@ import {
   type ProduitsRead,
   type ZoneCommandes,
 } from './view';
-import { galleryPhotos, photoSlot, type GalleryPhoto } from '../supply/produits-view';
+import { dateCourte, galleryPhotos, photoSlot, type GalleryPhoto } from '../supply/produits-view';
 import { FicheVideo } from '../v2/fiche-video';
 import { useWebFonts } from '../ui/web-fonts';
 import { useCouche } from '../ui/retour-web';
@@ -139,7 +141,7 @@ export function FournisseurApp() {
   const gutter = large ? LAYOUT.gutterDesktop : LAYOUT.gutterPhone;
   const ecran =
     onglet === 'accueil' ? <SAccueil code={code} memoire={derniereListe} onCodeCleared={oublier} large={large} onAller={aller} />
-    : onglet === 'produits' ? <SMesProduits code={code} onCodeCleared={oublier} large={large} />
+    : onglet === 'produits' ? <SMesProduits code={code} onCodeCleared={oublier} large={large} onAller={aller} />
     : onglet === 'aide' ? <SAide large={large} onRetour={() => aller('commandes', 'commandes')} />
     : (
       // ONE screen, three zones: the same `/fulfillment/mine` answer feeds all
@@ -186,7 +188,7 @@ export function FournisseurApp() {
   }
   return (
     <View style={{ flex: 1, backgroundColor: R.canvas }}>
-      <View style={{ minHeight: LAYOUT.headerPhone, borderBottomWidth: 1, borderBottomColor: R.border, backgroundColor: R.surface, paddingHorizontal: SP.x3, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      <View style={{ minHeight: LAYOUT.headerPhone, borderBottomWidth: 1, borderBottomColor: R.border, backgroundColor: R.surface, paddingHorizontal: SP.x3, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
         {marque}
         {liens}
       </View>
@@ -264,6 +266,8 @@ function SAccueil({ code, memoire, onCodeCleared, large, onAller }: {
     : { kind: 'loading' },
   );
   const [perimee, setPerimee] = useState<false | 'service' | 'reseau'>(false);
+  /** A read of THIS visit has answered: until then the list on screen may be the remembered one. */
+  const [fraiche, setFraiche] = useState(false);
   const readSeq = useRef(0);
   // One read at a time, as on Commandes: a « Réessayer » or a refresh while a
   // read is out waits for that read instead of sending a second one.
@@ -276,6 +280,7 @@ function SAccueil({ code, memoire, onCodeCleared, large, onAller }: {
     try {
       const res = await service.listMine(code);
       if (seq !== readSeq.current) return; // a newer read owns the screen
+      setFraiche(res.ok);
       if (res.ok) {
         // The first page only: older finished orders never need her hands.
         // Finished rows Historique already read stay in the shared memory; a
@@ -285,7 +290,7 @@ function SAccueil({ code, memoire, onCodeCleared, large, onAller }: {
           ? memoire.current.rows.filter((a) => ligneFinie(a) && !res.orders.some((r) => r.orderId === a.orderId))
           : [];
         const rows = [...res.orders, ...anciennes];
-        memoire.current = { code, rows };
+        memoire.current = { code, rows, lueA: new Date().toISOString() };
         setRead({ kind: 'ok', rows });
         setPerimee(false);
       } else if (res.reason === 'bad_code') {
@@ -307,6 +312,11 @@ function SAccueil({ code, memoire, onCodeCleared, large, onAller }: {
     return () => { readSeq.current += 1; arreter(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // S-02 — a refused or cut code: the list read with it is forgotten, so no
+  // tab change can show it from memory.
+  useEffect(() => {
+    if (read.kind === 'bad_code') memoire.current = null;
+  }, [read.kind, memoire]);
 
   const vue = fournisseurVue(read, 'commandes');
   const accueil = accueilVue(read);
@@ -314,7 +324,7 @@ function SAccueil({ code, memoire, onCodeCleared, large, onAller }: {
     <Page large={large} gap={SP.x4}>
       <PageHead title={t('fournisseur.accueil_titre')} sub={t('fournisseur.accueil_sous_titre')} wide={large} />
       {perimee !== false && accueil !== null && (
-        <Notice tone="warning">{t(perimee === 'reseau' ? 'fournisseur.hors_ligne_liste' : 'fournisseur.liste_pas_a_jour')}</Notice>
+        <Notice tone="warning">{avecDate(t(perimee === 'reseau' ? 'fournisseur.hors_ligne_liste' : 'fournisseur.liste_pas_a_jour'), memoire.current?.code === code ? memoire.current.lueA : null)}</Notice>
       )}
       {accueil === null ? (
         <EtatLecture vue={vue} onReessayer={() => { void charger(); }} onCodeCleared={onCodeCleared} />
@@ -330,7 +340,8 @@ function SAccueil({ code, memoire, onCodeCleared, large, onAller }: {
             <SectionTitle>{t('fournisseur.prochaines_actions')}</SectionTitle>
             {accueil.prochaines.length === 0 ? (
               <>
-                <Notice tone="success" check>{t('fournisseur.a_jour')}</Notice>
+                {/* S-04 — « à jour » is said only of a list that IS fresh: read on this visit, and answered. */}
+                {fraiche && perimee === false && <Notice tone="success" check>{t('fournisseur.a_jour')}</Notice>}
                 <Btn kind="secondary" label={t('fournisseur.voir_commandes')} onPress={() => onAller('commandes', 'commandes')} />
               </>
             ) : (
@@ -351,7 +362,7 @@ function LigneProchaine({ carte, onOuvrir }: { carte: CarteFournisseur; onOuvrir
   const etape = etapeDeCarte(carte);
   return (
     <View style={{ gap: SP.x2, paddingBottom: SP.x3, borderBottomWidth: 1, borderBottomColor: R.border }}>
-      <Text style={ty(TY.bodyStrong, R.ink)} numberOfLines={2}>{noms}</Text>
+      <Text style={ty(TY.bodyStrong, R.ink)}>{noms}</Text>
       <ChipEtape etape={etape} revient={revientCarte(carte)} />
       {/* The visible word stays short; a screen reader hears which parcel it opens. */}
       <Btn kind="secondary" label={t('fournisseur.ouvrir_colis')} a11y={t('fournisseur.ouvrir_de').replace('{nom}', noms)} onPress={onOuvrir} />
@@ -399,6 +410,18 @@ function EtatLecture({ vue, onReessayer, onCodeCleared }: { vue: { kind: string;
   return null;
 }
 
+/**
+ * S-31/S-05 — a warning over a kept list says when that list was received, on
+ * this phone's clock (the one `dateCourte` reads), the hour in the console's
+ * own « {h} h {mm} ». When it is not known, the warning stands alone.
+ */
+function avecDate(avertissement: string, lueA: string | null): string {
+  if (lueA === null) return avertissement;
+  const d = new Date(lueA);
+  const heure = t('sos.heure').replace('{h}', String(d.getHours())).replace('{mm}', String(d.getMinutes()).padStart(2, '0'));
+  return `${avertissement} ${t('fournisseur.liste_du').replace('{date}', dateCourte(lueA)).replace('{heure}', heure)}`;
+}
+
 /* ───────────────────────────── aide ─────────────────────────────────────── */
 
 /** BOUTIK-R2 S-29 — short local instructions; no contact is shown that the platform has not verified. */
@@ -429,7 +452,12 @@ function SAide({ large, onRetour }: { large: boolean; onRetour: () => void }) {
  * — not hidden, ABSENT: the port has no write, and the service refuses his
  * code on every offer write besides.
  */
-function SMesProduits({ code, onCodeCleared, large }: { code: string; onCodeCleared: () => void; large: boolean }) {
+function SMesProduits({ code, onCodeCleared, large, onAller }: {
+  code: string;
+  onCodeCleared: () => void;
+  large: boolean;
+  onAller: (o: Onglet, z?: 'commandes' | 'en_route') => void;
+}) {
   const service = useMemo<FournisseurServicePort | null>(() => resolveFournisseurService(), []);
   const [read, setRead] = useState<ProduitsRead>(() =>
     service === null ? { kind: 'not_configured' } : { kind: 'loading' },
@@ -442,6 +470,8 @@ function SMesProduits({ code, onCodeCleared, large }: { code: string; onCodeClea
   const [perimee, setPerimee] = useState(false);
   /** CATALOGUE-PAGES-1 — the page cap stopped the read: the list is partial, and says so. */
   const [partielle, setPartielle] = useState(false);
+  /** S-31 — when the list on screen was received. */
+  const [lueA, setLueA] = useState<string | null>(null);
 
   const charger = async (force = false): Promise<void> => {
     if (service === null || (inFlight.current && !force)) return;
@@ -453,6 +483,7 @@ function SMesProduits({ code, onCodeCleared, large }: { code: string; onCodeClea
       if (seq !== readSeq.current) return; // a newer read owns the screen
       if (res.ok) {
         setRead({ kind: 'ok', rows: res.produits });
+        setLueA(new Date().toISOString());
         setPerimee(false);
         setPartielle(res.incomplet === true);
       } else if (res.reason === 'bad_code') {
@@ -488,7 +519,7 @@ function SMesProduits({ code, onCodeCleared, large }: { code: string; onCodeClea
 
       {perimee && (vue.kind === 'liste' || vue.kind === 'empty') && (
         <View style={{ marginTop: SP.x4 }}>
-          <Notice tone="warning">{t('fournisseur.liste_pas_a_jour')}</Notice>
+          <Notice tone="warning">{avecDate(t('fournisseur.liste_pas_a_jour'), lueA)}</Notice>
         </View>
       )}
       {partielle && vue.kind === 'liste' && (
@@ -506,6 +537,12 @@ function SMesProduits({ code, onCodeCleared, large }: { code: string; onCodeClea
       {(vue.kind === 'not_configured' || vue.kind === 'empty') && (
         <View style={{ marginTop: SP.x4 }}>
           <Notice tone="info">{t(vue.message)}</Notice>
+        </View>
+      )}
+      {/* Nothing listed yet: a way on to his orders, as the empty Accueil gives. */}
+      {vue.kind === 'empty' && (
+        <View style={{ marginTop: SP.x4 }}>
+          <Btn kind="secondary" label={t('fournisseur.voir_commandes')} onPress={() => onAller('commandes', 'commandes')} />
         </View>
       )}
 
@@ -583,7 +620,7 @@ function CarteProduit({ produit, mediaBase }: { produit: ProduitVue; mediaBase: 
             accessibilityLabel={t('produits.voir_photo').replace('{nom}', photos[0]?.label ?? '')}
             disabled={photos.length === 0}
           >
-            <Image source={{ uri: slot.uri }} style={{ width: 74, height: 74, borderRadius: RAD.control }} resizeMode="cover" />
+            <Vignette uri={slot.uri} cadre={{ width: 74, height: 74, borderRadius: RAD.control }} />
           </Pressable>
         ) : (
           <View style={{ width: 74, height: 74, borderRadius: RAD.control, backgroundColor: R.border, alignItems: 'center', justifyContent: 'center' }}>
@@ -591,7 +628,7 @@ function CarteProduit({ produit, mediaBase }: { produit: ProduitVue; mediaBase: 
           </View>
         )}
         <View style={{ flex: 1 }}>
-          <Text style={ty(TY.bodyStrong, R.ink)} numberOfLines={2}>{produit.name}</Text>
+          <Text style={ty(TY.bodyStrong, R.ink)}>{produit.name}</Text>
           <Text style={[ty(TY.denseStrong, R.ink), { marginTop: SP.x1 }]}>{formatF(produit.basePrice)}</Text>
           <Text style={[ty(TY.meta, R.muted), { marginTop: SP.x1 }]}>
             {t('fournisseur.produit_stock').replace('{n}', String(produit.available))}
@@ -614,7 +651,7 @@ function CarteProduit({ produit, mediaBase }: { produit: ProduitVue; mediaBase: 
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x2, marginTop: SP.x3 }}>
           {photos.map((ph) => (
             <Pressable key={ph.uri} onPress={() => setViewing(ph)} accessibilityRole="button" accessibilityLabel={t('produits.voir_photo').replace('{nom}', ph.label)}>
-              <Image source={{ uri: ph.uri }} style={{ width: 56, height: 56, borderRadius: RAD.control }} resizeMode="cover" />
+              <Vignette uri={ph.uri} cadre={{ width: 56, height: 56, borderRadius: RAD.control }} />
             </Pressable>
           ))}
         </View>
@@ -632,6 +669,8 @@ function CarteProduit({ produit, mediaBase }: { produit: ProduitVue; mediaBase: 
 
 function SPorteCode({ onCodeSaved, large }: { onCodeSaved: (code: string) => void; large: boolean }) {
   const [draft, setDraft] = useState('');
+  /** « Ouvrir » was pressed with no code: said, never a silent tap. */
+  const [vide, setVide] = useState(false);
   const trimmed = draft.trim();
   return (
     <Page large={large}>
@@ -645,18 +684,22 @@ function SPorteCode({ onCodeSaved, large }: { onCodeSaved: (code: string) => voi
       </View>
       <View style={{ marginTop: SP.x4 }}>
         {/* F-06 — the phone is told this is a code: capitals, no correction. */}
-        <Field label={t('fournisseur.code_libelle')} value={draft} onChangeText={setDraft} code />
+        <Field label={t('fournisseur.code_libelle')} value={draft} onChangeText={(v) => { setDraft(v); setVide(false); }} code />
       </View>
       <View style={{ marginTop: SP.x4 }}>
         <Btn
           label={t('fournisseur.code_ouvrir')}
           icon="check"
           onPress={() => {
-            if (trimmed === '') return;
+            if (trimmed === '') {
+              setVide(true);
+              return;
+            }
             storeCode(trimmed);
             onCodeSaved(trimmed);
           }}
         />
+        {vide && <Text style={[ty(TY.metaStrong, R.warningText), { marginTop: SP.x2 }]}>{t('fournisseur.code_vide')}</Text>}
       </View>
       <View style={{ marginTop: SP.x3 }}>
         <Text style={ty(TY.meta, R.muted)}>{t('fournisseur.code_reste_ici')}</Text>
@@ -667,8 +710,8 @@ function SPorteCode({ onCodeSaved, large }: { onCodeSaved: (code: string) => voi
 
 /* ───────────────────────────── mes commandes ─────────────────────────────── */
 
-/** Her last good list, and the code it was read with. */
-interface ListeLue { readonly code: string; readonly rows: readonly CommandeRow[] }
+/** Her last good list, the code it was read with, and when it was received (S-31). */
+interface ListeLue { readonly code: string; readonly rows: readonly CommandeRow[]; readonly lueA: string }
 
 function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
   code: string;
@@ -707,6 +750,9 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
   // F-57: a readiness photo picked and not yet sent is a layer — the phone's
   // Back puts it down (as before he picked it) instead of leaving the page.
   useCouche(pret.etat === 'photo_choisie' ? `pret:${pret.orderId}` : null, () => setPret(PRET_REPOS));
+  /** T12 — one send at a time: two taps in the same frame read the same
+   *  `pret`, so only this mark tells the second one that a send has begun. */
+  const envoiPris = useRef(false);
   const [accepting, setAccepting] = useState<string | null>(null);
   const [acceptEchec, setAcceptEchec] = useState<string | null>(null);
   /** REMBOURSEMENT-2 (verifier MAJOR) — orders whose refusal came too late.
@@ -775,7 +821,7 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
         }
         premiere.current = res.orders.map((o) => o.orderId);
         const rows = [...res.orders, ...anciennes.current.filter((a) => !res.orders.some((r) => r.orderId === a.orderId))];
-        memoire.current = { code, rows };
+        memoire.current = { code, rows, lueA: new Date().toISOString() };
         setRead({ kind: 'ok', rows });
         if (!anciennesLues.current) setSuite(res.next ?? null);
         setPerimee(false);
@@ -798,9 +844,17 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
   useEffect(() => {
     void load();
     // CROISSANCE-1 — every minute while he is looking; nothing while the tab is hidden.
-    return rafraichirQuandVisible(() => { void load(); }, REFRESH_EVERY_MS);
+    const arreter = rafraichirQuandVisible(() => { void load(); }, REFRESH_EVERY_MS);
+    // S-02 — leaving (a tab change, or « Me déconnecter » on a shared phone):
+    // an answer still on its way is dropped, never written into the shared memory.
+    return () => { readSeq.current += 1; arreter(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // S-02 — a refused or cut code: the list read with it is forgotten, so no
+  // tab change can show it from memory.
+  useEffect(() => {
+    if (read.kind === 'bad_code') memoire.current = null;
+  }, [read.kind, memoire]);
 
   const plusAnciennes = async (): Promise<void> => {
     if (service === null || suite === null || plusEnCours) return;
@@ -911,13 +965,17 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
    *  must stay under his eyes — the coursier still has to validate on his
    *  phone before the colis changes hands — and the row moves to the archive
    *  on his next refresh, when the book is re-asked. */
-  const verifierRetour = async (orderId: string, dit: string, cle: string, nom: string): Promise<'confirme' | 'non_confirme' | 'echec'> => {
+  const verifierRetour = async (orderId: string, dit: string, cle: string, nom: string): Promise<VerdictRamassage> => {
     if (service === null) return 'echec';
+    // As the pickup check: a new check takes back the green an earlier one left held.
+    setTenus((prev) => prev.filter((x) => x.cle !== cle));
     try {
       const res = await service.verifierRetour(code, orderId, dit);
       if (res.ok && res.verdict === 'confirme') tenir(cle, nom, 'retour.confirme');
       if (res.ok) return res.verdict;
       if (res.reason === 'bad_code') setRead({ kind: 'bad_code' });
+      // The book does not know this parcel as his: its own sentence, never « no answer ».
+      if (res.reason === 'not_yours_or_unknown') return 'impossible';
       return 'echec';
     } catch {
       return 'echec';
@@ -926,13 +984,18 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
 
   /** RAMASSAGE — the act rides the session code like every other; a dead code
    *  escalates the whole screen to the door, exactly as accept does. */
-  const verifierRamassage = async (orderId: string, dit: string, cle: string, nom: string): Promise<'confirme' | 'non_confirme' | 'echec'> => {
+  const verifierRamassage = async (orderId: string, dit: string, cle: string, nom: string): Promise<VerdictRamassage> => {
     if (service === null) return 'echec';
+    // T14 — a new check takes back the green an earlier one left held for this
+    // card: only a check that confirms again may speak for it after it leaves.
+    setTenus((prev) => prev.filter((x) => x.cle !== cle));
     try {
       const res = await service.verifierRamassage(code, orderId, dit);
       if (res.ok && res.verdict === 'confirme') tenir(cle, nom, 'ramassage.confirme');
       if (res.ok) return res.verdict;
       if (res.reason === 'bad_code') setRead({ kind: 'bad_code' });
+      // S-32 — the book does not know this parcel as his: its own sentence, never « no answer ».
+      if (res.reason === 'not_yours_or_unknown') return 'impossible';
       // Boutik+ cancelled it: re-reading his list turns the card into the cancelled one.
       if (res.reason === 'annulee') await load(true);
       return 'echec';
@@ -942,12 +1005,13 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
   };
 
   const envoyer = async (commande: CommandeVue): Promise<void> => {
-    if (service === null) return;
+    if (service === null || envoiPris.current) return;
     const started = pretEnvoyer(pret);
     if (started === null) return;
     // F-22 — the photo in his hand: chosen, or kept through a refusal a retry cures.
     const previewUri = pretPhotoEnMain(pret);
     if (previewUri === null || started.etat !== 'envoi' || started.orderId !== commande.orderId) return;
+    envoiPris.current = true;
     setPret(started);
     let issue;
     try {
@@ -993,6 +1057,7 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
       issue = pretIssue(commande.orderId, { ok: false, reason: 'unreachable' }, previewUri);
     }
     setPret(issue.ui);
+    envoiPris.current = false;
     if (issue.then === 'refresh') await load(true);
     else if (issue.then === 'bad_code') setRead({ kind: 'bad_code' });
   };
@@ -1001,7 +1066,11 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
    * COLIS-FOURNISSEUR-1 — « Accepter le colis »: each article still to accept,
    * one after the other, on the SAME session code, each its own acceptance
    * in the book (the terms each one locks are its own). A failure stops the
-   * loop and says so on the card; the next tap accepts what is left.
+   * loop and says so on the card.
+   *
+   * S-08/T10 — and the book is re-read after a stop as after the whole bag:
+   * the articles it accepted show as accepted, and the next tap (built from
+   * the card) sends only what is left — never an accepted one again.
    */
   const accepterColis = async (packageId: string, orderIds: readonly string[]): Promise<void> => {
     if (service === null || accepting !== null) return;
@@ -1012,13 +1081,17 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
         const res = await service.accept(code, orderId);
         // an article already cancelled is no longer his to accept: the rest still is
         if (res.ok || res.reason === 'annulee') continue;
-        if (res.reason === 'bad_code') setRead({ kind: 'bad_code' });
-        else setAcceptEchec(packageId);
-        return;
+        if (res.reason === 'bad_code') {
+          setRead({ kind: 'bad_code' });
+          return;
+        }
+        setAcceptEchec(packageId);
+        break;
       }
       await load(true);
     } catch {
       setAcceptEchec(packageId);
+      await load(true);
     } finally {
       setAccepting(null);
     }
@@ -1036,11 +1109,12 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
    * readies what is left.
    */
   const envoyerColis = async (carte: Extract<CarteFournisseur, { kind: 'colis' }>): Promise<void> => {
-    if (service === null) return;
+    if (service === null || envoiPris.current) return;
     const started = pretEnvoyer(pret);
     if (started === null) return;
     const previewUri = pretPhotoEnMain(pret);
     if (previewUri === null || started.etat !== 'envoi' || started.orderId !== carte.packageId) return;
+    envoiPris.current = true;
     setPret(started);
     let issue = pretIssue(carte.packageId, { ok: false, reason: 'unreachable' }, previewUri);
     try {
@@ -1059,6 +1133,7 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
       issue = pretIssue(carte.packageId, { ok: false, reason: 'unreachable' }, previewUri);
     }
     setPret(issue.ui);
+    envoiPris.current = false;
     if (issue.then === 'refresh') await load(true);
     else if (issue.then === 'bad_code') setRead({ kind: 'bad_code' });
   };
@@ -1091,7 +1166,7 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
 
       {perimee !== false && (vue.kind === 'liste' || vue.kind === 'empty') && (
         <View style={{ marginTop: SP.x4 }}>
-          <Notice tone="warning">{t(perimee === 'reseau' ? 'fournisseur.hors_ligne_liste' : 'fournisseur.liste_pas_a_jour')}</Notice>
+          <Notice tone="warning">{avecDate(t(perimee === 'reseau' ? 'fournisseur.hors_ligne_liste' : 'fournisseur.liste_pas_a_jour'), memoire.current?.code === code ? memoire.current.lueA : null)}</Notice>
         </View>
       )}
 
@@ -1209,6 +1284,9 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
   );
 }
 
+/** `impossible` (S-32): the book does not know this parcel as his — not « no answer ». */
+type VerdictRamassage = 'confirme' | 'non_confirme' | 'echec' | 'impossible';
+
 /**
  * RAMASSAGE — « le coursier est là, il donne son code ». The founder's ruling
  * (2026-08-09) puts this check HERE, on the supplier's own surface, behind
@@ -1217,10 +1295,10 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
  * (remettez / ne remettez pas) — and a network refusal that is its own
  * honest sentence, never dressed as a verdict.
  */
-function VerifierRamassage({ onVerifier }: { onVerifier: (dit: string) => Promise<'confirme' | 'non_confirme' | 'echec'> }) {
+function VerifierRamassage({ onVerifier }: { onVerifier: (dit: string) => Promise<VerdictRamassage> }) {
   const [dit, setDit] = useState('');
   const [busy, setBusy] = useState(false);
-  const [verdict, setVerdict] = useState<'confirme' | 'non_confirme' | 'echec' | null>(null);
+  const [verdict, setVerdict] = useState<VerdictRamassage | null>(null);
   const verifier = async (): Promise<void> => {
     if (busy || dit.trim() === '') return;
     setBusy(true);
@@ -1233,13 +1311,16 @@ function VerifierRamassage({ onVerifier }: { onVerifier: (dit: string) => Promis
       <Text style={ty(TY.denseStrong, R.ink)}>{t('ramassage.titre')}</Text>
       <Text style={ty(TY.meta, R.muted)}>{t('ramassage.aide')}</Text>
       <Field label={t('ramassage.placeholder')} value={dit} onChangeText={(v) => { setDit(v); setVerdict(null); }} code />
-      <Btn kind="secondary" label={busy ? t('ramassage.encours') : t('ramassage.verifier')} onPress={() => { void verifier(); }} />
+      {/* S-14 — the code check is the card's one primary action. */}
+      <Btn label={busy ? t('ramassage.encours') : t('ramassage.verifier')} onPress={() => { void verifier(); }} />
       {verdict === 'confirme' ? (
         <Notice tone="success" check>{t('ramassage.confirme')}</Notice>
       ) : verdict === 'non_confirme' ? (
         <Notice tone="warning">{t('ramassage.non_confirme')}</Notice>
       ) : verdict === 'echec' ? (
         <Notice tone="warning">{t('ramassage.echec_reseau')}</Notice>
+      ) : verdict === 'impossible' ? (
+        <Notice tone="warning">{t('fournisseur.pret_impossible')}</Notice>
       ) : null}
     </View>
   );
@@ -1256,10 +1337,10 @@ function VerifierRamassage({ onVerifier }: { onVerifier: (dit: string) => Promis
  * naming the act (reprenez / ne reprenez pas); a network refusal is its own
  * honest sentence, never dressed as a verdict.
  */
-function VerifierRetour({ onVerifier }: { onVerifier: (dit: string) => Promise<'confirme' | 'non_confirme' | 'echec'> }) {
+function VerifierRetour({ onVerifier }: { onVerifier: (dit: string) => Promise<VerdictRamassage> }) {
   const [dit, setDit] = useState('');
   const [busy, setBusy] = useState(false);
-  const [verdict, setVerdict] = useState<'confirme' | 'non_confirme' | 'echec' | null>(null);
+  const [verdict, setVerdict] = useState<VerdictRamassage | null>(null);
   const verifier = async (): Promise<void> => {
     if (busy || dit.trim() === '') return;
     setBusy(true);
@@ -1272,16 +1353,68 @@ function VerifierRetour({ onVerifier }: { onVerifier: (dit: string) => Promise<'
       <Text style={ty(TY.denseStrong, R.ink)}>{t('retour.titre')}</Text>
       <Text style={ty(TY.meta, R.muted)}>{t('retour.aide')}</Text>
       <Field label={t('retour.placeholder')} value={dit} onChangeText={(v) => { setDit(v); setVerdict(null); }} code />
-      <Btn kind="secondary" label={busy ? t('retour.encours') : t('retour.verifier')} onPress={() => { void verifier(); }} />
+      <Btn label={busy ? t('retour.encours') : t('retour.verifier')} onPress={() => { void verifier(); }} />
       {verdict === 'confirme' ? (
         <Notice tone="success" check>{t('retour.confirme')}</Notice>
       ) : verdict === 'non_confirme' ? (
         <Notice tone="warning">{t('retour.non_confirme')}</Notice>
       ) : verdict === 'echec' ? (
         <Notice tone="warning">{t('retour.echec_reseau')}</Notice>
+      ) : verdict === 'impossible' ? (
+        <Notice tone="warning">{t('fournisseur.pret_impossible')}</Notice>
       ) : null}
     </View>
   );
+}
+
+/**
+ * Choice D (founder) — on a parcel simply on the road, the return-code box
+ * waits folded behind one quiet line; it is open from the start when the row
+ * already says the parcel is coming back. Once open it stays open.
+ */
+function RetourReplie({ ouvert, children }: { ouvert: boolean; children: ReactNode }) {
+  const [deplie, setDeplie] = useState(ouvert);
+  if (deplie || ouvert) return <>{children}</>;
+  return (
+    <View style={{ marginTop: SP.x3 }}>
+      <Btn kind="quiet" label={t('fournisseur.retour_deplier')} onPress={() => setDeplie(true)} />
+    </View>
+  );
+}
+
+/**
+ * A photograph in its box. One that does not load, or that does not exist,
+ * says so in words where it would have been — never an empty grey square.
+ * Keyed on the url that failed, so a new photo in the same box is tried.
+ */
+function Vignette({ uri, cadre }: {
+  uri: string | null;
+  cadre: { readonly width: number | '100%'; readonly height: number; readonly borderRadius: number; readonly maxWidth?: number; readonly backgroundColor?: string };
+}) {
+  const [rate, setRate] = useState<string | null>(null);
+  if (uri === null || rate === uri) {
+    // Under 64 points the full sentence would spill out of the box at the meta size, so the box shows the short words and still names the whole thing aloud.
+    const petite = typeof cadre.width === 'number' && cadre.width < 64;
+    return (
+      <View
+        style={{ ...cadre, backgroundColor: R.border, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}
+        accessible
+        accessibilityLabel={t('fournisseur.photo_indisponible')}
+      >
+        <Text style={[ty(TY.meta, R.muted), { textAlign: 'center' }]} numberOfLines={2}>
+          {t(petite ? 'produits.sans_photo' : 'fournisseur.photo_indisponible')}
+        </Text>
+      </View>
+    );
+  }
+  return <Image source={{ uri }} style={cadre} resizeMode="cover" onError={() => setRate(uri)} />;
+}
+
+/** S-22 — the one line that says when a finished card ended. */
+function LigneFin({ carte }: { carte: CarteFournisseur }) {
+  const fin = finDeCarte(carte);
+  if (fin === null) return null;
+  return <Text style={[ty(TY.meta, R.muted), { marginTop: SP.x2 }]}>{t(fin.cle).replace('{date}', dateCourte(fin.iso))}</Text>;
 }
 
 /* ────────────────────────────── one commande ─────────────────────────────── */
@@ -1303,8 +1436,8 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
   onAccepter: () => void;
   onChoisirPhoto: () => void;
   onEnvoyer: () => void;
-  onVerifierRamassage: (dit: string) => Promise<'confirme' | 'non_confirme' | 'echec'>;
-  onVerifierRetour: (dit: string) => Promise<'confirme' | 'non_confirme' | 'echec'>;
+  onVerifierRamassage: (dit: string) => Promise<VerdictRamassage>;
+  onVerifierRetour: (dit: string) => Promise<VerdictRamassage>;
   onRefuser: () => Promise<'fait' | 'trop_tard' | 'echec'>;
   refusTropTard: boolean;
 }) {
@@ -1322,6 +1455,16 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
     u.etat !== 'repos' && u.orderId === commande.orderId;
   const enEnvoi = pret.etat === 'envoi' && pret.orderId === commande.orderId;
   const enMain = mine(pret) ? pretPhotoEnMain(pret) : null;
+  /** « Oui, refuser » is on its way: the card's other acts wait for its answer. */
+  const [refusEnCours, setRefusEnCours] = useState(false);
+  const refuser = async (): Promise<'fait' | 'trop_tard' | 'echec'> => {
+    setRefusEnCours(true);
+    try {
+      return await onRefuser();
+    } finally {
+      setRefusEnCours(false);
+    }
+  };
 
   return (
     <Panel style={{ marginTop: SP.x3 }}>
@@ -1331,7 +1474,7 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
       <View style={{ flexDirection: 'row', gap: SP.x3 }}>
         {slot.kind === 'photo' ? (
           <Pressable onPress={() => setViewing(galerie[0] ?? null)} accessibilityRole="button" accessibilityLabel={t('produits.voir_photo').replace('{nom}', galerie[0]?.label ?? '')} disabled={galerie.length === 0}>
-            <Image source={{ uri: slot.uri }} style={{ width: 64, height: 64, borderRadius: RAD.control }} resizeMode="cover" />
+            <Vignette uri={slot.uri} cadre={{ width: 64, height: 64, borderRadius: RAD.control }} />
           </Pressable>
         ) : (
           <View style={{ width: 64, height: 64, borderRadius: RAD.control, backgroundColor: R.border, alignItems: 'center', justifyContent: 'center' }}>
@@ -1339,7 +1482,7 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
           </View>
         )}
         <View style={{ flex: 1 }}>
-          <Text style={ty(TY.bodyStrong, R.ink)} numberOfLines={2}>{nom}</Text>
+          <Text style={ty(TY.bodyStrong, R.ink)}>{nom}</Text>
           <View style={{ marginTop: SP.x1 }}>
             <ChipEtape etape={commande.etape} revient={commande.fulfillment?.refuseePorteAt !== undefined} />
           </View>
@@ -1352,7 +1495,7 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
               named: paired with the payment way it read as the amount the
               buyer owes at the door, which it is not. The payment way stands
               alone, and only while the order is moving. */}
-          <Text style={[ty(TY.denseStrong, R.ink), { marginTop: SP.x1 / 2 }]} numberOfLines={2}>
+          <Text style={[ty(TY.denseStrong, R.ink), { marginTop: SP.x1 / 2 }]}>
             {t('fournisseur.votre_prix').replace('{prix}', formatF(commande.sellerBasePrice))}
           </Text>
           {modeVisible(commande.etape) && (
@@ -1366,12 +1509,13 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x2, marginTop: SP.x3 }}>
           {galerie.map((ph) => (
             <Pressable key={ph.uri} onPress={() => setViewing(ph)} accessibilityRole="button" accessibilityLabel={t('produits.voir_photo').replace('{nom}', ph.label)}>
-              <Image source={{ uri: ph.uri }} style={{ width: 48, height: 48, borderRadius: RAD.control }} resizeMode="cover" />
+              <Vignette uri={ph.uri} cadre={{ width: 48, height: 48, borderRadius: RAD.control }} />
             </Pressable>
           ))}
         </View>
       )}
       <PhotoViewer photo={viewing} onClose={() => setViewing(null)} />
+      <LigneFin carte={{ kind: 'commande', commande }} />
 
       {/* BOUTIK-SUIVI — the two screens after his hands: nothing to do on
           either card, and each says plainly who holds the colis now. */}
@@ -1385,7 +1529,9 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
           <LigneRemise commande={commande} />
           {/* RETOUR-VIVANT-1 — a colis on the road can come BACK refused; the
               return check lives on the card that holds it, behind HIS code. */}
-          <VerifierRetour onVerifier={onVerifierRetour} />
+          <RetourReplie ouvert={commande.fulfillment?.refuseePorteAt !== undefined}>
+            <VerifierRetour onVerifier={onVerifierRetour} />
+          </RetourReplie>
         </View>
       )}
 
@@ -1454,14 +1600,14 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
           {accepting ? (
             <Text style={ty(TY.denseStrong, R.muted)}>{t('fournisseur.accepter_encours')}</Text>
           ) : (
-            <Btn label={t('fournisseur.etape_accepter')} icon="check" onPress={onAccepter} />
+            <Btn label={t('fournisseur.etape_accepter')} icon="check" onPress={onAccepter} disabled={refusEnCours} />
           )}
           {acceptEchec && (
             <View style={{ marginTop: SP.x2 }}>
               <Text style={ty(TY.metaStrong, R.warningText)}>{t('fournisseur.accepter_echec')}</Text>
             </View>
           )}
-          {!accepting && <RefuserCommande onRefuser={onRefuser} />}
+          {!accepting && <RefuserCommande onRefuser={refuser} />}
         </View>
       )}
 
@@ -1471,33 +1617,30 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
             <Text style={ty(TY.denseStrong, R.muted)}>{t('fournisseur.pret_envoi')}</Text>
           ) : enMain !== null ? (
             <>
-              <Image
-                source={{ uri: enMain }}
-                // FOUNDER REPORT (2026-08-08): « the proof photos are too big in
-                // the screen » — on the webapp '100%' is the whole browser width.
-                // Same cap as the Terminées photo (commandes/screen.tsx).
-                style={{ width: '100%', maxWidth: 340, height: 180, borderRadius: RAD.card, backgroundColor: R.canvas }}
-                resizeMode="cover"
-              />
+              {/* FOUNDER REPORT (2026-08-08): « the proof photos are too big in
+                  the screen » — on the webapp '100%' is the whole browser width.
+                  Same cap as the Terminées photo (commandes/screen.tsx). */}
+              <Vignette uri={enMain} cadre={{ width: '100%', maxWidth: 340, height: 180, borderRadius: RAD.card, backgroundColor: R.canvas }} />
               <View style={{ marginTop: SP.x2 }}>
                 <Text style={ty(TY.meta, R.muted)}>{t('fournisseur.pret_attestation')}</Text>
               </View>
               <View style={{ marginTop: SP.x2 }}>
-                <Btn label={t('fournisseur.pret_envoyer')} icon="check" onPress={onEnvoyer} />
+                <Btn label={t('fournisseur.pret_envoyer')} icon="check" onPress={onEnvoyer} disabled={refusEnCours} />
               </View>
               {/* Verifier MAJOR 2 — a photo the service refuses for good must
                   never trap him in « Réessayez »: another photo is always one tap. */}
               <Btn kind="quiet" label={t('fournisseur.pret_autre_photo')} onPress={onChoisirPhoto} />
             </>
           ) : (
-            <Btn kind="secondary" label={t('fournisseur.pret_photo')} icon="camera" onPress={onChoisirPhoto} />
+            // S-14 — with no photo in his hand, choosing it is the card's one primary action.
+            <Btn label={t('fournisseur.pret_photo')} icon="camera" onPress={onChoisirPhoto} />
           )}
           {mine(pret) && pret.etat === 'refus' && (
             <View style={{ marginTop: SP.x2 }}>
               <Text style={ty(TY.metaStrong, R.warningText)}>{t(pret.messageKey)}</Text>
             </View>
           )}
-          {!enEnvoi && <RefuserCommande onRefuser={onRefuser} />}
+          {!enEnvoi && <RefuserCommande onRefuser={refuser} />}
         </View>
       )}
     </Panel>
@@ -1525,8 +1668,8 @@ function CarteColis({ carte, pret, accepting, acceptEchec, photos, mediaBase, on
   onAccepter: () => void;
   onChoisirPhoto: () => void;
   onEnvoyer: () => void;
-  onVerifierRamassage: (dit: string) => Promise<'confirme' | 'non_confirme' | 'echec'>;
-  onVerifierRetour: (dit: string) => Promise<'confirme' | 'non_confirme' | 'echec'>;
+  onVerifierRamassage: (dit: string) => Promise<VerdictRamassage>;
+  onVerifierRetour: (dit: string) => Promise<VerdictRamassage>;
   onRefuser: (orderId: string) => Promise<'fait' | 'trop_tard' | 'echec'>;
   refusTropTard: ReadonlySet<string>;
 }) {
@@ -1538,6 +1681,17 @@ function CarteColis({ carte, pret, accepting, acceptEchec, photos, mediaBase, on
   const enEnvoi = pret.etat === 'envoi' && pret.orderId === carte.packageId;
   const enMain = mine ? pretPhotoEnMain(pret) : null;
   const aFaire = carte.etape === 'a_accepter' || carte.etape === 'a_preparer';
+  const partiel = acceptesDuColis(carte.articles);
+  /** Refusals of its articles still on their way: the bag's own acts wait for them. */
+  const [refusEnCours, setRefusEnCours] = useState(0);
+  const refuserArticle = async (orderId: string): Promise<'fait' | 'trop_tard' | 'echec'> => {
+    setRefusEnCours((n) => n + 1);
+    try {
+      return await onRefuser(orderId);
+    } finally {
+      setRefusEnCours((n) => n - 1);
+    }
+  };
   return (
     <Panel style={{ marginTop: SP.x3 }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: SP.x2 }}>
@@ -1547,19 +1701,16 @@ function CarteColis({ carte, pret, accepting, acceptEchec, photos, mediaBase, on
       {modeVisible(carte.etape) && (
         <Text style={[ty(TY.meta, R.muted), { marginTop: SP.x1 / 2 }]}>{modeLabel}</Text>
       )}
+      <LigneFin carte={carte} />
       {carte.articles.map((a) => {
         const slot = photoSlot(photos.get(a.productVersionId) ?? [], mediaBase);
         const nom = a.productName !== '' ? a.productName : a.productVersionId;
         return (
           <View key={a.orderId} style={{ marginTop: SP.x3 }}>
             <View style={{ flexDirection: 'row', gap: SP.x3 }}>
-              {slot.kind === 'photo' ? (
-                <Image source={{ uri: slot.uri }} style={{ width: 48, height: 48, borderRadius: RAD.control }} resizeMode="cover" />
-              ) : (
-                <View style={{ width: 48, height: 48, borderRadius: RAD.control, backgroundColor: R.border }} />
-              )}
+              <Vignette uri={slot.kind === 'photo' ? slot.uri : null} cadre={{ width: 48, height: 48, borderRadius: RAD.control }} />
               <View style={{ flex: 1 }}>
-                <Text style={ty(TY.bodyStrong, R.ink)} numberOfLines={2}>{nom}</Text>
+                <Text style={ty(TY.bodyStrong, R.ink)}>{nom}</Text>
                 <Text style={[ty(TY.metaStrong, R.ink), { marginTop: SP.x1 / 2 }]}>
                   {t('fournisseur.votre_prix').replace('{prix}', formatF(a.sellerBasePrice))}
                 </Text>
@@ -1587,7 +1738,7 @@ function CarteColis({ carte, pret, accepting, acceptEchec, photos, mediaBase, on
               <Text style={[ty(TY.metaStrong, R.warningText), { marginTop: SP.x2 }]}>{t('fournisseur.refus_trop_tard')}</Text>
             )}
             {aFaire && (a.etape === 'a_accepter' || a.etape === 'a_preparer') && !enEnvoi && !accepting && (
-              <RefuserCommande onRefuser={() => onRefuser(a.orderId)} />
+              <RefuserCommande onRefuser={() => refuserArticle(a.orderId)} />
             )}
           </View>
         );
@@ -1596,11 +1747,17 @@ function CarteColis({ carte, pret, accepting, acceptEchec, photos, mediaBase, on
       {carte.etape === 'a_accepter' && (
         <View style={{ marginTop: SP.x3 }}>
           <Text style={ty(TY.meta, R.muted)}>{t('fournisseur.colis_aide')}</Text>
+          {/* S-08 — what the book already accepted, out of the bag: the rest is what the button sends. */}
+          {partiel !== null && (
+            <Text style={[ty(TY.metaStrong, R.ink), { marginTop: SP.x2 }]}>
+              {t(partiel.a === 1 ? 'fournisseur.acceptes_un' : 'fournisseur.acceptes_n').replace('{a}', String(partiel.a)).replace('{m}', String(partiel.m)).replace('{r}', String(partiel.m - partiel.a))}
+            </Text>
+          )}
           <View style={{ marginTop: SP.x2 }}>
             {accepting ? (
               <Text style={ty(TY.denseStrong, R.muted)}>{t('fournisseur.accepter_encours')}</Text>
             ) : (
-              <Btn label={t('fournisseur.colis_accepter')} icon="check" onPress={onAccepter} />
+              <Btn label={t('fournisseur.colis_accepter')} icon="check" onPress={onAccepter} disabled={refusEnCours > 0} />
             )}
           </View>
           {acceptEchec && (
@@ -1617,23 +1774,20 @@ function CarteColis({ carte, pret, accepting, acceptEchec, photos, mediaBase, on
             <Text style={ty(TY.denseStrong, R.muted)}>{t('fournisseur.pret_envoi')}</Text>
           ) : enMain !== null ? (
             <>
-              <Image
-                source={{ uri: enMain }}
-                style={{ width: '100%', maxWidth: 340, height: 180, borderRadius: RAD.card, backgroundColor: R.canvas }}
-                resizeMode="cover"
-              />
+              <Vignette uri={enMain} cadre={{ width: '100%', maxWidth: 340, height: 180, borderRadius: RAD.card, backgroundColor: R.canvas }} />
               <View style={{ marginTop: SP.x2 }}>
                 <Text style={ty(TY.meta, R.muted)}>{t('fournisseur.colis_attestation')}</Text>
               </View>
               <View style={{ marginTop: SP.x2 }}>
-                <Btn label={t('fournisseur.pret_envoyer')} icon="check" onPress={onEnvoyer} />
+                <Btn label={t('fournisseur.pret_envoyer')} icon="check" onPress={onEnvoyer} disabled={refusEnCours > 0} />
               </View>
               {/* Verifier MAJOR 2 — a photo the service refuses for good must
                   never trap him in « Réessayez »: another photo is always one tap. */}
               <Btn kind="quiet" label={t('fournisseur.pret_autre_photo')} onPress={onChoisirPhoto} />
             </>
           ) : (
-            <Btn kind="secondary" label={t('fournisseur.colis_photo')} icon="camera" onPress={onChoisirPhoto} />
+            // S-14 — with no photo in his hand, choosing it is the card's one primary action.
+            <Btn label={t('fournisseur.colis_photo')} icon="camera" onPress={onChoisirPhoto} />
           )}
           {mine && pret.etat === 'refus' && (
             <View style={{ marginTop: SP.x2 }}>
@@ -1653,7 +1807,10 @@ function CarteColis({ carte, pret, accepting, acceptEchec, photos, mediaBase, on
       {carte.etape === 'en_route' && (
         <View style={{ marginTop: SP.x3 }}>
           <Notice tone="info">{t(colisRevient(carte.articles) ? 'fournisseur.etape_refusee_porte' : 'fournisseur.etape_en_route')}</Notice>
-          <VerifierRetour onVerifier={onVerifierRetour} />
+          {/* Open from the start once any article on the road was refused at the door. */}
+          <RetourReplie ouvert={carte.articles.some((a) => a.etape === 'en_route' && a.fulfillment?.refuseePorteAt !== undefined)}>
+            <VerifierRetour onVerifier={onVerifierRetour} />
+          </RetourReplie>
         </View>
       )}
 

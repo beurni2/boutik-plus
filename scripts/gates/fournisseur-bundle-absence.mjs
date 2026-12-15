@@ -59,7 +59,7 @@ const SECONDARY = ['HttpSupplyService', 'DemoSupplyService'];
 const REQUIRED =
   rootArg === 'fournisseur'
     ? ['boutik.fournisseur.code', '/fulfillment/mine', '/fulfillment/ramassage/verify', GRANTED_READ]
-    : ['supplier-founder-001', 'Ce produit part sans photo'];
+    : ['supplier-founder-001', 'Le code produit manque.'];
 
 const out = mkdtempSync(join(tmpdir(), `fournisseur-bundle-${rootArg}-`));
 let artifacts = [];

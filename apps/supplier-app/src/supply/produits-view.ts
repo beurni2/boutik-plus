@@ -150,6 +150,19 @@ export function dateCourte(iso: string): string {
 }
 
 /**
+ * The end « Prolonger d'un an » would give, by the offer service's own rule
+ * (`decideProlonger`): one year after the current end, or after now when that
+ * end has passed. A preview on this phone's clock; the service's answer, shown
+ * once it lands, is the date that counts. Null when the row has no end.
+ */
+export const UN_AN_MS = 365 * 24 * 60 * 60 * 1000;
+export function finApresProlonger(expiry: string | undefined, maintenantMs: number): string | null {
+  const fin = expiry === undefined ? Number.NaN : Date.parse(expiry);
+  if (Number.isNaN(fin)) return null;
+  return new Date(Math.max(maintenantMs, fin) + UN_AN_MS).toISOString();
+}
+
+/**
  * STOCK-VRAI-1 (AUDIT-B+2 F-12) — THE SALE WINDOW, IN WORDS, chosen purely.
  * The founder ratified the one-year window on condition that the end becomes
  * visible and renewable; the row now carries both ends of it.

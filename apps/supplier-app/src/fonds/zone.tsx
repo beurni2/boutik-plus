@@ -371,7 +371,10 @@ function LivreFondsZone({ service, cle, onCleRefusee }: {
       <View style={{ marginTop: SP.x3, gap: SP.x1 }}>
         <SectionTitle>{t('fonds.reclamations_titre')}</SectionTitle>
         <Meta>{t('fonds.reclamations_sens')}</Meta>
-        <Meta strong>{t('fonds.compte').replace('{o}', String(ouvertes)).replace('{e}', String(enExamen))}</Meta>
+        {/* Lines it could not read may be open claims: the count is a floor, said as one. */}
+        <Meta strong>
+          {t(vue.livre.nonReconnues > 0 ? 'fonds.compte_incomplet' : 'fonds.compte').replace('{o}', String(ouvertes)).replace('{e}', String(enExamen))}
+        </Meta>
       </View>
       <View style={{ alignSelf: 'flex-start' }}>
         <Btn label={t('fonds.ouvrir_titre')} icon="plus" onPress={() => ouvrirPage({ kind: 'ouvrir' })} />

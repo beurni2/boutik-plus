@@ -59,9 +59,10 @@ describe('T04/T18/T19 — wizard: §4.4 gates, §9.5 name fallback, moderation 6
   it('« Médias » blocks without photos; publish creates np1 mod:true then approves at +6000ms', () => {
     let { s } = run(initialState(), { t: 'BOOT_DONE' }, { t: 'OPEN_WIZ' });
     // F-98 (founder 2026-09-30): the price and the commission open EMPTY — he types them.
-    expect(s.wiz).toMatchObject({ step: 0, cat: 'Mode femme', B: null, C: null, stock: 5, photos: false });
+    // AUDIT A1 (F-09): so does the quantity — no invented « 5 » he never counted.
+    expect(s.wiz).toMatchObject({ step: 0, cat: 'Mode femme', B: null, C: null, stock: null, photos: false });
     ({ s } = run(s, { t: 'WIZ_SET', patch: { name: 'Robe wax' } }, { t: 'WIZ_NEXT' },
-      { t: 'WIZ_SET', patch: { B: 10_000, C: 1_000 } }, { t: 'WIZ_NEXT' })); // → « Médias », name and prices set
+      { t: 'WIZ_SET', patch: { B: 10_000, C: 1_000, stock: 5 } }, { t: 'WIZ_NEXT' })); // → « Médias », name, prices and quantity set
     expect(s.wiz.step).toBe(ETAPE.medias);
     expect(disabled.wizContinue(s)).toBe(true);
     expect(reduce(s, { t: 'WIZ_NEXT' }).s.wiz.step).toBe(ETAPE.medias); // gated

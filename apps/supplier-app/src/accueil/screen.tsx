@@ -61,7 +61,7 @@ import { plusAnciennes, produitsEnLigne, stockBas, ventesPayees } from './view';
  * not be read (no key, or a failed read): a count short of a source is never
  * shown as a complete one.
  */
-async function faitsDeRoute(): Promise<{ enRoute: Set<string>; livrees: Set<string>; remboursees: Set<string>; signalees: Set<string>; complet: boolean }> {
+async function faitsDeRoute(): Promise<{ enRoute: Set<string>; livrees: Set<string>; remboursees: Set<string>; signalees: Set<string>; complet: boolean; aucun: boolean }> {
   const enRoute = new Set<string>();
   const livrees = new Set<string>();
   const remboursees = new Set<string>();
@@ -88,14 +88,14 @@ async function faitsDeRoute(): Promise<{ enRoute: Set<string>; livrees: Set<stri
       ? fonds.lireSignalees(cleFonds).then((f) => { if (f.ok) { lus += 1; for (const id of f.orderIds) signalees.add(id); } })
       : null,
   ]);
-  return { enRoute, livrees, remboursees, signalees, complet: lus === 4 };
+  return { enRoute, livrees, remboursees, signalees, complet: lus === 4, aucun: lus === 0 };
 }
 
 type Offres =
   | { kind: 'indisponible' }
   | { kind: 'chargement' }
   | { kind: 'echec' }
-  | { kind: 'ok'; rows: readonly SupplierOfferRow[] };
+  | { kind: 'ok'; rows: readonly SupplierOfferRow[]; at: number };
 
 type Ventes =
   | { kind: 'sans_cle' }
@@ -105,7 +105,51 @@ type Ventes =
       kind: 'ok'; aTraiter: readonly PaidOrderRow[]; enAttente: number; pretes: number; enRoute: number; incidents: number; total: number; incomplet: boolean;
       /** The road facts: not landed yet, all four read, or one short (no key, or a failed read). */
       faits: 'attente' | 'complet' | 'partiel';
+      /** When the book answered, and when the road facts landed (null while they are read). */
+      at: number;
+      faitsAt: number | null;
+      /** Not one of the four road sources answered: nothing arrived, so no time to show. */
+      faitsAucun: boolean;
     };
+
+/** « 10 h 42 », local time — the hour a source's answer reached this screen. */
+const heure = (at: number): string => {
+  const d = new Date(at);
+  return t('sos.heure').replace('{h}', String(d.getHours())).replace('{mm}', String(d.getMinutes()).padStart(2, '0'));
+};
+
+/**
+ * AUDIT A1 (F-03) — « État des lectures »: each source says when its answer
+ * arrived and whether it was whole, so a figure from a short or a pending read
+ * is never taken for the full picture. Only what this screen already read.
+ */
+function etatsDesLectures(offres: Offres, ventes: Ventes): { source: string; etat: string }[] {
+  const complete = (at: number) => t('accueil.lecture_complete').replace('{heure}', heure(at));
+  const incomplete = (at: number) => t('accueil.lecture_incomplete').replace('{heure}', heure(at));
+  const enCours = t('accueil.lecture_en_cours');
+  const pasArrivee = t('accueil.lecture_pas_arrivee');
+  return [
+    {
+      source: t('accueil.source_commandes'),
+      etat: ventes.kind === 'chargement' ? enCours : ventes.kind === 'ok' ? (ventes.incomplet ? incomplete(ventes.at) : complete(ventes.at)) : pasArrivee,
+    },
+    {
+      source: t('accueil.source_produits'),
+      etat: offres.kind === 'chargement' ? enCours : offres.kind === 'ok' ? complete(offres.at) : pasArrivee,
+    },
+    {
+      source: t('accueil.source_livraisons'),
+      etat:
+        ventes.kind === 'chargement' || (ventes.kind === 'ok' && ventes.faitsAt === null)
+          ? enCours
+          : ventes.kind !== 'ok' || ventes.faitsAt === null || ventes.faitsAucun
+            ? pasArrivee
+            : ventes.faits === 'complet'
+              ? complete(ventes.faitsAt)
+              : incomplete(ventes.faitsAt),
+    },
+  ];
+}
 
 export function SAccueilReel({ d, opsKey }: { d: (a: A) => void; opsKey: string | null }) {
   // PHOTO-À-TRAITER — read once per mount, exactly as `produits-real.tsx` does.
@@ -128,7 +172,7 @@ export function SAccueilReel({ d, opsKey }: { d: (a: A) => void; opsKey: string 
       setOffres({ kind: 'chargement' });
       void supply.listOffers(SUPPLIER_ID).then((r) => {
         if (!alive) return;
-        setOffres(r.ok ? { kind: 'ok', rows: r.value.items } : { kind: 'echec' });
+        setOffres(r.ok ? { kind: 'ok', rows: r.value.items, at: Date.now() } : { kind: 'echec' });
       });
     }
     return () => {
@@ -152,6 +196,7 @@ export function SAccueilReel({ d, opsKey }: { d: (a: A) => void; opsKey: string 
           setVentes(r.reason === 'bad_key' ? { kind: 'sans_cle' } : { kind: 'echec' });
           return;
         }
+        const at = Date.now();
         // The fund's claims split out the incidents when its key is here
         // (BOUTIK-R2 phase 2a), as in the Commandes tab.
         // STOCK-VRAI-1 (F-53) — the road facts ARE read (above): an order Séra
@@ -171,6 +216,9 @@ export function SAccueilReel({ d, opsKey }: { d: (a: A) => void; opsKey: string 
             // CROISSANCE-1 — counts from a book the page cap stopped are « at least ».
             incomplet: r.incomplet === true,
             faits: faits === null ? 'attente' : faits.complet ? 'complet' : 'partiel',
+            at,
+            faitsAt: faits === null ? null : Date.now(),
+            faitsAucun: faits !== null && faits.aucun,
           });
         };
         // The book is the home's own content and shows the moment it answers,
@@ -199,6 +247,9 @@ export function SAccueilReel({ d, opsKey }: { d: (a: A) => void; opsKey: string 
   // One primary action: the queue while it holds an order, otherwise a new
   // product (pack F-04 — nothing to do yet is where selling starts).
   const queue = ventes.kind === 'ok' && ventes.enAttente > 0;
+  // AUDIT A1 (F-04) — « nothing to do » is known only from a book that answered
+  // whole and empty; loading, a failed read or no key is not « nothing to do ».
+  const rienAFaire = ventes.kind === 'ok' && ventes.enAttente === 0 && !ventes.incomplet;
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: large ? SP.x8 : SP.x4, gap: SP.x4 }} showsVerticalScrollIndicator={false}>
       <PageHead
@@ -257,9 +308,12 @@ export function SAccueilReel({ d, opsKey }: { d: (a: A) => void; opsKey: string 
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x3 }}>
             <StatTile label={t('commandes.seg_pret')} value={ventes.pretes} />
             <StatTile label={t('commandes.seg_en_route')} value={ventes.enRoute} />
-            <StatTile label={t('commandes.seg_incidents')} value={ventes.incidents} />
+            {/* AUDIT A1 (F-03) — the incidents come from the fund and the road:
+                until those land there is no count to give, so no tile. */}
+            {ventes.faits !== 'attente' && <StatTile label={t('commandes.seg_incidents')} value={ventes.incidents} />}
             <StatTile label={t('accueil.ventes_payees')} value={ventes.total} />
           </View>
+          {ventes.faits === 'attente' && <Meta>{t('accueil.chiffres_en_lecture')}</Meta>}
           {/* CROISSANCE-1 — the counts above came from a book the page cap
               stopped: they are real, and not everything. */}
           {ventes.incomplet && <Meta>{t('operations.carnet_partiel')}</Meta>}
@@ -267,7 +321,7 @@ export function SAccueilReel({ d, opsKey }: { d: (a: A) => void; opsKey: string 
         </>
       )}
 
-      <Btn kind={queue ? 'secondary' : 'primary'} icon="plus" label={t('accueil.card_nouveau')} onPress={() => d({ t: 'OPEN_WIZ' })} />
+      <Btn kind={rienAFaire ? 'primary' : 'secondary'} icon="plus" label={t('accueil.card_nouveau')} onPress={() => d({ t: 'OPEN_WIZ' })} />
 
       {offres.kind === 'chargement' && <Meta>{t('produits.chargement')}</Meta>}
       {offres.kind === 'indisponible' && <Meta>{t('produits.non_configure')}</Meta>}
@@ -287,6 +341,16 @@ export function SAccueilReel({ d, opsKey }: { d: (a: A) => void; opsKey: string 
           ))}
         </Panel>
       ) : null}
+
+      <Panel style={{ gap: SP.x2 }}>
+        <SectionTitle>{t('accueil.lectures_titre')}</SectionTitle>
+        {etatsDesLectures(offres, ventes).map((l) => (
+          <View key={l.source} style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: SP.x2 }}>
+            <Text style={ty(TY.dense, R.ink)}>{l.source}</Text>
+            <Meta>{l.etat}</Meta>
+          </View>
+        ))}
+      </Panel>
 
       <Notice tone="info">{t('fp.accueil_gratuite_note')}</Notice>
     </ScrollView>

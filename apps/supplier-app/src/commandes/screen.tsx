@@ -39,6 +39,7 @@ import { telEnPaires } from './telephone';
 import {
   aVerifierCommandes,
   attenteDepuis,
+  datesEtapes,
   lignesRetard,
   nomFournisseur,
   ongletsCommandes,
@@ -826,6 +827,7 @@ function RangeeCommande({ row, segment, contacts, nowMs, mediaBase, remboursemen
   const retards = lignesRetard(row, new Date(nowMs));
   const brut = segment === 'a_traiter' ? attenteDepuis(row.paidAt, nowMs) : '';
   const depuis = brut === '' ? null : brut === 'commandes.instant' ? t(brut) : `${t('commandes.attente_depuis')} ${brut}`;
+  const dates = datesEtapes(row);
   return (
     <Pressable onPress={onOuvrir} disabled={enPause} accessibilityRole="button">
       {({ pressed }) => (
@@ -841,6 +843,7 @@ function RangeeCommande({ row, segment, contacts, nowMs, mediaBase, remboursemen
               {row.productName !== '' ? row.productName : row.productVersionId} · {row.zoneTo}
             </Text>
             <Text style={PETIT} numberOfLines={1}>{row.orderId}</Text>
+            {dates.length > 0 && <Meta>{dates.join(' · ')}</Meta>}
             {depuis !== null && <Meta strong>{depuis}</Meta>}
             {arret !== null && <Text style={CORPS}>{arret}</Text>}
             {retards.map((ligne, i) => (
@@ -949,6 +952,9 @@ function PageCommande({
             {pillAVerifier !== null && <Chip tone="danger" label={t(pillAVerifier.label)} />}
           </View>
           <Text style={PETIT}>{row.orderId}</Text>
+          {datesEtapes(row).map((ligne) => (
+            <Meta key={ligne}>{ligne}</Meta>
+          ))}
           {arret !== null && <Text style={CORPS}>{arret}</Text>}
           {retards.map((ligne, i) => (
             <Text key={i} style={CORPS}>{ligne}</Text>
@@ -1501,7 +1507,9 @@ function DetailTerminee({
            « that screen should be on the supplier's console not mine ») —
            the pickup check is the SUPPLIER's act, on the fournisseur surface. */
         <Notice tone="info">
-          {coursier !== null ? `${t('commandes.en_route_avec')} ${coursier}` : t('commandes.pill_en_route')}
+          {row.fulfillment?.refuseePorteAt !== undefined
+            ? t('commandes.revient_ligne')
+            : coursier !== null ? `${t('commandes.en_route_avec')} ${coursier}` : t('commandes.pill_en_route')}
         </Notice>
       ) : etape === 'terminees' ? (
         complet ? (

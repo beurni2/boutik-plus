@@ -181,7 +181,7 @@ describe('LISTER UN PRODUIT — the publish rides the key he typed', () => {
     expect(post, 'the publish must actually go out').toBeDefined();
     expect(post?.headers['authorization']).toBe(`Bearer ${OPS}`);
     expect(post?.headers['x-write-key'], 'the retired header must never ride again').toBeUndefined();
-    expect(screen.shows("C'est publié. Votre produit est en ligne.")).toBe(true);
+    expect(screen.shows("C'est enregistré. Retrouvez-le dans Catalogue : vous y verrez s'il est en vente.")).toBe(true);
     screen.unmount();
   });
 
@@ -209,7 +209,7 @@ describe('LISTER UN PRODUIT — the publish rides the key he typed', () => {
     // THE SAME PRODUCT: same identity, same name — nothing he typed was lost.
     expect(posts[1]?.body?.['offerId']).toBe(posts[0]?.body?.['offerId']);
     expect((posts[1]?.body?.['product'] as { name?: string } | undefined)?.name).toBe('Sac en raphia');
-    expect(screen.shows("C'est publié. Votre produit est en ligne.")).toBe(true);
+    expect(screen.shows("C'est enregistré. Retrouvez-le dans Catalogue : vous y verrez s'il est en vente.")).toBe(true);
     expect(store.get(OPS_SLOT), 'and the key is kept for the other screens').toBe(OPS);
     expect(actions.some((a) => a.t === 'TAB' || a.t === 'OPEN_WIZ'), 'he never had to leave the wizard').toBe(false);
     screen.unmount();

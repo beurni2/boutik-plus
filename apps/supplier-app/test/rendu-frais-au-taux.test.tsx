@@ -123,7 +123,8 @@ function Coquille({ depart }: { depart: (s: S) => S }) {
   return null;
 }
 
-const auPrix = (s: S): S => ({ ...s, wiz: { ...s.wiz, step: ETAPE.offre, name: 'Sac en raphia', code: 'SAC-RAPH-01' } });
+// The quantity is typed (AUDIT A1, F-09: it opens empty), so « Offre » holds on the figures alone.
+const auPrix = (s: S): S => ({ ...s, wiz: { ...s.wiz, step: ETAPE.offre, name: 'Sac en raphia', code: 'SAC-RAPH-01', stock: 3 } });
 const auRecap = (B: number, C: number) => (s: S): S => ({ ...s, wiz: { ...s.wiz, step: ETAPE.verification, name: 'Sac en raphia', code: 'SAC-RAPH-01', B, C, stock: 3 } });
 
 async function tape(screen: Screen, index: number, value: string): Promise<void> {
@@ -209,7 +210,10 @@ describe('« Offre »: price − commission − fee = what he receives', () => {
     await tape(screen, 0, '10000');
     await tape(screen, 1, '9600');
     expect(screen.shows(t('publier.err_commission_net')), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
-    expect(screen.canPress('Continuer')).toBe(false);
+    // AUDIT A1 (T04): « Continuer » is pressable; it stays on « Offre » and names the commission.
+    await screen.press('Continuer');
+    expect(screen.shows(t('publier.etape_sur').replace('{n}', '2').replace('{total}', '4')), 'he went on past a refused commission').toBe(true);
+    expect(screen.shows([t('publier.a_corriger'), t('publier.ligne_commission')].join('\n'))).toBe(true);
     screen.unmount();
   });
 });

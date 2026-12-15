@@ -229,25 +229,31 @@ afterEach(() => {
 describe('PRIX & COMMISSION — he types them himself (F-98), and a box never goes below zero (F-48)', () => {
   it('a new listing opens with BOTH boxes empty; « Continuer » waits, and a calm line says what to type — no warning', async () => {
     wire([roster, livre().route]);
-    const screen = await mountEcran(<Coquille depart={(s) => ({ ...s, wiz: { ...s.wiz, step: ETAPE.offre, name: 'Sac', code: 'SAC-1' } })} />);
+    // The quantity is typed here so this walk is about the price and the commission alone.
+    const screen = await mountEcran(<Coquille depart={(s) => ({ ...s, wiz: { ...s.wiz, step: ETAPE.offre, name: 'Sac', code: 'SAC-1', stock: 3 } })} />);
     const [b, c] = champs(screen);
     expect(b?.props['value'], 'the price box opened on a demo value').toBe('');
     expect(c?.props['value'], 'the commission box opened on a demo value').toBe('');
-    expect(screen.canPress('Continuer'), 'an empty price must not go on').toBe(false);
     expect(screen.shows(t('publier.prix_a_saisir'))).toBe(true);
     expect(screen.shows(t('publier.err_prix_plancher')), 'a warning before he typed anything').toBe(false);
+    // AUDIT A1 (T04): « Continuer » is pressable, and an empty price does not go on — it is named.
+    await screen.press('Continuer');
+    expect(etat.st?.wiz.step, 'an empty price must not go on').toBe(ETAPE.offre);
+    expect(screen.shows([t('publier.a_corriger'), t('publier.champ_prix'), t('publier.ligne_commission')].join('\n'))).toBe(true);
 
     await tape(screen, 0, '12000');
-    expect(screen.canPress('Continuer'), 'price alone is not enough — the commission is his to type too').toBe(false);
+    await screen.press('Continuer');
+    expect(etat.st?.wiz.step, 'price alone is not enough — the commission is his to type too').toBe(ETAPE.offre);
     await tape(screen, 1, '1000');
-    expect(screen.shows('11 000 FCFA'), 'the net he receives, once both are typed').toBe(true);
+    expect(screen.shows('11\u00a0000\u00a0FCFA'), 'the net he receives, once both are typed').toBe(true);
     expect(screen.canPress('Continuer')).toBe(true);
 
     // He CLEARS his commission: the box is empty again, never a 0 he did not type (verifier MINOR).
     await tape(screen, 1, '');
     expect(champs(screen)[1]?.props['value'], 'a cleared box came back as a figure').toBe('');
     expect(etat.st?.wiz.C, 'a cleared box became a 0 he never typed').toBeNull();
-    expect(screen.canPress('Continuer')).toBe(false);
+    await screen.press('Continuer');
+    expect(etat.st?.wiz.step).toBe(ETAPE.offre);
     screen.unmount();
   });
 
@@ -408,11 +414,14 @@ describe('QUATRE SECTIONS — « Modifier » and the passed sections lead back; 
     screen.unmount();
   });
 
-  it('« Informations » waits for his product’s name: « Continuer » is not pressable until he types one', async () => {
+  it('« Informations » waits for his product’s name: « Continuer » stays here and names it until he types one', async () => {
     wire([roster, livre().route]);
     const screen = await mountEcran(<Coquille depart={(s) => s} />);
     expect(etat.st?.wiz.step).toBe(ETAPE.informations);
-    expect(screen.canPress('Continuer'), 'no name, no next section').toBe(false);
+    // AUDIT A1 (T04): pressable, and it names what is missing instead of greying out.
+    await screen.press('Continuer');
+    expect(etat.st?.wiz.step, 'no name, no next section').toBe(ETAPE.informations);
+    expect(screen.shows([t('publier.a_corriger'), t('publier.champ_nom')].join('\n'))).toBe(true);
     await screen.type('Sac en raphia', t('publier.champ_nom'));
     expect(screen.canPress('Continuer')).toBe(true);
     await screen.press('Continuer');

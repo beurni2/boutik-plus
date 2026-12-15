@@ -15,7 +15,7 @@ import type { A } from './machine';
 import type { SupplierOfferRow } from '../supply/service';
 import { t as tr } from '../i18n';
 import { FicheVideo } from './fiche-video';
-import { dateCourte, fenetreVente, galleryPhotos, lireQuantite, phraseCachee, photoSlot, stockEtat, type GalleryPhoto, type HiddenReason } from '../supply/produits-view';
+import { dateCourte, fenetreVente, finApresProlonger, galleryPhotos, lireQuantite, phraseCachee, photoSlot, stockEtat, type GalleryPhoto, type HiddenReason } from '../supply/produits-view';
 import { PhotoViewer, SkeletonBoot } from './components';
 import { Ligne, PageRetour } from './formulaire-r2';
 
@@ -50,7 +50,10 @@ export const S01 = SkeletonBoot;
  * then whether Shop+ shows it. The big photo and the clip live on the
  * product's own page, one tap away.
  */
-export function S03Produits({ rows, mediaBase, d, header, onOpen, filtre, attribution }: {
+/** Accent and case fold for the search — the NFD discipline `quartiers-ouagadougou.ts` uses. */
+const plier = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+export function S03Produits({ rows, mediaBase, d, header, onOpen, filtre, attribution, recherche }: {
   rows: readonly SupplierOfferRow[];
   mediaBase: string | null;
   d: D;
@@ -67,13 +70,23 @@ export function S03Produits({ rows, mediaBase, d, header, onOpen, filtre, attrib
    * nothing. Absent ⇒ no line, exactly as before.
    */
   attribution?: readonly string[];
+  /**
+   * AUDIT A1 (F-07) — the search text: only the rows whose name holds it are
+   * listed. The rows carry no product code, so only the name can match. The
+   * « en ligne » count stays the whole list's: a search hides rows, it does
+   * not take them off sale.
+   */
+  recherche?: string;
 }) {
   const { width } = useWindowDimensions();
   const large = width >= LAYOUT.breakpointDesktop;
   const live = rows.filter((r) => r.hiddenReason === undefined).length;
+  const cherche = plier((recherche ?? '').trim());
+  const visibles = rows.map((r, i) => ({ r, i })).filter(({ r }) => cherche === '' || plier(r.name).includes(cherche));
   const body = (
     <View style={{ gap: SP.x3 }}>
-      {rows.map((r, i) => (
+      {visibles.length === 0 && rows.length > 0 ? <Meta>{tr('produits.recherche_vide')}</Meta> : null}
+      {visibles.map(({ r, i }) => (
         <RangeeProduit
           key={r.offerId}
           row={r}
@@ -295,6 +308,9 @@ export function SOffreFiche({ row, mediaBase, onBack, onDelete, suppressionSansC
   // not yet re-read still said « finie » and invited a second year).
   const [prolonger, setProlonger] = useState<'idle' | 'pending' | 'failed'>('idle');
   const [prolongeJusqu, setProlongeJusqu] = useState<string | null>(null);
+  // AUDIT A1 (F-17) — a year is added for real: the first tap asks, the second sends.
+  const [questionProlonger, setQuestionProlonger] = useState(false);
+  const finProlongee = questionProlonger ? finApresProlonger(row.expiry, Date.now()) : null;
   const runProlonger = async () => {
     if (onProlonger === undefined || prolonger === 'pending') return;
     if (enVol.current.prolonger) return;
@@ -454,14 +470,34 @@ export function SOffreFiche({ row, mediaBase, onBack, onDelete, suppressionSansC
             <Notice tone="success" check>{tr('produits.prolonger_fait').replace('{date}', dateCourte(prolongeJusqu))}</Notice>
           )}
           {prolonger === 'failed' && <Notice tone="warning">{tr('produits.prolonger_echec')}</Notice>}
-          <View style={{ alignSelf: 'flex-start' }}>
-            <Btn
-              label={tr(prolonger === 'pending' ? 'produits.prolonger_envoi' : 'produits.prolonger')}
-              kind="secondary"
-              disabled={prolonger === 'pending'}
-              onPress={() => { void runProlonger(); }}
-            />
-          </View>
+          {questionProlonger && prolonger !== 'pending' ? (
+            <Panel style={{ gap: SP.x3 }}>
+              <Text style={ty(TY.denseStrong, R.ink)}>{tr('produits.prolonger_question')}</Text>
+              {/* The current end only while it is still ahead; then the end a « Oui » would give. */}
+              {row.expiry !== undefined && Date.parse(row.expiry) > Date.now() && (
+                <Meta>{tr('produits.prolonger_actuelle').replace('{date}', dateCourte(row.expiry))}</Meta>
+              )}
+              {finProlongee !== null && <Meta>{tr('produits.prolonger_nouvelle').replace('{date}', dateCourte(finProlongee))}</Meta>}
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x3 }}>
+                {/* The send is the same as before; `enVol` makes a double tap one send. */}
+                <Btn
+                  label={tr('produits.prolonger_oui')}
+                  kind="secondary"
+                  onPress={() => { setQuestionProlonger(false); void runProlonger(); }}
+                />
+                <Btn label={tr('produits.prolonger_non')} kind="quiet" onPress={() => setQuestionProlonger(false)} />
+              </View>
+            </Panel>
+          ) : (
+            <View style={{ alignSelf: 'flex-start' }}>
+              <Btn
+                label={tr(prolonger === 'pending' ? 'produits.prolonger_envoi' : 'produits.prolonger')}
+                kind="secondary"
+                disabled={prolonger === 'pending'}
+                onPress={() => setQuestionProlonger(true)}
+              />
+            </View>
+          )}
         </View>
       )}
       {/* OFFER-DELETE-1 — the refusal path as dignified as the purchase path:

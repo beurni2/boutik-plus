@@ -663,6 +663,8 @@ describe('F-20 — the code verdict stays in front of him while he hands the par
     const screen = await mountEcran(<FournisseurApp />);
     await screen.press('Commandes');
     await screen.press('En route');
+    // Choice D (audit lane B): on a parcel simply on the road the box waits folded.
+    await screen.press('Le coursier vous rapporte le colis ?');
     await screen.type('RT-9', 'Code de retour du coursier');
     await screen.press('Vérifier le code de retour');
     const verdict = 'Code confirmé. Le coursier valide de son côté, puis vous reprenez le colis.';

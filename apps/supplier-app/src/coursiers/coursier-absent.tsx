@@ -4,7 +4,7 @@ import { t } from '../i18n';
 import { Btn, Meta } from '../ui/r2/kit';
 import { R, SP, TY, ty } from '../ui/r2/tokens';
 import { mintCommandId } from '../offline/commandId';
-import { readStoredOpsKey, resolveOperationsService } from '../operations/service';
+import { readStoredOpsKey, resolveOperationsService, type RemiseRefusNomme } from '../operations/service';
 import { resolveCoursiersService } from './service';
 
 const CORPS = ty(TY.dense, R.ink);
@@ -81,6 +81,27 @@ export function oublierLivre(orderId: string): readonly string[] {
   return ecrireLivres(lireLivres().filter((o) => o !== orderId));
 }
 
+/** « C'est fait », with the orders Séra handed back named. */
+export function phraseAbsentFait(orderIds: readonly string[]): string {
+  const fait = t('coursiers.absent_fait');
+  return orderIds.length === 0 ? fait : `${fait} ${t('coursiers.absent_commandes').replace('{ids}', orderIds.join(' · '))}`;
+}
+
+/**
+ * His book's refusal, said by its own name: why it had nothing to clear. Séra
+ * already took the course back by then, so the orders it handed back are named
+ * as after « C'est fait ».
+ */
+export function phraseRefusRemise(raison: RemiseRefusNomme, orderIds: readonly string[]): string {
+  const refus = t(
+    raison === 'unknown_order' ? 'coursiers.absent_refus_inconnue' : raison === 'commande_finie' ? 'coursiers.absent_refus_finie' : 'coursiers.absent_refus_parti',
+  );
+  return orderIds.length === 0 ? refus : `${refus} ${t('coursiers.absent_commandes').replace('{ids}', orderIds.join(' · '))}`;
+}
+
+/** The orders Séra handed back, kept for this page's life until the book's half answers. */
+const rendusParSera = new Map<string, readonly string[]>();
+
 /** Séra's answers that settle the act: anything else may not have reached it. */
 const DEFINITIVES = new Set(['pickup_not_verified', 'custody_begun', 'custody_refused', 'malformed']);
 
@@ -122,10 +143,11 @@ export function CoursierAbsent({
 }: {
   cle: string;
   orderId: string;
-  onFait: () => void;
+  /** Both halves answered: the orders Séra handed back (the book's own list when Séra's is not known here). */
+  onFait: (orderIds: readonly string[]) => void;
   onRien: () => void;
-  /** His book refused by name: the order had moved on, nothing is left to clear. */
-  onChangee: () => void;
+  /** His book refused by name after Séra's yes: the book had nothing to clear; the orders Séra handed back when known here. */
+  onChangee: (raison: RemiseRefusNomme, orderIds: readonly string[]) => void;
   onCleRefusee: () => void;
 }) {
   // An order whose act is on the wire, unanswered or owed by his book opens where it stands; a question he armed does not wait for him.
@@ -152,8 +174,11 @@ export function CoursierAbsent({
     }
     oublierLivre(orderId);
     poser(orderId, null);
-    if (r.ok) onFait();
-    else onChangee();
+    const rendus = rendusParSera.get(orderId);
+    rendusParSera.delete(orderId);
+    if (r.ok) onFait(rendus ?? r.orderIds);
+    // The two unnamed reasons returned above; what is left is the book's refusal by name.
+    else onChangee(r.reason as RemiseRefusNomme, rendus ?? []);
   };
 
   const confirmer = async (): Promise<void> => {
@@ -173,6 +198,7 @@ export function CoursierAbsent({
     }
     if (a.kind === 'ok') {
       noterLivre(orderId);
+      rendusParSera.set(orderId, a.value.orderIds);
       await livre();
     } else if (a.kind === 'refused' && a.reason === 'pickup_not_verified') {
       poser(orderId, null);

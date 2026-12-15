@@ -50,6 +50,15 @@ const EN_COURSE = 'Ce coursier a encore une course ou un colis. Son code ne peut
 const LEAD = 'Un coursier a déjà vérifié ce colis chez le fournisseur.';
 const PLUS_LIBRE = 'Ce coursier n’est plus libre. Choisissez-en un autre.';
 const CHANGEE = 'Cette course avait déjà changé. Voici le tableau à jour.';
+/** the orders Séra handed back, named after « C'est fait ». */
+const CONCERNEES = 'Commandes concernées : ord-paye';
+/** his book's own refusal, by its name. */
+// Séra already took the course back when the book answers: never « rien n'a changé ».
+const REFUS_NOMME = {
+  unknown_order: "Séra a repris la course. Le carnet Boutik+ ne connaît pas cette commande : il n'avait rien à effacer.",
+  commande_finie: "Séra a repris la course. Dans le carnet, cette commande est déjà terminée : il n'avait rien à effacer.",
+  past_stall: "Séra a repris la course. Dans le carnet, le colis a déjà quitté le fournisseur : rien n'y est effacé.",
+} as const;
 
 type Absent = 'annule' | 'rien' | 'scelle' | 'muet' | 'cle';
 
@@ -272,6 +281,7 @@ describe('« Le coursier ne revient pas » on the riders desk', () => {
     expect(livre()[0]!.headers['authorization'], 'his console key, never the Séra key').toBe(`Bearer ${CLE_OPS}`);
     expect(w.calls.findIndex((c) => c.path === '/ops/course/coursier-absent')).toBeLessThan(w.calls.findIndex((c) => c.path === '/fulfillment/order/coursier-absent'));
     expect(screen.shows(FAIT), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(CONCERNEES), 'the orders Séra handed back are named').toBe(true);
     expect(w.calls.filter((c) => c.path === '/ops/board').length, 'the BOARD is asked again').toBeGreaterThan(lectures);
     expect(screen.shows('Aucune course sur le tableau.'), 'the course is off the rider').toBe(true);
     expect(screen.shows("Cette course n'est plus sur le tableau."), 'his own act already said what happened').toBe(false);
@@ -422,12 +432,13 @@ describe('« Le coursier ne revient pas » on the riders desk', () => {
     expect(livre().map((c) => c.body)).toEqual([{ orderId: 'ord-paye' }, { orderId: 'ord-paye' }, { orderId: 'ord-paye' }]);
     expect(livre()[2]!.headers['authorization'], 'his console key').toBe(`Bearer ${CLE_OPS}`);
     expect(retour.shows(FAIT), `On screen: ${JSON.stringify(retour.texts())}`).toBe(true);
+    expect(retour.shows(CONCERNEES), 'the orders handed back are named on the later retry too').toBe(true);
     expect(retour.shows(ECHEC)).toBe(false);
     retour.unmount();
     await plusRienEnAttente();
   });
 
-  it('back on the desk, his book answers that the order has moved on: it leaves the desk, which says the course had changed and reads the board again', async () => {
+  it('back on the desk, his book answers that the order has moved on: it leaves the desk, which says WHY by the book\'s own name and reads the board again', async () => {
     for (const nom of ['past_stall', 'commande_finie', 'unknown_order'] as const) {
       storage({ 'boutik.coursiers.cle': CLE_SERA, 'boutik.operateur.cle': CLE_OPS });
       const { routes } = sera({ absent: ['annule'], confiee: true });
@@ -437,12 +448,36 @@ describe('« Le coursier ne revient pas » on the riders desk', () => {
       const lectures = w.calls.filter((c) => c.path === '/ops/board').length;
       await retour.press('Réessayer');
       await retour.settle();
-      expect(retour.shows(CHANGEE), `${nom}. On screen: ${JSON.stringify(retour.texts())}`).toBe(true);
+      expect(retour.shows(REFUS_NOMME[nom]), `${nom}. On screen: ${JSON.stringify(retour.texts())}`).toBe(true);
+      expect(retour.shows(CHANGEE), `${nom}: never the vague sentence`).toBe(false);
       expect(retour.shows(ECHEC), nom).toBe(false);
       expect(retour.shows(FAIT), nom).toBe(false);
       expect(w.calls.filter((c) => c.path === '/ops/board').length, `${nom}: the BOARD is asked again`).toBeGreaterThan(lectures);
       expect(w.calls.filter((c) => c.path === '/ops/course/coursier-absent').length, nom).toBe(1);
       retour.unmount();
+      await plusRienEnAttente();
+    }
+  });
+
+  it('Séra said yes and his book refuses at once by name: the desk says that name, never « C\'est fait », and it stays after the board is read again', async () => {
+    for (const nom of ['past_stall', 'commande_finie', 'unknown_order'] as const) {
+      storage({ 'boutik.coursiers.cle': CLE_SERA, 'boutik.operateur.cle': CLE_OPS });
+      const { routes } = sera({ absent: ['annule'], confiee: true });
+      const w = wire([...routes, carnet([nom])]);
+      const screen = await mountEcran(<SZoneCoursiers />);
+      await screen.settle();
+      await jusquaVerifie(screen);
+      const lectures = w.calls.filter((c) => c.path === '/ops/board').length;
+      await screen.press(BOUTON);
+      await screen.press(BOUTON);
+      await screen.settle();
+      expect(w.calls.filter((c) => c.path === '/ops/board').length, `${nom}: the BOARD is asked again`).toBeGreaterThan(lectures);
+      expect(screen.shows(REFUS_NOMME[nom]), `${nom}. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+      expect(screen.shows(CONCERNEES), `${nom}: the orders Séra handed back are named here too`).toBe(true);
+      expect(screen.shows("Rien n'a changé"), `${nom}: Séra did change something`).toBe(false);
+      expect(screen.shows(FAIT), nom).toBe(false);
+      expect(screen.shows(CHANGEE), `${nom}: never the vague sentence`).toBe(false);
+      screen.unmount();
       await plusRienEnAttente();
     }
   });
@@ -537,6 +572,7 @@ describe('Confier: the course was checked at the supplier and not sealed', () =>
     expect(w.calls.filter((c) => c.path === '/ops/course/coursier-absent').map((c) => c.body)).toEqual([{ command_id: expect.stringMatching(UUID_V4), orderId: 'ord-paye' }]);
     expect(w.calls.filter((c) => c.path === '/fulfillment/order/coursier-absent').map((c) => c.body)).toEqual([{ orderId: 'ord-paye' }]);
     expect(screen.shows(FAIT), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(CONCERNEES), 'the orders Séra handed back are named').toBe(true);
 
     await screen.press('Confier à Awa');
     await screen.settle();
@@ -594,8 +630,32 @@ describe('Confier: the course was checked at the supplier and not sealed', () =>
     expect(w.calls.filter((c) => c.path === '/ops/course/coursier-absent').length, 'Séra is never asked again').toBe(1);
     expect(w.calls.filter((c) => c.path === '/fulfillment/order/coursier-absent').map((c) => c.body)).toEqual([{ orderId: 'ord-paye' }, { orderId: 'ord-paye' }]);
     expect(bureau.shows(FAIT), `On screen: ${JSON.stringify(bureau.texts())}`).toBe(true);
+    expect(bureau.shows(CONCERNEES), 'the orders handed back are named on the riders desk too').toBe(true);
     bureau.unmount();
     await plusRienEnAttente();
+  });
+
+  it('Séra said yes and his book refuses by name: Confier says that name, never « C\'est fait », and it stays after the board is read again', async () => {
+    for (const nom of ['past_stall', 'commande_finie', 'unknown_order'] as const) {
+      storage({ 'boutik.coursiers.cle': CLE_SERA, 'boutik.operateur.cle': CLE_OPS });
+      const { routes } = sera({ absent: ['annule'], confiee: false });
+      const w = wire([...routes, carnet([nom])]);
+      const screen = await mountEcran(<ConfierCoursier row={ROW} buyer={BUYER} />);
+      await screen.settle();
+      await screen.press('Confier à Awa');
+      await screen.settle();
+      const lectures = w.calls.filter((c) => c.path === '/ops/board').length;
+      await screen.press(BOUTON);
+      await screen.press(BOUTON);
+      await screen.settle();
+      expect(w.calls.filter((c) => c.path === '/ops/board').length, `${nom}: the BOARD is asked again`).toBeGreaterThan(lectures);
+      expect(screen.shows(REFUS_NOMME[nom]), `${nom}. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+      expect(screen.shows(CONCERNEES), `${nom}: the orders Séra handed back are named here too`).toBe(true);
+      expect(screen.shows("Rien n'a changé"), `${nom}: Séra did change something`).toBe(false);
+      expect(screen.shows(FAIT), nom).toBe(false);
+      expect(screen.canPress('Confier à Awa'), `${nom}: the card is still usable`).toBe(true);
+      screen.unmount();
+    }
   });
 
   it('every other refused assign keeps « Ce coursier n\'est plus libre »', async () => {

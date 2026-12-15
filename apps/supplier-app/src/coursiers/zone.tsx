@@ -29,7 +29,7 @@ import {
   type CoursierRow,
   type CoursiersServicePort,
 } from './service';
-import { CoursierAbsent, livresEnAttente } from './coursier-absent';
+import { CoursierAbsent, livresEnAttente, phraseAbsentFait, phraseRefusRemise } from './coursier-absent';
 import { FinDeService, LeviersCartes, useLeviers } from './leviers';
 import {
   COURSIERS_IDLE,
@@ -374,7 +374,8 @@ function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () =
             {
               cle: 'regler',
               label: t('coursiers.onglet_regler'),
-              n: tableau === null ? undefined : tableau.bloques.length + tableau.aFixer.length + tableau.deuxiemes.length,
+              // A count over a partial read would promise a total nobody has.
+              n: tableau === null || tableau.partiel ? undefined : tableau.bloques.length + tableau.aFixer.length + tableau.deuxiemes.length,
               actif: onglet === 'regler',
               onPress: () => choisir('regler'),
             },
@@ -435,7 +436,12 @@ function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () =
           {vue !== null && vue.kind === 'liste' && (
             <View style={{ gap: SP.x3 }}>
               {vue.coursiers.map((c) => (
-                <RangeeCoursier key={c.riderId} c={c} onOuvrir={() => ouvrir({ kind: 'coursier', id: c.riderId })} />
+                <RangeeCoursier
+                  key={c.riderId}
+                  c={c}
+                  courses={tableau === null || tableau.partiel ? undefined : (tableau.courses[c.riderId] ?? 0)}
+                  onOuvrir={() => ouvrir({ kind: 'coursier', id: c.riderId })}
+                />
               ))}
             </View>
           )}
@@ -464,6 +470,7 @@ function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () =
               questionCode={questionCode === ligne.riderId}
               setQuestionCode={(o) => setQuestionCode(o ? ligne.riderId : null)}
               finDeService={<FinDeService l={leviers} riderId={ligne.riderId} />}
+              tient={tableau?.gardes[ligne.riderId]?.packageIds ?? []}
               lancer={lancer}
               setAvis={setAvis}
               setUi={setUi}
@@ -548,7 +555,12 @@ function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () =
 }
 
 /** One rider in the roster (pack F-54): who, his id, whether he holds a code, and whether he can take a course. */
-function RangeeCoursier({ c, onOuvrir }: { c: CoursierRow; onOuvrir: () => void }) {
+function RangeeCoursier({ c, courses, onOuvrir }: {
+  c: CoursierRow;
+  /** His courses in progress from the board; `undefined` when the board was not read whole. */
+  courses: number | undefined;
+  onOuvrir: () => void;
+}) {
   const pill = codePillule(c);
   const etat = etatPillule(c);
   return (
@@ -559,6 +571,8 @@ function RangeeCoursier({ c, onOuvrir }: { c: CoursierRow; onOuvrir: () => void 
           <Meta>{c.riderId}</Meta>
           <Chip tone={TON[pill.ton]} label={t(pill.label)} />
           <Text style={CORPS}>{t(etat.label)}</Text>
+          {courses === 1 ? <Meta>{t('coursiers.courses_un')}</Meta> : null}
+          {courses !== undefined && courses > 1 ? <Meta>{t('coursiers.courses_n').replace('{n}', String(courses))}</Meta> : null}
         </Panel>
       )}
     </Pressable>
@@ -577,12 +591,14 @@ function RangeeCoursier({ c, onOuvrir }: { c: CoursierRow; onOuvrir: () => void 
  * not certified → « Certifier » is the one primary; certified without a code →
  * « Donner un code »; a live code → every code act is secondary.
  */
-function PageCoursier({ c, ui, questionCode, setQuestionCode, finDeService, lancer, setAvis, setUi }: {
+function PageCoursier({ c, ui, questionCode, setQuestionCode, finDeService, tient, lancer, setAvis, setUi }: {
   c: CoursierRow;
   ui: CoursiersUi;
   questionCode: boolean;
   setQuestionCode: (ouverte: boolean) => void;
   finDeService: ReactNode;
+  /** The parcels Séra's board says he still holds; empty when none or unread. */
+  tient: readonly string[];
   lancer: (
     acte: 'mint' | `revoke:${string}` | `certify:${string}` | `reveal:${string}` | `retire:${string}`,
     riderId: string,
@@ -711,11 +727,16 @@ function PageCoursier({ c, ui, questionCode, setQuestionCode, finDeService, lanc
                 (SE-I04): so the question is put to the one person who knows,
                 in words, at the moment of the decision — and « Oui, le
                 retirer » IS the answer. */}
-            <Notice tone="warning">{t('coursiers.retrait_question_colis')}</Notice>
+            {/* When the board already names parcels in his hands, the
+                answer is known: no « oui » to give, the end of service first. */}
+            <Notice tone="warning">
+              {tient.length > 0 ? t('coursiers.retrait_tient').replace('{ids}', tient.join(' · ')) : t('coursiers.retrait_question_colis')}
+            </Notice>
             <View style={ACTES}>
               <Btn
                 kind="danger"
                 label={t('coursiers.retrait_oui')}
+                disabled={tient.length > 0}
                 onPress={() => {
                   void lancer(`retire:${c.riderId}`, c.riderId, async (s) => {
                     const a = await s.retirerCoursier(c.riderId);
@@ -962,9 +983,9 @@ function CoursesDuTableau({ cle, onCleRefusee, visible, ouverte, onOuvrir, onFer
         <CoursierAbsent
           cle={cle}
           orderId={orderId}
-          onFait={() => fini(t('coursiers.absent_fait'))}
+          onFait={(ids) => fini(phraseAbsentFait(ids))}
           onRien={() => void charger()}
-          onChangee={() => fini(t('coursiers.course_reprise_changee'))}
+          onChangee={(raison, ids) => fini(phraseRefusRemise(raison, ids))}
           onCleRefusee={onCleRefusee}
         />
       </Panel>
@@ -1087,17 +1108,17 @@ function CoursesDuTableau({ cle, onCleRefusee, visible, ouverte, onOuvrir, onFer
                       <CoursierAbsent
                         cle={cle}
                         orderId={c.orderId}
-                        onFait={() => {
+                        onFait={(ids) => {
                           setPayee(null);
                           setReprise(null);
-                          setAvisCarte(t('coursiers.absent_fait'));
+                          setAvisCarte(phraseAbsentFait(ids));
                           void charger();
                         }}
                         onRien={() => setReprise({ orderId: c.orderId, etape: 'rien' })}
-                        onChangee={() => {
+                        onChangee={(raison, ids) => {
                           setPayee(null);
                           setReprise(null);
-                          setAvisCarte(t('coursiers.course_reprise_changee'));
+                          setAvisCarte(phraseRefusRemise(raison, ids));
                           void charger();
                         }}
                         onCleRefusee={onCleRefusee}

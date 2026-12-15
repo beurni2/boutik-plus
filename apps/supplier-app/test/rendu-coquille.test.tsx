@@ -143,6 +143,7 @@ describe('F-57 — the phone\'s Back walks back through the wizard, then leaves 
     expect(screen.shows(etape(2))).toBe(true);
     await screen.type('12000', t('publier.champ_prix'));
     await screen.type('1000', t('publier.ligne_commission'));
+    await screen.type('3', t('publier.ligne_stock')); // AUDIT A1 (F-09): the quantity opens empty
     await screen.press('Continuer');
     expect(screen.shows(etape(3))).toBe(true);
 
@@ -152,8 +153,14 @@ describe('F-57 — the phone\'s Back walks back through the wizard, then leaves 
     await retour(screen);
     expect(screen.shows(etape(1))).toBe(true);
     expect(screen.shows('Catégorie')).toBe(true);
+    // AUDIT A1 (F-17): he typed a name — Back from the first step asks before
+    // throwing it away; « Oui, quitter » closes the wizard.
     await retour(screen);
-    expect(screen.shows('Nouveau produit'), 'Back from the first step closes the wizard').toBe(false);
+    expect(screen.shows(t('publier.quitter_question')), 'Back from the first step threw his listing away').toBe(true);
+    expect(nav.sorties).toBe(0);
+    await screen.press(t('publier.quitter_oui'));
+    await screen.settle();
+    expect(screen.shows('Nouveau produit'), '« Oui, quitter » closes the wizard').toBe(false);
     expect(nav.sorties, 'and still has not left the page').toBe(0);
     expect(nav.entrees).toBe(0);
 
