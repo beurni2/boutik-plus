@@ -136,6 +136,7 @@ describe('F-62 / F-63 — a paid sale, then its own page', () => {
     // F-63 — the row opens its own page
     await screen.press('ord-route');
     expect(screen.shows('Détail financier'), `the sale's page did not open: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows('Commande du 2 déc. 2026'), 'the day as people say it').toBe(true);
     expect(screen.shows('Le service de paiement a confirmé tout le paiement.')).toBe(true);
     for (const [ligne, montant] of [
       ['La cliente a payé', formatF(12_500)],

@@ -354,6 +354,7 @@ describe('BOUTIK-R2 phase 3b — each rider on his own page', () => {
     await pageCoursier(s, 'Awa');
     expect(onglets(s).noms, 'a page has no tabs').toEqual([]);
     expect(s.canPress(CLE_PIED)).toBe(false);
+    expect(s.texts().some((x) => x.includes('Depuis le 30 sept. 2026')), 'the day as people say it').toBe(true);
     const revokes = () => w.calls.filter((c) => c.path === '/ops/rider-code/revoke');
 
     await s.press('Retirer le code');

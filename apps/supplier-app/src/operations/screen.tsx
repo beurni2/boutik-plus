@@ -46,6 +46,7 @@ import {
   acteSettled,
   acteStart,
   codeAccesSettled,
+  codeDonne,
   compteVoirSettled,
   comptesReadOf,
   suiviReadOf,
@@ -879,6 +880,8 @@ function SLivraisons({ zone, service, opsKey, clePhotos, onClePhotos, onOpsRefus
     setComptesUi(started);
     if (acte.startsWith('code:')) {
       const res = await comptes.codeAcces(key, accountId).catch(() => ({ ok: false, reason: 'unreachable' } as const));
+      // Her row says a code waits at once; the roster read the settle starts drops any older read.
+      if (res.ok) setComptesRead((r) => codeDonne(r, accountId));
       await settleCompte(codeAccesSettled(accountId, res), key);
     } else if (acte.startsWith('voir:')) {
       // CODE-REVU (founder 2026-08-09): reread the unconsumed admission code.

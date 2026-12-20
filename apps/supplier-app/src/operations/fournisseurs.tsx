@@ -7,6 +7,7 @@ import { LAYOUT, R, SP, TY, ty } from '../ui/r2/tokens';
 import type { CodeRow, SupplierContact } from './service';
 import { codesView, type CodesRead, type CodesUi } from './view';
 import type { Inacheve } from './produits-inacheves';
+import { dateDite } from '../ui/dates';
 
 /**
  * BOUTIK-R2 phase 4a — « Fournisseurs » (pack F-35 to F-42, F-89), on the
@@ -246,8 +247,8 @@ function RangeeFournisseur({ c, contacts, inacheve, onOuvrir }: { c: CodeRow; co
           <Chip tone={ouvert ? 'success' : 'neutral'} label={t(ouvert ? 'fournisseurs.acces_actif' : 'fournisseurs.acces_coupe')} />
           <Text style={CORPS}>
             {ouvert
-              ? t('operations.code_cree_le').replace('{d}', c.mintedAt.slice(0, 10))
-              : t('operations.code_coupe_le').replace('{d}', (c.revokedAt ?? '').slice(0, 10))}
+              ? t('operations.code_cree_le').replace('{d}', dateDite(c.mintedAt))
+              : t('operations.code_coupe_le').replace('{d}', dateDite(c.revokedAt ?? ''))}
           </Text>
           {attente !== null && <Text style={ALERTE}>{attente}</Text>}
           {inacheve !== undefined && (
@@ -407,8 +408,8 @@ function PageFournisseur(p: ZoneFournisseursProps & { id: string }) {
         <Chip tone={ouvert ? 'success' : 'neutral'} label={t(ouvert ? 'fournisseurs.acces_actif' : 'fournisseurs.acces_coupe')} />
         <Text style={CORPS}>
           {ouvert
-            ? t('operations.code_cree_le').replace('{d}', c.mintedAt.slice(0, 10))
-            : t('operations.code_coupe_le').replace('{d}', (c.revokedAt ?? '').slice(0, 10))}
+            ? t('operations.code_cree_le').replace('{d}', dateDite(c.mintedAt))
+            : t('operations.code_coupe_le').replace('{d}', dateDite(c.revokedAt ?? ''))}
         </Text>
         {/* CODE-REVU: a pre-ruling code SAYS why there is no « Voir le code ». */}
         {!c.revelable && ouvert && <Meta>{t('operations.code_anterieur')}</Meta>}

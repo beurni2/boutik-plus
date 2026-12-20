@@ -20,6 +20,7 @@ import { clearStoredCleCoursiers, readStoredCleCoursiers } from '../coursiers/se
 import { resolveSeraDispatch, type BoardSera } from '../commandes/sera-service';
 import { pilluleRemboursement, raisonBlocage } from '../commandes/view';
 import { nomCoursierPour, ordonnerGains, remboursementsDe, type LectureShop } from './view';
+import { dateDite } from '../ui/dates';
 
 /**
  * ═══ BOUTIK-R2 phase 5a — FINANCES (pack F-62, F-63, F-64) ═══
@@ -243,7 +244,7 @@ function FinancesAvecService({ service, vue, onVoirCommande }: {
 
 /** F-62 — one paid sale in the list: which order, where it stands, what the buyer paid. */
 function RangeeVente({ row, onOuvrir }: { row: GainRow; onOuvrir: () => void }) {
-  const quand = `${t('gains.commande_du')} ${row.createdAt.slice(0, 10)}`;
+  const quand = `${t('gains.commande_du')} ${dateDite(row.createdAt)}`;
   return (
     <Pressable onPress={onOuvrir} accessibilityRole="button" accessibilityLabel={`${t('finances.detail')} · ${row.orderId}`}>
       {({ pressed }) => (
@@ -276,7 +277,7 @@ function PageVente({ row, coursier, onRetour, onVoirCommande }: {
 }) {
   const s = row.split;
   return (
-    <PageRetour titre={t('finances.detail')} sous={`${row.orderId} · ${t('gains.commande_du')} ${row.createdAt.slice(0, 10)}`} onRetour={onRetour}>
+    <PageRetour titre={t('finances.detail')} sous={`${row.orderId} · ${t('gains.commande_du')} ${dateDite(row.createdAt)}`} onRetour={onRetour}>
       <Notice tone="success" check>{t('finances.paiement_prestataire')}</Notice>
       <Panel>
         <Ligne label={t('gains.total')} valeur={formatF(s.buyerTotal)} fort />
@@ -355,7 +356,7 @@ function Remboursements({ shop, onVoirCommande, onReessayer }: {
 function RangeeRemboursement({ row, onVoirCommande }: { row: LivraisonRow; onVoirCommande: ((orderId: string) => void) | undefined }) {
   const pill = pilluleRemboursement(row.remboursement);
   const raison = raisonBlocage(row.remboursement);
-  const quand = `${t('gains.commande_du')} ${row.createdAt.slice(0, 10)}`;
+  const quand = `${t('gains.commande_du')} ${dateDite(row.createdAt)}`;
   const contenu = (pressed: boolean) => (
     <Panel style={[{ gap: SP.x1 }, pressed ? { backgroundColor: R.brandSoft } : null]}>
       <Text style={TITRE} numberOfLines={1}>{row.orderId}</Text>

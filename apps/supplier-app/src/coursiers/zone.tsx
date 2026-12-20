@@ -50,6 +50,7 @@ import {
   retraitCoursierAnnule,
   motifRefusRetrait,
 } from './view';
+import { dateDite } from '../ui/dates';
 
 // The send-home on a cancelled order's alert is one of this desk's acts, and it
 // rides in this file's lazy chunk: code shared by two lazy files is moved by the
@@ -627,7 +628,7 @@ function PageCoursier({ c, ui, questionCode, setQuestionCode, finDeService, tien
       <Panel style={{ gap: SP.x2 }}>
         <Chip
           tone={TON[pill.ton]}
-          label={c.mintedAt !== undefined ? `${t(pill.label)} · ${t('coursiers.depuis')} ${c.mintedAt.slice(0, 10)}` : t(pill.label)}
+          label={c.mintedAt !== undefined ? `${t(pill.label)} · ${t('coursiers.depuis')} ${dateDite(c.mintedAt)}` : t(pill.label)}
         />
         <Chip tone={TON[etat.ton]} label={t(etat.label)} />
       </Panel>

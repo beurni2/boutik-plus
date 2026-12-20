@@ -515,10 +515,10 @@ describe('OPÉRATIONS — the supplier whose access was cut', () => {
     // HIS SENTENCE: the supplier is still there to be found.
     expect(screen.shows(COUPE), 'a cut-off supplier must not vanish from Fournisseurs').toBe(true);
     // …and he is MARKED, with the consequence stated where the cause is read.
-    expect(screen.shows('Accès coupé le 2026-08-11. Ses produits ne sont plus en vente.')).toBe(true);
+    expect(screen.shows('Accès coupé le 11 août 2026. Ses produits ne sont plus en vente.')).toBe(true);
     // Phase 4a — his row opens his own page, where the acts are.
     await pageFournisseur(screen, COUPE);
-    expect(screen.shows('Accès coupé le 2026-08-11. Ses produits ne sont plus en vente.'), 'his page says it too').toBe(true);
+    expect(screen.shows('Accès coupé le 11 août 2026. Ses produits ne sont plus en vente.'), 'his page says it too').toBe(true);
 
     // THE WAY BACK IS PRESENT AND PRESSABLE — not merely rendered.
     expect(screen.canPress('Redonner un code'), 'and there must be one tap back').toBe(true);
@@ -547,7 +547,7 @@ describe('OPÉRATIONS — the supplier whose access was cut', () => {
     await pageFournisseur(screen, ACTIF);
     expect(screen.canPress("Couper l'accès"), 'the live door still cuts').toBe(true);
     expect(screen.canPress('Voir le code'), 'and still rereads').toBe(true);
-    expect(screen.shows('Créé le 2026-08-01'), 'and still reads as a live door').toBe(true);
+    expect(screen.shows('Créé le 1er août 2026'), 'and still reads as a live door').toBe(true);
     await screen.press('Retour');
     await pageFournisseur(screen, COUPE);
     expect(screen.shows("Couper l'accès"), 'a cut-off door is not offered a cut').toBe(false);

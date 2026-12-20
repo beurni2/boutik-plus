@@ -181,7 +181,7 @@ describe('F-43 — he lands on the accounts: two tabs, one row per account, no a
     expect(screen.shows('Accès ouvert')).toBe(true);
     expect(screen.shows('Accès coupé')).toBe(true);
     expect(screen.shows('Attend son code')).toBe(true);
-    expect(screen.shows('Inscrite le 2026-12-01')).toBe(true);
+    expect(screen.shows('Inscrite le 1er déc. 2026')).toBe(true);
     expect(screen.shows('rs-0001 · +22670112233'), 'her number on her row, as the roster always said it').toBe(true);
     expect(screen.shows('Code déjà donné, pas encore utilisé'), 'Fati holds a code she has not typed').toBe(true);
     // The acts live on her page now: the list asks nothing of the door.
@@ -289,6 +289,28 @@ describe('F-45 — her code: given in one tap when none waits, a new one asks fi
     expect(screen.shows('SPA-RS-0004-0001')).toBe(true);
     await screen.press("C'est noté");
     expect(screen.shows('SPA-RS-0004-0001')).toBe(false);
+    screen.unmount();
+  });
+
+  it('after « C\'est noté » her page says at once that a code waits, while the roster is still being read again', async () => {
+    const w = wire(livre(etatDepart()));
+    const screen = await bureau();
+    await pageRevendeuse(screen, 'Salif');
+    // The roster's read after the code is held: the moment the daily check once fell into.
+    const lacher = tenir('/reseller/accounts');
+    await screen.press('Donner son code');
+    await screen.settle();
+    expect(screen.shows('SPA-RS-0004-0001')).toBe(true);
+    await screen.press("C'est noté");
+    expect(screen.canPress('Donner son code'), 'a tap here would make a second code without asking, and kill the first').toBe(false);
+    expect(screen.canPress('Voir le code')).toBe(true);
+    expect(screen.canPress('Donner un nouveau code')).toBe(true);
+    expect(screen.shows('Code déjà donné, pas encore utilisé')).toBe(true);
+    lacher();
+    await screen.settle();
+    await screen.settle();
+    expect(screen.canPress('Voir le code'), 'the book, read again, says the same').toBe(true);
+    expect(envoyes(w, '/reseller/accounts/access-code')).toEqual([{ accountId: 'rs-0004' }]);
     screen.unmount();
   });
 

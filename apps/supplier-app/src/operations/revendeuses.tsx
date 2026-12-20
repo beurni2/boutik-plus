@@ -8,6 +8,7 @@ import { formatF } from '../v2/money';
 import type { CompteRow, EtatCompte, SuiviLigne } from './dispatch-service';
 import { TeteDePage } from './fournisseurs';
 import { comptesVue, suiviVue, type ActeCompte, type ComptesRead, type ComptesUi, type SuiviRead } from './view';
+import { dateDite } from '../ui/dates';
 
 /**
  * BOUTIK-R2 phase 4b — « Revendeuses » (pack F-43 to F-47), on the pack's
@@ -281,7 +282,7 @@ function RangeeCompte({ c, onOuvrir }: { c: CompteRow; onOuvrir: () => void }) {
           <Text style={NOM} numberOfLines={1}>{c.name}</Text>
           <Meta>{`${c.accountId} · ${c.phone}`}</Meta>
           <Chip tone={etat.ton} label={t(etat.label)} />
-          <Text style={CORPS}>{t('comptes.inscrit_le').replace('{d}', c.createdAt.slice(0, 10))}</Text>
+          <Text style={CORPS}>{t('comptes.inscrit_le').replace('{d}', dateDite(c.createdAt))}</Text>
           {c.accessCodePending && <Text style={ALERTE}>{t('comptes.code_en_route')}</Text>}
         </Panel>
       )}
@@ -386,7 +387,7 @@ function PageCompte(p: ZoneRevendeusesProps & { id: string }) {
       <Panel style={COLONNE}>
         <SectionTitle>{t('fournisseurs.acces')}</SectionTitle>
         <Chip tone={etat.ton} label={t(etat.label)} />
-        <Text style={CORPS}>{t('comptes.inscrit_le').replace('{d}', c.createdAt.slice(0, 10))}</Text>
+        <Text style={CORPS}>{t('comptes.inscrit_le').replace('{d}', dateDite(c.createdAt))}</Text>
         {c.accessCodePending && <Text style={ALERTE}>{t('comptes.code_en_route')}</Text>}
         {/* CODE-REVU: a pre-ruling code SAYS why there is no « Voir le code ». */}
         {c.accessCodePending && !c.accessCodeRevelable && <Meta>{t('comptes.code_anterieur')}</Meta>}

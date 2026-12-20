@@ -29,6 +29,7 @@ import {
 import { montantEntier } from './service';
 import { mintCommandId } from '../offline/commandId';
 import { readStoredCleC, resolveDispatchService } from '../operations/dispatch-service';
+import { dateDite } from '../ui/dates';
 
 /**
  * FONDS-CONSOLE-B+ — the « Fonds » room of the founder's console (founder
@@ -347,7 +348,7 @@ function LivreFondsZone({ service, cle, onCleRefusee }: {
           <Chip tone={TON[pilluleFonds.tone]} label={t(pilluleFonds.labelKey)} />
         </View>
         <View>
-          <Ligne label={t('fonds.declare_le')} valeur={figures.declareLe === null ? t('fonds.pas_declare') : figures.declareLe.slice(0, 10)} />
+          <Ligne label={t('fonds.declare_le')} valeur={figures.declareLe === null ? t('fonds.pas_declare') : dateDite(figures.declareLe)} />
           <Ligne label={t('fonds.solde_declare')} valeur={figures.soldeFcfa === null ? t('fonds.pas_declare') : formatF(figures.soldeFcfa)} fort />
           <Ligne label={t('fonds.engages')} valeur={formatF(figures.engagesFcfa)} />
           <Ligne label={t('fonds.reste')} valeur={figures.resteFcfa === null ? t('fonds.pas_declare') : formatF(figures.resteFcfa)} />
@@ -473,7 +474,7 @@ function PageReclamation({ row, remboursement, busy, refus, onRetour, onAvancer 
       <Panel style={{ gap: SP.x2 }}>
         <Chip tone={TON[pill.tone]} label={t(pill.labelKey)} />
         <Ligne label={t('fonds.montant_libelle')} valeur={formatF(row.montantFcfa)} fort />
-        <Ligne label={t('fonds.ouverte_le')} valeur={row.ouverteLe.slice(0, 10)} />
+        <Ligne label={t('fonds.ouverte_le')} valeur={dateDite(row.ouverteLe)} />
         <Text style={CORPS}>{row.motif}</Text>
         <Meta>{`${t('fonds.preuve')} ${row.preuve}`}</Meta>
         {row.reglementRef !== undefined && <Text style={CORPS}>{`${t('fonds.reglee_ref')} ${row.reglementRef}`}</Text>}

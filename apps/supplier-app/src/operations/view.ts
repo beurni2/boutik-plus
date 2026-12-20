@@ -506,6 +506,18 @@ export function comptesReadOf(result: ComptesResult): ComptesRead {
   return { kind: result.reason === 'bad_key' ? 'bad_key' : 'failed' };
 }
 
+/** CODE-ATTENTE-1 — the book just gave her a code: her row says a code waits
+ *  at once. Until the roster is read again, the row from before still offered
+ *  « Donner son code », and one tap there made a second code without the
+ *  question and killed the first, maybe already in her hands. */
+export function codeDonne(read: ComptesRead, accountId: string): ComptesRead {
+  if (read.kind !== 'ok') return read;
+  return {
+    kind: 'ok',
+    comptes: read.comptes.map((c) => (c.accountId === accountId ? { ...c, accessCodePending: true, accessCodeRevelable: true } : c)),
+  };
+}
+
 /* le suivi — a read-only board; its only decision is the honest shell */
 
 export type SuiviRead =
