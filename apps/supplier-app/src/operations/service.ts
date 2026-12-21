@@ -119,6 +119,17 @@ export interface MessageEnRetard {
   readonly retrying: boolean;
 }
 
+/** MESSAGES-EN-RETARD — one line of the book's list: an order row's own late line, its order, and `refusPar` when the refusal it carries was his own cancel. */
+export interface RetardCommande extends MessageEnRetard {
+  readonly orderId: string;
+  readonly refusPar?: 'fondateur';
+}
+
+export type RetardsResult =
+  /** Oldest first, fifty at most; `total` counts them all. */
+  | { readonly ok: true; readonly retards: readonly RetardCommande[]; readonly total: number }
+  | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' };
+
 export type PaidOrdersResult =
   /** CROISSANCE-1 — `incomplet` TRUE means the page cap ended the sweep with
    *  pages still standing: the rows are real, the book is declared partial.
@@ -368,6 +379,9 @@ export interface OperationsServicePort {
   listInventaire(opsKey: string): Promise<InventaireResult>;
   saveSupplierContact(opsKey: string, card: SupplierContact): Promise<SaveContactResult>;
   orderEvidence(opsKey: string, orderId: string): Promise<EvidenceResult>;
+  /** MESSAGES-EN-RETARD — every message his acts left for Shop+ or Séra and
+   *  still not taken past one hour, across the whole book. His key only. */
+  listRetards(opsKey: string): Promise<RetardsResult>;
   /** AUDIO-READ — the buyer's voice note, through his own door, his key in
    *  the header. The bytes come back for a `blob:` player; nothing caches them. */
   repereAudio(opsKey: string, audioRef: string): Promise<RepereAudioResult>;
@@ -847,6 +861,21 @@ export function resolveOperationsService(): OperationsServicePort | null {
       };
     },
 
+    async listRetards(opsKey: string): Promise<RetardsResult> {
+      let res: Response;
+      try {
+        res = await fetchBorne(`${trimmed}/fulfillment/retards`, {
+          headers: { Accept: 'application/json', Authorization: `Bearer ${opsKey}` },
+        }, LECTURE_MS);
+      } catch {
+        return { ok: false, reason: 'unreachable' };
+      }
+      if (res.status === 401) return { ok: false, reason: 'bad_key' };
+      const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+      if (!res.ok || body === null) return { ok: false, reason: 'unreachable' };
+      return retardsDe(body) ?? { ok: false, reason: 'unreachable' };
+    },
+
     async repereAudio(opsKey: string, audioRef: string): Promise<RepereAudioResult> {
       try {
         const res = await fetchBorne(`${trimmed}/fulfillment/repere-audio?ref=${encodeURIComponent(audioRef)}`, {
@@ -1277,6 +1306,27 @@ function enRetardDe(v: unknown): { undelivered: MessageEnRetard[] } | null {
     return [{ to, fact, since, retrying: m['retrying'] }];
   });
   return lus.length > 0 ? { undelivered: lus } : null;
+}
+
+/**
+ * MESSAGES-EN-RETARD — the book's list, read whole or not at all: a line this
+ * console cannot read, or a count below the lines, is a read that failed —
+ * never a shorter list, never « none ».
+ */
+function retardsDe(body: Record<string, unknown>): Extract<RetardsResult, { ok: true }> | null {
+  const lignes = body['retards'];
+  const total = body['total'];
+  if (!Array.isArray(lignes) || typeof total !== 'number' || !Number.isInteger(total) || total < lignes.length) return null;
+  const retards: RetardCommande[] = [];
+  for (const brut of lignes) {
+    // A line `enRetardDe` reads is an object: its order and refusal are read beside it.
+    const lu = enRetardDe([brut])?.undelivered[0];
+    const ligne = brut as Record<string, unknown>;
+    const orderId = lu === undefined ? undefined : ligne['orderId'];
+    if (lu === undefined || typeof orderId !== 'string' || orderId === '') return null;
+    retards.push(ligne['refusPar'] === 'fondateur' ? { ...lu, orderId, refusPar: 'fondateur' } : { ...lu, orderId });
+  }
+  return { ok: true, retards, total };
 }
 
 /** COLIS-FOURNISSEUR-1 — a package that names this order among 2..10

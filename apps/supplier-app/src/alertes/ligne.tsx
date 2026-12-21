@@ -5,6 +5,7 @@ import { LAYOUT, SP } from '../ui/r2/tokens';
 import { Btn, Notice } from '../ui/r2/kit';
 import { rafraichirQuandVisible } from '../ui/rafraichir';
 import { clearStoredCleCoursiers, readStoredCleCoursiers } from '../coursiers/service';
+import { readStoredOpsKey, resolveOperationsService } from '../operations/service';
 import { ALERTES_RELECTURE_MS, resolveAlertesService } from './service';
 
 /**
@@ -26,6 +27,13 @@ import { ALERTES_RELECTURE_MS, resolveAlertesService } from './service';
  * keeps it too and says the key is needed (cleared like everywhere else, only
  * if it is still the one Séra refused); a read with entries it could not
  * understand claims no number, since « nothing shown » is not « nothing open ».
+ *
+ * MESSAGES-EN-RETARD — it also says how many messages his acts left for Shop+
+ * or Séra are still not taken past one hour, as the book counts them on his
+ * operator key, on the same minute. No operator key on this device: nothing is
+ * said about them. A failed read keeps the count it had, and so does a refused
+ * key: the rooms that use the key forget it, never this line. Only a read of
+ * none takes the count away.
  */
 interface Etat {
   readonly n: number;
@@ -33,10 +41,12 @@ interface Etat {
   readonly partiel: boolean;
   /** No Séra key on this browser now (never typed, or refused): what was read is no longer re-read. */
   readonly sansCle: boolean;
+  /** MESSAGES-EN-RETARD — the book's count of late messages, as last read; 0 says nothing. */
+  readonly retards: number;
 }
 
 export function LigneAlertesOuvertes({ onVoir }: { onVoir: () => void }) {
-  const [etat, setEtat] = useState<Etat>({ n: 0, partiel: false, sansCle: false });
+  const [etat, setEtat] = useState<Etat>({ n: 0, partiel: false, sansCle: false, retards: 0 });
   const { width } = useWindowDimensions();
   // Lines up with the page under it, like the SOS strip above it.
   const marge = width >= LAYOUT.breakpointDesktop ? SP.x8 : SP.x4;
@@ -45,23 +55,36 @@ export function LigneAlertesOuvertes({ onVoir }: { onVoir: () => void }) {
 
   useEffect(() => {
     monte.current = true;
-    const lire = async (): Promise<void> => {
-      if (enCours.current) return;
+    const lireAlertes = async (): Promise<void> => {
       const k = readStoredCleCoursiers();
       const service = k === null ? null : resolveAlertesService(k);
       if (k === null || service === null) {
         setEtat((e) => ({ ...e, sansCle: true }));
         return;
       }
+      const lu = await service.lire();
+      if (!monte.current) return;
+      if (lu.kind === 'bad_key') {
+        if (readStoredCleCoursiers() === k) clearStoredCleCoursiers();
+        setEtat((e) => ({ ...e, sansCle: readStoredCleCoursiers() === null }));
+      } else if (lu.kind === 'ok') setEtat((e) => ({ ...e, n: lu.alertes.length, partiel: lu.entreesIllisibles, sansCle: false }));
+      // A read that fails keeps what it had: an alert shown must not vanish because the network did.
+    };
+    const lireRetards = async (): Promise<void> => {
+      const cle = readStoredOpsKey();
+      const ops = cle === null ? null : resolveOperationsService();
+      if (cle === null || ops === null) {
+        setEtat((e) => ({ ...e, retards: 0 }));
+        return;
+      }
+      const r = await ops.listRetards(cle);
+      if (monte.current && r.ok) setEtat((e) => ({ ...e, retards: r.total }));
+    };
+    const lire = async (): Promise<void> => {
+      if (enCours.current) return;
       enCours.current = true;
       try {
-        const lu = await service.lire();
-        if (!monte.current) return;
-        if (lu.kind === 'bad_key') {
-          if (readStoredCleCoursiers() === k) clearStoredCleCoursiers();
-          setEtat((e) => ({ ...e, sansCle: readStoredCleCoursiers() === null }));
-        } else if (lu.kind === 'ok') setEtat({ n: lu.alertes.length, partiel: lu.entreesIllisibles, sansCle: false });
-        // A read that fails keeps what it had: an alert shown must not vanish because the network did.
+        await Promise.all([lireAlertes(), lireRetards()]);
       } finally {
         enCours.current = false;
       }
@@ -74,14 +97,22 @@ export function LigneAlertesOuvertes({ onVoir }: { onVoir: () => void }) {
     };
   }, []);
 
-  const { n, partiel, sansCle } = etat;
-  if (n === 0 && !partiel) return null;
+  const { n, partiel, sansCle, retards } = etat;
+  const alertes = n > 0 || partiel;
+  if (!alertes && retards === 0) return null;
   return (
     <View style={{ paddingHorizontal: marge, paddingTop: SP.x3, gap: SP.x2, alignItems: 'flex-start' }}>
-      <Notice tone="danger">
-        {partiel ? t('incidents.ligne_partielle') : n === 1 ? t('incidents.ligne_une') : t('incidents.ligne_n').replace('{n}', String(n))}
-      </Notice>
-      {sansCle && <Notice tone="warning">{t('alertes.sans_cle')}</Notice>}
+      {alertes && (
+        <Notice tone="danger">
+          {partiel ? t('incidents.ligne_partielle') : n === 1 ? t('incidents.ligne_une') : t('incidents.ligne_n').replace('{n}', String(n))}
+        </Notice>
+      )}
+      {alertes && sansCle && <Notice tone="warning">{t('alertes.sans_cle')}</Notice>}
+      {retards > 0 && (
+        <Notice tone="warning">
+          {retards === 1 ? t('incidents.ligne_retard_un') : t('incidents.ligne_retards_n').replace('{n}', String(retards))}
+        </Notice>
+      )}
       <Btn kind="secondary" label={t('incidents.voir')} onPress={onVoir} />
     </View>
   );
