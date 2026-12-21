@@ -22,7 +22,7 @@
   },
   "dependencies": {
     "@boutik/observability": "workspace:*",
-    "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#d14437542bb4bc3a77f34c2ff9af67fe69d3424f&path:packages/contracts"
+    "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#6a69988a75260b9b4e7691b31fff52c514f3ad99&path:packages/contracts"
   },
   "devDependencies": {
     "typescript": "^5.9.2",

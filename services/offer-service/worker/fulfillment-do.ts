@@ -9,6 +9,7 @@ import {
   OrderConfirmedEventSchema,
   PackageLostEventSchema,
   PackageReadinessConfirmationSchema,
+  PickupStateAskV1Schema,
   PlatformEventSchema,
   ReadinessMessageV1Schema,
   ReturnCheckAnswerV1Schema,
@@ -16,6 +17,7 @@ import {
   type CodeCheckAskV1,
   type OrderConfirmedEvent,
   type PackageReadinessConfirmation,
+  type PickupStateAskV1,
   type ReadinessMessageV1,
 } from '@platform/contracts';
 import { createLogger, provenance } from '@boutik/observability';
@@ -1467,18 +1469,21 @@ export class FulfillmentDO {
    * RAMASSAGE-INCERTAIN-1 — Séra's word on whether the rider's code was
    * accepted for this order. Null when Séra cannot be asked or heard (no base
    * or secret, a throw, 10 s of silence, any answer that is not the canon
-   * verdict): never a guess at one.
+   * verdict): never a guess at one. The ask is the canon's own (message 11,
+   * checked before it leaves): one Séra would refuse is null, as Séra out of
+   * reach is.
    */
   private async etatDuRamassage(orderId: string): Promise<'confirme' | 'non_confirme' | null> {
     const base = (this.env?.SERA_INTAKE_BASE ?? '').replace(/\/+$/, '');
     const secret = this.env?.SERA_INTAKE_SECRET ?? '';
     if (base === '' || secret === '') return null;
+    const ask = { orderId } satisfies PickupStateAskV1;
+    if (!PickupStateAskV1Schema.safeParse(ask).success) return null;
     try {
-      // The ask's canon shape is not in the shared rules yet: a plain object until it is.
       const res = await fetch(`${base}/intake/ramassage/etat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${secret}` },
-        body: JSON.stringify({ orderId }),
+        body: JSON.stringify(ask),
         signal: AbortSignal.timeout(SERA_ETAT_TIMEOUT_MS),
       });
       const lu = CodeCheckAnswerV1Schema.safeParse(res.status === 200 ? await res.json().catch(() => null) : null);

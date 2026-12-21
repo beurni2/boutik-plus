@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { deserialize } from 'node:v8';
+import { PickupStateAskV1Schema } from '@platform/contracts';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
@@ -34,12 +35,12 @@ import { gardePhotos } from './doubles/garde-photos.js';
  * door, the same bounds as ramassage-verify.e2e.test.ts: Bearer must be the
  * intake secret or 401; string command_id/orderId/code or 400; always
  * `{ok:true, verdict}`, « confirmé » when the said code is the course's.
- * `POST /intake/ramassage/etat` CANNOT BE CERTIFIED YET: Séra's door does not
- * exist and the ask's canon shape is still being added to the shared rules.
- * Its bounds here are the ones the founder's rule names — Bearer the intake
- * secret or 401; a body of exactly one string `orderId` or 400; the answer
- * `{ok:true, verdict:'confirme'|'non_confirme'}`, the canon's own answer
- * shape. When Séra's door lands, this double is certified against it.
+ * `POST /intake/ramassage/etat` takes the canon's own ask (message 11,
+ * `PickupStateAskV1`, canon 3.43.0): the double parses the body with the
+ * canon's schema, as Séra's door does, or 400 — Bearer the intake secret or
+ * 401; the answer `{ok:true, verdict:'confirme'|'non_confirme'}`, the canon's
+ * own answer shape. Séra's door and its recorded answers are not in a
+ * released Séra yet: when they are, this double is certified against them.
  * Both doors can also answer 503, answer garbage, keep silent, or hold their
  * answer until the test releases it — the ways an answer gets lost or late.
  */
@@ -213,11 +214,10 @@ beforeAll(async () => {
         if (etatMode === 'down') return envoyer(res, PERDUE);
         if (etatMode === 'garbage') return envoyer(res, { status: 200, body: '<html>not json</html>' });
         if (req.headers['authorization'] !== `Bearer ${SERA_SECRET}`) return envoyer(res, { status: 401, body: { error: 'unauthorized' } });
-        if (parsed === null || Object.keys(parsed).length !== 1 || !isStr(parsed['orderId'])) {
-          return envoyer(res, { status: 400, body: { ok: false, reason: 'malformed' } });
-        }
+        const demande = PickupStateAskV1Schema.safeParse(parsed);
+        if (!demande.success) return envoyer(res, { status: 400, body: { ok: false, reason: 'malformed' } });
         if (etatMode === 'tenu') {
-          etatTenus.push({ orderId: parsed['orderId'], repondre: (r) => envoyer(res, r) });
+          etatTenus.push({ orderId: demande.data.orderId, repondre: (r) => envoyer(res, r) });
           return;
         }
         return envoyer(res, { status: 200, body: { ok: true, verdict: etatMode } });
@@ -298,6 +298,7 @@ describe('RAMASSAGE-INCERTAIN-1 — a lost answer at the stall keeps the parcel 
     const demande = etatPosts.at(-1)!;
     expect(demande.auth).toBe(`Bearer ${SERA_SECRET}`);
     expect(JSON.parse(demande.body)).toEqual({ orderId: A2 });
+    expect(PickupStateAskV1Schema.safeParse(JSON.parse(demande.body)).success, 'the canon’s own ask').toBe(true);
 
     for (const o of [A1, A2]) {
       const f = await saLigne(o);
