@@ -163,7 +163,8 @@ afterEach(() => {
 });
 
 describe('the supplier: an act whose messages were not saved is said, and the next press does it', () => {
-  it('« Accepter la commande » not saved: « L\'acceptation n\'a pas marché. Réessayez. », the button stays; the next press accepts and he reaches the photo step', async () => {
+  // REPONSE-PERDUE — not saved reaches his page as no answer: his list, read again, holds nothing new, and that is said.
+  it('« Accepter la commande » not saved: « Pas de réponse, et rien n\'a changé », the button stays; the next press accepts and he reaches the photo step', async () => {
     storage({ 'boutik.fournisseur.code': CODE });
     const articles: Article[] = [{ orderId: 'ord-fils-acc', productName: 'Bazin', productVersionId: 'pv-bazin', fulfillment: {} }];
     const w = wire(livre(articles, new Set(['accept:ord-fils-acc'])).routes);
@@ -175,7 +176,7 @@ describe('the supplier: an act whose messages were not saved is said, and the ne
     await screen.press('Accepter la commande');
     await screen.settle();
     expect(appels(w, '/fulfillment/accept'), 'the tap reached the book').toHaveLength(1);
-    expect(screen.shows("L'acceptation n'a pas marché. Réessayez."), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows("Pas de réponse, et rien n'a changé. Vous pouvez réessayer."), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(articles[0]!.fulfillment.acceptedAt, 'nothing of the act was kept').toBeUndefined();
     expect(screen.canPress('Accepter la commande'), 'no way to try again').toBe(true);
 
@@ -188,7 +189,7 @@ describe('the supplier: an act whose messages were not saved is said, and the ne
     expect(articles[0]!.fulfillment.acceptedAt, 'the book took the second press').toBeDefined();
     expect(screen.canPress('Choisir la photo du colis'), `he never reached the photo step. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.canPress('Accepter la commande')).toBe(false);
-    expect(screen.shows("L'acceptation n'a pas marché")).toBe(false);
+    expect(screen.shows('Pas de réponse')).toBe(false);
     screen.unmount();
   });
 
@@ -222,7 +223,7 @@ describe('the supplier: an act whose messages were not saved is said, and the ne
     screen.unmount();
   });
 
-  it('« Je ne peux pas fournir » not saved: « Le refus n\'a pas marché. Réessayez. », the button stays; the next refusal is taken and the archive says so', async () => {
+  it('« Je ne peux pas fournir » not saved: « Pas de réponse, et rien n\'a changé », the button stays; the next refusal is taken and the archive says so', async () => {
     storage({ 'boutik.fournisseur.code': CODE });
     const articles: Article[] = [{ orderId: 'ord-fils-ref', productName: 'Pagne wax', productVersionId: 'pv-wax', fulfillment: {} }];
     const w = wire(livre(articles, new Set(['refuse:ord-fils-ref'])).routes);
@@ -233,7 +234,7 @@ describe('the supplier: an act whose messages were not saved is said, and the ne
     await screen.press('Oui, refuser la commande');
     await screen.settle();
     expect(appels(w, '/fulfillment/refuse')).toHaveLength(1);
-    expect(screen.shows("Le refus n'a pas marché. Réessayez."), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows("Pas de réponse, et rien n'a changé. Vous pouvez réessayer."), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(articles[0]!.fulfillment.refusedAt, 'nothing of the act was kept').toBeUndefined();
     expect(screen.canPress('Je ne peux pas fournir'), 'no way to try again').toBe(true);
 

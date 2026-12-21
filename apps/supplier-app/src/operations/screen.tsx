@@ -540,6 +540,7 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onOublier, onVoirCommand
     if (service === null) return;
     const started = revokeStart(codesUi, supplierId);
     if (started === null) return;
+    setPerdue(null);
     setCodesUi(started);
     let result;
     try {
@@ -547,9 +548,23 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onOublier, onVoirCommand
     } catch {
       result = { ok: false, reason: 'unreachable' } as const;
     }
+    if (!result.ok && result.reason === 'unreachable') {
+      // REPONSE-PERDUE — no answer is not « not cut »: his row, read again, says which.
+      setPerdue({ acte: 'code', pour: supplierId, etat: 'relecture' });
+      const lu = await loadCodes();
+      const coupe = lu?.codes.find((c) => c.supplierId === supplierId)?.revokedAt !== undefined;
+      if (coupe) {
+        // His products leave sale as after an answer: the walk the lost answer never followed.
+        const fin = await service.finirProduits(opsKey, supplierId, 'revoke').catch(() => ({ ok: false, reason: 'unreachable' } as const));
+        setInacheves(finirSettled(fin).oublier ? oublierInacheve(supplierId) : noterInacheve(supplierId, 'revoke'));
+      }
+      setCodesUi(CODES_IDLE);
+      setPerdue({ acte: 'code', pour: supplierId, etat: lu === null ? 'inconnu' : coupe ? 'passe' : 'rien' });
+      return;
+    }
     // CATALOGUE-PAGES-1 — every product off sale, or said on his row until « Terminer » finishes it
     if (result.ok) setInacheves(result.produitsIncomplets === true ? noterInacheve(supplierId, 'revoke') : oublierInacheve(supplierId));
-    await settleCodes(revokeSettled(supplierId, result));
+    await settleCodes(revokeSettled(result));
   };
 
   /** CATALOGUE-PAGES-1 — « Terminer »: walk the rest of his products, never the door act again. */
@@ -587,8 +602,9 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onOublier, onVoirCommand
   };
 
   /** F-38 — his card for a supplier, on the port Commandes already uses; the list re-reads to the stored card. */
-  const enregistrerCarte = async (card: SupplierContact): Promise<'ok' | 'echec' | 'malformee' | 'cle'> => {
+  const enregistrerCarte = async (card: SupplierContact): Promise<'ok' | 'echec' | 'malformee' | 'cle' | 'relue'> => {
     if (service === null) return 'echec';
+    setPerdue(null);
     const r = await service.saveSupplierContact(opsKey, card).catch(() => ({ ok: false, reason: 'unreachable' } as const));
     if (r.ok) {
       await loadCodes();
@@ -597,6 +613,14 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onOublier, onVoirCommand
     if (r.reason === 'bad_key') {
       setRead({ kind: 'bad_key' });
       return 'cle';
+    }
+    if (r.reason === 'unreachable') {
+      // REPONSE-PERDUE — no answer is not « not saved »: the card kept is exactly what he sent, or it is not.
+      setPerdue({ acte: 'carte', pour: card.supplierId, etat: 'relecture' });
+      const lu = await loadCodes();
+      const gardee = lu !== null && lu.contacts.some((k) => k.supplierId === card.supplierId && k.name === card.name && k.phone === card.phone);
+      setPerdue({ acte: 'carte', pour: card.supplierId, etat: lu === null ? 'inconnu' : gardee ? 'passe' : 'rien' });
+      return 'relue';
     }
     return r.reason === 'malformed' ? 'malformee' : 'echec';
   };

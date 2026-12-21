@@ -37,6 +37,9 @@ import { runInNewContext } from 'node:vm';
  *   · release 1 → 2 keeps both shells, and a page left open on release 1
  *     still gets a later part only release 1 had — from its shell, while the
  *     host now sends the new page for that name;
+ *   · offline after release 1 → 2, a navigation opens release 2's page, never
+ *     release 1's shell kept beside it (the store, like a browser's, searches
+ *     every cache in the order they were made, and release 1's came first);
  *   · → 3 lets the oldest go and keeps the two newest;
  *   · a device with no registry yet (its shell came from a worker before this
  *     change) keeps the one older shell it holds;
@@ -68,7 +71,10 @@ const copy = (name) => {
 const run = (dist, extra = []) => spawnSync('node', [shell, dist, ...extra], { encoding: 'utf8' });
 const ORIGIN = 'https://boutik.example';
 /** The browser's cache store, in memory. Like a browser's, every match hands
- *  back its own copy of the answer, so it can be read again later. */
+ *  back its own copy of the answer, so it can be read again later; and like
+ *  CacheStorage.match, it searches only the cache `cacheName` names when one
+ *  is named (nothing when there is no such cache), else every cache in the
+ *  order they were made (a Map keeps that order). */
 function magasin() {
   const store = new Map();
   const keyOf = (k) => (typeof k === 'string' ? k : k.url);
@@ -82,8 +88,9 @@ function magasin() {
         keys: async () => [...m.keys()].map((url) => ({ url })),
       };
     },
-    match: async (k) => {
-      for (const m of store.values()) if (m.has(keyOf(k))) return m.get(keyOf(k)).clone();
+    match: async (k, options) => {
+      const noms = options?.cacheName !== undefined ? [options.cacheName] : [...store.keys()];
+      for (const n of noms) if (store.get(n)?.has(keyOf(k))) return store.get(n).get(keyOf(k)).clone();
       return undefined;
     },
     keys: async () => [...store.keys()],
@@ -187,21 +194,26 @@ const ACTIVATION_AVANT = `async function activer() {
 }`;
 const PREFIXE = 'coquille-boutik-plus-';
 
-/** A release of the page: the fixture plus a later part only this release has. */
+/** A release of the page: the fixture plus a later part only this release
+ *  has, and a page of its own (one line names the release), so an answer
+ *  says which release's shell it came from. */
 function sortie(nom) {
   const dir = join(work, nom);
   cpSync(FIXTURE, dir, { recursive: true });
   writeFileSync(join(dir, `_expo/static/js/web/partie-${nom}.js`), `globalThis.partie = '${nom}';\n`);
+  appendFileSync(join(dir, 'index.html'), `<!-- sortie ${nom} -->\n`);
   const r = run(dir);
   if (r.status !== 0) failures.push(`release ${nom} was refused: ${r.stderr}`);
   return { nom, dir, ...read(dir), cache: '' };
 }
 
 /** The host: it serves the LIVE release only, and like Pages answers a name
- *  it does not have with the page itself, 200, as HTML. */
+ *  it does not have with the page itself, 200, as HTML. `horsLigne`: the
+ *  phone has no network, every request fails as fetch fails. */
 function hote() {
-  const h = { live: null };
+  const h = { live: null, horsLigne: false };
   h.reseau = async (url) => {
+    if (h.horsLigne) throw new TypeError('offline');
     const chemin = new URL(url).pathname.slice(1) || 'index.html';
     const fichier = join(h.live.dir, chemin);
     if (existsSync(fichier) && statSync(fichier).isFile()) {
@@ -260,6 +272,12 @@ async function deuxVersions() {
   const lu = partie === undefined ? '(no answer)' : await partie.clone().text();
   if (lu !== "globalThis.partie = 'r1';\n") failures.push(`a page left open on release 1 asked for its later part and got « ${lu.slice(0, 40)} »`);
   else ok('a page left open on release 1 still gets its later part, from the previous shell, while the host sends the new page');
+  h.horsLigne = true;
+  const hors = await w2({ method: 'GET', url: `${ORIGIN}/une/page`, mode: 'navigate' }).catch(() => undefined);
+  h.horsLigne = false;
+  const page = hors === undefined ? '(no answer)' : await hors.clone().text();
+  if (page !== readFileSync(join(v.r2.dir, 'index.html'), 'utf8')) failures.push(`offline after release 1 → 2, a navigation got a page ending « ${page.trim().slice(-24)} », not release 2's`);
+  else ok('offline after release 1 → 2, a navigation opens release 2\'s page — never release 1\'s shell kept beside it');
   const apres2 = await registre(store);
   if (apres2.noms.some((n) => n.startsWith(PREFIXE)) || !egal(apres2.ordre ?? [], [v.r1.cache, v.r2.cache]) || apres2.ordre?.[1] !== v.r2.cache) {
     failures.push(`the registry after release 2 is ${JSON.stringify(apres2)}, want [release 1, release 2] in a cache not named as a shell`);

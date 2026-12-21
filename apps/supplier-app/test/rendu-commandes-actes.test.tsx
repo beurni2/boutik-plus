@@ -76,11 +76,13 @@ async function ouvrir(routes: Route[]) {
 }
 
 describe('F-67 — « Noter : j’ai appelé » says when it failed', () => {
-  it('the network fails: the sentence says the call was not noted, and the act stays his', async () => {
+  // REPONSE-PERDUE — no answer is read again: the order holds no new call, and that is what is said.
+  it('the network fails: the order is read again, « rien n’a changé » is said, and the act stays his', async () => {
     const { w, screen } = await ouvrir(livre(PANNE, OK));
     await screen.press('Noter : j’ai appelé');
+    await screen.settle();
     expect(w.calls.filter((c) => c.path === '/fulfillment/relance').length, 'the tap reached the door').toBe(1);
-    expect(screen.shows("L'appel n'a pas été noté. Réessayez."), 'the failure must be SAID').toBe(true);
+    expect(screen.shows("Pas de réponse, et rien n'a changé. Vous pouvez réessayer."), 'what the book holds must be SAID').toBe(true);
     expect(screen.shows('Appel noté'), 'nothing was noted').toBe(false);
     expect(screen.canPress('Noter : j’ai appelé'), 'the act stays his to press again').toBe(true);
     screen.unmount();
@@ -118,11 +120,13 @@ describe('F-67 — « Enregistrer la fiche » says when it failed', () => {
     await screen.press('Enregistrer la fiche');
   }
 
-  it('the network fails: the sentence says the card was not saved, and the act stays his', async () => {
+  // REPONSE-PERDUE — no answer is read again: the cards hold none for him, and that is what is said.
+  it('the network fails: the cards are read again, « rien n’a changé » is said, and the act stays his', async () => {
     const { w, screen } = await ouvrir(livre(OK, PANNE));
     await remplirEtEnregistrer(screen);
+    await screen.settle();
     expect(w.calls.filter((c) => c.path === '/fulfillment/supplier-contact').length, 'the tap reached the door').toBe(1);
-    expect(screen.shows("La fiche n'a pas été enregistrée. Réessayez."), 'the failure must be SAID').toBe(true);
+    expect(screen.shows("Pas de réponse, et rien n'a changé. Vous pouvez réessayer."), 'what the book holds must be SAID').toBe(true);
     expect(screen.canPress('Enregistrer la fiche')).toBe(true);
     screen.unmount();
   });

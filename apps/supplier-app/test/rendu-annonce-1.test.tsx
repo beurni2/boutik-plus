@@ -117,9 +117,21 @@ describe('ANNONCE-1 — every warning on the supplier page is read out the momen
     screen.unmount();
   });
 
-  it('one order: the accept fails — its sentence is an alert', async () => {
+  // REPONSE-PERDUE — an act with no answer is read again; when nothing changed, that is the warning.
+  it('one order: the accept gets no answer and nothing changed — « rien n’a changé » is an alert', async () => {
     storage({ 'boutik.fournisseur.code': CODE });
     wire([...lectures([commande('ord-a1', 'Pagne')]), repond('/fulfillment/accept', 503, { ok: false })]);
+    const screen = await mountEcran(<FournisseurApp />);
+    await screen.press('Commandes');
+    await screen.press(t('fournisseur.etape_accepter'));
+    await screen.settle();
+    expect(annonce(screen, t('reponse.rien'))).toEqual(ALERTE);
+    screen.unmount();
+  });
+
+  it('one order: the accept is not his — « L’acceptation n’a pas marché. Réessayez. » is an alert', async () => {
+    storage({ 'boutik.fournisseur.code': CODE });
+    wire([...lectures([commande('ord-a1', 'Pagne')]), repond('/fulfillment/accept', 404, { ok: false, reason: 'not_yours_or_unknown' })]);
     const screen = await mountEcran(<FournisseurApp />);
     await screen.press('Commandes');
     await screen.press(t('fournisseur.etape_accepter'));
@@ -127,9 +139,21 @@ describe('ANNONCE-1 — every warning on the supplier page is read out the momen
     screen.unmount();
   });
 
-  it('one order: the refusal fails — « Le refus n’a pas marché. Réessayez. » is an alert', async () => {
+  it('one order: the refusal gets no answer and nothing changed — « rien n’a changé » is an alert', async () => {
     storage({ 'boutik.fournisseur.code': CODE });
     wire([...lectures([commande('ord-a2', 'Pagne')]), repond('/fulfillment/refuse', 503, { ok: false })]);
+    const screen = await mountEcran(<FournisseurApp />);
+    await screen.press('Commandes');
+    await screen.press(t('fournisseur.refus_action'));
+    await screen.press(t('fournisseur.refus_oui'));
+    await screen.settle();
+    expect(annonce(screen, t('reponse.rien'))).toEqual(ALERTE);
+    screen.unmount();
+  });
+
+  it('one order: the refusal is not his — « Le refus n’a pas marché. Réessayez. » is an alert', async () => {
+    storage({ 'boutik.fournisseur.code': CODE });
+    wire([...lectures([commande('ord-a2', 'Pagne')]), repond('/fulfillment/refuse', 404, { ok: false, reason: 'not_yours_or_unknown' })]);
     const screen = await mountEcran(<FournisseurApp />);
     await screen.press('Commandes');
     await screen.press(t('fournisseur.refus_action'));
@@ -174,7 +198,7 @@ describe('ANNONCE-1 — every warning on the supplier page is read out the momen
 describe('ANNONCE-1 — the parcel card says its warnings the same way', () => {
   const colis = { packageId: 'pkg-annonce', orderIds: ['ord-c1', 'ord-c2'] };
 
-  it('the parcel accept fails — its sentence is an alert', async () => {
+  it('the parcel accept gets no answer and nothing changed — « rien n’a changé » is an alert', async () => {
     storage({ 'boutik.fournisseur.code': CODE });
     wire([
       ...lectures([commande('ord-c1', 'Pagne', undefined, { colis }), commande('ord-c2', 'Sac', undefined, { colis })]),
@@ -183,6 +207,21 @@ describe('ANNONCE-1 — the parcel card says its warnings the same way', () => {
     const screen = await mountEcran(<FournisseurApp />);
     await screen.press('Commandes');
     await screen.press(t('fournisseur.colis_accepter'));
+    await screen.settle();
+    expect(annonce(screen, t('reponse.rien'))).toEqual(ALERTE);
+    screen.unmount();
+  });
+
+  it('the parcel accept is not his — its sentence is an alert', async () => {
+    storage({ 'boutik.fournisseur.code': CODE });
+    wire([
+      ...lectures([commande('ord-c1', 'Pagne', undefined, { colis }), commande('ord-c2', 'Sac', undefined, { colis })]),
+      repond('/fulfillment/accept', 404, { ok: false, reason: 'not_yours_or_unknown' }),
+    ]);
+    const screen = await mountEcran(<FournisseurApp />);
+    await screen.press('Commandes');
+    await screen.press(t('fournisseur.colis_accepter'));
+    await screen.settle();
     expect(annonce(screen, t('fournisseur.accepter_echec'))).toEqual(ALERTE);
     screen.unmount();
   });

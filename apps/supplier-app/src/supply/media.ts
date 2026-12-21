@@ -14,8 +14,9 @@
  * THE WIRE (PHOTO-PORTE-2): his photographs go up through the ORDER service —
  * raw image bytes to `/offers/media` (the clip to `/offers/media/video`, a
  * vignette to `/offers/media/thumb`), on the operator key he typed on this
- * device. The order service carries the bytes on to the media service with a
- * key of its own and answers what the media service answered, read from its
+ * device. The order service carries the bytes on to the media service over a
+ * service binding — its private photo door (`PhotoDepot`), with no URL and no
+ * key — and answers what the media service answered, read from its
  * source (`services/media-service/worker/index.ts`): the declared Content-Type
  * is IGNORED (the sniff decides); 201 answers `{ref, contentType, width,
  * height, byteLength}` where `ref` is an opaque `media/{uuid}` key; a 400

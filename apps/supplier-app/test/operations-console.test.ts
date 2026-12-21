@@ -608,13 +608,12 @@ describe('CONSOLE-3 — the code inventory: honest states, the mint pre-flight, 
     expect(mintSettled({ ok: false, reason: 'bad_key' })).toEqual({ ui: CODES_IDLE, then: 'bad_key' });
     expect(mintSettled({ ok: false, reason: 'unreachable' }).ui.echec).toBe('mint');
 
-    expect(revokeSettled('supplier-2', { ok: true, status: 'revoked' })).toEqual({ ui: CODES_IDLE, then: 'refresh' });
+    expect(revokeSettled({ ok: true, status: 'revoked' })).toEqual({ ui: CODES_IDLE, then: 'refresh' });
     // no_code refreshes too: the list claimed a door the book no longer holds
-    expect(revokeSettled('supplier-2', { ok: true, status: 'no_code' })).toEqual({ ui: CODES_IDLE, then: 'refresh' });
-    expect(revokeSettled('supplier-2', { ok: false, reason: 'bad_key' })).toEqual({ ui: CODES_IDLE, then: 'bad_key' });
-    // namespaced like `busy`, so a supplier literally named « mint » can never
-    // light the mint-failure sentence (verifier note)
-    expect(revokeSettled('mint', { ok: false, reason: 'unreachable' }).ui.echec).toBe('revoke:mint');
+    expect(revokeSettled({ ok: true, status: 'no_code' })).toEqual({ ui: CODES_IDLE, then: 'refresh' });
+    expect(revokeSettled({ ok: false, reason: 'bad_key' })).toEqual({ ui: CODES_IDLE, then: 'bad_key' });
+    // REPONSE-PERDUE — a cut whose answer was lost is never settled as a failure:
+    // the screen reads his row again (walked in rendu-reponse-perdue-actes.test.tsx).
   });
 
   it('a LIVE one-time code BLOCKS every other act — the plaintext exists nowhere else, and only « C\'est noté » may end the handover (verifier MAJOR-1)', () => {

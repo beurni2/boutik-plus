@@ -146,7 +146,11 @@ async function naviguer(requete) {
   try {
     return await fetch(requete);
   } catch (erreur) {
-    const coquille = await caches.match(RACINE.href);
+    // This release's own shell first: caches.match alone searches the caches
+    // in the order they were made, and the previous release's shell, kept
+    // beside this one, was made first — offline, the phone would open the
+    // release before. Any other shell only when this one holds none.
+    const coquille = (await caches.match(RACINE.href, { cacheName: CACHE })) ?? (await caches.match(RACINE.href));
     if (coquille !== undefined) return coquille;
     throw erreur;
   }

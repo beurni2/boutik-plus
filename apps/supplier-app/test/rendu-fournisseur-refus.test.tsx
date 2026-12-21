@@ -129,7 +129,7 @@ describe('REMBOURSEMENT-2 — the supplier refuses a paid order he cannot supply
     screen.unmount();
   });
 
-  it('a refusal the network lost says so, and he can try again', async () => {
+  it('a refusal the network lost says what his list, read again, holds, and he can try again', async () => {
     const etat = { refusee: false, reponse: { status: 503, json: { ok: false } } };
     fil = wire(routes(etat));
     const screen = await mountEcran(<FournisseurApp />);
@@ -138,7 +138,8 @@ describe('REMBOURSEMENT-2 — the supplier refuses a paid order he cannot supply
     await screen.press('Je ne peux pas fournir');
     await screen.press('Oui, refuser la commande');
     await screen.settle();
-    expect(screen.shows("Le refus n'a pas marché")).toBe(true);
+    // REPONSE-PERDUE — the book kept nothing: said so, never « n'a pas marché ».
+    expect(screen.shows("Pas de réponse, et rien n'a changé"), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.canPress('Je ne peux pas fournir'), 'no way to try again').toBe(true);
     screen.unmount();
   });

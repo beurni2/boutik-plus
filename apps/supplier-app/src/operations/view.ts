@@ -296,7 +296,7 @@ export interface CodesUi {
   readonly nouveau: { readonly supplierId: string; readonly code: string; readonly revele?: boolean } | null;
   /** Which act failed — namespaced like `busy`, so a supplier literally
    *  named « mint » can never light the wrong sentence (verifier note). */
-  readonly echec: 'mint' | 'numero' | `revoke:${string}` | `reveal:${string}` | `anterieur:${string}` | null;
+  readonly echec: 'mint' | 'numero' | `reveal:${string}` | `anterieur:${string}` | null;
 }
 
 /** The supplier number travels to Séra: it must have the canon's shape. A
@@ -347,12 +347,12 @@ export function mintSettled(result: MintResult): CodesSettlement {
   return { ui: { busy: null, nouveau: null, echec: 'mint' }, then: 'none' };
 }
 
-export function revokeSettled(supplierId: string, result: RevokeResult): CodesSettlement {
+/** A lost answer is not settled here: the screen reads his row again first (REPONSE-PERDUE). */
+export function revokeSettled(result: Exclude<RevokeResult, { readonly reason: 'unreachable' }>): CodesSettlement {
   // `no_code` re-reads too: the list claimed a code the book no longer holds —
   // the row must leave the screen, and the stored truth is how.
   if (result.ok) return { ui: CODES_IDLE, then: 'refresh' };
-  if (result.reason === 'bad_key') return { ui: CODES_IDLE, then: 'bad_key' };
-  return { ui: { busy: null, nouveau: null, echec: `revoke:${supplierId}` }, then: 'none' };
+  return { ui: CODES_IDLE, then: 'bad_key' };
 }
 
 /**

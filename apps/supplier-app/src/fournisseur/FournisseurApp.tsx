@@ -753,6 +753,17 @@ function SPorteCode({ onCodeSaved, large, partieAilleurs }: { onCodeSaved: (code
 /** Her last good list, the code it was read with, and when it was received (S-31). */
 interface ListeLue { readonly code: string; readonly rows: readonly CommandeRow[]; readonly lueA: string }
 
+/** REPONSE-PERDUE — an act on one of his orders whose answer was lost, and what his list, read again, holds. */
+interface Perdue { readonly acte: 'accepter' | 'refuser'; readonly orderId: string; readonly etat: 'relecture' | 'rien' | 'inconnu' }
+
+/** What his card says of it, while his list is read again (`relecture`) or after. « Passé » is said
+ *  at the top of his list instead: by then the card has moved on. */
+const perdueDite = (p: Perdue | null, acte: Perdue['acte'], relecture: boolean): string | null =>
+  p === null || p.acte !== acte || (p.etat === 'relecture') !== relecture ? null
+  : p.etat === 'relecture' ? 'fournisseur.reponse_relecture'
+  : p.etat === 'rien' ? 'reponse.rien'
+  : 'fournisseur.reponse_inconnu';
+
 function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
   code: string;
   zone: ZoneCommandes;
@@ -804,6 +815,8 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
    *  « prête » and that control leaves the screen, so its own sentence would
    *  leave with it and the card would flip without a word. */
   const [refusTropTard, setRefusTropTard] = useState<ReadonlySet<string>>(new Set());
+  /** REPONSE-PERDUE — the last act whose answer was lost, said on its card. */
+  const [perdue, setPerdue] = useState<Perdue | null>(null);
   /** F-19 — the last refresh failed while a good list is on screen: the service did not answer, or her phone had no network. */
   const [perimee, setPerimee] = useState<false | 'service' | 'reseau'>(false);
   /**
@@ -840,8 +853,9 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
   const tenir = (cle: string, nom: string, phrase: string): void =>
     setTenus((prev) => [...prev.filter((x) => x.cle !== cle), { cle, nom, phrase, lectures: 0 }]);
 
-  const load = async (force = false): Promise<void> => {
-    if (service === null || (inFlight.current && !force)) return;
+  /** REPONSE-PERDUE — it also hands back his first page as read (null: no answer), for an act whose answer was lost. */
+  const load = async (force = false): Promise<readonly CommandeRow[] | null> => {
+    if (service === null || (inFlight.current && !force)) return null;
     inFlight.current = true;
     readSeq.current += 1;
     const seq = readSeq.current;
@@ -856,7 +870,7 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
     });
     try {
       const res = await service.listMine(code);
-      if (seq !== readSeq.current) return; // a newer read owns the screen
+      if (seq !== readSeq.current) return res.ok ? res.orders : null; // a newer read owns the screen
       if (res.ok) {
         if (premiere.current.some((id) => !res.orders.some((o) => o.orderId === id))) {
           lot.current += 1;
@@ -870,6 +884,9 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
         if (!anciennesLues.current) setSuite(res.next ?? null);
         setPerimee(false);
         setTenus((prev) => prev.map((v) => ({ ...v, lectures: v.lectures + 1 })).filter((v) => v.lectures <= TENU_LECTURES));
+        // The read « on ne sait pas » told him to wait for has come: his list now says it.
+        setPerdue((x) => (x?.etat === 'inconnu' ? null : x));
+        return res.orders;
       } else if (res.reason === 'bad_code') {
         setRead({ kind: 'bad_code' });
       } else {
@@ -880,9 +897,27 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
         setRead((prev) => (prev.kind === 'ok' ? prev : horsLigne ? { kind: 'failed', horsLigne } : { kind: 'failed' }));
         setPerimee(horsLigne ? 'reseau' : 'service');
       }
+      return null;
     } finally {
       inFlight.current = false;
     }
+  };
+
+  /**
+   * REPONSE-PERDUE — no answer is not « not done »: his list, read again, says
+   * which. Done: « c'est bien passé », held at the top, as the card moves on by
+   * itself; unchanged: « rien n'a changé », the act there again; the read failed
+   * too: « on ne sait pas », until a read answers. An order he can act on stays
+   * on his first page until it is finished: gone from it after a refusal, it was refused.
+   */
+  const relire = async (acte: Perdue['acte'], orderId: string): Promise<void> => {
+    const avant = read.kind === 'ok' ? read.rows.find((o) => o.orderId === orderId) : undefined;
+    setPerdue({ acte, orderId, etat: 'relecture' });
+    const rows = await load(true);
+    const o = rows?.find((r) => r.orderId === orderId);
+    const fait = rows !== null && (acte === 'accepter' ? o?.fulfillment?.acceptedAt !== undefined : o === undefined || o.fulfillment?.refusedAt !== undefined);
+    if (fait) tenir(`perdue:${orderId}`, avant === undefined ? orderId : avant.productName !== '' ? avant.productName : avant.productVersionId, 'reponse.passe');
+    setPerdue(rows === null ? { acte, orderId, etat: 'inconnu' } : fait ? null : { acte, orderId, etat: 'rien' });
   };
 
   useEffect(() => {
@@ -925,12 +960,14 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
     if (service === null || accepting !== null) return;
     setAccepting(orderId);
     setAcceptEchec(null);
+    setPerdue(null);
     try {
       const res = await service.accept(code, orderId);
       // already cancelled: re-reading his list turns the card into the
       // cancelled one — there is nothing for him to retry
       if (res.ok || res.reason === 'annulee') await load(true);
       else if (res.reason === 'bad_code') setRead({ kind: 'bad_code' });
+      else if (res.reason === 'unreachable') await relire('accepter', orderId);
       else setAcceptEchec(orderId);
     } catch {
       setAcceptEchec(orderId);
@@ -990,9 +1027,11 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
   /** REMBOURSEMENT-2 — « Je ne peux pas fournir »: the refusal rides the
    *  session code like accept; on success the book is re-read at once, so the
    *  card leaves his « à faire » for the archive. A colis already readied
-   *  answers `trop_tard` (the coursier's pickup check is the refusal then). */
-  const refuser = async (orderId: string): Promise<'fait' | 'trop_tard' | 'echec'> => {
+   *  answers `trop_tard` (the coursier's pickup check is the refusal then).
+   *  `relue` — the answer was lost: his card says what his list, read again, holds. */
+  const refuser = async (orderId: string): Promise<'fait' | 'trop_tard' | 'echec' | 'relue'> => {
     if (service === null) return 'echec';
+    setPerdue(null);
     try {
       const res = await service.refuser(code, orderId);
       if (res.ok) {
@@ -1004,6 +1043,10 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
         setRefusTropTard((prev) => new Set(prev).add(orderId));
         await load(true);
         return 'trop_tard';
+      }
+      if (res.reason === 'unreachable') {
+        await relire('refuser', orderId);
+        return 'relue';
       }
       return 'echec';
     } catch {
@@ -1129,6 +1172,7 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
     if (service === null || accepting !== null) return;
     setAccepting(packageId);
     setAcceptEchec(null);
+    setPerdue(null);
     try {
       for (const orderId of orderIds) {
         const res = await service.accept(code, orderId);
@@ -1138,6 +1182,8 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
           setRead({ kind: 'bad_code' });
           return;
         }
+        // REPONSE-PERDUE — this stop's re-read says what the book holds of it.
+        if (res.reason === 'unreachable') return await relire('accepter', orderId);
         setAcceptEchec(packageId);
         break;
       }
@@ -1289,6 +1335,7 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
                   pret={pret}
                   accepting={accepting === carte.packageId}
                   acceptEchec={acceptEchec === carte.packageId}
+                  perdue={perdue !== null && carte.articles.some((a) => a.orderId === perdue.orderId) ? perdue : null}
                   photos={photos}
                   mediaBase={mediaBase}
                   onAccepter={() => { void accepterColis(carte.packageId, aAccepterDuColis(carte.articles)); }}
@@ -1310,6 +1357,7 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
                 pret={pret}
                 accepting={accepting === c.orderId}
                 acceptEchec={acceptEchec === c.orderId}
+                perdue={perdue?.orderId === c.orderId ? perdue : null}
                 assetRefs={photos.get(c.productVersionId) ?? []}
                 mediaBase={mediaBase}
                 onAccepter={() => { void accepter(c.orderId); }}
@@ -1479,11 +1527,13 @@ function LigneRemise({ commande }: { commande: CommandeVue }) {
   return <Text style={[ty(TY.metaStrong, commande.fulfillment?.remiseEnVente === 'faite' ? R.successText : R.muted), { marginTop: SP.x1 }]}>{t(cle)}</Text>;
 }
 
-function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, mediaBase, onAccepter, onChoisirPhoto, onEnvoyer, onVerifierRamassage, onVerifierRetour, onRefuser, refusTropTard }: {
+function CarteCommande({ commande, pret, accepting, acceptEchec, perdue, assetRefs, mediaBase, onAccepter, onChoisirPhoto, onEnvoyer, onVerifierRamassage, onVerifierRetour, onRefuser, refusTropTard }: {
   commande: CommandeVue;
   pret: PretUi;
   accepting: boolean;
   acceptEchec: boolean;
+  /** REPONSE-PERDUE — its last act got no answer: his list being read again, then what it holds. */
+  perdue: Perdue | null;
   assetRefs: readonly string[];
   mediaBase: string | null;
   onAccepter: () => void;
@@ -1491,7 +1541,7 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
   onEnvoyer: () => void;
   onVerifierRamassage: (dit: string) => Promise<VerdictRamassage>;
   onVerifierRetour: (dit: string) => Promise<VerdictRamassage>;
-  onRefuser: () => Promise<'fait' | 'trop_tard' | 'echec'>;
+  onRefuser: () => Promise<'fait' | 'trop_tard' | 'echec' | 'relue'>;
   refusTropTard: boolean;
 }) {
   const nom = commande.productName !== '' ? commande.productName : commande.productVersionId;
@@ -1511,7 +1561,7 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
   const partieAbsente = mine(pret) && pret.etat === 'refus' && pret.messageKey === PARTIE_ABSENTE;
   /** « Oui, refuser » is on its way: the card's other acts wait for its answer. */
   const [refusEnCours, setRefusEnCours] = useState(false);
-  const refuser = async (): Promise<'fait' | 'trop_tard' | 'echec'> => {
+  const refuser = async (): Promise<'fait' | 'trop_tard' | 'echec' | 'relue'> => {
     setRefusEnCours(true);
     try {
       return await onRefuser();
@@ -1519,6 +1569,8 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
       setRefusEnCours(false);
     }
   };
+  /** The accept's own failure, or what his list, read again after a lost answer, holds. */
+  const accepterDit = acceptEchec ? 'fournisseur.accepter_echec' : perdueDite(perdue, 'accepter', false);
 
   return (
     <Panel style={{ marginTop: SP.x3 }}>
@@ -1652,16 +1704,16 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
       {commande.etape === 'a_accepter' && (
         <View style={{ marginTop: SP.x3 }}>
           {accepting ? (
-            <Text style={ty(TY.denseStrong, R.muted)}>{t('fournisseur.accepter_encours')}</Text>
+            <Text style={ty(TY.denseStrong, R.muted)}>{t(perdueDite(perdue, 'accepter', true) ?? 'fournisseur.accepter_encours')}</Text>
           ) : (
             <Btn label={t('fournisseur.etape_accepter')} icon="check" onPress={onAccepter} disabled={refusEnCours} />
           )}
-          {acceptEchec && (
+          {accepterDit !== null && (
             <View style={{ marginTop: SP.x2 }}>
-              <Text role="alert" aria-live="assertive" style={ty(TY.metaStrong, R.warningText)}>{t('fournisseur.accepter_echec')}</Text>
+              <Text role="alert" aria-live="assertive" style={ty(TY.metaStrong, R.warningText)}>{t(accepterDit)}</Text>
             </View>
           )}
-          {!accepting && <RefuserCommande onRefuser={refuser} />}
+          {!accepting && <RefuserCommande onRefuser={refuser} perdue={perdue} />}
         </View>
       )}
 
@@ -1696,7 +1748,7 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
               <Text role="alert" aria-live="assertive" style={ty(TY.metaStrong, R.warningText)}>{t(pret.messageKey)}</Text>
             </View>
           )}
-          {!enEnvoi && <RefuserCommande onRefuser={refuser} />}
+          {!enEnvoi && <RefuserCommande onRefuser={refuser} perdue={perdue} />}
         </View>
       )}
     </Panel>
@@ -1714,11 +1766,13 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
  * or take back what the buyer refused. An article he cannot supply is
  * refused on its own line — the rest of the colis still leaves.
  */
-function CarteColis({ carte, pret, accepting, acceptEchec, photos, mediaBase, onAccepter, onChoisirPhoto, onEnvoyer, onVerifierRamassage, onVerifierRetour, onRefuser, refusTropTard }: {
+function CarteColis({ carte, pret, accepting, acceptEchec, perdue, photos, mediaBase, onAccepter, onChoisirPhoto, onEnvoyer, onVerifierRamassage, onVerifierRetour, onRefuser, refusTropTard }: {
   carte: Extract<CarteFournisseur, { kind: 'colis' }>;
   pret: PretUi;
   accepting: boolean;
   acceptEchec: boolean;
+  /** REPONSE-PERDUE — an act on one of its articles got no answer: his list being read again, then what it holds. */
+  perdue: Perdue | null;
   photos: ReadonlyMap<string, readonly string[]>;
   mediaBase: string | null;
   onAccepter: () => void;
@@ -1726,7 +1780,7 @@ function CarteColis({ carte, pret, accepting, acceptEchec, photos, mediaBase, on
   onEnvoyer: () => void;
   onVerifierRamassage: (dit: string) => Promise<VerdictRamassage>;
   onVerifierRetour: (dit: string) => Promise<VerdictRamassage>;
-  onRefuser: (orderId: string) => Promise<'fait' | 'trop_tard' | 'echec'>;
+  onRefuser: (orderId: string) => Promise<'fait' | 'trop_tard' | 'echec' | 'relue'>;
   refusTropTard: ReadonlySet<string>;
 }) {
   const premier = carte.articles[0]!;
@@ -1741,7 +1795,7 @@ function CarteColis({ carte, pret, accepting, acceptEchec, photos, mediaBase, on
   const partiel = acceptesDuColis(carte.articles);
   /** Refusals of its articles still on their way: the bag's own acts wait for them. */
   const [refusEnCours, setRefusEnCours] = useState(0);
-  const refuserArticle = async (orderId: string): Promise<'fait' | 'trop_tard' | 'echec'> => {
+  const refuserArticle = async (orderId: string): Promise<'fait' | 'trop_tard' | 'echec' | 'relue'> => {
     setRefusEnCours((n) => n + 1);
     try {
       return await onRefuser(orderId);
@@ -1749,6 +1803,8 @@ function CarteColis({ carte, pret, accepting, acceptEchec, photos, mediaBase, on
       setRefusEnCours((n) => n - 1);
     }
   };
+  /** The accept's own failure, or what his list, read again after a lost answer, holds. */
+  const accepterDit = acceptEchec ? 'fournisseur.accepter_echec' : perdueDite(perdue, 'accepter', false);
   return (
     <Panel style={{ marginTop: SP.x3 }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: SP.x2 }}>
@@ -1795,7 +1851,7 @@ function CarteColis({ carte, pret, accepting, acceptEchec, photos, mediaBase, on
               <Text role="alert" aria-live="assertive" style={[ty(TY.metaStrong, R.warningText), { marginTop: SP.x2 }]}>{t('fournisseur.refus_trop_tard')}</Text>
             )}
             {aFaire && (a.etape === 'a_accepter' || a.etape === 'a_preparer') && !enEnvoi && !accepting && (
-              <RefuserCommande onRefuser={() => refuserArticle(a.orderId)} />
+              <RefuserCommande onRefuser={() => refuserArticle(a.orderId)} perdue={perdue?.orderId === a.orderId ? perdue : null} />
             )}
           </View>
         );
@@ -1812,14 +1868,14 @@ function CarteColis({ carte, pret, accepting, acceptEchec, photos, mediaBase, on
           )}
           <View style={{ marginTop: SP.x2 }}>
             {accepting ? (
-              <Text style={ty(TY.denseStrong, R.muted)}>{t('fournisseur.accepter_encours')}</Text>
+              <Text style={ty(TY.denseStrong, R.muted)}>{t(perdueDite(perdue, 'accepter', true) ?? 'fournisseur.accepter_encours')}</Text>
             ) : (
               <Btn label={t('fournisseur.colis_accepter')} icon="check" onPress={onAccepter} disabled={refusEnCours > 0} />
             )}
           </View>
-          {acceptEchec && (
+          {accepterDit !== null && (
             <View style={{ marginTop: SP.x2 }}>
-              <Text role="alert" aria-live="assertive" style={ty(TY.metaStrong, R.warningText)}>{t('fournisseur.accepter_echec')}</Text>
+              <Text role="alert" aria-live="assertive" style={ty(TY.metaStrong, R.warningText)}>{t(accepterDit)}</Text>
             </View>
           )}
         </View>
@@ -1923,7 +1979,11 @@ function CarteColis({ carte, pret, accepting, acceptEchec, photos, mediaBase, on
  * once before it acts: the buyer is refunded and the order cannot come back.
  * A refusal the network lost says so, never dressed as done.
  */
-function RefuserCommande({ onRefuser }: { onRefuser: () => Promise<'fait' | 'trop_tard' | 'echec'> }) {
+function RefuserCommande({ onRefuser, perdue }: {
+  onRefuser: () => Promise<'fait' | 'trop_tard' | 'echec' | 'relue'>;
+  /** REPONSE-PERDUE — its last refusal got no answer: his list being read again, then what it holds. */
+  perdue: Perdue | null;
+}) {
   const [confirmer, setConfirmer] = useState(false);
   const [busy, setBusy] = useState(false);
   // « Trop tard » is said by the card itself (it outlives this control).
@@ -1937,10 +1997,12 @@ function RefuserCommande({ onRefuser }: { onRefuser: () => Promise<'fait' | 'tro
     setConfirmer(false);
     if (r === 'echec') setIssue('echec');
   };
+  // A lost answer is said from what his list, read again, holds — never as this control's failure.
+  const refusDit = issue !== null ? 'fournisseur.refus_echec' : perdueDite(perdue, 'refuser', false);
   return (
     <View style={{ marginTop: SP.x3, gap: SP.x2 }}>
       {busy ? (
-        <Text style={ty(TY.denseStrong, R.muted)}>{t('fournisseur.refus_encours')}</Text>
+        <Text style={ty(TY.denseStrong, R.muted)}>{t(perdueDite(perdue, 'refuser', true) ?? 'fournisseur.refus_encours')}</Text>
       ) : confirmer ? (
         <>
           <Notice tone="warning">{t('fournisseur.refus_confirmer')}</Notice>
@@ -1950,8 +2012,8 @@ function RefuserCommande({ onRefuser }: { onRefuser: () => Promise<'fait' | 'tro
       ) : (
         <Btn kind="quiet" label={t('fournisseur.refus_action')} onPress={() => { setIssue(null); setConfirmer(true); }} />
       )}
-      {issue !== null && (
-        <Text role="alert" aria-live="assertive" style={ty(TY.metaStrong, R.warningText)}>{t('fournisseur.refus_echec')}</Text>
+      {refusDit !== null && (
+        <Text role="alert" aria-live="assertive" style={ty(TY.metaStrong, R.warningText)}>{t(refusDit)}</Text>
       )}
     </View>
   );

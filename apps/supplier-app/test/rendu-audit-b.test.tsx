@@ -206,8 +206,10 @@ describe('1 · S-08/T10 — a colis accepted half-way: the card re-reads, says h
     const screen = await mountEcran(<FournisseurApp />);
     await screen.press('Commandes');
     await screen.press('Accepter le colis');
+    await screen.settle();
 
-    expect(screen.shows(t('fournisseur.accepter_echec')), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    // REPONSE-PERDUE — the answer was lost and the book kept nothing of c2: said so, never « n'a pas marché ».
+    expect(screen.shows(t('reponse.rien')), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows('1 article accepté sur 2.'), `the card did not re-read the book. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     // One article left is « il en reste 1 », never « les autres ».
     expect(screen.shows('Il en reste 1 à accepter.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);

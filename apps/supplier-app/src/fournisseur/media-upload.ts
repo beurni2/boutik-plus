@@ -22,7 +22,8 @@ import { enTete } from './service';
  * PHOTO-PORTE-2 — and no key rides this page any more. The photo goes to the
  * order service's `/fulfillment/media` on HIS code, the Bearer every one of
  * his acts already carries; the order service hands the bytes to the media
- * service with a key of its own and answers what the media service answered.
+ * service over a service binding — its private photo door, with no key — and
+ * answers what the media service answered.
  * Its own two answers: 401 when his code is refused (the page's refused-code
  * road, as for any act), 502 when the media service is out of reach.
  */

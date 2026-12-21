@@ -152,7 +152,7 @@ describe('F-27 — his page: every wait ends, on a sentence and a button that tr
     screen.unmount();
   });
 
-  it('his « Accepter » never answers (verifier NIT 6): « Acceptation… » gives up with its sentence, and the button accepts again', async () => {
+  it('his « Accepter » never answers (verifier NIT 6): « Acceptation… » gives up, his list is read again and says nothing changed, and the button accepts again', async () => {
     storage({ 'boutik.fournisseur.code': CODE });
     wire(sonLivre([commande('ord-d4', {})]));
     const { bloques } = bloquer(new Set(['/fulfillment/accept']));
@@ -161,8 +161,10 @@ describe('F-27 — his page: every wait ends, on a sentence and a button that tr
     await screen.press(ACCEPTER);
     expect(screen.shows('Acceptation…'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     await attendre(screen, 12_000);
+    await screen.settle();
     expect(screen.shows('Acceptation…'), 'still « Acceptation… » after the ceiling').toBe(false);
-    expect(screen.shows("L'acceptation n'a pas marché. Réessayez.")).toBe(true);
+    // REPONSE-PERDUE — a cut answer is no answer: never « n'a pas marché », the book says what it kept.
+    expect(screen.shows("Pas de réponse, et rien n'a changé. Vous pouvez réessayer."), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.canPress(ACCEPTER)).toBe(true);
     await screen.press(ACCEPTER);
     expect(bloques, 'the retry sent nothing').toEqual(['/fulfillment/accept', '/fulfillment/accept']);

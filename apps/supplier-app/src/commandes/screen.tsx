@@ -1027,6 +1027,13 @@ function PageCommande({
   const annulerOuvert = row.fulfillment?.readyAt === undefined && row.fulfillment?.refusedAt === undefined && remboursement === undefined;
   // Founder choice 3 (batch 21): after « prêt » too, until the supplier hands the parcel to a rider.
   const annulerApresPret = (segment === 'pret' || segment === 'en_route') && row.fulfillment?.handedOverAt === undefined && remboursement === undefined;
+  // RAMASSAGE-INCERTAIN-1 — « remis »: the order is read again at once, not at the minute's
+  // read; it travels now, so its cancel leaves the page, and the sentence stays in its place.
+  const [remis, setRemis] = useState(false);
+  const onRemis = (): void => {
+    setRemis(true);
+    onChanged();
+  };
   return (
     <PageRetour titre={qui.nom} sous={`${row.productName !== '' ? row.productName : row.productVersionId} · ${row.zoneTo}`} onRetour={onRetour}>
       {passe && <Notice tone="success">{t('reponse.passe')}</Notice>}
@@ -1056,7 +1063,9 @@ function PageCommande({
           <>
             <DetailTerminee row={row} service={service} cle={cle} mediaBase={mediaBase} etape={segment} complet={incidentsInconnus === null} coursier={coursier} articlesColis={articlesColis} buyer={livraison} cleCRefusee={cleCRefusee} onCleC={onCleC} onChanged={onChanged} onCleRefusee={onCleRefusee} />
             {annulerApresPret ? (
-              <AnnulerRembourser row={row} resteDuColisPart={resteDuColisPart} service={service} cle={cle} onChanged={onChanged} onPasse={onPasse} onCleRefusee={onCleRefusee} />
+              <AnnulerRembourser row={row} resteDuColisPart={resteDuColisPart} service={service} cle={cle} onChanged={onChanged} onPasse={onPasse} onRemis={onRemis} onCleRefusee={onCleRefusee} />
+            ) : remis ? (
+              <Notice tone="info">{t('commandes.annuler_remis')}</Notice>
             ) : null}
           </>
         ) : (
@@ -1082,13 +1091,14 @@ function PageCommande({
                 row.fulfillment?.returnedAt !== undefined || row.fulfillment?.lostAt !== undefined
               }
               onChanged={onChanged}
+              onPasse={onPasse}
               onCleRefusee={onCleRefusee}
             />
             {/* REMBOURSABLE-1 (F-02) — HIS « Annuler et rembourser », while the
                 order can still be cancelled and before any refund has begun.
                 After « prêt » it is offered on the ready card (above). */}
             {annulerOuvert ? (
-              <AnnulerRembourser row={row} resteDuColisPart={resteDuColisPart} service={service} cle={cle} onChanged={onChanged} onPasse={onPasse} onCleRefusee={onCleRefusee} />
+              <AnnulerRembourser row={row} resteDuColisPart={resteDuColisPart} service={service} cle={cle} onChanged={onChanged} onPasse={onPasse} onRemis={onRemis} onCleRefusee={onCleRefusee} />
             ) : null}
             {/* REMBOURSABLE-1 (F-10) — « Signaler », back where a course that
                 failed at her door lands. Never on an order the SUPPLIER refused
@@ -1326,7 +1336,7 @@ async function relireCommande(service: OperationsServicePort, cle: string, order
  * avez annulé » appears only once the re-read carries the mark, and the refund
  * itself is Shop+'s to state. The automatic timer is NOT here (his ruling).
  */
-function AnnulerRembourser({ row, resteDuColisPart, service, cle, onChanged, onPasse, onCleRefusee }: {
+function AnnulerRembourser({ row, resteDuColisPart, service, cle, onChanged, onPasse, onRemis, onCleRefusee }: {
   row: PaidOrderRow;
   resteDuColisPart: boolean;
   service: OperationsServicePort;
@@ -1334,6 +1344,8 @@ function AnnulerRembourser({ row, resteDuColisPart, service, cle, onChanged, onP
   onChanged: () => void;
   /** REPONSE-PERDUE — the answer was lost and the book read again shows the order cancelled. */
   onPasse: () => void;
+  /** RAMASSAGE-INCERTAIN-1 — the book answered « remis »: it has just written the handover. */
+  onRemis: () => void;
   onCleRefusee: () => void;
 }) {
   const [etat, setEtat] = useState<
@@ -1388,7 +1400,10 @@ function AnnulerRembourser({ row, resteDuColisPart, service, cle, onChanged, onP
                 }
                 if (r.reason === 'bad_key') onCleRefusee();
                 else if (r.reason === 'deja_prete') setEtat('deja_prete');
-                else if (r.reason === 'remis_au_coursier') setEtat('remis');
+                else if (r.reason === 'remis_au_coursier') {
+                  setEtat('remis');
+                  onRemis();
+                }
                 // A rider's code is being checked right now: said, and the button stays.
                 else if (r.reason === 'verification_en_cours') setEtat('verification');
                 // RAMASSAGE-INCERTAIN-1 — Séra could not say whether the rider took
@@ -1424,6 +1439,7 @@ function DetailATraiter({
   relancePossible,
   ferme,
   onChanged,
+  onPasse,
   onCleRefusee,
 }: {
   row: PaidOrderRow;
@@ -1437,6 +1453,8 @@ function DetailATraiter({
    *  no waiting time, no urgency. */
   ferme: boolean;
   onChanged: () => void;
+  /** REPONSE-PERDUE — an act here got no answer, and the book read again shows it done. */
+  onPasse: () => void;
   /** AUDIT-B+2 F-67 — a refused key reaches the key door, never swallowed. */
   onCleRefusee: () => void;
 }) {
@@ -1487,7 +1505,24 @@ function DetailATraiter({
               if (busy !== null || fait) return void 0;
               setBusy('relance');
               setEchec(null);
-              void service.recordRelance(cle, row.orderId).then((r) => {
+              void service.recordRelance(cle, row.orderId).then(async (r) => {
+                if (!r.ok && r.reason === 'unreachable') {
+                  // REPONSE-PERDUE — no answer is not « not noted »: the order, read again, says which
+                  // (one more call counted). The act waits for it: a second tap would count twice.
+                  setEchec({ acte: 'relance', cle: 'reponse.relecture' });
+                  const lu = await relireCommande(service, cle, row.orderId);
+                  setBusy(null);
+                  if (lu === 'echec') setEchec({ acte: 'relance', cle: 'reponse.inconnu' });
+                  else if (lu === 'absente') {
+                    setEchec({ acte: 'relance', cle: 'commandes.relance_inconnue' });
+                    onChanged();
+                  } else if ((lu.relance?.count ?? 0) > (row.relance?.count ?? 0)) {
+                    setEchec(null);
+                    setFait(true);
+                    onPasse();
+                  } else setEchec({ acte: 'relance', cle: 'reponse.rien' });
+                  return;
+                }
                 setBusy(null);
                 if (r.ok) {
                   setFait(true);
@@ -1499,9 +1534,7 @@ function DetailATraiter({
                   // The row is stale: said, and the list read again.
                   setEchec({ acte: 'relance', cle: 'commandes.relance_inconnue' });
                   onChanged();
-                  return;
                 }
-                setEchec({ acte: 'relance', cle: 'commandes.relance_echec' });
               });
             }}
           />
@@ -1521,14 +1554,25 @@ function DetailATraiter({
               if (busy !== null || nom.trim() === '') return void 0;
               setBusy('carte');
               setEchec(null);
-              void service
-                .saveSupplierContact(cle, { supplierId: row.supplierId, name: nom.trim(), phone: tel.trim() })
-                .then((r) => {
+              const carte = { supplierId: row.supplierId, name: nom.trim(), phone: tel.trim() };
+              void service.saveSupplierContact(cle, carte).then(async (r) => {
+                if (!r.ok && r.reason === 'unreachable') {
+                  // REPONSE-PERDUE — no answer is not « not saved »: the cards, read again, hold exactly this one or not.
+                  setEchec({ acte: 'carte', cle: 'reponse.relecture' });
+                  const lu = await service.listSupplierContacts(cle).catch(() => ({ ok: false, reason: 'unreachable' } as const));
                   setBusy(null);
-                  if (r.ok) return onChanged();
-                  if (r.reason === 'bad_key') return onCleRefusee();
-                  setEchec({ acte: 'carte', cle: r.reason === 'malformed' ? 'commandes.carte_malformee' : 'commandes.carte_echec' });
-                });
+                  if (!lu.ok) setEchec({ acte: 'carte', cle: 'reponse.inconnu' });
+                  else if (lu.contacts.some((k) => k.supplierId === carte.supplierId && k.name === carte.name && k.phone === carte.phone)) {
+                    setEchec(null);
+                    onPasse();
+                  } else setEchec({ acte: 'carte', cle: 'reponse.rien' });
+                  return;
+                }
+                setBusy(null);
+                if (r.ok) return onChanged();
+                if (r.reason === 'bad_key') return onCleRefusee();
+                setEchec({ acte: 'carte', cle: r.reason === 'malformed' ? 'commandes.carte_malformee' : 'commandes.carte_echec' });
+              });
             }}
           />
           {echec?.acte === 'carte' ? <Text style={PETIT}>{t(echec.cle)}</Text> : null}

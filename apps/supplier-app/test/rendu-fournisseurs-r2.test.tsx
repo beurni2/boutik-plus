@@ -50,6 +50,7 @@ const TEL = 'Numéro de téléphone';
 const NOM_CARTE = 'Nom du fournisseur';
 const CARTE_OK = 'Fiche enregistrée.';
 const CARTE_ECHEC = "La fiche n'a pas été enregistrée. Réessayez.";
+const RIEN = "Pas de réponse, et rien n'a changé. Vous pouvez réessayer.";
 const CARTE_MAL = "La fiche n'a pas été acceptée. Vérifiez le nom et le numéro.";
 const INTROUVABLE = "Ce fournisseur n'est plus sur la liste.";
 
@@ -349,7 +350,8 @@ describe('F-38 — his card for the supplier: saved, refused, or not reached —
     screen.unmount();
   });
 
-  it('not reached: said in words; when the book answers again, the same tap saves what he typed', async () => {
+  // REPONSE-PERDUE — not reached is read again: the cards hold no new one, and that is what is said.
+  it('not reached: the cards are read again and « rien n’a changé » is said; when the book answers again, the same tap saves what he typed', async () => {
     const { routes, etat, lignes } = livre(DEUX);
     const w = wire(routes);
     etat.panneCarte = true;
@@ -359,8 +361,8 @@ describe('F-38 — his card for the supplier: saved, refused, or not reached —
     await screen.type('76 54 32 10', TEL);
     await screen.press(ENREGISTRER);
     await screen.settle();
-    expect(screen.shows(CARTE_ECHEC)).toBe(true);
-    expect(screen.shows(CARTE_OK)).toBe(false);
+    expect(screen.shows(RIEN), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(CARTE_ECHEC) || screen.shows(CARTE_OK)).toBe(false);
     etat.panneCarte = false;
     await screen.press(ENREGISTRER);
     await screen.settle();
@@ -370,6 +372,7 @@ describe('F-38 — his card for the supplier: saved, refused, or not reached —
     ]);
     expect(lignes.find((l) => l.supplierId === ACTIF)).toMatchObject({ name: 'Awa O.', phone: '76 54 32 10' });
     expect(screen.shows(CARTE_OK)).toBe(true);
+    expect(screen.shows(RIEN), 'the last tap was answered').toBe(false);
     screen.unmount();
   });
 

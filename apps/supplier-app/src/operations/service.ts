@@ -336,7 +336,9 @@ export type RevokeResult =
   /** `produitsIncomplets` — the door is shut, but not every product is off
    *  sale yet (CATALOGUE-PAGES-1): « Finir » walks the rest. */
   | { readonly ok: true; readonly status: 'revoked' | 'no_code'; readonly produitsIncomplets?: true }
-  | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' };
+  | { readonly ok: false; readonly reason: 'bad_key' }
+  /** REPONSE-PERDUE — no answer: the screen reads his row again to know whether the cut went through. */
+  | { readonly ok: false; readonly reason: 'unreachable' };
 
 /** RB-1 — the founder's own card per supplier (name + phone, his decision
  *  2026-08-08). `phone` may be '' — a named supplier with no number renders
@@ -353,7 +355,10 @@ export type ContactsResult =
 
 export type SaveContactResult =
   | { readonly ok: true }
-  | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' | 'malformed' };
+  /** `inconnu` — the book keeps no card for a supplier it has no row for (409):
+   *  a clear no, like `malformed`. `unreachable` is a lost answer, which the
+   *  screen reads the cards again for (REPONSE-PERDUE). */
+  | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' | 'malformed' | 'inconnu' };
 
 /** RB-1 — the supplier's readiness proof, one order at a time. The photoRef is
  *  the canon MediaRef the supplier attached to « Produit prêt »; the renderer
@@ -826,6 +831,7 @@ export function resolveOperationsService(): OperationsServicePort | null {
       }
       if (res.status === 401) return { ok: false, reason: 'bad_key' };
       if (res.status === 400) return { ok: false, reason: 'malformed' };
+      if (res.status === 409) return { ok: false, reason: 'inconnu' };
       if (!res.ok) return { ok: false, reason: 'unreachable' };
       return { ok: true };
     },

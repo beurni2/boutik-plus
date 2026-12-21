@@ -226,6 +226,33 @@ describe('his console: a ready parcel not yet in a rider\'s hands can still be c
     screen.unmount();
   });
 
+  // RAMASSAGE-INCERTAIN-1 — the book answers « remis » because it has just written the handover:
+  // the order is read again at once, not at the minute's read, and the sentence stays said.
+  it('handed over while he looked: his page reads the order again — it travels now — the sentence stays, and no second cancel is sent', async () => {
+    storage({ [OPS_KEY_SLOT]: 'cle-ops' });
+    let remise = false;
+    const fil = wire([
+      annulation(() => ((remise = true), { status: 409, json: { ok: false, reason: 'remis_au_coursier' } })),
+      livre(() => [remise ? { ...PRETE, fulfillment: { ...PRETE_F, handedOverAt: '2026-12-07T08:00:00.000Z' } } : PRETE]),
+      contacts,
+      preuve,
+    ]);
+    const screen = await mountEcran(<SCommandesReel />);
+    await screen.settle();
+    await screen.press('Prêt à livrer');
+    await screen.press('Sac en cuir');
+    expect(screen.texts()).toContain('Prête');
+    await screen.press(ANNULER);
+    await screen.press(OUI);
+    for (let i = 0; i < 20 && !screen.texts().includes('En route'); i += 1) await screen.settle();
+    expect(screen.texts(), `the order was not read again. On screen: ${JSON.stringify(screen.texts())}`).toContain('En route');
+    expect(screen.texts()).not.toContain('Prête');
+    expect(screen.shows(REMIS), 'the sentence left with the button').toBe(true);
+    expect(screen.canPress(ANNULER)).toBe(false);
+    expect(fil.calls.filter((c) => c.path === '/fulfillment/order/annuler')).toHaveLength(1);
+    screen.unmount();
+  });
+
   it('a rider\'s code being checked at the stall right now: said in words, and the button presses again', async () => {
     storage({ [OPS_KEY_SLOT]: 'cle-ops' });
     const fil = wire([annulation(() => ({ status: 409, json: { ok: false, reason: 'verification_en_cours' } })), livre(() => [PRETE]), contacts, preuve]);
