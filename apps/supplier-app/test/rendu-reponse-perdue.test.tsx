@@ -182,6 +182,31 @@ describe('REPONSE-PERDUE — « Retirer cette commande »', () => {
     s.unmount();
   });
 
+  it('lost, but done: while the list reads his book after it, his page says « c’est bien passé » only — never « rien n’a changé », never « Retirer » again', async () => {
+    storage({ [OPS_SLOT]: 'cle-ops' });
+    const b = livre([ATTENTE, AUTRE]);
+    wire([(p) => (p === '/fulfillment/order/retirer' ? ((b.etat.rows = [AUTRE]), PERDUE) : null), ...b.routes]);
+    const s = await mountEcran(<SCommandesReel />);
+    await attendre(s, () => s.canPress('Bazin riche'), 'the book');
+    // The read again answers; the list's own read that follows it is held, and his page stays open meanwhile.
+    const viaWire = (globalThis as { fetch: (i: string, init?: RequestInit) => Promise<Response> }).fetch;
+    let lues = 0;
+    let lacher: () => void = () => undefined;
+    const porte = new Promise<void>((r) => { lacher = r; });
+    (globalThis as { fetch: unknown }).fetch = async (input: string, init?: RequestInit): Promise<Response> => {
+      if (new URL(input).pathname === '/fulfillment/orders' && (lues += 1) > 1) await porte;
+      return viaWire(input, init);
+    };
+    await retirer(s);
+    await attendre(s, () => s.shows(PASSE), 'the book read again shows it done');
+    expect(lues, 'the list reads his book after the read again').toBe(2);
+    expect(s.shows(RIEN), '« rien n’a changé » beside « c’est bien passé »').toBe(false);
+    expect(s.canPress('Retirer cette commande'), 'the withdrawal offered again on an order already withdrawn').toBe(false);
+    lacher();
+    await attendre(s, () => s.shows('Cette commande a quitté la liste.'), 'the list says it');
+    s.unmount();
+  });
+
   it('lost, and the order still in the book: « rien n’a changé », and « Retirer cette commande » is there again', async () => {
     storage({ [OPS_SLOT]: 'cle-ops' });
     const b = livre([ATTENTE]);
