@@ -798,6 +798,22 @@ export async function handlePhotoDepot(request: Request, env: MediaWorkerEnv): P
   return audioIntrouvable();
 }
 
+/**
+ * PREUVE-COURSIER — THE RIDER'S PHOTO DOOR, `PreuveCoursier`
+ * (`preuve-coursier.ts`), a named entrypoint with no URL and no key: who may
+ * drop here is who binds it (Séra's delivery service, which answers to the
+ * rider's own code; the rider app holds no upload key). It takes `POST /media`,
+ * a photograph and nothing else, answered exactly as the public door answers
+ * it. A rider's photograph is proof, so it is NEVER provisional: the daily
+ * sweep never touches it. Every other road is AudioRead's own 404. The ceiling
+ * per caller address does not apply: a binding has no address, and Séra's door
+ * stands behind the rider's own code.
+ */
+export async function handlePreuveCoursier(request: Request, env: MediaWorkerEnv): Promise<Response> {
+  if (request.method !== 'POST' || new URL(request.url).pathname !== UPLOAD_PATH) return audioIntrouvable();
+  return handleMediaUpload(request, env);
+}
+
 /** The revoke route's path. Not a key read: `revoke` can never match the opaque
  * key shape, and the method differs anyway. */
 export const REVOKE_PATH = '/media/revoke';

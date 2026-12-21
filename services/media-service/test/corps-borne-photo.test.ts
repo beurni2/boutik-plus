@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { handleAudioDepot, handleMediaUpload, handlePhotoDepot, handleThumbUpload, handleVideoUpload } from '../worker/index.js';
+import { handleAudioDepot, handleMediaUpload, handlePhotoDepot, handlePreuveCoursier, handleThumbUpload, handleVideoUpload } from '../worker/index.js';
 import { AUDIO_MAX_BYTES, IMAGE_MAX_BYTES, THUMB_MAX_BYTES, VIDEO_MAX_BYTES } from '../src/media.js';
 import type { R2BucketLike } from '../src/media-store.js';
 
@@ -75,6 +75,7 @@ const PORTES: Porte[] = [
   { nom: 'PhotoDepot POST /media', max: IMAGE_MAX_BYTES, chemin: '/media', appel: (r, env) => handlePhotoDepot(r, env) },
   { nom: 'PhotoDepot POST /media/video', max: VIDEO_MAX_BYTES, chemin: '/media/video', appel: (r, env) => handlePhotoDepot(r, env) },
   { nom: 'PhotoDepot POST /media/thumb', max: THUMB_MAX_BYTES, chemin: `/media/thumb?for=${PARENT}`, appel: (r, env) => handlePhotoDepot(r, env) },
+  { nom: 'PreuveCoursier POST /media', max: IMAGE_MAX_BYTES, chemin: '/media', appel: (r, env) => handlePreuveCoursier(r, env) },
 ];
 
 const demande = (chemin: string, flux: ReadableStream<Uint8Array>, longueur?: number): Request =>

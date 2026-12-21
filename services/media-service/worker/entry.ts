@@ -4,9 +4,10 @@ export { AudioRead } from './audio-read.js';
 export { AudioEffacement } from './audio-effacement.js';
 export { AudioDepot } from './audio-depot.js';
 export { PhotoDepot } from './photo-depot.js';
+export { PreuveCoursier } from './preuve-coursier.js';
 
 /**
- * ═══ THE DEPLOYED ENTRY MODULE — THE DEFAULT HANDLER, PLUS `AudioRead` AND `AudioEffacement` BY NAME ═══
+ * ═══ THE DEPLOYED ENTRY MODULE — THE DEFAULT HANDLER, PLUS EACH ENTRYPOINT BY NAME ═══
  *
  * WHY THIS FILE EXISTS (found 2026-08-11, by the first test that ever tried to
  * run this Worker on real workerd): `worker/index.ts` exports its route paths
@@ -31,7 +32,7 @@ export { PhotoDepot } from './photo-depot.js';
  *
  * THE FIX IS A SHAPE, NOT A BEHAVIOUR. This module re-exports the same handler
  * and adds nothing; `bundle:worker` points here, so the deployed artifact
- * carries the default handler and, by name, only the `AudioRead`, `AudioEffacement`, `AudioDepot` and `PhotoDepot` entrypoints. `worker/index.ts` keeps its named exports for the
+ * carries the default handler and, by name, only the `AudioRead`, `AudioEffacement`, `AudioDepot`, `PhotoDepot` and `PreuveCoursier` entrypoints. `worker/index.ts` keeps its named exports for the
  * unit suites, which is what they are for.
  *
  * ⚠ ANY FUTURE ENTRYPOINT — a Durable Object class, a WorkerEntrypoint — is
@@ -51,5 +52,9 @@ export { PhotoDepot } from './photo-depot.js';
  *
  * PHOTO-PORTE-2 — the fourth: `PhotoDepot`, which takes a photograph, a clip or
  * a vignette and claims one (`photo-depot.ts`), for offer-service — no key.
+ *
+ * PREUVE-COURSIER — the fifth: `PreuveCoursier`, which takes a Séra rider's
+ * photograph and nothing else (`preuve-coursier.ts`), for Séra's delivery
+ * service — no key, never provisional.
  */
 export default handler;
