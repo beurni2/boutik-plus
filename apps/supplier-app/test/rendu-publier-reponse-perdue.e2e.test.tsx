@@ -47,7 +47,6 @@ const OPS = 'seam-ops-secret-reponse-perdue-k';
 const OPS_SLOT = 'boutik.operateur.cle';
 const PHOTOS_SLOT = 'boutik.photos.cle';
 const RESTANTES = 'boutik.photos.restantes';
-const MEDIA_WRITE = 'seam-media-write-reponse-perdue';
 const REVOKE = 'seam-media-revoke-reponse-perdue';
 
 /** A baseline JPEG the strip accepts and the media Worker stores (256 × 256). */
@@ -84,7 +83,7 @@ beforeAll(async () => {
     durableObjectsPersist: d1,
     r2Persist: d2,
     offre: { bindings: { FULFILLMENT_OPS_SECRET: OPS } },
-    media: { r2Buckets: { BUCKET: 'reponse-perdue-bucket' }, bindings: { MEDIA_WRITE_SECRET: MEDIA_WRITE, MEDIA_REVOKE_SECRET: REVOKE } },
+    media: { r2Buckets: { BUCKET: 'reponse-perdue-bucket' }, bindings: { MEDIA_REVOKE_SECRET: REVOKE } },
   }), d1, 'http://offer', OPS, SUPPLIER_ID);
   offre = deux;
   media = deux.media;

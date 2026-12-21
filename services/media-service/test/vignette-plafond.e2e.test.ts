@@ -21,8 +21,10 @@ import { THUMB_MAX_BYTES } from '../src/media.js';
  * offer-service does. The outcome is asked of the read route and of the
  * bucket, never only of the write's answer.
  *
- * The photograph's own ceiling is NOT lowered here: this same door takes the
- * riders' proof photos and the suppliers' readiness proofs.
+ * The photograph's own ceiling is NOT lowered here: the one upload handler
+ * takes the riders' proof photos and the suppliers' readiness proofs too. The
+ * photograph enters through `PhotoDepot` as well, as the app's does: the
+ * public address takes no upload (PORTE-PUBLIQUE-FERMEE).
  */
 
 const BUNDLE = fileURLToPath(new URL('../dist/worker/worker.mjs', import.meta.url));
@@ -32,7 +34,6 @@ const COMPAT = ((): string => {
   if (found === null) throw new Error('wrangler.toml has no compatibility_date');
   return found[1]!;
 })();
-const WRITE = 'test-media-write-plafond';
 /** The bound caller: forwards every request to `PhotoDepot`, as offer-service does. */
 const RELAIS = `
 export default {
@@ -77,7 +78,6 @@ beforeAll(async () => {
         modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(BUNDLE, 'utf8') }],
         compatibilityDate: COMPAT,
         r2Buckets: { BUCKET: 'vignette-plafond-bucket' },
-        bindings: { MEDIA_WRITE_SECRET: WRITE },
       },
       {
         name: 'relais',
@@ -94,10 +94,10 @@ afterAll(async () => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 });
 
-/** A photograph through the real upload door: its ref and its one-time vignette token. */
+/** A photograph through the private door, as the app's: its ref and its one-time vignette token. */
 async function photographie(remplissage: number): Promise<{ ref: string; jeton: string; octets: Uint8Array }> {
   const octets = jpeg(1280, 1280, 2_000, remplissage);
-  const res = await mf.dispatchFetch('http://media/media', { method: 'POST', headers: { 'X-Write-Key': WRITE }, body: octets });
+  const res = (await (await mf.getWorker('relais')).fetch('http://relais/media', { method: 'POST', body: octets } as never)) as unknown as Response;
   expect(res.status).toBe(201);
   const corps = (await res.json()) as { ref: string; thumbToken: string };
   return { ref: corps.ref, jeton: corps.thumbToken, octets };

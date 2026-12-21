@@ -31,7 +31,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
  */
 
 const BUNDLE = fileURLToPath(new URL('../dist/worker/worker.mjs', import.meta.url));
-const WRITE = 'test-media-write-lieu';
 /** The bound caller: forwards every request to `PhotoDepot`, as offer-service does. */
 const RELAIS = `
 export default {
@@ -248,7 +247,6 @@ beforeAll(() => {
         modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(BUNDLE, 'utf8') }],
         compatibilityDate: '2025-07-05',
         r2Buckets: { BUCKET: 'video-lieu-bucket' },
-        bindings: { MEDIA_WRITE_SECRET: WRITE },
       },
       {
         name: 'relais',

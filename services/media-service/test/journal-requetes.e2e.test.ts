@@ -16,7 +16,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
  * Driven against the REAL bundle (`dist/worker/worker.mjs`, built by
  * `pretest`) on workerd with an R2 binding, under the deployed compatibility
  * date. The lines are what workerd itself printed, caught by Miniflare's log
- * handler — never a value the test computed.
+ * handler — never a value the test computed. The photographs enter through
+ * the rider's private door, as Séra's service drops them: the public address
+ * takes no upload (PORTE-PUBLIQUE-FERMEE), and every ask there still gets
+ * its one line.
  */
 
 const LIMITE = 30_000;
@@ -28,8 +31,9 @@ const COMPAT = ((): string => {
   return found[1]!;
 })();
 
-// Both keys are sentinels too: neither may ever reach a line.
-const WRITE = 'sentinelle-cle-ecriture-media-3e9a';
+// Both keys are sentinels too: neither may ever reach a line. The old upload
+// key stays set on the Worker, as until its deletion: it opens nothing.
+const ANCIENNE_CLE = 'test-sentinelle-cle-ecriture-media-3e9a';
 const REVOKE = 'sentinelle-cle-retrait-media-8b1c';
 
 const S = {
@@ -62,6 +66,15 @@ function jpeg(width: number, height: number, total: number, remplissage = 0x12):
   return out;
 }
 
+/** Séra's service: forwards a rider's photograph to `PreuveCoursier`, the way a photograph enters here. */
+const RELAIS = `
+export default {
+  async fetch(request, env) {
+    const u = new URL(request.url);
+    return env.MEDIA_PREUVE.fetch(new Request('https://media' + u.pathname, { method: request.method, body: await request.arrayBuffer() }));
+  },
+};`;
+
 const sorties: string[] = [];
 const sortiesSansStockage: string[] = [];
 const dirs: string[] = [];
@@ -73,20 +86,31 @@ beforeAll(async () => {
   dirs.push(d);
   const modules = [{ type: 'ESModule' as const, path: 'media.mjs', contents: readFileSync(BUNDLE, 'utf8') }];
   mf = new Miniflare({
-    modules,
-    compatibilityDate: COMPAT,
-    r2Buckets: { BUCKET: 'journal-media-bucket' },
     r2Persist: d,
-    bindings: { MEDIA_WRITE_SECRET: WRITE, MEDIA_REVOKE_SECRET: REVOKE },
     handleStructuredLogs: (l) => {
       sorties.push(l.message);
     },
+    workers: [
+      {
+        name: 'media-service',
+        modules,
+        compatibilityDate: COMPAT,
+        r2Buckets: { BUCKET: 'journal-media-bucket' },
+        bindings: { MEDIA_WRITE_SECRET: ANCIENNE_CLE, MEDIA_REVOKE_SECRET: REVOKE },
+      },
+      {
+        name: 'relais-coursier',
+        modules: [{ type: 'ESModule', path: 'relais.mjs', contents: RELAIS }],
+        compatibilityDate: COMPAT,
+        serviceBindings: { MEDIA_PREUVE: { name: 'media-service', entrypoint: 'PreuveCoursier' } },
+      },
+    ],
   });
   // The same Worker with no bucket bound: every write answers 503.
   sansStockage = new Miniflare({
     modules,
     compatibilityDate: COMPAT,
-    bindings: { MEDIA_WRITE_SECRET: WRITE, MEDIA_REVOKE_SECRET: REVOKE },
+    bindings: { MEDIA_WRITE_SECRET: ANCIENNE_CLE, MEDIA_REVOKE_SECRET: REVOKE },
     handleStructuredLogs: (l) => {
       sortiesSansStockage.push(l.message);
     },
@@ -139,29 +163,31 @@ async function appel(
   return { status: reponse.status, cid, reponse, texte };
 }
 
-/** A photograph through the real upload door: its minted key and its one-time vignette token. */
-async function photographie(): Promise<{ ref: string; thumbToken: string; cid: string }> {
-  const r = await appel('POST', '/media', { headers: { 'X-Write-Key': WRITE }, body: jpeg(1280, 1280, 2_000) });
-  expect(r.status, r.texte).toBe(201);
-  const corps = JSON.parse(r.texte) as { ref: string; thumbToken: string };
-  return { ...corps, cid: r.cid! };
+/** A photograph through the rider's private door: its minted key and its one-time vignette token. */
+async function photographie(): Promise<{ ref: string; thumbToken: string }> {
+  const r = await (await mf.getWorker('relais-coursier')).fetch('http://relais/media', { method: 'POST', body: jpeg(1280, 1280, 2_000) } as never);
+  const texte = await r.text();
+  expect(r.status, texte).toBe(201);
+  return JSON.parse(texte) as { ref: string; thumbToken: string };
 }
 
 describe('one line per request — route template, method, status, duration, nothing more', () => {
-  it('an upload gives exactly one line', async () => {
-    const photo = await photographie();
-    await attendre(() => lignesDe(photo.cid).length > 0);
-    const mes = lignesDe(photo.cid);
+  it('an ask on the closed upload road gives exactly one line', async () => {
+    // Sent with no body: the door answers before it would read one.
+    const r = await appel('POST', '/media', { headers: { 'X-Write-Key': ANCIENNE_CLE } });
+    expect(r.status).toBe(404);
+    await attendre(() => lignesDe(r.cid!).length > 0);
+    const mes = lignesDe(r.cid!);
     expect(mes, 'exactly one line for this request').toHaveLength(1);
     expect(mes[0]).toEqual({
       ts: expect.any(String),
       level: 'info',
-      correlation_id: photo.cid,
+      correlation_id: r.cid,
       service: 'media-service',
       msg: 'request',
       route: '/media',
       method: 'POST',
-      status: 201,
+      status: 404,
       durationMs: expect.any(Number),
     });
     expect(mes[0]!['durationMs'] as number).toBeGreaterThanOrEqual(0);
@@ -193,23 +219,42 @@ describe('one line per request — route template, method, status, duration, not
     expect(lu(sorties).filter((l) => l['msg'] === 'route not found')).toEqual([]);
   }, LIMITE);
 
-  it('levels: a refused key is warn; an ask on the vignette road at the public URL is the unknown road’s 404, info, under its route name; storage that is not bound is error', async () => {
-    const cle = await appel('POST', '/media', { headers: { 'X-Write-Key': 'pas-la-bonne-cle' }, body: jpeg(1280, 1280, 2_000) });
+  it('levels: a refused key is warn; an ask on a closed upload road at the public URL is the unknown road’s 404, info, under its route name; storage that is not bound is error', async () => {
+    const retrait = { 'Content-Type': 'application/json' };
+    const corps = JSON.stringify({ ref: S.cle });
+    const cle = await appel('POST', '/media/revoke', { headers: { ...retrait, 'X-Write-Key': 'pas-la-bonne-cle' }, body: corps });
     expect(cle.status).toBe(401);
     const photo = await photographie();
-    // PHOTO-PORTE-2 — no vignette enters here, even with the key and the
-    // photograph's own token. Sent with no body: the door answers before it
-    // would read one, and an unread body only races the answer on the socket.
+    // PHOTO-PORTE-2 · PORTE-PUBLIQUE-FERMEE — neither a vignette nor a
+    // photograph enters here, even with the old key and the photograph's own
+    // token. Sent with no body: the door answers before it would read one,
+    // and an unread body only races the answer on the socket.
     const vignette = await appel('POST', `/media/thumb?for=${encodeURIComponent(photo.ref)}`, {
-      headers: { 'X-Write-Key': WRITE, 'X-Thumb-Token': photo.thumbToken },
+      headers: { 'X-Write-Key': ANCIENNE_CLE, 'X-Thumb-Token': photo.thumbToken },
     });
     expect(vignette.status).toBe(404);
-    const panne = await appel('POST', '/media', { headers: { 'X-Write-Key': WRITE }, body: jpeg(1280, 1280, 2_000), sur: sansStockage });
+    const televersement = await appel('POST', '/media', { headers: { 'X-Write-Key': ANCIENNE_CLE } });
+    expect(televersement.status).toBe(404);
+    const panne = await appel('POST', '/media/revoke', { headers: { ...retrait, 'X-Write-Key': REVOKE }, body: corps, sur: sansStockage });
     expect(panne.status).toBe(503);
-    await attendre(() => lignesDe(cle.cid!).length > 0 && lignesDe(vignette.cid!).length > 0 && lignesDe(panne.cid!, sortiesSansStockage).length > 0);
-    expect(lignesDe(cle.cid!)).toEqual([expect.objectContaining({ level: 'warn', status: 401, route: '/media' })]);
+    await attendre(() =>
+      [cle, vignette, televersement].every((r) => lignesDe(r.cid!).length > 0) && lignesDe(panne.cid!, sortiesSansStockage).length > 0,
+    );
+    expect(lignesDe(cle.cid!)).toEqual([expect.objectContaining({ level: 'warn', status: 401, route: '/media/revoke' })]);
     expect(lignesDe(vignette.cid!)).toEqual([expect.objectContaining({ level: 'info', status: 404, route: '/media/thumb' })]);
-    expect(lignesDe(panne.cid!, sortiesSansStockage)).toEqual([expect.objectContaining({ level: 'error', status: 503, route: '/media' })]);
+    expect(lignesDe(televersement.cid!)).toEqual([expect.objectContaining({ level: 'info', status: 404, route: '/media' })]);
+    expect(lignesDe(panne.cid!, sortiesSansStockage)).toEqual([expect.objectContaining({ level: 'error', status: 503, route: '/media/revoke' })]);
+  }, LIMITE);
+
+  it('a write on a road that takes none, keyed or not, is that road’s own answer on the line: 404 off the routes, 200 on /health — info, never a refused key’s warn', async () => {
+    const ailleurs = await appel('PUT', `/${S.chemin}`, { headers: { 'X-Write-Key': ANCIENNE_CLE } });
+    const surUneCle = await appel('DELETE', `/${S.cle}`);
+    const sante = await appel('POST', '/health');
+    expect([ailleurs.status, surUneCle.status, sante.status]).toEqual([404, 404, 200]);
+    await attendre(() => [ailleurs, surUneCle, sante].every((r) => lignesDe(r.cid!).length > 0));
+    expect(lignesDe(ailleurs.cid!)).toEqual([expect.objectContaining({ route: 'unmatched', method: 'PUT', status: 404, level: 'info' })]);
+    expect(lignesDe(surUneCle.cid!)).toEqual([expect.objectContaining({ route: '/media/:key', method: 'DELETE', status: 404, level: 'info' })]);
+    expect(lignesDe(sante.cid!)).toEqual([expect.objectContaining({ route: '/health', method: 'POST', status: 200, level: 'info' })]);
   }, LIMITE);
 
   it('a preflight has its line; the method is one of seven names, or OTHER', async () => {
@@ -241,7 +286,7 @@ describe('no line ever carries a person’s data', () => {
   it('a sweep over every route, with keys, tokens and sentinels in paths, queries, headers and bodies, finds none of them in any line', async () => {
     const photo = await photographie();
     const q = new URLSearchParams({ for: photo.ref, v: 'thumb', supplierId: S.fournisseur, phone: S.telephone, name: S.nom, key: S.cle }).toString();
-    const entetes = { 'X-Write-Key': WRITE, 'X-Thumb-Token': photo.thumbToken, 'User-Agent': S.agent, 'cf-connecting-ip': S.ip };
+    const entetes = { 'X-Write-Key': ANCIENNE_CLE, 'X-Thumb-Token': photo.thumbToken, 'User-Agent': S.agent, 'cf-connecting-ip': S.ip };
     const json = JSON.stringify({ ref: photo.ref, supplierId: S.fournisseur, phone: S.telephone, name: S.nom, note: S.corps });
     const octets = new TextEncoder().encode(S.corps);
     const routes: readonly [string, string, Record<string, string>, BodyInit | undefined][] = [
@@ -273,7 +318,7 @@ describe('no line ever carries a person’s data', () => {
 
     for (const f of faits) expect(lignesDe(f.cid), `one line for ${f.path}`).toHaveLength(1);
     const interdits = [
-      ...Object.values(S), WRITE, REVOKE, photo.ref, photo.ref.slice('media/'.length), photo.thumbToken,
+      ...Object.values(S), ANCIENNE_CLE, REVOKE, photo.ref, photo.ref.slice('media/'.length), photo.thumbToken,
       S.cle.slice('media/'.length), S.telephone.slice(4), encodeURIComponent(S.nom), ...mintees,
     ];
     for (const sortie of [...sorties, ...sortiesSansStockage]) {

@@ -77,9 +77,9 @@ export const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
  *
  * ⚠ WHAT MAKES A DERIVED-KEY WRITE SAFE — THREE GATES, AND THE FIRST ONE IS
  * THE LOAD-BEARING ONE. This is the only route in the service that writes at a
- * key it did not mint, and the write key SHIPS INSIDE APP BUNDLES while a
+ * key it did not mint, and the write key SHIPPED INSIDE APP BUNDLES while a
  * published product's refs are PUBLIC. So the pair « bundled key + a ref off a
- * vitrine page » must not be able to put an image on the founder's board:
+ * vitrine page » had to be unable to put an image on the founder's board:
  *
  *   1. THE PHOTOGRAPH'S OWN TOKEN (MEDIA-PORTE-1, AUDIT-B+2 F-41) — `upload`
  *      mints a one-time random token, stores it in the photograph's R2 custom
@@ -98,7 +98,8 @@ export const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
  *
  * PHOTO-PORTE-2 — and the bundled key no longer reaches this route at all: a
  * vignette enters through `PhotoDepot` alone, behind offer-service's own gate,
- * and the three gates above still stand behind it.
+ * and the three gates above still stand behind it. Since PORTE-PUBLIQUE-FERMEE
+ * no upload key is read anywhere in this service.
  *
  * The cost is stated plainly and it is the right cost: a vignette that does not
  * land within the window NEVER lands. That row stays heavy, forever, until the

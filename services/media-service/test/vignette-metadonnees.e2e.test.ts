@@ -19,8 +19,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
  * Driven against the REAL bundle (`dist/worker/worker.mjs`, built by
  * `pretest`) on workerd with its R2 bucket, the vignette through `PhotoDepot`
  * — the only door it enters by (PHOTO-PORTE-2) — from a bound caller that
- * only forwards, as offer-service does; the outcome is asked of the BUCKET,
- * never taken from the answer. The controls matter as much: the same
+ * only forwards, as offer-service does, and the photograph it hangs on
+ * through `PreuveCoursier`, as Séra's service forwards it: the public address
+ * takes no upload (PORTE-PUBLIQUE-FERMEE), and that door marks nothing
+ * provisional, so the bucket holds only what each step stored. The outcome is
+ * asked of the BUCKET, never taken from the answer. The controls matter as much: the same
  * vignette without its metadata segment, one carrying only a JFIF APP0, and a
  * PNG are stored and read back byte-identical.
  *
@@ -35,14 +38,13 @@ const COMPAT = ((): string => {
   if (found === null) throw new Error('wrangler.toml has no compatibility_date');
   return found[1]!;
 })();
-const WRITE = 'test-media-write-vignette-metadonnees';
-/** The bound caller: forwards every request to `PhotoDepot`, as offer-service does. */
-const RELAIS = `
+/** A bound caller that forwards every request to `binding`: offer-service to `PhotoDepot`, Séra's service to `PreuveCoursier`. */
+const relais = (binding: string): string => `
 export default {
   async fetch(request, env) {
     const u = new URL(request.url);
     const body = request.method === 'GET' || request.method === 'HEAD' ? undefined : await request.arrayBuffer();
-    return env.MEDIA_PHOTO.fetch(new Request('https://media' + u.pathname + u.search, { method: request.method, headers: request.headers, body }));
+    return env.${binding}.fetch(new Request('https://media' + u.pathname + u.search, { method: request.method, headers: request.headers, body }));
   },
 };`;
 
@@ -129,13 +131,18 @@ beforeAll(async () => {
         modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(BUNDLE, 'utf8') }],
         compatibilityDate: COMPAT,
         r2Buckets: { BUCKET: 'vignette-metadonnees-bucket' },
-        bindings: { MEDIA_WRITE_SECRET: WRITE },
       },
       {
         name: 'relais',
-        modules: [{ type: 'ESModule', path: 'relais.mjs', contents: RELAIS }],
+        modules: [{ type: 'ESModule', path: 'relais.mjs', contents: relais('MEDIA_PHOTO') }],
         compatibilityDate: COMPAT,
         serviceBindings: { MEDIA_PHOTO: { name: 'media-service', entrypoint: 'PhotoDepot' } },
+      },
+      {
+        name: 'relais-coursier',
+        modules: [{ type: 'ESModule', path: 'relais-coursier.mjs', contents: relais('MEDIA_PREUVE') }],
+        compatibilityDate: COMPAT,
+        serviceBindings: { MEDIA_PREUVE: { name: 'media-service', entrypoint: 'PreuveCoursier' } },
       },
     ],
   });
@@ -150,10 +157,13 @@ afterAll(async () => {
 const cles = async (): Promise<string[]> => (await (await mf.getR2Bucket('BUCKET')).list()).objects.map((o) => o.key);
 
 let suivante = 0x20;
-/** A photograph through the real upload door: its ref and its one-time vignette token. */
+/** A photograph through the rider's private door: its ref and its one-time vignette token. */
 async function photographie(): Promise<{ ref: string; jeton: string }> {
   suivante += 1;
-  const res = await mf.dispatchFetch('http://media/media', { method: 'POST', headers: { 'X-Write-Key': WRITE }, body: photo(suivante) });
+  const res = (await (await mf.getWorker('relais-coursier')).fetch('http://relais-coursier/media', {
+    method: 'POST',
+    body: photo(suivante),
+  } as never)) as unknown as Response;
   expect(res.status, await res.clone().text()).toBe(201);
   const corps = (await res.json()) as { ref: string; thumbToken: string };
   return { ref: corps.ref, jeton: corps.thumbToken };

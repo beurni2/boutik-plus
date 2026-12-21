@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import worker from '../worker/index.js';
+import worker, { handlePreuveCoursier } from '../worker/index.js';
 import type { R2BucketLike, R2ObjectBodyLike } from '../src/media-store.js';
 
 /**
@@ -9,9 +9,17 @@ import type { R2BucketLike, R2ObjectBodyLike } from '../src/media-store.js';
  * supplier app IS a browser now, and a browser preflights a POST carrying
  * `X-Write-Key` and refuses any response without Access-Control-Allow-Origin.
  * Same three properties the offer-service CORS tests pin: the preflight
- * answers, the real response is stamped, and NEITHER weakens the write gate.
+ * answers, the real response is stamped, and NEITHER weakens the founder's key gate.
+ *
+ * PORTE-PUBLIQUE-FERMEE — no browser uploads here any more: photographs reach
+ * the bucket through the private doors, so the photographs below enter
+ * through the rider's door. The keyed write a browser still sends is the
+ * founder's removal, and the public address's refusal of an upload is stamped
+ * like every other exit.
  */
-const SECRET = 'test-media-write-secret';
+/** The upload key the public address once answered to: still set on a Worker, it opens nothing. */
+const ANCIENNE_CLE = 'test-media-write-secret';
+const REVOKE = 'test-media-revoke-secret-cors-kkkk';
 
 function png(w = 800, h = 600): Uint8Array {
   const b = new Uint8Array(64);
@@ -35,7 +43,14 @@ const memoryBucket = (): R2BucketLike => {
   };
 };
 
-describe('CORS — the browser can ask, the media write key still gates (BOUTIK-WEB-W4)', () => {
+/** One photograph through the rider's private door: no key, no address. */
+async function deposer(bucket: R2BucketLike): Promise<string> {
+  const res = await handlePreuveCoursier(new Request('http://m/media', { method: 'POST', body: png() }), { BUCKET: bucket });
+  expect(res.status).toBe(201);
+  return ((await res.json()) as { ref: string }).ref;
+}
+
+describe('CORS — the browser can ask, the founder\'s key still gates (BOUTIK-WEB-W4)', () => {
   it('a bare OPTIONS preflight (no key — browsers strip custom headers) answers 204 with the grants and touches no storage', async () => {
     const res = await worker.fetch(
       new Request('http://m/media', {
@@ -50,31 +65,34 @@ describe('CORS — the browser can ask, the media write key still gates (BOUTIK-
     expect(res.headers.get('Access-Control-Allow-Methods')).toContain('POST');
   });
 
-  it('an authed upload is 201 AND stamped — without the stamp the browser discards the ref and the publish path dies', async () => {
+  it('the founder\'s keyed removal is 200 AND stamped — without the stamp the browser discards the answer and the page cannot say the photo is gone', async () => {
+    const bucket = memoryBucket();
+    const ref = await deposer(bucket);
     const res = await worker.fetch(
-      new Request('http://m/media', { method: 'POST', headers: { 'X-Write-Key': SECRET }, body: png() }),
-      { MEDIA_WRITE_SECRET: SECRET, BUCKET: memoryBucket() },
+      new Request('http://m/media/revoke', { method: 'POST', headers: { 'X-Write-Key': REVOKE }, body: JSON.stringify({ ref }) }),
+      { MEDIA_REVOKE_SECRET: REVOKE, BUCKET: bucket },
     );
-    expect(res.status).toBe(201);
+    expect(res.status).toBe(200);
     expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
   });
 
-  it('CORS does NOT weaken the gate: the unkeyed POST is still 401 — and stamped, so the app renders its designed refusal instead of an opaque network error', async () => {
-    const res = await worker.fetch(
-      new Request('http://m/media', { method: 'POST', body: png() }),
-      { MEDIA_WRITE_SECRET: SECRET, BUCKET: memoryBucket() },
-    );
-    expect(res.status).toBe(401);
-    expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
+  it('CORS opens no upload: a POST to the public address is 404 with or without the old key — and stamped, so a page left open from before reads a refusal instead of an opaque network error', async () => {
+    const ecrites: string[] = [];
+    const bucket: R2BucketLike = { ...memoryBucket(), put: async (key) => { ecrites.push(key); return undefined; } };
+    for (const headers of [{}, { 'X-Write-Key': ANCIENNE_CLE }]) {
+      const res = await worker.fetch(
+        new Request('http://m/media', { method: 'POST', headers, body: png() }),
+        { MEDIA_WRITE_SECRET: ANCIENNE_CLE, BUCKET: bucket },
+      );
+      expect(res.status, JSON.stringify(headers)).toBe(404);
+      expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
+    }
+    expect(ecrites, 'ASK THE BUCKET: nothing written').toEqual([]);
   });
 
   it('the read route is stamped on a cache MISS (Node has no edge cache, so this is the no-cache path)', async () => {
-    const env = { MEDIA_WRITE_SECRET: SECRET, BUCKET: memoryBucket() };
-    const up = await worker.fetch(
-      new Request('http://m/media', { method: 'POST', headers: { 'X-Write-Key': SECRET }, body: png() }),
-      env,
-    );
-    const { ref } = (await up.json()) as { ref: string };
+    const env = { BUCKET: memoryBucket() };
+    const ref = await deposer(env.BUCKET);
     const read = await worker.fetch(new Request(`http://m/${ref}`), env);
     expect(read.status).toBe(200);
     expect(read.headers.get('Access-Control-Allow-Origin')).toBe('*');
@@ -98,12 +116,8 @@ describe('CORS — the browser can ask, the media write key still gates (BOUTIK-
     const g = globalThis as { caches?: unknown };
     g.caches = { default: fakeCache };
     try {
-      const env = { MEDIA_WRITE_SECRET: SECRET, BUCKET: memoryBucket() };
-      const up = await worker.fetch(
-        new Request('http://m/media', { method: 'POST', headers: { 'X-Write-Key': SECRET }, body: png() }),
-        env,
-      );
-      const { ref } = (await up.json()) as { ref: string };
+      const env = { BUCKET: memoryBucket() };
+      const ref = await deposer(env.BUCKET);
 
       const miss = await worker.fetch(new Request(`http://m/${ref}`), env);
       expect(miss.status).toBe(200);

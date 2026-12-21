@@ -21,10 +21,12 @@ import type { R2BucketLike } from '../src/media-store.js';
  *
  * Driven against the REAL bundle (`dist/worker/worker.mjs`, built by
  * `pretest`) on workerd, under the deployed compatibility date, with a real
- * R2 binding, the real `caches.default`, a caller bound to `AudioRead`, and
- * one bound to `PhotoDepot`, the only door a clip or a vignette enters by
- * (PHOTO-PORTE-2). Every outcome is asked of the bucket or the cache, never
- * only of the answer.
+ * R2 binding, the real `caches.default`, a caller bound to `AudioRead`, one
+ * bound to `PhotoDepot`, the only door a clip or a vignette enters by
+ * (PHOTO-PORTE-2), and one bound to `PreuveCoursier`, through which each
+ * photograph here enters as Séra's service drops it: the public address takes
+ * no upload (PORTE-PUBLIQUE-FERMEE), and that door marks nothing provisional.
+ * Every outcome is asked of the bucket or the cache, never only of the answer.
  */
 
 const LIMITE = 30_000;
@@ -37,7 +39,8 @@ const COMPAT = ((): string => {
   return found[1]!;
 })();
 
-const WRITE = 'test-media-write-corbeille';
+/** The upload key the public address once answered to: still set on the Worker, it opens nothing. */
+const ANCIENNE_CLE = 'test-media-write-corbeille';
 const REVOKE = 'test-media-revoke-corbeille-kkkk';
 const CLE = 'test-restauration-cle-corbeille';
 const JUMELLE = 'test-restauration-cle-jumelle';
@@ -124,6 +127,15 @@ export default {
   },
 };`;
 
+/** The bound caller that drops a photograph, in Séra's service's place: it enters by `PreuveCoursier`. */
+const COURSIER = `
+export default {
+  async fetch(request, env) {
+    const u = new URL(request.url);
+    return env.MEDIA_PREUVE.fetch(new Request('https://media' + u.pathname, { method: 'POST', body: await request.arrayBuffer() }));
+  },
+};`;
+
 const bundle = readFileSync(BUNDLE, 'utf8');
 const dirs: string[] = [];
 const ouverts: Miniflare[] = [];
@@ -161,7 +173,7 @@ async function ouvrir(options: { cles?: Record<string, string>; seau?: boolean }
         modules: [{ type: 'ESModule', path: 'media.mjs', contents: bundle }],
         compatibilityDate: COMPAT,
         ...(options.seau === false ? {} : { r2Buckets: { BUCKET: 'corbeille-bucket' } }),
-        bindings: { MEDIA_WRITE_SECRET: WRITE, MEDIA_REVOKE_SECRET: REVOKE, ...(options.cles ?? { RESTAURATION_CLE: CLE }) },
+        bindings: { MEDIA_WRITE_SECRET: ANCIENNE_CLE, MEDIA_REVOKE_SECRET: REVOKE, ...(options.cles ?? { RESTAURATION_CLE: CLE }) },
       },
       {
         name: 'appelant',
@@ -180,6 +192,12 @@ async function ouvrir(options: { cles?: Record<string, string>; seau?: boolean }
         modules: [{ type: 'ESModule', path: 'photographe.mjs', contents: PHOTOGRAPHE }],
         compatibilityDate: COMPAT,
         serviceBindings: { MEDIA_PHOTO: { name: 'media-service', entrypoint: 'PhotoDepot' } },
+      },
+      {
+        name: 'coursier',
+        modules: [{ type: 'ESModule', path: 'coursier.mjs', contents: COURSIER }],
+        compatibilityDate: COMPAT,
+        serviceBindings: { MEDIA_PREUVE: { name: 'media-service', entrypoint: 'PreuveCoursier' } },
       },
     ],
   });
@@ -229,7 +247,7 @@ async function ouvrir(options: { cles?: Record<string, string>; seau?: boolean }
   };
   const photographie = async (remplissage: number): Promise<{ ref: string; jeton: string; octets: Uint8Array }> => {
     const octets = jpeg(1280, 1280, 2_000, remplissage);
-    const r = await appel('POST', '/media', { headers: { 'X-Write-Key': WRITE }, body: octets });
+    const r = await lire((await (await mf.getWorker('coursier')).fetch('http://coursier/media', { method: 'POST', body: octets } as never)) as unknown as Response);
     expect(r.status, r.texte).toBe(201);
     const corps = r.json as { ref: string; thumbToken: string };
     return { ref: corps.ref, jeton: corps.thumbToken, octets };
@@ -701,8 +719,8 @@ describe('the hourly sweep erases what waited more than 30 days, and only that',
   }, LIMITE);
 });
 
-describe('the door: one key made for one run, closed when unset, before the write gate', () => {
-  it('no key, a wrong key, the write or revoke key, another scheme, a GET: 401 every time, and the bin untouched (ask the bucket)', async () => {
+describe('the door: one key made for one run, closed when unset', () => {
+  it('no key, a wrong key, the old upload key or the revoke key, another scheme, a GET: 401 every time, and the bin untouched (ask the bucket)', async () => {
     const b = await ouvrir();
     const p = await b.avecVignette(0x2a);
     const depuis = iso(Date.now() - 1_000);
@@ -716,9 +734,9 @@ describe('the door: one key made for one run, closed when unset, before the writ
       ['the key and one more character', { cle: `${CLE}x` }],
       ['the key cut by one character', { cle: CLE.slice(0, -1) }],
       ['an empty key', { cle: '' }],
-      ['the write key', { cle: WRITE }],
+      ['the old upload key', { cle: ANCIENNE_CLE }],
       ['the revoke key', { cle: REVOKE }],
-      ['the write key in its own header', { cle: null, entetes: { 'X-Write-Key': WRITE } }],
+      ['the old upload key in its own header', { cle: null, entetes: { 'X-Write-Key': ANCIENNE_CLE } }],
       ['the revoke key in its own header', { cle: null, entetes: { 'X-Write-Key': REVOKE } }],
       ['another scheme', { cle: null, entetes: { Authorization: `Basic ${CLE}` } }],
       ['the right key on a GET', { methode: 'GET' }],

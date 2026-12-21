@@ -32,7 +32,6 @@ const COMPAT = ((): string => {
   if (found === null) throw new Error('wrangler.toml has no compatibility_date');
   return found[1]!;
 })();
-const WRITE = 'test-media-write-clip-recoins';
 /** The bound caller: forwards every request to `PhotoDepot`, as offer-service does. */
 const RELAIS = `
 export default {
@@ -143,7 +142,6 @@ beforeAll(async () => {
         modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(BUNDLE, 'utf8') }],
         compatibilityDate: COMPAT,
         r2Buckets: { BUCKET: 'clip-recoins-bucket' },
-        bindings: { MEDIA_WRITE_SECRET: WRITE },
       },
       {
         name: 'relais',

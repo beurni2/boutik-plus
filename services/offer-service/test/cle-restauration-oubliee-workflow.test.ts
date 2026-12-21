@@ -403,7 +403,10 @@ describe('rollback — the rewind key named among the keys that went back is nev
   it('RESTAURATION_CLE listed as changed: its warning says never to put it back and where the way to remove it is; every other key keeps its own way back', async () => {
     for (const [service, autre, conseil] of [
       ['offer-service', 'FULFILLMENT_OPS_SECRET', "Today's value comes back only by moving forward: run offer-deploy on main first. It does not write this key, so put it again the way it was first set only after offer-deploy has run, never on the rolled-back code."],
-      ['media-service', 'MEDIA_WRITE_SECRET', "Today's value comes back only by moving forward: run media-deploy on main first. It does not write this key, so put it again the way it was first set only after media-deploy has run, never on the rolled-back code."],
+      ['media-service', 'MEDIA_REVOKE_SECRET', "Today's value comes back only by moving forward: run media-deploy on main first. It does not write this key, so put it again the way it was first set only after media-deploy has run, never on the rolled-back code."],
+      // PORTE-PUBLIQUE-FERMEE — the old upload key and its twin: never put back, deleted by hand.
+      ['media-service', 'MEDIA_WRITE_SECRET', 'Never put this key back: the photo service on main no longer reads it. Once media-deploy has run on main, delete it by hand: Cloudflare dashboard, Workers & Pages, media-service, Settings, Variables and Secrets, MEDIA_WRITE_SECRET, delete.'],
+      ['media-service', 'MEDIA_WRITE_SECRET_NEXT', 'Never put this key back: the photo service on main no longer reads it. Once media-deploy has run on main, delete it by hand: Cloudflare dashboard, Workers & Pages, media-service, Settings, Variables and Secrets, MEDIA_WRITE_SECRET_NEXT, delete.'],
     ] as const) {
       const { depot, c2, c3 } = leBancDuRetour();
       const j = await jouer(
@@ -421,7 +424,7 @@ describe('rollback — the rewind key named among the keys that went back is nev
       expect(ligneDe(j.sortie, `::warning title=Key ${CLE} went back with the version::`), dit).toBe(
         `::warning title=Key ${CLE} went back with the version::${CLE} now holds the value it had in that older version. Never put this key back: it lives for one rewind run only. If it is still on the service, the red step « Rewind key still on this service » says how to remove it.`,
       );
-      // The control: the other key's way back is the rule for a key its release does not write.
+      // The other key's own way back: the rule for a key its release does not write, or never, for the retired upload key.
       expect(ligneDe(j.sortie, `::warning title=Key ${autre} went back with the version::`), dit).toBe(
         `::warning title=Key ${autre} went back with the version::${autre} now holds the value it had in that older version. ${conseil}`,
       );
@@ -435,6 +438,32 @@ describe('rollback — the rewind key named among the keys that went back is nev
         `curl POST ${S}`,
         `curl POST ${S}?force=true`,
       ]);
+    }
+  });
+
+  it('keys it cannot name: « put it again » never covers the retired upload keys of the photo service', async () => {
+    // A name Cloudflare should never give, so the run names no key at all.
+    const illisible = 'NOM-ILLISIBLE';
+    for (const [service, deploi, sauf] of [
+      ['media-service', 'media-deploy', ', except MEDIA_WRITE_SECRET and MEDIA_WRITE_SECRET_NEXT: never put those back, delete them by hand once media-deploy has run on main'],
+      ['offer-service', 'offer-deploy', ''],
+    ] as const) {
+      const { depot, c2, c3 } = leBancDuRetour();
+      const j = await jouer(
+        laRecul(),
+        scenes(illisible).sans,
+        {
+          SERVICE: service, DO_ROLLBACK: 'true', VERSION: V1, KEYS_GO_BACK: 'true',
+          BASE_0: 'https://offer.exemple', BASE_1: 'https://media.exemple', GITHUB_RUN_ID: '7',
+          GITHUB_SHA: c3, GITHUB_WORKSPACE: depot, FAUX_RACINE: depot,
+        },
+        { pnpm: fauxPnpmRetour(illisible, c2, c3), curl: FAUX_CURL_RETOUR, sleep: FAUX_SLEEP },
+      ).finally(() => rmSync(depot, { recursive: true, force: true }));
+      const dit = `${service}\n${j.sortie}`;
+      expect(j.code, dit).toBe(0);
+      expect(ligneDe(j.sortie, '::warning title=Keys not named::'), dit).toBe(
+        `::warning title=Keys not named::some keys of ${service} could not be read, so they are not named here. Today's values come back only by moving forward: run ${deploi} on main, then put again the way it was first set, only after ${deploi} has run, any key it does not write${sauf}. Never put a key on the rolled-back code.`,
+      );
     }
   });
 });

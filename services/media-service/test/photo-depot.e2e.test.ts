@@ -19,14 +19,17 @@ import { IMAGE_MAX_BYTES } from '../src/media.js';
  * it came, until offer-service claims it (`POST /media/garder`) at the write
  * that stores its ref. The hourly sweep sends an upload still unclaimed after
  * 30 days to the hidden bin exactly as a takedown does; the bin's own sweep
- * erases it 30 days later. An upload through the public key door is never
- * marked: Séra's rider app keeps custody proof there, and it is never swept.
- * That door takes a photograph only: a clip or a vignette enters here alone.
+ * erases it 30 days later. A photograph through the rider's door
+ * (`PreuveCoursier`) is never marked: it is custody proof, and it is never
+ * swept. That door takes a photograph only: a clip or a vignette enters here
+ * alone, and the public address takes no upload at all
+ * (PORTE-PUBLIQUE-FERMEE).
  *
  * Driven against the REAL bundle (`dist/worker/worker.mjs`, built by
  * `pretest`) on workerd, with an R2 binding, the wrangler-declared ceiling
- * bound at a tiny limit, and a caller that only forwards, as offer-service
- * will. Every outcome is asked of the BUCKET, never only of the answer.
+ * bound at a tiny limit, a caller that only forwards, as offer-service does,
+ * and one in Séra's service's place. Every outcome is asked of the BUCKET,
+ * never only of the answer.
  */
 
 const LIMITE = 60_000;
@@ -38,7 +41,8 @@ const PLAFOND = config.ratelimits?.[0];
 if (PLAFOND === undefined) throw new Error('wrangler.toml declares no ceiling');
 const CRON = '17 3 * * *';
 const JOUR = 86_400_000;
-const WRITE = 'test-media-write-photo-depot';
+/** The upload key the public address once answered to: still set on the Worker, it opens nothing. */
+const ANCIENNE_CLE = 'test-media-write-photo-depot';
 const REVOKE = 'test-media-revoke-photo-depot-kkk';
 const IP = '203.0.113.77';
 const INTROUVABLE = { error: 'not_found' };
@@ -98,6 +102,15 @@ export default {
   },
 };`;
 
+/** The bound caller in Séra's service's place: it forwards a rider's photograph to `PreuveCoursier`. */
+const COURSIER = `
+export default {
+  async fetch(request, env) {
+    const u = new URL(request.url);
+    return env.MEDIA_PREUVE.fetch(new Request('https://media' + u.pathname, { method: 'POST', body: await request.arrayBuffer() }));
+  },
+};`;
+
 const bundle = readFileSync(BUNDLE, 'utf8');
 const dirs: string[] = [];
 const ouverts: Miniflare[] = [];
@@ -136,7 +149,7 @@ async function ouvrir(plafond = 1_000) {
         modules: [{ type: 'ESModule', path: 'media.mjs', contents: bundle }],
         compatibilityDate: COMPAT,
         r2Buckets: { BUCKET: 'photo-depot-bucket' },
-        bindings: { MEDIA_WRITE_SECRET: WRITE, MEDIA_REVOKE_SECRET: REVOKE },
+        bindings: { MEDIA_WRITE_SECRET: ANCIENNE_CLE, MEDIA_REVOKE_SECRET: REVOKE },
         ratelimits: { [PLAFOND!.name]: { namespace_id: PLAFOND!.namespace_id, simple: { limit: plafond, period: 60 } } },
       },
       {
@@ -144,6 +157,12 @@ async function ouvrir(plafond = 1_000) {
         modules: [{ type: 'ESModule', path: 'relais.mjs', contents: RELAIS }],
         compatibilityDate: COMPAT,
         serviceBindings: { MEDIA_PHOTO: { name: 'media-service', entrypoint: 'PhotoDepot' } },
+      },
+      {
+        name: 'coursier',
+        modules: [{ type: 'ESModule', path: 'coursier.mjs', contents: COURSIER }],
+        compatibilityDate: COMPAT,
+        serviceBindings: { MEDIA_PREUVE: { name: 'media-service', entrypoint: 'PreuveCoursier' } },
       },
     ],
   });
@@ -157,9 +176,15 @@ async function ouvrir(plafond = 1_000) {
       headers: { 'CF-Connecting-IP': IP, ...(o.headers ?? {}) },
       ...(o.body !== undefined ? { body: o.body } : {}),
     } as never)) as unknown as Response);
-  /** Through the public URL, with the write key unless told otherwise. */
-  const publique = async (chemin: string, body: Uint8Array, headers: Record<string, string> = { 'X-Write-Key': WRITE }): Promise<Reponse> =>
+  /** A rider's photograph through Séra's door: never marked. */
+  const coursier = async (body: Uint8Array): Promise<Reponse> =>
+    lire((await (await mf.getWorker('coursier')).fetch('http://coursier/media', { method: 'POST', body } as never)) as unknown as Response);
+  /** Through the public URL, with the old upload key unless told otherwise. */
+  const publique = async (chemin: string, body: Uint8Array, headers: Record<string, string> = { 'X-Write-Key': ANCIENNE_CLE }): Promise<Reponse> =>
     lire((await mf.dispatchFetch(`http://media${chemin}`, { method: 'POST', headers: { 'CF-Connecting-IP': IP, ...headers }, body: body as never })) as unknown as Response);
+  /** A removal ask from the same address: what his ceiling counts. */
+  const retrait = async (): Promise<Reponse> =>
+    lire((await mf.dispatchFetch('http://media/media/revoke', { method: 'POST', headers: { 'CF-Connecting-IP': IP, 'X-Write-Key': REVOKE } })) as unknown as Response);
   const garder = (corps: unknown): Promise<Reponse> =>
     depot('POST', '/media/garder', { body: typeof corps === 'string' ? corps : JSON.stringify(corps), headers: { 'Content-Type': 'application/json' } });
   const seau = () => mf.getR2Bucket('BUCKET');
@@ -198,11 +223,11 @@ async function ouvrir(plafond = 1_000) {
     expect(v.status, v.texte).toBe(201);
     return ref;
   };
-  return { mf, depot, publique, garder, seau, cles, balayer, sante, lignes, photoAvecVignette };
+  return { mf, depot, coursier, publique, retrait, garder, seau, cles, balayer, sante, lignes, photoAvecVignette };
 }
 
 describe('PhotoDepot — the private photo door', () => {
-  it('a photograph through it answers exactly as the public door does, and the bucket holds it WITH its mark; one through the public door has none', async () => {
+  it('a photograph through it answers exactly as the rider\'s door does, and the bucket holds it WITH its mark; one through the rider\'s door has none', async () => {
     const b = await ouvrir();
     const octets = jpeg(1280, 960, 2_000, 0x21);
     const prive = await b.depot('POST', '/media', { body: octets });
@@ -212,12 +237,14 @@ describe('PhotoDepot — the private photo door', () => {
     const ref = prive.json['ref'] as string;
     expect(ref).toMatch(/^media\/[0-9a-f-]{36}$/);
 
-    const publique = await b.publique('/media', jpeg(1280, 960, 2_000, 0x22));
-    expect(publique.status, publique.texte).toBe(201);
-    const refPublique = publique.json['ref'] as string;
+    const duCoursier = await b.coursier(jpeg(1280, 960, 2_000, 0x22));
+    expect(duCoursier.status, duCoursier.texte).toBe(201);
+    expect(Object.keys(duCoursier.json).sort()).toEqual(Object.keys(prive.json).sort());
+    expect(duCoursier.json).toMatchObject({ contentType: 'image/jpeg', width: 1280, height: 960, byteLength: 2_000 });
+    const refCoursier = duCoursier.json['ref'] as string;
 
-    expect(await b.cles(), 'ASK THE BUCKET: both photographs, and one mark — the private one').toEqual(
-      [ref, `provisoire/${ref}`, refPublique].sort(),
+    expect(await b.cles(), 'ASK THE BUCKET: both photographs, and one mark — the offer one').toEqual(
+      [ref, `provisoire/${ref}`, refCoursier].sort(),
     );
     const s = await b.seau();
     expect(new Uint8Array(await (await s.get(ref))!.arrayBuffer())).toEqual(octets);
@@ -293,12 +320,12 @@ describe('PhotoDepot — the private photo door', () => {
     expect(await b.cles(), 'ASK THE BUCKET: nothing moved').toEqual(avant);
   }, LIMITE);
 
-  it('the public URL cannot claim, even with the upload key: the mark stays', async () => {
+  it('the public URL cannot claim, even with the old upload key: the mark stays', async () => {
     const b = await ouvrir();
     const ref = await b.photoAvecVignette(0x35);
     const avant = await b.cles();
     const r = await b.publique('/media/garder', new TextEncoder().encode(JSON.stringify({ refs: [ref] })), {
-      'X-Write-Key': WRITE,
+      'X-Write-Key': ANCIENNE_CLE,
       'Content-Type': 'application/json',
     });
     expect(r.status, r.texte).toBe(404);
@@ -306,9 +333,9 @@ describe('PhotoDepot — the private photo door', () => {
     expect(avant).toContain(`provisoire/${ref}`);
   }, LIMITE);
 
-  it('PHOTO-PORTE-2 — the public URL takes no clip and no vignette: with the upload key and the photograph’s own token each is the unknown road’s 404, with no key the gate’s 401, and the bucket holds nothing new; the private door takes the same two', async () => {
+  it('PHOTO-PORTE-2 — the public URL takes no clip and no vignette: with the old upload key or none, and the photograph’s own token, each is the unknown road’s 404, and the bucket holds nothing new; the private door takes the same two', async () => {
     const b = await ouvrir();
-    const photo = await b.publique('/media', jpeg(1280, 1280, 2_000, 0x36));
+    const photo = await b.coursier(jpeg(1280, 1280, 2_000, 0x36));
     expect(photo.status, photo.texte).toBe(201);
     const ref = photo.json['ref'] as string;
     const jeton = photo.json['thumbToken'] as string;
@@ -317,11 +344,11 @@ describe('PhotoDepot — the private photo door', () => {
     const thumb = `/media/thumb?for=${encodeURIComponent(ref)}`;
     const avant = await b.cles();
     for (const [chemin, corps] of [['/media/video', clip], [thumb, vignette]] as const) {
-      const avec = await b.publique(chemin, corps, { 'X-Write-Key': WRITE, 'X-Thumb-Token': jeton });
-      expect([avec.status, avec.json], `${chemin} with the upload key`).toEqual([404, { service: 'media-service', status: 'not_found' }]);
-      // No key: the gate answers before any byte is read, so no body rides it.
+      const avec = await b.publique(chemin, corps, { 'X-Write-Key': ANCIENNE_CLE, 'X-Thumb-Token': jeton });
+      expect([avec.status, avec.json], `${chemin} with the old upload key`).toEqual([404, { service: 'media-service', status: 'not_found' }]);
+      // No key: the road is answered before any byte is read, so no body rides it.
       const sans = await b.publique(chemin, new Uint8Array(0), { 'X-Thumb-Token': jeton });
-      expect([sans.status, sans.json], `${chemin} with no key`).toEqual([401, { error: 'unauthorized' }]);
+      expect([sans.status, sans.json], `${chemin} with no key`).toEqual([404, { service: 'media-service', status: 'not_found' }]);
     }
     expect(await b.cles(), 'ASK THE BUCKET: the public URL wrote nothing').toEqual(avant);
     // The same clip, and the same vignette with the same token, through the private door: both stored.
@@ -333,10 +360,10 @@ describe('PhotoDepot — the private photo door', () => {
     expect(await b.cles(), 'ASK THE BUCKET').toEqual([...avant, clipRef, `provisoire/${clipRef}`, `${ref}~t`].sort());
   }, LIMITE);
 
-  it('the upload ceiling per address never counts it: past the public door’s ceiling, the private door still stores', async () => {
+  it('the ceiling per address never counts it: from an address past his removal door’s ceiling, the private door still stores', async () => {
     const b = await ouvrir(1);
-    expect((await b.publique('/media', jpeg(1280, 1280, 2_000, 0x40))).status).toBe(201);
-    expect((await b.publique('/media', jpeg(1280, 1280, 2_000, 0x41))).status, 'the public door is past its ceiling').toBe(429);
+    expect((await b.retrait()).status, 'his right key with nothing named').toBe(400);
+    expect((await b.retrait()).status, 'his door is past its ceiling for this address').toBe(429);
     for (let i = 0; i < 3; i += 1) {
       const r = await b.depot('POST', '/media', { body: jpeg(1280, 1280, 2_000, 0x50 + i) });
       expect(r.status, r.texte).toBe(201);
@@ -352,23 +379,23 @@ describe('PhotoDepot — the private photo door', () => {
 });
 
 describe('PHOTO-PROVISOIRE-1 — the hourly sweep sends what nothing claimed in 30 days to the bin', () => {
-  it('+29 days moves nothing; +31 days bins the unclaimed photograph with its vignette, erases the unclaimed clip, and leaves the claimed one and the public one', async () => {
+  it('+29 days moves nothing; +31 days bins the unclaimed photograph with its vignette, erases the unclaimed clip, and leaves the claimed one and the rider\'s one', async () => {
     const b = await ouvrir();
     const seul = await b.photoAvecVignette(0x60);
     const garde = await b.photoAvecVignette(0x61);
     const clip = (await b.depot('POST', '/media/video', { body: mp4Of(3) })).json['ref'] as string;
-    const publique = (await b.publique('/media', jpeg(1280, 1280, 2_000, 0x62))).json['ref'] as string;
+    const duCoursier = (await b.coursier(jpeg(1280, 1280, 2_000, 0x62))).json['ref'] as string;
     expect((await b.garder({ refs: [garde] })).status).toBe(200);
     const t = Date.now();
 
     await b.balayer(t + 29 * JOUR);
     expect(await b.cles(), 'ASK THE BUCKET: nothing moved at +29 days').toEqual(
-      [seul, `${seul}~t`, garde, `${garde}~t`, clip, publique, `provisoire/${seul}`, `provisoire/${clip}`, 'etat/corbeille-balayage'].sort(),
+      [seul, `${seul}~t`, garde, `${garde}~t`, clip, duCoursier, `provisoire/${seul}`, `provisoire/${clip}`, 'etat/corbeille-balayage'].sort(),
     );
 
     await b.balayer(t + 31 * JOUR);
     expect(await b.cles(), 'ASK THE BUCKET: the unclaimed photograph and vignette wait in the bin, the clip is gone, the marks are gone').toEqual(
-      [`corbeille/${seul}`, `corbeille/${seul}~t`, garde, `${garde}~t`, publique, 'etat/corbeille-balayage'].sort(),
+      [`corbeille/${seul}`, `corbeille/${seul}~t`, garde, `${garde}~t`, duCoursier, 'etat/corbeille-balayage'].sort(),
     );
     expect(await b.sante()).toMatchObject({ corbeille: { issue: 'complet', balayage: new Date(t + 31 * JOUR).toISOString() } });
     const corbeille = b.lignes().filter((l) => l['msg'] === 'corbeille');

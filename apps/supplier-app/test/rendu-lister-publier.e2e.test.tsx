@@ -69,7 +69,6 @@ const Miniflare = ((): MiniflareCtor | null => {
 
 const OPS = 'seam-ops-secret-lister-kkkkkkkkk';
 const OPS_SLOT = 'boutik.operateur.cle';
-const MEDIA_WRITE = 'seam-media-write-lister';
 const REVOKE = 'seam-media-revoke-lister-kkkkkkk';
 
 /**
@@ -111,7 +110,7 @@ beforeAll(async () => {
     durableObjectsPersist: d1,
     r2Persist: d2,
     offre: { bindings: { FULFILLMENT_OPS_SECRET: OPS } },
-    media: { r2Buckets: { BUCKET: 'lister-seam-bucket' }, bindings: { MEDIA_WRITE_SECRET: MEDIA_WRITE, MEDIA_REVOKE_SECRET: REVOKE } },
+    media: { r2Buckets: { BUCKET: 'lister-seam-bucket' }, bindings: { MEDIA_REVOKE_SECRET: REVOKE } },
   }), d1, 'http://offer', OPS, SUPPLIER_ID);
   offre = deux;
   media = deux.media;

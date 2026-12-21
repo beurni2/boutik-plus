@@ -6,11 +6,11 @@
  * WHY EXTRACTED RATHER THAN COPIED: a second copy of a security primitive is a
  * second thing to get wrong, and the two copies drift silently — one gets a fix
  * the other does not. Each service keeps a THIN adapter that binds these
- * functions to its OWN secret env var (`MEDIA_WRITE_SECRET`,
- * `MEDIA_REVOKE_SECRET`; offer-service's `OFFER_WRITE_SECRET` was retired by
- * CLE-FONDATEUR-1), so services stay independently revocable — one leaked
- * secret does not open the other service — while the comparison, the fail-closed
- * rule and the 401 exist once.
+ * functions to its OWN secret env var (`MEDIA_REVOKE_SECRET`; offer-service's
+ * `OFFER_WRITE_SECRET` was retired by CLE-FONDATEUR-1, media-service's
+ * `MEDIA_WRITE_SECRET` by PORTE-PUBLIQUE-FERMEE), so services stay
+ * independently revocable — one leaked secret does not open the other
+ * service — while the comparison, the fail-closed rule and the 401 exist once.
  *
  * THE PROPERTIES, unchanged from the offer gate:
  *   · FAIL CLOSED — an unset or empty secret refuses every write. A Worker
@@ -33,9 +33,11 @@
  * guesses one.
  *
  * TWO GATES, TWO CREDENTIALS, DELIBERATELY NOT ONE:
- *   · the WRITE key (`X-Write-Key`) ships INSIDE AN APP BUNDLE — readable by
- *     anyone who downloads it. It stops scanners, not attackers, and is not a
- *     real credential.
+ *   · the WRITE key (`X-Write-Key`) shipped INSIDE AN APP BUNDLE — readable by
+ *     anyone who downloads it. It stopped scanners, not attackers, and was not a
+ *     real credential. Bundles stopped carrying it on 21 December 2026, and
+ *     since PORTE-PUBLIQUE-FERMEE no service reads it: the header now carries
+ *     only the key the founder types for his photo removals.
  *   · the READ secret (`Authorization: Bearer`) NEVER LEAVES TWO WORKERS, so it
  *     is one. They must never be conflated or reused.
  *

@@ -13,8 +13,8 @@ import {
 } from '../src/media.js';
 import { CORBEILLE_JOURS_MS, effacerLaCorbeille, lireBilan, noterBilan, ramenerDeLaCorbeille, regarderLaCorbeille } from '../src/corbeille.js';
 import { balayerLesProvisoires, garderLesProvisoires, marquerProvisoire } from '../src/provisoire.js';
-import { rejectUnauthorizedRestauration, rejectUnauthorizedRevoke, rejectUnauthorizedWrite, type MediaWriteAuthEnv } from './auth.js';
-import { admis, admisFondateur, refusLimite, type Limiteur } from './limite.js';
+import { rejectUnauthorizedRestauration, rejectUnauthorizedRevoke, type MediaWriteAuthEnv } from './auth.js';
+import { admisFondateur, refusLimite, type Limiteur } from './limite.js';
 
 /**
  * BOUTIK-MEDIA-1 — THE MEDIA READ ROUTE, `GET /media/{token}`.
@@ -67,10 +67,10 @@ import { admis, admisFondateur, refusLimite, type Limiteur } from './limite.js';
 
 export interface MediaWorkerEnv {
   BUCKET?: R2BucketLike;
-  /** PLAFONDS-PORTES-1 — the ceiling on the photograph upload, the one upload
-   *  the public door takes (PHOTO-PORTE-2), and, on a count of its own, on the
-   *  founder's removal door (wrangler.toml `[[ratelimits]]`).
-   *  UNSET ⇒ the doors stay open (worker/limite.ts). */
+  /** PLAFONDS-PORTES-1 — the ceiling on the founder's removal door, per caller
+   *  address (wrangler.toml `[[ratelimits]]`). The public upload door it also
+   *  counted is gone (PORTE-PUBLIQUE-FERMEE).
+   *  UNSET ⇒ the door stays open (worker/limite.ts). */
   LIMITE_TELEVERSEMENTS?: Limiteur;
 }
 
@@ -530,6 +530,12 @@ export const UPLOAD_PATH = '/media';
 /**
  * MEDIA-UPLOAD-ROUTE-1 — `POST /media`, the ONLY way a byte enters the bucket.
  *
+ * PORTE-PUBLIQUE-FERMEE — reached only through the two private doors now
+ * (`PhotoDepot` for the order service, `PreuveCoursier` for Séra's delivery
+ * service). The public address takes no upload, and no upload key is read
+ * anywhere. What follows is the handler's own law, whichever door hands it
+ * the request.
+ *
  * Before this route the service could read from a bucket nothing could write to;
  * the upload/validate/store path existed in `src/` but was never wired to the
  * Worker's fetch handler.
@@ -562,7 +568,9 @@ export const UPLOAD_PATH = '/media';
  * offer-service's entry, same `*`-is-safe argument (no cookie or ambient
  * credential exists on this worker; the explicit key header gates every
  * write), same tripwire — the moment a cookie or session enters this worker,
- * `*` stops being safe and this comment is the review flag.
+ * `*` stops being safe and this comment is the review flag. Since
+ * PORTE-PUBLIQUE-FERMEE no browser reaches this handler at all; the CORS
+ * answer stays for the reads and the founder's keyed removal.
  */
 export async function handleMediaUpload(
   request: Request,
@@ -780,11 +788,12 @@ async function handleGarder(request: Request, env: MediaWorkerEnv): Promise<Resp
  * PHOTO-PORTE-2 — THE PRIVATE PHOTO DOOR, `PhotoDepot` (`photo-depot.ts`), a
  * named entrypoint with no URL and no key: who may drop here is who binds it
  * (offer-service, which answers to the founder's key or a supplier's code).
- * The photograph is answered exactly as on the public door; the clip and the
- * vignette enter here alone, never by the public URL. The photograph and the
- * clip are PROVISIONAL until claimed (PHOTO-PROVISOIRE-1); a vignette is never
- * marked, it goes where its photograph goes; `garder` claims. Every other road
- * is AudioRead's own 404.
+ * The photograph is answered by the one upload handler, as the rider's door
+ * answers it; the clip and the vignette enter here alone, never by the public
+ * URL (which takes no upload at all: PORTE-PUBLIQUE-FERMEE). The photograph
+ * and the clip are PROVISIONAL until claimed (PHOTO-PROVISOIRE-1); a vignette
+ * is never marked, it goes where its photograph goes; `garder` claims. Every
+ * other road is AudioRead's own 404.
  * The ceiling per caller address does not apply: a binding has no address,
  * and offer-service counts its supplier door itself.
  *
@@ -808,11 +817,11 @@ export async function handlePhotoDepot(request: Request, env: MediaWorkerEnv): P
  * (`preuve-coursier.ts`), a named entrypoint with no URL and no key: who may
  * drop here is who binds it (Séra's delivery service, which answers to the
  * rider's own code; the rider app holds no upload key). It takes `POST /media`,
- * a photograph and nothing else, answered exactly as the public door answers
- * it. A rider's photograph is proof, so it is NEVER provisional: the hourly
- * sweep never touches it. Every other road is AudioRead's own 404. The ceiling
- * per caller address does not apply: a binding has no address, and Séra's door
- * stands behind the rider's own code.
+ * a photograph and nothing else, answered by the one upload handler as the
+ * public door answered it before it closed. A rider's photograph is proof, so
+ * it is NEVER provisional: the hourly sweep never touches it. Every other road
+ * is AudioRead's own 404. The ceiling per caller address does not apply: a
+ * binding has no address, and Séra's door stands behind the rider's own code.
  */
 export async function handlePreuveCoursier(request: Request, env: MediaWorkerEnv): Promise<Response> {
   if (request.method !== 'POST' || new URL(request.url).pathname !== UPLOAD_PATH) return audioIntrouvable();
@@ -831,7 +840,7 @@ export const REVOKE_PATH = '/media/revoke';
  * GATE CORRECTION (MEDIA-KEY-SPLIT, 2026-08-02): this comment once said
  * *"behind the SAME write gate as the upload"* — true when written, and
  * exactly the property the fournisseur verifier's M1 exposed as a hole: the
- * upload key ships inside app bundles, so "same gate" handed every bundle
+ * upload key shipped inside app bundles, so "same gate" handed every bundle
  * reader a delete credential. Revoke now answers ONLY to the founder's
  * MEDIA_REVOKE_SECRET (see auth.ts / the entry's per-path gate).
  *
@@ -872,7 +881,7 @@ export async function handleMediaRevoke(request: Request, env: MediaWorkerEnv): 
  * CORBEILLE-PHOTO-1 — `POST /ops/restauration`, the one way back from the photo
  * bin, for the founder's restauration-photo workflow. Behind its own key
  * (`RESTAURATION_CLE`, made for one run; see auth.ts), checked FIRST, before
- * the write gate and before any field is read. Body `{ action, depuis?, suite? }`:
+ * any other door and before any field is read. Body `{ action, depuis?, suite? }`:
  *   · `regarder` → counts only (photographs, vignettes, oldest and newest bin
  *     time, whether the count is complete). Never a key.
  *   · `ramener` → one step of the way back: at most 4 photographs put in the
@@ -940,7 +949,7 @@ async function handleRestauration(request: Request, env: MediaWorkerEnv & MediaW
 }
 
 /**
- * The preflight answers before the write gate ON PURPOSE (mirrors offer-service):
+ * The preflight answers before any key gate ON PURPOSE (mirrors offer-service):
  * browsers strip custom headers from OPTIONS, so it can never carry the key;
  * it grants nothing by itself, and must succeed for the authed POST behind it
  * to even be attempted. The edge cache stores UNSTAMPED responses (the `put`
@@ -969,7 +978,11 @@ function withCors(res: Response): Response {
 /** Matches the value the Shop+ logger uses: a correlation id longer than this is cut on the line. */
 const CORRELATION_ID_MAX = 64;
 
-/** Every route this Worker answers, by its template: never a key, never the raw path. */
+/**
+ * Every route this Worker answers, by its template: never a key, never the raw
+ * path. The four upload roads stay listed though the public address closed
+ * them (PORTE-PUBLIQUE-FERMEE): an ask there keeps its own name on the line.
+ */
 const ROUTES = new Set([UPLOAD_PATH, VIDEO_UPLOAD_PATH, AUDIO_UPLOAD_PATH, THUMB_UPLOAD_PATH, REVOKE_PATH, RESTAURATION_PATH, '/health']);
 const ROUTE_CLE = /^\/media\/[^/]+$/;
 const routeDe = (pathname: string): string =>
@@ -1058,11 +1071,10 @@ async function handle(request: Request, env: MediaWorkerEnv & MediaWriteAuthEnv,
     // only to its own one-run key, whatever the method.
     if (pathname === RESTAURATION_PATH) return handleRestauration(request, env);
 
-    // MEDIA-KEY-SPLIT — the REVOKE gate first, on its exact path, BEFORE the
-    // write gate can ever see the request: revoke answers to the founder-only
-    // MEDIA_REVOKE_SECRET, and the upload key (which ships in app bundles)
-    // opens nothing here. Gate before any dispatch or storage touch, one
-    // identical 401 — the standing laws, per capability now.
+    // MEDIA-KEY-SPLIT — the REVOKE gate, on its exact path: revoke answers to
+    // the founder-only MEDIA_REVOKE_SECRET alone, and the old upload key opens
+    // nothing here. Gate before any dispatch or storage touch, one identical
+    // 401 — the standing laws, per capability.
     // His count first (worker/limite.ts): every removal ask from one address,
     // right key, wrong key or none — past the ceiling, 429 before any compare.
     if (request.method === 'POST' && pathname === REVOKE_PATH) {
@@ -1072,27 +1084,12 @@ async function handle(request: Request, env: MediaWorkerEnv & MediaWriteAuthEnv,
       return handleMediaRevoke(request, env);
     }
 
-    // PLAFONDS-PORTES-1 — the photograph, the one upload this door takes,
-    // meets one ceiling per caller address BEFORE the write gate and before
-    // any byte is read or stored (worker/limite.ts). The voice note, the clip
-    // and the vignette enter through a binding only, and are not counted.
-    if (request.method === 'POST' && pathname === UPLOAD_PATH && !(await admis(env.LIMITE_TELEVERSEMENTS, request))) {
-      return refusLimite();
-    }
-
-    // THE WRITE GATE, at the one deployed entry, BEFORE any dispatch or storage
-    // touch — so a rejected upload never reaches R2 and the 401 is never an
-    // existence oracle. Reads (GET) short-circuit through untouched: the media
-    // read route is open by design — for photographs and clips; a voice note
-    // is refused there and read only through `AudioRead`.
-    const denied = await rejectUnauthorizedWrite(request, env);
-    if (denied) return denied;
-
-    // PHOTO-PORTE-2 — the photograph is the one upload this door takes: a clip
-    // or a vignette sent here is answered as any road it does not have.
-    if (request.method === 'POST' && pathname === UPLOAD_PATH) {
-      return handleMediaUpload(request, env);
-    }
+    // PORTE-PUBLIQUE-FERMEE — the public address takes no upload. Every app
+    // hands its photographs to a private door (`PhotoDepot`, `PreuveCoursier`),
+    // so `POST /media` here, with the old upload key or without, is answered
+    // as any road this Worker does not have: no key compared, no count, no
+    // byte read. Reads stay open by design — for photographs and clips; a
+    // voice note is refused there and read only through `AudioRead`.
     if (request.method === 'GET' && pathname.startsWith(`/${MEDIA_KEY_PREFIX}`)) {
       // strip the leading slash — the key is `media/{token}`, the path is `/media/{token}`.
       // MEDIA-PORTE-1 (F-44) — a malformed escape names no minted key: the same

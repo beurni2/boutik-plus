@@ -1,20 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import worker, { REVOKE_PATH } from '../worker/index.js';
+import worker, { REVOKE_PATH, handlePreuveCoursier } from '../worker/index.js';
 import type { R2BucketLike, R2ObjectBodyLike } from '../src/media-store.js';
 
 /**
  * MEDIA-REVOKE-1 — `POST /media/revoke`, the route that cleans a deleted
  * product's bytes (founder 2026-07-27: *"continue the cleaning of the bytes
- * after the delete"*). Full-stack through `worker.fetch`, so the write gate,
- * the CORS wrapper, and the dispatch are all in the frame.
+ * after the delete"*). Full-stack through `worker.fetch`, so the founder's
+ * key gate, the CORS wrapper, and the dispatch are all in the frame.
  *
  * WHAT THESE TESTS DO NOT PROVE (same honesty as the upload-route file):
  * `env.BUCKET.delete` has never executed against real R2 here — every bucket is
  * a stub. The real deletion is proven by the founder deleting a product and
  * watching its photo URL die.
+ *
+ * PORTE-PUBLIQUE-FERMEE — the photographs these tests revoke enter through the
+ * rider's private door, as Séra's bound service drops them; the public address
+ * takes no upload.
  */
 
-const SECRET = 'test-media-write-secret';
+/** The upload key the public address once answered to: still set on a Worker, it opens nothing. */
+const ANCIENNE_CLE = 'test-media-write-secret';
 const REVOKE_SECRET = 'test-media-revoke-secret-kkkkkkk';
 const ORIGIN = 'https://media.boutik.test';
 
@@ -70,13 +75,11 @@ async function withColo<T>(cache: Cache, fn: () => Promise<T>): Promise<T> {
   }
 }
 
-const env = (bucket: R2BucketLike) => ({ BUCKET: bucket, MEDIA_WRITE_SECRET: SECRET, MEDIA_REVOKE_SECRET: REVOKE_SECRET });
+const env = (bucket: R2BucketLike) => ({ BUCKET: bucket, MEDIA_WRITE_SECRET: ANCIENNE_CLE, MEDIA_REVOKE_SECRET: REVOKE_SECRET });
 
+/** One photograph through the rider's private door: no key, no address. */
 async function uploadOne(bucket: R2BucketLike): Promise<string> {
-  const res = await worker.fetch(
-    new Request(`${ORIGIN}/media`, { method: 'POST', headers: { 'X-Write-Key': SECRET }, body: png() }),
-    env(bucket),
-  );
+  const res = await handlePreuveCoursier(new Request(`${ORIGIN}/media`, { method: 'POST', body: png() }), { BUCKET: bucket });
   if (res.status !== 201) throw new Error(`setup upload failed: ${res.status}`);
   return ((await res.json()) as { ref: string }).ref;
 }
@@ -96,38 +99,35 @@ describe('MEDIA-KEY-SPLIT — destruction answers ONLY to the founder-only revok
     expect(read.status).toBe(200);
   });
 
-  it('THE SPLIT ITSELF: the UPLOAD key — the one that ships in app bundles — can no longer revoke; the object survives it', async () => {
+  it('THE SPLIT ITSELF: the old UPLOAD key — the one that shipped in app bundles — cannot revoke; the object survives it', async () => {
     const { bucket, objects } = stubBucket();
     const ref = await uploadOne(bucket);
-    const res = await worker.fetch(revokeReq(JSON.stringify({ ref }), { 'X-Write-Key': SECRET }), env(bucket));
+    const res = await worker.fetch(revokeReq(JSON.stringify({ ref }), { 'X-Write-Key': ANCIENNE_CLE }), env(bucket));
     expect(res.status).toBe(401);
     expect(objects.has(ref)).toBe(true);
   });
 
-  it('and the REVOKE key cannot upload — two capabilities, two credentials, neither implies the other', async () => {
+  it('and the REVOKE key cannot upload — the public address takes no upload, whatever key it carries', async () => {
     const { bucket, objects } = stubBucket();
     const res = await worker.fetch(
       new Request(`${ORIGIN}/media`, { method: 'POST', headers: { 'X-Write-Key': REVOKE_SECRET }, body: png() }),
       env(bucket),
     );
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(404);
     expect(objects.size).toBe(0);
   });
 
-  it('FAIL CLOSED: with no revoke secret configured, EVERY revoke is 401 — including one presenting the correct write key', async () => {
+  it('FAIL CLOSED: with no revoke secret configured, EVERY revoke is 401 — including one presenting the old upload key', async () => {
     const { bucket, objects } = stubBucket();
     const ref = await uploadOne(bucket);
-    const half = { BUCKET: bucket, MEDIA_WRITE_SECRET: SECRET }; // deployed before its secret exists ⇒ shut, not open
-    for (const headers of [{}, { 'X-Write-Key': SECRET }, { 'X-Write-Key': REVOKE_SECRET }]) {
+    const half = { BUCKET: bucket, MEDIA_WRITE_SECRET: ANCIENNE_CLE }; // deployed before its secret exists ⇒ shut, not open
+    for (const headers of [{}, { 'X-Write-Key': ANCIENNE_CLE }, { 'X-Write-Key': REVOKE_SECRET }]) {
       const res = await worker.fetch(revokeReq(JSON.stringify({ ref }), headers), half);
       expect(res.status, JSON.stringify(headers)).toBe(401);
     }
     expect(objects.has(ref)).toBe(true);
-    // and the upload path is untouched by the missing revoke secret
-    const up = await worker.fetch(
-      new Request(`${ORIGIN}/media`, { method: 'POST', headers: { 'X-Write-Key': SECRET }, body: png() }),
-      half,
-    );
+    // and the private upload door is untouched by the missing revoke secret
+    const up = await handlePreuveCoursier(new Request(`${ORIGIN}/media`, { method: 'POST', body: png() }), half);
     expect(up.status).toBe(201);
   });
 });

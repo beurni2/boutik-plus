@@ -14,28 +14,48 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
  * counts as no key at all: the removal door answers exactly — status, body,
  * headers — as it does on a Worker where the key is not set, even to a caller
  * who presents that short value. A key of 32 removes. The bucket is asked,
- * never the answer alone.
+ * never the answer alone. Each photograph enters through the rider's private
+ * door, as Séra's service drops it: the public address takes no upload
+ * (PORTE-PUBLIQUE-FERMEE).
  */
 
 const BUNDLE = fileURLToPath(new URL('../dist/worker/worker.mjs', import.meta.url));
 const TOML = fileURLToPath(new URL('../wrangler.toml', import.meta.url));
-const WRITE = 'test-media-write-plancher-b36';
 const COURTE = 'test-media-revoke-courte-b36-'.padEnd(31, 'k');
 const JUSTE = 'test-media-revoke-juste-b36-'.padEnd(32, 'j');
 const LONGUE = 'test-media-revoke-longue-b36-'.padEnd(40, 'l');
 const LIMITE = 60_000;
 
 const config = unstable_readConfig({ config: TOML });
+/** Séra's service: forwards a rider's photograph to `PreuveCoursier`. */
+const RELAIS = `
+export default {
+  async fetch(request, env) {
+    const u = new URL(request.url);
+    return env.MEDIA_PREUVE.fetch(new Request('https://media' + u.pathname, { method: request.method, body: await request.arrayBuffer() }));
+  },
+};`;
 const dossiers: string[] = [];
 const ouvrir = async (cles: { MEDIA_REVOKE_SECRET?: string; MEDIA_REVOKE_SECRET_NEXT?: string }): Promise<Miniflare> => {
   const d = mkdtempSync(join(tmpdir(), 'plancher-fondateur-media-'));
   dossiers.push(d);
   const m = new Miniflare({
-    modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(BUNDLE, 'utf8') }],
-    compatibilityDate: config.compatibility_date,
-    r2Buckets: { BUCKET: 'plancher-fondateur-bucket' },
     r2Persist: d,
-    bindings: { MEDIA_WRITE_SECRET: WRITE, ...cles },
+    workers: [
+      {
+        name: 'media-service',
+        modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(BUNDLE, 'utf8') }],
+        compatibilityDate: config.compatibility_date,
+        r2Buckets: { BUCKET: 'plancher-fondateur-bucket' },
+        bindings: { ...cles },
+      },
+      {
+        name: 'relais-coursier',
+        modules: [{ type: 'ESModule', path: 'relais.mjs', contents: RELAIS }],
+        compatibilityDate: config.compatibility_date,
+        serviceBindings: { MEDIA_PREUVE: { name: 'media-service', entrypoint: 'PreuveCoursier' } },
+      },
+    ],
   });
   await m.ready;
   return m;
@@ -77,8 +97,9 @@ function jpeg(width: number, height: number, total: number, remplissage = 0x12):
   return out;
 }
 
+/** A photograph through the rider's private door: its ref. */
 async function photo(m: Miniflare, remplissage: number): Promise<string> {
-  const res = await m.dispatchFetch('http://media/media', { method: 'POST', headers: { 'X-Write-Key': WRITE }, body: jpeg(1280, 1280, 2_000, remplissage) });
+  const res = await (await m.getWorker('relais-coursier')).fetch('http://relais/media', { method: 'POST', body: jpeg(1280, 1280, 2_000, remplissage) } as never);
   const json = (await res.json()) as { ref?: unknown };
   if (res.status !== 201 || typeof json.ref !== 'string') throw new Error(`upload: ${res.status} ${JSON.stringify(json)}`);
   return json.ref;

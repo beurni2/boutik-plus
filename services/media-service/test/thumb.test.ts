@@ -15,7 +15,8 @@ import { isOpaqueMediaKey } from '../src/media-key.js';
  * over without noticing.
  */
 
-const SECRET = 'test-media-write-secret';
+/** The upload key the public address once answered to: still set on a Worker, it opens nothing. */
+const ANCIENNE_CLE = 'test-media-write-secret';
 /** The parent's upload time, and a WRITE five seconds later — what the app does. */
 const UPLOADED_AT = new Date('2026-08-11T09:00:00.000Z');
 const AT = '2026-08-11T09:00:05.000Z';
@@ -109,8 +110,8 @@ describe('THUMB-PRODUIT-1 — putThumb, the checks in order', () => {
   });
 
   it('THE FRESHNESS WINDOW is what closes the defacement primitive', async () => {
-    // ⚠ THE VERIFIER'S BLOCKER. The write key ships in app bundles and a
-    // published product's refs are public, so « bundled key + a ref off a page »
+    // ⚠ THE VERIFIER'S BLOCKER. The write key once shipped in app bundles, and
+    // a published product's refs are public, so « a caller + a ref off a page »
     // must not be able to put an image on his board. It cannot: by the time a
     // ref is public, the parent is long past the window.
     const { store, service } = await withParent();
@@ -156,8 +157,8 @@ describe('THUMB-PRODUIT-1 — putThumb, the checks in order', () => {
 
   it('VALIDATION RUNS BEFORE THE STORAGE QUESTIONS — a malformed body never learns whether a ref exists', async () => {
     // Same body, absent parent: the answer must be the VALIDATOR's, not
-    // `no_parent`, or the door becomes an existence oracle for anyone with the
-    // bundled write key.
+    // `no_parent`, or the door becomes an existence oracle for whoever reaches
+    // it.
     const out = await new ProductMediaService(new InMemoryMediaStore()).putThumb(PARENT, new Uint8Array(0), AT, JETON);
     expect(!out.ok && out.reason).toBe('empty');
   });
@@ -214,14 +215,14 @@ describe('THUMB-PRODUIT-1 — the route', () => {
     expect(bad.status).toBe(400);
   });
 
-  it('PHOTO-PORTE-2 — the deployed entry takes no vignette: no key 401, the write key and the token the unknown road’s 404, nothing written; PhotoDepot takes the same', async () => {
+  it('PHOTO-PORTE-2 — the deployed entry takes no vignette: the token with no key or with the old key finds the unknown road’s 404, nothing written; PhotoDepot takes the same', async () => {
     const bucket = stubBucket();
     await bucket.store.put(PARENT, png(1280, 1280), { httpMetadata: { contentType: 'image/png' }, customMetadata: { thumbToken: JETON } });
-    const env = { BUCKET: bucket.bucket, MEDIA_WRITE_SECRET: SECRET };
+    const env = { BUCKET: bucket.bucket, MEDIA_WRITE_SECRET: ANCIENNE_CLE };
     const sansCle = await worker.fetch(new Request(url(PARENT), { method: 'POST', body: png(320, 320), headers: { [THUMB_TOKEN_HEADER]: JETON } }), env);
-    expect(sansCle.status).toBe(401);
+    expect([sansCle.status, await sansCle.json()]).toEqual([404, { service: 'media-service', status: 'not_found' }]);
     const avecCle = await worker.fetch(
-      new Request(url(PARENT), { method: 'POST', body: png(320, 320), headers: { 'X-Write-Key': SECRET, [THUMB_TOKEN_HEADER]: JETON } }),
+      new Request(url(PARENT), { method: 'POST', body: png(320, 320), headers: { 'X-Write-Key': ANCIENNE_CLE, [THUMB_TOKEN_HEADER]: JETON } }),
       env,
     );
     expect([avecCle.status, await avecCle.json()]).toEqual([404, { service: 'media-service', status: 'not_found' }]);
@@ -236,7 +237,7 @@ describe('THUMB-PRODUIT-1 — the read route’s variant', () => {
   it('answers the VIGNETTE when one exists, and the PHOTOGRAPH when none does', async () => {
     const bucket = stubBucket();
     await bucket.store.put(PARENT, png(1280, 1280, 300_000), { httpMetadata: { contentType: 'image/png' } });
-    const env = { BUCKET: bucket.bucket, MEDIA_WRITE_SECRET: SECRET };
+    const env = { BUCKET: bucket.bucket };
 
     const avant = await worker.fetch(new Request(`https://media.test/${PARENT}?v=thumb`), env);
     expect(avant.status, 'a ref with no vignette must fall back, never 404').toBe(200);
@@ -257,17 +258,17 @@ describe('THUMB-PRODUIT-1 — the read route’s variant', () => {
     // owns falls back, and each would be re-fetched every 60 s instead of 300 s.
     const frais = stubBucket(new Date());
     await frais.store.put(PARENT, png(1280, 1280, 300_000), { httpMetadata: { contentType: 'image/png' } });
-    const fell = await worker.fetch(new Request(`https://media.test/${PARENT}?v=thumb`), { BUCKET: frais.bucket, MEDIA_WRITE_SECRET: SECRET });
+    const fell = await worker.fetch(new Request(`https://media.test/${PARENT}?v=thumb`), { BUCKET: frais.bucket });
     expect(fell.headers.get('Cache-Control'), 'a vignette could still arrive').toBe(FALLBACK_CACHE_CONTROL);
     expect(FALLBACK_CACHE_CONTROL).not.toBe(CACHE_CONTROL);
 
     const vieux = stubBucket(new Date(Date.now() - 30 * 24 * 3600 * 1000));
     await vieux.store.put(PARENT, png(1280, 1280, 300_000), { httpMetadata: { contentType: 'image/png' } });
-    const ancien = await worker.fetch(new Request(`https://media.test/${PARENT}?v=thumb`), { BUCKET: vieux.bucket, MEDIA_WRITE_SECRET: SECRET });
+    const ancien = await worker.fetch(new Request(`https://media.test/${PARENT}?v=thumb`), { BUCKET: vieux.bucket });
     expect(ancien.headers.get('Cache-Control'), 'no vignette can ever arrive — do not make his board worse').toBe(CACHE_CONTROL);
 
     await frais.store.put(`${PARENT}~t`, png(320, 320, 8_000), { httpMetadata: { contentType: 'image/png' } });
-    const hit = await worker.fetch(new Request(`https://media.test/${PARENT}?v=thumb`), { BUCKET: frais.bucket, MEDIA_WRITE_SECRET: SECRET });
+    const hit = await worker.fetch(new Request(`https://media.test/${PARENT}?v=thumb`), { BUCKET: frais.bucket });
     expect(hit.headers.get('Cache-Control'), 'a real vignette is as cacheable as any object').toBe(CACHE_CONTROL);
   });
 
@@ -286,13 +287,13 @@ describe('THUMB-PRODUIT-1 — the read route’s variant', () => {
     try {
       const frais = stubBucket(new Date());
       await frais.store.put(PARENT, png(1280, 1280, 300_000), { httpMetadata: { contentType: 'image/png' } });
-      const fell = await worker.fetch(new Request(`https://media.test/${PARENT}?v=thumb`), { BUCKET: frais.bucket, MEDIA_WRITE_SECRET: SECRET });
+      const fell = await worker.fetch(new Request(`https://media.test/${PARENT}?v=thumb`), { BUCKET: frais.bucket });
       expect((await fell.arrayBuffer()).byteLength, 'still the photograph, never a 404').toBe(300_000);
       expect(puts, 'the fallback was stored under the vignette\u2019s address').toEqual([]);
 
       const vieux = stubBucket(new Date(Date.now() - 30 * 24 * 3600 * 1000));
       await vieux.store.put(PARENT, png(1280, 1280, 300_000), { httpMetadata: { contentType: 'image/png' } });
-      await worker.fetch(new Request(`https://media.test/${PARENT}?v=thumb`), { BUCKET: vieux.bucket, MEDIA_WRITE_SECRET: SECRET });
+      await worker.fetch(new Request(`https://media.test/${PARENT}?v=thumb`), { BUCKET: vieux.bucket });
       expect(puts, 'no vignette can ever arrive: the edge spares the origin as before').toEqual([`https://media.test/${PARENT}?v=thumb`]);
     } finally {
       if (saved === undefined) delete globals.caches;

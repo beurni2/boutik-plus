@@ -17,15 +17,18 @@ import type { R2BucketLike, R2ObjectBodyLike } from '../src/media-store.js';
  *
  * The founder's rule for gated routes: `Cache-Control: private` EXPLICITLY,
  * never by omission. The Worker's single exit stamps `private, no-store` on
- * any answer without its own header — the uploads (each answer names a new
- * private object), the revoke, the photo bin's door, every refusal. An answer
- * that DID choose — the public photo read's bounded cache, the voice note's
- * own `private, no-store` — keeps exactly what it chose.
+ * any answer without its own header — the revoke, the photo bin's door, every
+ * refusal. An answer that DID choose — the public photo read's bounded cache,
+ * the voice note's own `private, no-store` — keeps exactly what it chose.
+ * PORTE-PUBLIQUE-FERMEE — no upload answers at this exit any more: every
+ * upload enters through a private door, and its answer goes to the bound
+ * service alone.
  *
  * Driven through the Worker's own `fetch`, nothing stubbed but the bucket.
  */
 
-const SECRET = 'test-media-write-secret-cache';
+/** The upload key the public address once answered to: still set on a Worker, it opens nothing. */
+const ANCIENNE_CLE = 'test-media-write-secret-cache';
 const PRIVE = 'private, no-store';
 
 function png(w = 800, h = 600): Uint8Array {
@@ -55,12 +58,12 @@ const memoryBucket = (seed: Record<string, { bytes: Uint8Array; contentType: str
 };
 
 describe('every answer the media Worker did not choose a cache for says « do not keep »', () => {
-  it('an authed photo upload — its answer names a new private object — says it', async () => {
+  it('a photograph sent to the public address with the old upload key — refused as any road — says it', async () => {
     const res = await worker.fetch(
-      new Request(`http://m${UPLOAD_PATH}`, { method: 'POST', headers: { 'X-Write-Key': SECRET }, body: png() }),
-      { MEDIA_WRITE_SECRET: SECRET, BUCKET: memoryBucket() },
+      new Request(`http://m${UPLOAD_PATH}`, { method: 'POST', headers: { 'X-Write-Key': ANCIENNE_CLE }, body: png() }),
+      { MEDIA_WRITE_SECRET: ANCIENNE_CLE, BUCKET: memoryBucket() },
     );
-    expect({ status: res.status, cache: res.headers.get('Cache-Control') }).toEqual({ status: 201, cache: PRIVE });
+    expect({ status: res.status, cache: res.headers.get('Cache-Control') }).toEqual({ status: 404, cache: PRIVE });
   });
 
   it('every named door, asked with no key, says it on its refusal', async () => {
@@ -68,7 +71,7 @@ describe('every answer the media Worker did not choose a cache for says « do no
     for (const path of portes) {
       // OPTIONS too: a browser's preflight is an answer like any other.
       for (const method of ['GET', 'POST', 'OPTIONS'] as const) {
-        const res = await worker.fetch(new Request(`http://m${path}`, { method }), { MEDIA_WRITE_SECRET: SECRET, BUCKET: memoryBucket() });
+        const res = await worker.fetch(new Request(`http://m${path}`, { method }), { BUCKET: memoryBucket() });
         expect({ route: `${method} ${path}`, cache: res.headers.get('Cache-Control') }).toEqual({ route: `${method} ${path}`, cache: PRIVE });
       }
     }

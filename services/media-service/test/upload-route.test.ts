@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import worker, { UPLOAD_PATH, handleMediaUpload } from '../worker/index.js';
+import worker, { UPLOAD_PATH, handleMediaUpload, handlePreuveCoursier } from '../worker/index.js';
 import { isOpaqueMediaKey } from '../src/media-key.js';
 import type { R2BucketLike, R2ObjectBodyLike } from '../src/media-store.js';
 
@@ -8,6 +8,12 @@ import type { R2BucketLike, R2ObjectBodyLike } from '../src/media-store.js';
  * enter the bucket. Before it, the service could read from a bucket nothing could
  * write to.
  *
+ * PORTE-PUBLIQUE-FERMEE — the route is reached only through the two private
+ * doors now. The handler's own law is driven here through the rider's door
+ * (`handlePreuveCoursier`: the same handler, nothing marked provisional), and
+ * the public address is shown to take no upload from anyone, the old key
+ * included.
+ *
  * WHAT THESE TESTS DO NOT PROVE, stated here so a green run is not mistaken for
  * confidence: `env.BUCKET.put` has NEVER executed against real R2. Every store
  * below is the in-memory fake or a hand-written R2-shaped stub. The real write is
@@ -15,7 +21,9 @@ import type { R2BucketLike, R2ObjectBodyLike } from '../src/media-store.js';
  * URL on his phone.
  */
 
-const SECRET = 'test-media-write-secret';
+/** The upload key the public address once answered to: still set on a Worker, it opens nothing. */
+const ANCIENNE_CLE = 'test-media-write-secret';
+const NULLE_PART = { service: 'media-service', status: 'not_found' };
 const AT = '2026-07-24T21:00:00.000Z';
 
 function png(w = 800, h = 600): Uint8Array {
@@ -50,45 +58,41 @@ function stubBucket() {
 
 const uploadReq = (body: BodyInit, headers: Record<string, string> = {}): Request =>
   new Request(`https://media.boutik.test${UPLOAD_PATH}`, { method: 'POST', body, headers });
+/** The rider's private door, as Séra's bound service reaches it: no key, no address. */
+const deposer = (req: Request, bucket: R2BucketLike): Promise<Response> => handlePreuveCoursier(req, { BUCKET: bucket });
 
-describe('the write gate stands in front of the upload route', () => {
-  it('401 with NO key — and the bytes never reach the store', async () => {
+describe('the public address takes no upload — the old key included', () => {
+  it('404 with NO key, as any road this Worker does not have — and the bytes never reach the store', async () => {
     const { bucket, objects } = stubBucket();
-    const res = await worker.fetch(uploadReq(png()), { BUCKET: bucket, MEDIA_WRITE_SECRET: SECRET });
-    expect(res.status).toBe(401);
-    expect(objects.size).toBe(0); // gate ran BEFORE any storage touch
-  });
-
-  it('401 with a WRONG key, byte-identical to the no-key 401 (never an oracle)', async () => {
-    const { bucket } = stubBucket();
-    const env = { BUCKET: bucket, MEDIA_WRITE_SECRET: SECRET };
-    const noKey = await worker.fetch(uploadReq(png()), env);
-    const badKey = await worker.fetch(uploadReq(png(), { 'X-Write-Key': 'wrong' }), env);
-    expect([noKey.status, badKey.status]).toEqual([401, 401]);
-    expect(await noKey.text()).toBe(await badKey.text());
-  });
-
-  it('FAILS CLOSED when no secret is configured — a correct-looking key still cannot write', async () => {
-    const { bucket, objects } = stubBucket();
-    const res = await worker.fetch(uploadReq(png(), { 'X-Write-Key': SECRET }), { BUCKET: bucket }); // secret unset
-    expect(res.status).toBe(401);
+    const res = await worker.fetch(uploadReq(png()), { BUCKET: bucket });
+    expect([res.status, await res.json()]).toEqual([404, NULLE_PART]);
     expect(objects.size).toBe(0);
   });
 
-  it('READS stay open — the gate never touches GET (the wire consumer holds no key)', async () => {
+  it('the old key, still set on the Worker, opens nothing: the same 404 as no key or a wrong one', async () => {
+    const { bucket, objects } = stubBucket();
+    const env = { BUCKET: bucket, MEDIA_WRITE_SECRET: ANCIENNE_CLE };
+    const noKey = await worker.fetch(uploadReq(png()), env);
+    const oldKey = await worker.fetch(uploadReq(png(), { 'X-Write-Key': ANCIENNE_CLE }), env);
+    const badKey = await worker.fetch(uploadReq(png(), { 'X-Write-Key': 'wrong' }), env);
+    expect([noKey.status, oldKey.status, badKey.status]).toEqual([404, 404, 404]);
+    const [a, b, c] = [await noKey.text(), await oldKey.text(), await badKey.text()];
+    expect(b).toBe(a);
+    expect(c).toBe(a);
+    expect(objects.size).toBe(0);
+  });
+
+  it('READS stay open — no key is asked on GET (the wire consumer holds no key)', async () => {
     const { bucket } = stubBucket();
-    const res = await worker.fetch(new Request('https://media.boutik.test/media/not-a-uuid'), { BUCKET: bucket, MEDIA_WRITE_SECRET: SECRET });
+    const res = await worker.fetch(new Request('https://media.boutik.test/media/not-a-uuid'), { BUCKET: bucket });
     expect(res.status).toBe(404); // refused for its SHAPE, not for auth
   });
 });
 
-describe('an authorised upload stores the real bytes and returns the opaque ref', () => {
+describe('an upload through a private door stores the real bytes and returns the opaque ref', () => {
   it('201 with the ref, the DERIVED content type, and the measured dimensions', async () => {
     const { bucket, objects } = stubBucket();
-    const res = await worker.fetch(
-      uploadReq(png(1024, 768), { 'X-Write-Key': SECRET, 'Content-Type': 'application/json' }), // lying content-type
-      { BUCKET: bucket, MEDIA_WRITE_SECRET: SECRET },
-    );
+    const res = await deposer(uploadReq(png(1024, 768), { 'Content-Type': 'application/json' }), bucket); // lying content-type
     expect(res.status).toBe(201);
     const body = (await res.json()) as { ref: string; contentType: string; width: number; height: number; byteLength: number };
     expect(isOpaqueMediaKey(body.ref)).toBe(true);
@@ -102,17 +106,16 @@ describe('an authorised upload stores the real bytes and returns the opaque ref'
 
   it('the returned ref is immediately readable back through the service (upload → read round-trip)', async () => {
     const { bucket } = stubBucket();
-    const env = { BUCKET: bucket, MEDIA_WRITE_SECRET: SECRET };
-    const up = await worker.fetch(uploadReq(png(), { 'X-Write-Key': SECRET }), env);
+    const up = await deposer(uploadReq(png()), bucket);
     const { ref } = (await up.json()) as { ref: string };
-    const read = await worker.fetch(new Request(`https://media.boutik.test/${ref}`), env);
+    const read = await worker.fetch(new Request(`https://media.boutik.test/${ref}`), { BUCKET: bucket });
     expect(read.status).toBe(200);
     expect(read.headers.get('Content-Type')).toBe('image/png');
   });
 
   it('the response says NOTHING about the bucket — no bucket name, no storage URL, no account detail', async () => {
     const { bucket } = stubBucket();
-    const up = await worker.fetch(uploadReq(png(), { 'X-Write-Key': SECRET }), { BUCKET: bucket, MEDIA_WRITE_SECRET: SECRET });
+    const up = await deposer(uploadReq(png()), bucket);
     const raw = await up.text();
     expect(raw).not.toMatch(/bucket|r2|beurni|cloudflare|account/i);
     // MEDIA-PORTE-1 (F-41) — plus the photograph's one-time vignette token, the
@@ -124,25 +127,22 @@ describe('an authorised upload stores the real bytes and returns the opaque ref'
 describe('NO caller input can shape the key', () => {
   it('two uploads of the SAME bytes get DIFFERENT opaque refs — content cannot determine the name', async () => {
     const { bucket } = stubBucket();
-    const env = { BUCKET: bucket, MEDIA_WRITE_SECRET: SECRET };
-    const a = (await (await worker.fetch(uploadReq(png(), { 'X-Write-Key': SECRET }), env)).json()) as { ref: string };
-    const b = (await (await worker.fetch(uploadReq(png(), { 'X-Write-Key': SECRET }), env)).json()) as { ref: string };
+    const a = (await (await deposer(uploadReq(png()), bucket)).json()) as { ref: string };
+    const b = (await (await deposer(uploadReq(png()), bucket)).json()) as { ref: string };
     expect(a.ref).not.toBe(b.ref);
   });
 
   it('a filename, a supplier id or a proposed key in HEADERS or QUERY changes nothing about the ref', async () => {
     const { bucket } = stubBucket();
-    const env = { BUCKET: bucket, MEDIA_WRITE_SECRET: SECRET };
     const req = new Request(`https://media.boutik.test${UPLOAD_PATH}?key=media/pwned&name=hero.jpg`, {
       method: 'POST',
       body: png(),
       headers: {
-        'X-Write-Key': SECRET,
         'X-File-Name': 'supplier-founder-001/hero.jpg',
         'X-Media-Key': 'media/attacker-chosen',
       },
     });
-    const { ref } = (await (await worker.fetch(req, env)).json()) as { ref: string };
+    const { ref } = (await (await deposer(req, bucket)).json()) as { ref: string };
     expect(isOpaqueMediaKey(ref)).toBe(true); // still exactly media/{uuid}
     expect(ref).not.toContain('pwned');
     expect(ref).not.toContain('hero');
@@ -154,10 +154,7 @@ describe('NO caller input can shape the key', () => {
 describe('validation refusals surface with a READABLE typed reason, never a bare 400', () => {
   it('a non-image body is refused as unsupported_type and stores nothing', async () => {
     const { bucket, objects } = stubBucket();
-    const res = await worker.fetch(
-      uploadReq(new TextEncoder().encode('<?php echo 1; ?>'), { 'X-Write-Key': SECRET }),
-      { BUCKET: bucket, MEDIA_WRITE_SECRET: SECRET },
-    );
+    const res = await deposer(uploadReq(new TextEncoder().encode('<?php echo 1; ?>')), bucket);
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: 'rejected', reason: 'unsupported_type' });
     expect(objects.size).toBe(0);
@@ -165,18 +162,17 @@ describe('validation refusals surface with a READABLE typed reason, never a bare
 
   it('an empty body and an out-of-bounds image each name their own reason', async () => {
     const { bucket } = stubBucket();
-    const env = { BUCKET: bucket, MEDIA_WRITE_SECRET: SECRET };
-    const empty = await worker.fetch(uploadReq(new Uint8Array(0), { 'X-Write-Key': SECRET }), env);
+    const empty = await deposer(uploadReq(new Uint8Array(0)), bucket);
     expect(((await empty.json()) as { reason: string }).reason).toBe('empty');
-    const tiny = await worker.fetch(uploadReq(png(50, 50), { 'X-Write-Key': SECRET }), env);
+    const tiny = await deposer(uploadReq(png(50, 50)), bucket);
     expect(((await tiny.json()) as { reason: string }).reason).toBe('bad_dimensions');
   });
 });
 
-describe('no CORS on this route (it is called by an app, not a browser)', () => {
+describe('no CORS on this route (it is called by a bound service, never a browser)', () => {
   it('the upload response carries no Access-Control-Allow-Origin', async () => {
     const { bucket } = stubBucket();
-    const res = await handleMediaUpload(uploadReq(png(), { 'X-Write-Key': SECRET }), { BUCKET: bucket }, AT);
+    const res = await handleMediaUpload(uploadReq(png()), { BUCKET: bucket }, AT);
     expect(res.headers.get('Access-Control-Allow-Origin')).toBeNull();
   });
 });

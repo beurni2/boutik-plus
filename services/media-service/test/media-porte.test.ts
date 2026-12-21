@@ -18,9 +18,12 @@ import type { R2BucketLike, R2ObjectBodyLike } from '../src/media-store.js';
  * so the gate order, the CORS stamp and the routing are the ones that ship.
  * PHOTO-PORTE-2 — a clip and a vignette enter through `PhotoDepot` only,
  * driven here through its own handler; the public URL takes neither.
+ * PORTE-PUBLIQUE-FERMEE — nor a photograph: the app's photograph enters
+ * through `PhotoDepot` too, and the old bundled key opens no road at all.
  */
 
-const SECRET = 'test-media-write-secret';
+/** The upload key that rode the app bundles: still set on a Worker, it opens nothing. */
+const ANCIENNE_CLE = 'test-media-write-secret';
 const REVOKE = 'test-media-revoke-secret-kkkkkkk';
 const ORIGIN = 'https://media.boutik.test';
 
@@ -91,8 +94,12 @@ function bucket(): R2BucketLike & { objects: Map<string, { bytes: Uint8Array; me
   };
 }
 
+/** A stranger's POST to the public URL, carrying the old bundled key. */
 const post = (path: string, body: BodyInit, headers: Record<string, string> = {}): Request =>
-  new Request(`${ORIGIN}${path}`, { method: 'POST', body, headers: { 'X-Write-Key': SECRET, ...headers } });
+  new Request(`${ORIGIN}${path}`, { method: 'POST', body, headers: { 'X-Write-Key': ANCIENNE_CLE, ...headers } });
+
+/** A photograph at the private door: offer-service forwards it, with no key. */
+const photo = (): Request => new Request(`${ORIGIN}/media`, { method: 'POST', body: png(1280, 1280) });
 
 const thumbUrl = (parent: string): string => `${THUMB_UPLOAD_PATH}?for=${encodeURIComponent(parent)}`;
 
@@ -103,14 +110,14 @@ const vignette = (parent: string, body: BodyInit, headers: Record<string, string
 describe('F-41 — only the photograph’s own upload can give it a vignette', () => {
   it('the upload answers a one-time token, and the read route never gives it back', async () => {
     const b = bucket();
-    const env = { BUCKET: b, MEDIA_WRITE_SECRET: SECRET };
-    const up = await worker.fetch(post('/media', png(1280, 1280)), env);
+    const env = { BUCKET: b };
+    const up = await handlePhotoDepot(photo(), env);
     expect(up.status).toBe(201);
     const body = (await up.json()) as { ref: string; thumbToken?: unknown };
     expect(typeof body.thumbToken).toBe('string');
     expect(body.thumbToken).toMatch(/^[0-9a-f-]{36}$/);
     // Two uploads, two tokens: it is minted per photograph, never shared.
-    const other = (await (await worker.fetch(post('/media', png(1280, 1280)), env)).json()) as { thumbToken: string };
+    const other = (await (await handlePhotoDepot(photo(), env)).json()) as { thumbToken: string };
     expect(other.thumbToken).not.toBe(body.thumbToken);
     // The public read serves bytes and their type — nothing of the metadata.
     const read = await worker.fetch(new Request(`${ORIGIN}/${body.ref}`), env);
@@ -118,12 +125,16 @@ describe('F-41 — only the photograph’s own upload can give it a vignette', (
     for (const [, v] of read.headers) expect(v).not.toContain(body.thumbToken as string);
   });
 
-  it('THE STRANGER: the bundled key opens no vignette road (404); at the private door, the ref off a page inside the window — refused, nothing stored', async () => {
+  it('THE STRANGER: the old bundled key opens no road (404 for a photograph and a vignette); at the private door, the ref off a page inside the window — refused, nothing stored', async () => {
     const b = bucket();
-    const env = { BUCKET: b, MEDIA_WRITE_SECRET: SECRET };
-    const { ref } = (await (await worker.fetch(post('/media', png(1280, 1280)), env)).json()) as { ref: string };
+    const env = { BUCKET: b, MEDIA_WRITE_SECRET: ANCIENNE_CLE };
+    const { ref } = (await (await handlePhotoDepot(photo(), env)).json()) as { ref: string };
+    const avant = [...b.objects.keys()].sort();
+    const photoPublique = await worker.fetch(post('/media', png(1280, 1280)), env);
+    expect(photoPublique.status, 'the public URL takes no photograph').toBe(404);
     const publique = await worker.fetch(post(thumbUrl(ref), png(320, 320, 8_000)), env);
     expect(publique.status, 'the public URL takes no vignette').toBe(404);
+    expect([...b.objects.keys()].sort(), 'nothing stored by the public URL').toEqual(avant);
     const sans = await handlePhotoDepot(vignette(ref, png(320, 320, 8_000)), env);
     expect(sans.status).toBe(403);
     expect(await sans.json()).toEqual({ error: 'rejected', reason: 'wrong_token' });
@@ -137,8 +148,8 @@ describe('F-41 — only the photograph’s own upload can give it a vignette', (
 
   it('the app, holding its own token, stores the vignette once', async () => {
     const b = bucket();
-    const env = { BUCKET: b, MEDIA_WRITE_SECRET: SECRET };
-    const { ref, thumbToken } = (await (await worker.fetch(post('/media', png(1280, 1280)), env)).json()) as {
+    const env = { BUCKET: b };
+    const { ref, thumbToken } = (await (await handlePhotoDepot(photo(), env)).json()) as {
       ref: string;
       thumbToken: string;
     };
@@ -153,9 +164,9 @@ describe('F-41 — only the photograph’s own upload can give it a vignette', (
 
   it('one photograph’s token does not open another’s door', async () => {
     const b = bucket();
-    const env = { BUCKET: b, MEDIA_WRITE_SECRET: SECRET };
-    const a = (await (await worker.fetch(post('/media', png(1280, 1280)), env)).json()) as { ref: string; thumbToken: string };
-    const c = (await (await worker.fetch(post('/media', png(1280, 1280)), env)).json()) as { ref: string; thumbToken: string };
+    const env = { BUCKET: b };
+    const a = (await (await handlePhotoDepot(photo(), env)).json()) as { ref: string; thumbToken: string };
+    const c = (await (await handlePhotoDepot(photo(), env)).json()) as { ref: string; thumbToken: string };
     const croise = await handlePhotoDepot(vignette(c.ref, png(320, 320, 8_000), { [THUMB_TOKEN_HEADER]: a.thumbToken }), env);
     expect(croise.status).toBe(403);
     expect(b.objects.has(`${c.ref}~t`)).toBe(false);
@@ -163,7 +174,7 @@ describe('F-41 — only the photograph’s own upload can give it a vignette', (
 
   it('a photograph stored before the token existed can never gain a vignette', async () => {
     const b = bucket();
-    const env = { BUCKET: b, MEDIA_WRITE_SECRET: SECRET };
+    const env = { BUCKET: b };
     const PARENT = 'media/33333333-3333-4333-8333-333333333333';
     await b.put(PARENT, png(1280, 1280), { httpMetadata: { contentType: 'image/png' } }); // no customMetadata
     for (const token of ['', 'undefined', 'null']) {
@@ -183,36 +194,30 @@ describe('F-41 — only the photograph’s own upload can give it a vignette', (
 });
 
 describe('F-43 — no storage bound is said, never faked', () => {
-  const env = { MEDIA_WRITE_SECRET: SECRET, MEDIA_REVOKE_SECRET: REVOKE }; // no BUCKET
+  const env = { MEDIA_REVOKE_SECRET: REVOKE }; // no BUCKET
   const PARENT = 'media/44444444-4444-4444-8444-444444444444';
-  const doors: [string, () => Request][] = [
-    ['photo', () => post('/media', png(1280, 1280))],
-    [
-      'revoke',
-      () =>
-        new Request(`${ORIGIN}/media/revoke`, {
-          method: 'POST',
-          body: JSON.stringify({ ref: PARENT }),
-          headers: { 'Content-Type': 'application/json', 'X-Write-Key': REVOKE },
-        }),
-    ],
-  ];
-  for (const [name, req] of doors) {
-    it(`${name}: 503 storage_unbound — never a 2xx with a ref nothing holds`, async () => {
-      const res = await worker.fetch(req(), env);
-      expect(res.status).toBe(503);
-      expect(await res.json()).toEqual({ service: 'media-service', status: 'unavailable', reason: 'storage_unbound' });
-      expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
-    });
-  }
+  it('revoke: 503 storage_unbound — never a 2xx with a ref nothing holds', async () => {
+    const res = await worker.fetch(
+      new Request(`${ORIGIN}/media/revoke`, {
+        method: 'POST',
+        body: JSON.stringify({ ref: PARENT }),
+        headers: { 'Content-Type': 'application/json', 'X-Write-Key': REVOKE },
+      }),
+      env,
+    );
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ service: 'media-service', status: 'unavailable', reason: 'storage_unbound' });
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
+  });
   // A voice note enters by the private door a binding reaches, never the public URL.
   it('audio, by its private door: 503 storage_unbound — never a 2xx with a ref nothing holds', async () => {
     const res = await handleAudioDepot(new Request(`${ORIGIN}/media/audio`, { method: 'POST', body: new Uint8Array([0x4f, 0x67, 0x67, 0x53, 1, 2, 3, 4]) }), env);
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ service: 'media-service', status: 'unavailable', reason: 'storage_unbound' });
   });
-  // So do a clip and a vignette (PHOTO-PORTE-2).
+  // So do a photograph (PORTE-PUBLIQUE-FERMEE), a clip and a vignette (PHOTO-PORTE-2).
   const privees: [string, () => Request][] = [
+    ['photo', photo],
     ['video', () => new Request(`${ORIGIN}/media/video`, { method: 'POST', body: mp4() })],
     ['vignette', () => vignette(PARENT, png(320, 320, 8_000), { [THUMB_TOKEN_HEADER]: 'x' })],
   ];
@@ -224,9 +229,10 @@ describe('F-43 — no storage bound is said, never faked', () => {
     });
   }
 
-  it('the gate still answers first: no key, no word about storage', async () => {
+  it('the public URL takes no upload, so it says nothing about storage: no road, no word', async () => {
     const res = await worker.fetch(new Request(`${ORIGIN}/media`, { method: 'POST', body: png(1280, 1280) }), env);
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ service: 'media-service', status: 'not_found' });
   });
 });
 

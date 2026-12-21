@@ -34,7 +34,6 @@ import { SCommandesReel } from '../src/commandes/screen';
 const OPS = 'seam-ops-secret-retirer-photo-kk';
 const FULFILL = 'seam-fulfillment-write-retirer-photo';
 const PROGRESS = 'seam-progress-write-retirer-photo';
-const MEDIA_WRITE = 'seam-media-write-retirer-photo';
 const REVOKE = 'seam-media-revoke-retirer-photo-';
 const OPS_SLOT = 'boutik.operateur.cle';
 const PHOTOS_SLOT = 'boutik.photos.cle';
@@ -150,7 +149,7 @@ beforeAll(async () => {
             : Response.json({ ok: true, status: 'recorded' }),
       },
     },
-    media: { r2Buckets: { BUCKET: 'retirer-photo-bucket' }, bindings: { MEDIA_WRITE_SECRET: MEDIA_WRITE, MEDIA_REVOKE_SECRET: REVOKE } },
+    media: { r2Buckets: { BUCKET: 'retirer-photo-bucket' }, bindings: { MEDIA_REVOKE_SECRET: REVOKE } },
   });
   media = livre.media;
   const admis = await admettre(livre, 'http://offer', OPS, 'Awa Ouédraogo');

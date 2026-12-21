@@ -20,17 +20,16 @@ binding = "BUCKET"
 bucket_name = "beurni-boutik-product-media"
 
 # NO [vars] secret here — and none may ever appear (all five repos are public).
-# The upload route (POST /media, MEDIA-UPLOAD-ROUTE-1) EXISTS and is gated by the
-# shared-secret write gate (worker/auth.ts, MEDIA_WRITE_SECRET), set via
-# `wrangler secret put` only. (This comment once said no upload route existed —
+# The upload route (POST /media, MEDIA-UPLOAD-ROUTE-1) EXISTS, behind the
+# private doors only (PhotoDepot, PreuveCoursier): since PORTE-PUBLIQUE-FERMEE
+# the public address takes no upload, and MEDIA_WRITE_SECRET, the key it once
+# answered to, is read nowhere. (This comment once said no upload route existed —
 # stale from a pre-upload slice; corrected in W5, per the W4 verifier's note.)
 
 # A KEY CHANGES WITH NO GAP (Execution Contract §11, « overlapping windows »).
-# Each key this Worker CHECKS — MEDIA_WRITE_SECRET (the uploads) and
-# MEDIA_REVOKE_SECRET (`/media/revoke`) — also accepts the same name ending in
-# _NEXT while that one is set, on exactly the same doors and no other: the
-# upload key's next value never opens revoke, nor the other way round. A change,
-# by hand:
+# The key this Worker CHECKS — MEDIA_REVOKE_SECRET (`/media/revoke`) — also
+# accepts the same name ending in _NEXT while that one is set, on exactly the
+# same door and no other. A change, by hand:
 #   1. `wrangler secret put X_NEXT` with the new value, beside X;
 #   2. move the sender to the new value;
 #   3. `wrangler secret put X` with the new value;
@@ -48,22 +47,21 @@ bucket_name = "beurni-boutik-product-media"
 [triggers]
 crons = ["17 * * * *"]
 
-# ═══ PLAFONDS-PORTES-1 — ONE CEILING PER CALLER ADDRESS ON THE UPLOAD DOOR ═══
-# (worker/limite.ts has the why.) The photograph (POST /media), the one
-# upload the public door takes (PHOTO-PORTE-2), is counted per address,
-# asked before the write gate and before any byte is read or stored. The
-# founder's photo-removal door has a count of its own per address, on this
-# same binding and at this same ceiling, asked before any key is compared.
-# Never counted: whatever comes over a service binding, with no caller
-# address (the voice note from Shop+'s Worker; the clip, the vignette and
-# the photographs offer-service forwards), the photo-bin door, and every
-# read. An IPv6 caller is counted by its /48, an IPv4 caller by its address.
+# ═══ PLAFONDS-PORTES-1 — ONE CEILING PER CALLER ADDRESS ON THE FOUNDER'S DOOR ═══
+# (worker/limite.ts has the why.) The founder's photo-removal door
+# (POST /media/revoke) is counted per address, asked before any key is
+# compared. The public upload door it was first set for is gone
+# (PORTE-PUBLIQUE-FERMEE). Never counted: whatever comes over a service
+# binding, with no caller address (every upload now: the order service's,
+# Séra's rider photographs, Shop+'s voice notes), the photo-bin door, and
+# every read. An IPv6 caller is counted by its /48, an IPv4 caller by its
+# address.
 #
 # THE NUMBER IS FOR OUAGADOUGOU, NOT FOR A DATACENTRE: many phones sit behind
 # one carrier address. It was counted when every app uploaded here, and is
-# kept as it was; since PHOTO-PORTE-2 the founder's console and the
-# suppliers' page upload through offer-service, so of the uploads below only
-# the riders' photographs still reach this door. Counted then: the founder's
+# kept as it was; no app uploads at this address any more (PHOTO-PORTE-2,
+# then PORTE-PUBLIQUE-FERMEE), so it now holds his removal door alone.
+# Counted then: the founder's
 # publish sends five photographs (two hero crops, the proof, up to two
 # details), a vignette for each, and the clip — 11; a « compléter » retry
 # sends the failed ones again — 22 in his busiest minute. A supplier's
@@ -74,8 +72,8 @@ crons = ["17 * * * *"]
 # 22 + 15 + 10 ≈ 50. Twice a busy area: 100 a minute.
 #
 # Past it the door answers 429 `too_many_requests` with Retry-After: 60. The
-# ceiling bounds the bytes one address can make us read and store. ABSENT
-# binding ⇒ the doors stay open (fail open, by law). `period`
+# ceiling bounds the keys one address can try on his door. ABSENT
+# binding ⇒ the door stays open (fail open, by law). `period`
 # may only be 10 or 60. `namespace_id` is unique per Cloudflare account and
 # this account is shared: Shop+ counts in the 1000s, Boutik+ in 2001-2099,
 # Séra in 3001-3099. UNPROVEN UNTIL A REAL `wrangler deploy` RUNS; miniflare

@@ -13,8 +13,9 @@ import { AUDIO_MAX_BYTES } from '../src/media.js';
  * `AudioDepot`: a named entrypoint with no URL and no key, reachable only by a
  * Worker that declares the binding, and it takes voice notes and nothing else
  * — the same bucket holds every product photograph, vignette, clip and proof
- * photograph. The public URL takes no voice note, with or without the write
- * key: it is the only road, not a second one.
+ * photograph. The public URL takes no voice note, with or without the old
+ * upload key (and no upload at all: PORTE-PUBLIQUE-FERMEE): it is the only
+ * road, not a second one.
  *
  * Driven against the REAL bundle (`dist/worker/worker.mjs`, built by
  * `pretest`) on workerd. The caller is a stand-in that only forwards, as
@@ -29,7 +30,8 @@ const COMPAT = ((): string => {
   if (found === null) throw new Error('wrangler.toml has no compatibility_date');
   return found[1]!;
 })();
-const WRITE = 'test-media-write-depot';
+/** The upload key the public address once answered to: still set on the Worker, it opens nothing. */
+const ANCIENNE_CLE = 'test-media-write-depot';
 const REVOKE = 'test-media-revoke-depot-kkkkkkkk';
 const LIMITE = 30_000;
 const INTROUVABLE = { error: 'not_found' };
@@ -98,7 +100,7 @@ async function ouvrir() {
         modules: [{ type: 'ESModule', path: 'media.mjs', contents: bundle }],
         compatibilityDate: COMPAT,
         r2Buckets: { BUCKET: 'depot-bucket' },
-        bindings: { MEDIA_WRITE_SECRET: WRITE, MEDIA_REVOKE_SECRET: REVOKE },
+        bindings: { MEDIA_WRITE_SECRET: ANCIENNE_CLE, MEDIA_REVOKE_SECRET: REVOKE },
       },
       {
         name: 'deposant',
@@ -204,12 +206,12 @@ describe('D2 — it takes voice notes and nothing else', () => {
 });
 
 describe('D3 — a voice note enters by the private door only: the public road takes none', () => {
-  it('no key is still a 401; the write key no longer stores a note; the private door still does', async () => {
+  it('no key and the old upload key both find the unknown road’s 404; the private door still stores a note', async () => {
     const b = await leBanc();
     const avant = await b.cles();
     const sans = await b.publique('/media/audio', webmNote(0x45));
-    expect(sans.status, sans.texte).toBe(401);
-    const avec = await b.publique('/media/audio', webmNote(0x46), { 'X-Write-Key': WRITE });
+    expect(sans.status, `the public road answered more than its 404: ${sans.texte}`).toBe(404);
+    const avec = await b.publique('/media/audio', webmNote(0x46), { 'X-Write-Key': ANCIENNE_CLE });
     expect(avec.status, `the public road still took a voice note: ${avec.texte}`).toBe(404);
     expect(await b.cles(), 'ASK THE BUCKET: nothing stored by the public road').toEqual(avant);
     const prive = await b.deposer(webmNote(0x47));

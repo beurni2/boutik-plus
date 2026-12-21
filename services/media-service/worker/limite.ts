@@ -1,15 +1,14 @@
 /**
- * ═══ PLAFONDS-PORTES-1 — ONE CEILING PER CALLER ADDRESS ON THE UPLOAD DOOR ═══
+ * ═══ PLAFONDS-PORTES-1 — ONE CEILING PER CALLER ADDRESS ON THE FOUNDER'S DOOR ═══
  *
- * WHY: the photograph (POST /media), the one upload the public door takes
- * (PHOTO-PORTE-2), makes this Worker read a body and store it in the bucket.
- * So the uploads one address may make in a minute are held to one count,
- * asked HERE, before the write gate and before any byte is read or stored.
- * The founder's removal door has a count of its own at the same ceiling
- * (`admisFondateur`). Never counted: whatever comes over a service binding,
- * with no caller address (the voice note from Shop+'s Worker; the clip, the
- * vignette and the photographs offer-service forwards), the photo-bin door,
- * and every read.
+ * WHY: the founder's removal door (POST /media/revoke) is open to the world
+ * and compares a key, so the asks one address may make in a minute are held
+ * to one count (`admisFondateur`), asked before any key is compared.
+ * The public upload door it was first built for is gone
+ * (PORTE-PUBLIQUE-FERMEE): `POST /media` there reads nothing and is not
+ * counted. Never counted either: whatever comes over a service binding, with
+ * no caller address (every upload now: the order service's, Séra's rider
+ * photographs, Shop+'s voice notes), the photo-bin door, and every read.
  *
  * WHAT: Cloudflare's Rate Limiting binding (`[[ratelimits]]` in wrangler.toml,
  * LIMITE_TELEVERSEMENTS) — a per-colo count, no storage of ours, keyed by the
@@ -21,11 +20,11 @@
  * arithmetic): many phones sit behind one carrier address, so the ceiling is
  * one per neighbourhood, set at twice a busy area.
  *
- * WHAT IT BOUNDS: the bytes one address can make us read and store.
+ * WHAT IT BOUNDS: the keys one address can try on the founder's door.
  *
  * FAIL OPEN, BY LAW: no binding (a deploy before its config, a test suite
  * that binds none) or a binding that throws leaves the door OPEN — a platform
- * hiccup must never stop every photograph.
+ * hiccup must never stop the founder's own act.
  *
  * The same rules as Shop+'s own ceiling module, copied rather than imported:
  * the two repos share no runtime code.
@@ -71,17 +70,12 @@ async function demander(limiteur: Limiteur | undefined, key: string): Promise<bo
   }
 }
 
-/** Is this request within the ceiling? Open when no ceiling exists or it cannot be asked. */
-export async function admis(limiteur: Limiteur | undefined, request: Request): Promise<boolean> {
-  return demander(limiteur, cleAppelant(request));
-}
-
 /**
- * THE FOUNDER'S DOORS HAVE THEIR OWN COUNT, on the same binding and at the
- * same ceiling: every ask on a door his own key opens — right key, wrong key
- * or none — counts against the caller's address, before any key is
- * compared. Kept apart from the count above so neither spends the other.
- * Open like `admis`.
+ * THE FOUNDER'S DOORS HAVE THEIR OWN COUNT: every ask on a door his own key
+ * opens — right key, wrong key or none — counts against the caller's
+ * address, before any key is compared. Its keys keep the name they had when
+ * the upload door kept a count beside it, so the count in flight carries
+ * over a release. Open when no ceiling exists or it cannot be asked.
  */
 export const PREFIXE_FONDATEUR = 'fondateur:';
 export async function admisFondateur(limiteur: Limiteur | undefined, request: Request): Promise<boolean> {

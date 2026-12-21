@@ -37,6 +37,7 @@ const compat = (svc: string): string => {
 
 type MiniflareCtor = new (opts: Record<string, unknown>) => {
   dispatchFetch(url: string, init?: unknown): Promise<Response>;
+  getWorker(name: string): Promise<{ fetch(url: string, init?: unknown): Promise<Response> }>;
   dispose(): Promise<void>;
 };
 const Miniflare = ((): MiniflareCtor | null => {
@@ -52,6 +53,13 @@ const OPS = 'seam-ops-secret-cle-fondateur-kk';
 const OLD_WRITE = 'seam-old-offer-write-secret';
 const MEDIA_WRITE = 'seam-media-write-secret';
 const REVOKE = 'seam-media-revoke-secret-kkkkkkk';
+/** The order service's side of the photo door, as deployed: a caller bound to `PhotoDepot`, no URL and no key. */
+const DEPOT = `
+export default {
+  async fetch(request, env) {
+    return env.MEDIA_PHOTO.fetch(new Request('https://media' + new URL(request.url).pathname, { method: 'POST', body: await request.arrayBuffer() }));
+  },
+};`;
 
 /** His browser storage — the ONE place his keys live now. */
 const tiroir = new Map<string, string>();
@@ -82,12 +90,25 @@ beforeAll(async () => {
     // founder deletes it — a door that still read it would open here.
     bindings: { FULFILLMENT_OPS_SECRET: OPS, OFFER_WRITE_SECRET: OLD_WRITE },
   }), d1, 'http://offer', OPS, SUPPLIER_ID);
+  // The photo service first, so `media.dispatchFetch` speaks to it; the second
+  // Worker is only the order service's way in.
   media = new Miniflare({
-    modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(MEDIA_BUNDLE, 'utf8') }],
-    compatibilityDate: compat('media-service'),
-    r2Buckets: { BUCKET: 'cle-seam-bucket' },
     r2Persist: d2,
-    bindings: { MEDIA_WRITE_SECRET: MEDIA_WRITE, MEDIA_REVOKE_SECRET: REVOKE },
+    workers: [
+      {
+        name: 'media-service',
+        modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(MEDIA_BUNDLE, 'utf8') }],
+        compatibilityDate: compat('media-service'),
+        r2Buckets: { BUCKET: 'cle-seam-bucket' },
+        bindings: { MEDIA_WRITE_SECRET: MEDIA_WRITE, MEDIA_REVOKE_SECRET: REVOKE },
+      },
+      {
+        name: 'depot',
+        modules: [{ type: 'ESModule', path: 'depot.mjs', contents: DEPOT }],
+        compatibilityDate: compat('media-service'),
+        serviceBindings: { MEDIA_PHOTO: { name: 'media-service', entrypoint: 'PhotoDepot' } },
+      },
+    ],
   });
   // NOT A FAKE: every call the app makes is ROUTED to the real Worker it names.
   globalThis.fetch = ((url: string | URL | Request, init?: RequestInit) => {
@@ -225,10 +246,10 @@ describe('CLE-FONDATEUR-1 — the console’s ports meet the real Workers on the
   });
 
   it('F-68 across the seam — a WRONG photo key leaves the photo LIVE and counted; the right key destroys it', async () => {
-    // The photo is put on the real photo service at its own door, as the order
-    // service does for him (PHOTO-PORTE-2): what this case proves is the
-    // erase, on the key he typed.
-    const pose = await media.dispatchFetch('http://media/media', { method: 'POST', headers: { 'X-Write-Key': MEDIA_WRITE }, body: png() });
+    // The photo is put on the real photo service at its private door, as the
+    // order service does for him (PHOTO-PORTE-2): what this case proves is
+    // the erase, on the key he typed.
+    const pose = await (await media.getWorker('depot')).fetch('http://depot/media', { method: 'POST', body: png() });
     expect(pose.status, await pose.clone().text()).toBe(201);
     const ref = ((await pose.json()) as { ref: string }).ref;
     const lu = async (): Promise<number> => (await media.dispatchFetch(`http://media/${ref}`)).status;
