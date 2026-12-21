@@ -489,10 +489,13 @@ describe('one code at a time — hers or a buyer\'s — and one act at a time', 
     await screen.press("Couper l'accès");
     await screen.press("Oui, couper l'accès");
     await screen.settle();
-    expect(screen.shows("Ça n'a pas abouti. Réessayez.")).toBe(true);
+    // REPONSE-PERDUE — a 503 is an answer lost, not a no: the roster is read
+    // again, and it still shows her access open.
+    const RIEN = "Pas de réponse, et rien n'a changé. Vous pouvez réessayer.";
+    expect(screen.shows(RIEN)).toBe(true);
     await screen.press('Retour');
     await pageRevendeuse(screen, 'Awa');
-    expect(screen.shows("Ça n'a pas abouti. Réessayez."), 'an old failure does not come back with her page').toBe(false);
+    expect(screen.shows(RIEN), 'an old failure does not come back with her page').toBe(false);
     expect(screen.canPress("Couper l'accès")).toBe(true);
     screen.unmount();
   });

@@ -119,10 +119,23 @@ export interface MessageEnRetard {
   readonly retrying: boolean;
 }
 
+/** MESSAGES-EN-RETARD — one line of the book's list: an order row's own late line, its order, and `refusPar` when the refusal it carries was his own cancel. */
+export interface RetardCommande extends MessageEnRetard {
+  readonly orderId: string;
+  readonly refusPar?: 'fondateur';
+}
+
+export type RetardsResult =
+  /** Oldest first, fifty at most; `total` counts them all. */
+  | { readonly ok: true; readonly retards: readonly RetardCommande[]; readonly total: number }
+  | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' };
+
 export type PaidOrdersResult =
   /** CROISSANCE-1 — `incomplet` TRUE means the page cap ended the sweep with
-   *  pages still standing: the rows are real, the book is declared partial. */
-  | { readonly ok: true; readonly orders: readonly PaidOrderRow[]; readonly incomplet?: boolean }
+   *  pages still standing: the rows are real, the book is declared partial.
+   *  LIGNES-ILLISIBLES — `illisibles`: the records this read could not read
+   *  and set aside (0 when none); a screen says they are missing. */
+  | { readonly ok: true; readonly orders: readonly PaidOrderRow[]; readonly incomplet?: boolean; readonly illisibles: number }
   /** The key was REFUSED — a different honest sentence from « unreachable »:
    *  one asks the founder to re-check what he typed, the other to retry. */
   | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' };
@@ -162,13 +175,16 @@ export type RetraitResult =
  * `deja_prete`: a ready parcel of several articles (its cancel completes in a
  * later release). `remis_au_coursier`: the supplier handed the parcel to a
  * rider. `verification_en_cours`: a rider's code is being checked at the stall
- * right now. `inconnue`: the book no longer holds this order (retired meanwhile).
+ * right now. `ramassage_incertain` (RAMASSAGE-INCERTAIN-1): after « prêt », Séra
+ * could not say whether a rider already took the parcel, so the book cancelled
+ * nothing. `inconnue`: the book no longer holds this order (retired meanwhile).
  */
 export type AnnulerResult =
   | { readonly ok: true; readonly status: 'annulee' | 'already_refused' }
   | {
       readonly ok: false;
-      readonly reason: 'bad_key' | 'deja_prete' | 'remis_au_coursier' | 'verification_en_cours' | 'inconnue' | 'unreachable';
+      readonly reason:
+        | 'bad_key' | 'deja_prete' | 'remis_au_coursier' | 'verification_en_cours' | 'ramassage_incertain' | 'inconnue' | 'unreachable';
     };
 
 /** Founder choice 1 (batch 21) — his switch « one order at a time » for suppliers not yet checked, as the book answers it. */
@@ -269,8 +285,11 @@ export type MintResult =
       readonly produitsIncomplets?: true;
     }
   /** The book refused the number itself: it does not have the canon's shape
-   *  (`numero_refuse`), or it never gave that number (`inconnu`). */
-  | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' | 'numero_refuse' | 'inconnu' | 'admission_changee' };
+   *  (`numero_refuse`), or it never gave that number (`inconnu`).
+   *  REPONSE-PERDUE — `refused`: any other 400, a broken request the door
+   *  answered no to; `unreachable` is a lost answer, which the screen reads
+   *  the list again for. */
+  | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' | 'refused' | 'numero_refuse' | 'inconnu' | 'admission_changee' };
 
 /**
  * PURGE-FOURNISSEUR (founder 2026-08-11: « add a button to remove and erase
@@ -363,6 +382,9 @@ export interface OperationsServicePort {
   listInventaire(opsKey: string): Promise<InventaireResult>;
   saveSupplierContact(opsKey: string, card: SupplierContact): Promise<SaveContactResult>;
   orderEvidence(opsKey: string, orderId: string): Promise<EvidenceResult>;
+  /** MESSAGES-EN-RETARD — every message his acts left for Shop+ or Séra and
+   *  still not taken past one hour, across the whole book. His key only. */
+  listRetards(opsKey: string): Promise<RetardsResult>;
   /** AUDIO-READ — the buyer's voice note, through his own door, his key in
    *  the header. The bytes come back for a `blob:` player; nothing caches them. */
   repereAudio(opsKey: string, audioRef: string): Promise<RepereAudioResult>;
@@ -578,7 +600,8 @@ export function resolveOperationsService(): OperationsServicePort | null {
       const refus = (await res.json().catch(() => null)) as Record<string, unknown> | null;
       if (res.status === 400 && refus?.['reason'] === 'supplier_ref_shape') return { ok: false, reason: 'numero_refuse' };
       if (res.status === 404 && refus?.['reason'] === 'inconnu') return { ok: false, reason: 'inconnu' };
-      return { ok: false, reason: 'unreachable' };
+      // REPONSE-PERDUE — the broken request is the door's clear no; any other 404 is no answer at all.
+      return { ok: false, reason: res.status === 400 ? 'refused' : 'unreachable' };
     }
     // The admission this command made no longer stands as it was (its code was cut): a definite answer.
     if (res.status === 409) {
@@ -607,6 +630,7 @@ export function resolveOperationsService(): OperationsServicePort | null {
   return {
     async listPaidOrders(opsKey: string): Promise<PaidOrdersResult> {
       const orders: PaidOrderRow[] = [];
+      let illisibles = 0;
       let cursor: string | undefined;
       for (let tour = 0; tour < PAGES_MAX_CARNET; tour += 1) {
         let res: Response;
@@ -632,11 +656,12 @@ export function resolveOperationsService(): OperationsServicePort | null {
         for (const raw of body.orders) {
           const row = readPaidOrderRow(raw);
           if (row !== null) orders.push(row);
+          else illisibles += 1;
         }
-        if (typeof body.next !== 'string' || body.next === '') return { ok: true, orders: plusRecentesDabord(orders) };
+        if (typeof body.next !== 'string' || body.next === '') return { ok: true, orders: plusRecentesDabord(orders), illisibles };
         cursor = body.next;
       }
-      return { ok: true, orders: plusRecentesDabord(orders), incomplet: true };
+      return { ok: true, orders: plusRecentesDabord(orders), incomplet: true, illisibles };
     },
 
     async listInventaire(opsKey: string): Promise<InventaireResult> {
@@ -840,6 +865,21 @@ export function resolveOperationsService(): OperationsServicePort | null {
       };
     },
 
+    async listRetards(opsKey: string): Promise<RetardsResult> {
+      let res: Response;
+      try {
+        res = await fetchBorne(`${trimmed}/fulfillment/retards`, {
+          headers: { Accept: 'application/json', Authorization: `Bearer ${opsKey}` },
+        }, LECTURE_MS);
+      } catch {
+        return { ok: false, reason: 'unreachable' };
+      }
+      if (res.status === 401) return { ok: false, reason: 'bad_key' };
+      const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+      if (!res.ok || body === null) return { ok: false, reason: 'unreachable' };
+      return retardsDe(body) ?? { ok: false, reason: 'unreachable' };
+    },
+
     async repereAudio(opsKey: string, audioRef: string): Promise<RepereAudioResult> {
       try {
         const res = await fetchBorne(`${trimmed}/fulfillment/repere-audio?ref=${encodeURIComponent(audioRef)}`, {
@@ -928,7 +968,10 @@ export function resolveOperationsService(): OperationsServicePort | null {
       if (res.status === 401) return { ok: false, reason: 'bad_key' };
       const body = (await res.json().catch(() => null)) as { ok?: unknown; status?: unknown; reason?: unknown } | null;
       if (res.status === 409 && body?.reason === 'already_ready') return { ok: false, reason: 'deja_prete' };
-      if (res.status === 409 && (body?.reason === 'remis_au_coursier' || body?.reason === 'verification_en_cours')) {
+      if (
+        res.status === 409 &&
+        (body?.reason === 'remis_au_coursier' || body?.reason === 'verification_en_cours' || body?.reason === 'ramassage_incertain')
+      ) {
         return { ok: false, reason: body.reason };
       }
       if (res.status === 404 && body?.reason === 'unknown_order') return { ok: false, reason: 'inconnue' };
@@ -1267,6 +1310,27 @@ function enRetardDe(v: unknown): { undelivered: MessageEnRetard[] } | null {
     return [{ to, fact, since, retrying: m['retrying'] }];
   });
   return lus.length > 0 ? { undelivered: lus } : null;
+}
+
+/**
+ * MESSAGES-EN-RETARD — the book's list, read whole or not at all: a line this
+ * console cannot read, or a count below the lines, is a read that failed —
+ * never a shorter list, never « none ».
+ */
+function retardsDe(body: Record<string, unknown>): Extract<RetardsResult, { ok: true }> | null {
+  const lignes = body['retards'];
+  const total = body['total'];
+  if (!Array.isArray(lignes) || typeof total !== 'number' || !Number.isInteger(total) || total < lignes.length) return null;
+  const retards: RetardCommande[] = [];
+  for (const brut of lignes) {
+    // A line `enRetardDe` reads is an object: its order and refusal are read beside it.
+    const lu = enRetardDe([brut])?.undelivered[0];
+    const ligne = brut as Record<string, unknown>;
+    const orderId = lu === undefined ? undefined : ligne['orderId'];
+    if (lu === undefined || typeof orderId !== 'string' || orderId === '') return null;
+    retards.push(ligne['refusPar'] === 'fondateur' ? { ...lu, orderId, refusPar: 'fondateur' } : { ...lu, orderId });
+  }
+  return { ok: true, retards, total };
 }
 
 /** COLIS-FOURNISSEUR-1 — a package that names this order among 2..10

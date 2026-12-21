@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { t } from '../i18n';
 import { Btn, Chip, Field, Meta, Notice, Panel, SectionTitle } from '../ui/r2/kit';
@@ -62,6 +62,8 @@ export interface ZoneRevendeusesProps {
   onCle: (cle: string) => void;
   /** Forgets key C on this device and shows its door again. */
   onOublierCle: () => void;
+  /** After a refusal: forgets key C only if it is still the refused one. */
+  onRessaisirCle: () => void;
   page: PageRevendeuses;
   onPage: (p: PageRevendeuses) => void;
   comptesRead: ComptesRead;
@@ -81,6 +83,9 @@ const CORPS = ty(TY.dense, R.ink);
 const ALERTE = ty(TY.denseStrong, R.warningText);
 const ACTES = { flexDirection: 'row', flexWrap: 'wrap', gap: SP.x2 } as const;
 const COLONNE = { gap: SP.x3, maxWidth: LAYOUT.maxReading } as const;
+/** CROISSANCE-2 — the accounts drawn at first, and added by each « Voir la suite »:
+ *  a long roster drawn whole made the desk slow to open on a small phone. */
+const PAS_LISTE = 50;
 
 const ETAT: Readonly<Record<EtatCompte, { label: string; ton: Tone }>> = {
   pending_access: { label: 'comptes.etat_pending', ton: 'warning' },
@@ -107,8 +112,9 @@ function CodeAffiche({ titre, code, note, vu, onVu }: { titre: string; code: str
 /**
  * Key C's door, or its refusal — or null when the key is in and accepted.
  * One key, one sentence: a refused key silences everything behind it, on
- * either desk. « Ressaisir la clé » forgets it, so it waits, said, while a
- * code is on screen or an act on key C is on its way (phase 4c review).
+ * either desk. « Ressaisir la clé » forgets it (CLE-UNE-SEULE: unless a newer
+ * key was typed meanwhile, which it takes), so it waits, said, while a code is
+ * on screen or an act on key C is on its way (phase 4c review).
  */
 export function porteShop(p: {
   cleC: string | null;
@@ -117,6 +123,7 @@ export function porteShop(p: {
   onCleDraft: (v: string) => void;
   onCle: (cle: string) => void;
   onOublierCle: () => void;
+  onRessaisirCle: () => void;
   comptesUi: ComptesUi;
   recupUi: RecupUi;
 }): ReactNode | null {
@@ -128,7 +135,7 @@ export function porteShop(p: {
       <Notice tone="warning">{t('livraisons.cle_refusee')}</Notice>
       {attente !== null
         ? <Meta>{attente}</Meta>
-        : <Btn label={t('livraisons.cle_ressaisir')} icon="retry" onPress={p.onOublierCle} />}
+        : <Btn label={t('livraisons.cle_ressaisir')} icon="retry" onPress={p.onRessaisirCle} />}
     </View>
   );
 }
@@ -172,6 +179,17 @@ export function CartesCodes(p: Pick<ZoneRevendeusesProps, 'comptesRead' | 'compt
 }
 
 export function ZoneRevendeuses(p: ZoneRevendeusesProps) {
+  // CROISSANCE-2 — held here, above her page, so « Retour » finds the list as
+  // he left it; a tab starts it again at the first step.
+  const [montrees, setMontrees] = useState(PAS_LISTE);
+  // The account whose page he opened last: back on the list it is still drawn.
+  const vu = useRef<string | null>(p.page.compte);
+  if (p.page.compte !== null) vu.current = p.page.compte;
+  const versOnglet = (onglet: OngletRevendeuses): void => {
+    setMontrees(PAS_LISTE);
+    vu.current = null;
+    p.onPage({ onglet, compte: null });
+  };
   const porte = porteShop(p);
   // The live codes stay above key C's door: a refusal never hides one.
   if (porte !== null) return <><CartesCodes {...p} />{porte}</>;
@@ -182,7 +200,7 @@ export function ZoneRevendeuses(p: ZoneRevendeusesProps) {
   let corps: ReactNode;
   if (compte !== null) corps = <PageCompte key={compte} {...p} id={compte} />;
   else if (onglet === 'ventes') corps = <Ventes {...p} />;
-  else corps = <ListeComptes {...p} />;
+  else corps = <ListeComptes {...p} montrees={montrees} vu={vu.current} onSuite={setMontrees} />;
 
   return (
     <View style={{ marginTop: SP.x4, gap: SP.x4 }}>
@@ -195,9 +213,9 @@ export function ZoneRevendeuses(p: ZoneRevendeusesProps) {
               label: t('revendeuses.onglet_comptes'),
               n: comptes === null ? undefined : comptes.length,
               actif: onglet === 'comptes',
-              onPress: () => p.onPage({ onglet: 'comptes', compte: null }),
+              onPress: () => versOnglet('comptes'),
             },
-            { cle: 'ventes', label: t('revendeuses.ventes'), actif: onglet === 'ventes', onPress: () => p.onPage({ onglet: 'ventes', compte: null }) },
+            { cle: 'ventes', label: t('revendeuses.ventes'), actif: onglet === 'ventes', onPress: () => versOnglet('ventes') },
           ]}
         />
       )}
@@ -222,7 +240,7 @@ function PorteCleC({ draft, onDraft, onCle }: { draft: string; onDraft: (v: stri
     <Panel style={[COLONNE, { marginTop: SP.x4 }]}>
       <SectionTitle>{t('livraisons.titre')}</SectionTitle>
       <Text style={CORPS}>{t('livraisons.cle_explication')}</Text>
-      <Field label={t('livraisons.cle_saisie')} value={draft} onChangeText={onDraft} />
+      <Field label={t('livraisons.cle_saisie')} value={draft} onChangeText={onDraft} secret />
       <View style={{ alignItems: 'flex-start' }}>
         <Btn
           label={t('livraisons.cle_ouvrir')}
@@ -253,17 +271,24 @@ function Lecture({ vue, onRetry }: { vue: { kind: string; message: string }; onR
 
 /* ─────────────────────────────── F-43 — the accounts ─────────────────────────────── */
 
-function ListeComptes(p: ZoneRevendeusesProps) {
+function ListeComptes(p: ZoneRevendeusesProps & { montrees: number; vu: string | null; onSuite: (n: number) => void }) {
   const vue = comptesVue(p.comptesRead);
   if (vue === null) return null;
+  const comptes = vue.kind === 'liste' ? vue.comptes : [];
+  const dessines = comptes.slice(0, Math.max(p.montrees, comptes.findIndex((c) => c.accountId === p.vu) + 1));
   return (
     <>
       <Meta>{t('comptes.sens')}</Meta>
       {vue.kind === 'liste' ? (
         <View style={{ gap: SP.x2 }}>
-          {vue.comptes.map((c) => (
+          {dessines.map((c) => (
             <RangeeCompte key={c.accountId} c={c} onOuvrir={() => p.onPage({ onglet: 'comptes', compte: c.accountId })} />
           ))}
+          {dessines.length < comptes.length && (
+            <View style={{ alignItems: 'flex-start' }}>
+              <Btn kind="secondary" label={t('listes.voir_suite')} onPress={() => p.onSuite(dessines.length + PAS_LISTE)} />
+            </View>
+          )}
         </View>
       ) : (
         <Lecture vue={vue} onRetry={p.onRetryComptes} />
@@ -310,6 +335,8 @@ function PageCompte(p: ZoneRevendeusesProps & { id: string }) {
   const q = encore ? question : null;
   const retour = (): void => p.onPage({ onglet: p.page.onglet, compte: null });
   const ligne = p.suiviRead.kind === 'ok' ? p.suiviRead.lignes.find((l) => l.accountId === id) : undefined;
+  /** REPONSE-PERDUE — her act whose answer was lost, and what the roster read again says of it. */
+  const perdue = ui.perdue != null && ui.perdue.acte.endsWith(`:${id}`) ? ui.perdue : null;
 
   if (c === undefined) {
     const vue = comptesVue(p.comptesRead);
@@ -319,11 +346,14 @@ function PageCompte(p: ZoneRevendeusesProps & { id: string }) {
         {vue === null ? null : vue.kind === 'liste' || vue.kind === 'empty'
           ? <Notice tone="info">{t('revendeuses.introuvable')}</Notice>
           : <Lecture vue={vue} onRetry={p.onRetryComptes} />}
+        {perdue?.etat === 'inconnu' && <Text style={ALERTE}>{t('reponse.inconnu')}</Text>}
       </>
     );
   }
 
   const etat = ETAT[c.state];
+  /** The act her state offers now — the one a « Réessayez » can point at. */
+  const offert: ActeCompte = c.state === 'pending_access' ? `code:${id}` : c.state === 'active' ? `pause:${id}` : `resume:${id}`;
   const acte = (a: ActeCompte): void => {
     setQuestion(null);
     p.onActe(a, id);
@@ -332,7 +362,7 @@ function PageCompte(p: ZoneRevendeusesProps & { id: string }) {
   /** What the acts say while they cannot act — in words, never a dead tap. */
   // A code on screen — hers or a buyer's — holds every act: one code at a time.
   let attendre: string | null = null;
-  if (ui.busy !== null && ui.busy.endsWith(`:${id}`)) attendre = t('comptes.acte_encours');
+  if (ui.busy !== null && ui.busy.endsWith(`:${id}`)) attendre = perdue?.etat === 'relecture' ? t('reponse.relecture') : t('comptes.acte_encours');
   else if (ui.nouveau !== null || p.recupUi.nouveau !== null) attendre = t('comptes.noter_dabord');
   else if (ui.busy !== null || p.recupUi.busy) attendre = t('comptes.acte_encours');
 
@@ -394,9 +424,13 @@ function PageCompte(p: ZoneRevendeusesProps & { id: string }) {
         {actes}
         {/* Said only under the act her state still offers: after the book
             moved her, « Réessayez » would point at an act she no longer has. */}
-        {ui.echec === (c.state === 'pending_access' ? `code:${id}` : c.state === 'active' ? `pause:${id}` : `resume:${id}`) && (
-          <Text style={ALERTE}>{t('comptes.acte_echec')}</Text>
-        )}
+        {ui.echec === offert && <Text style={ALERTE}>{t('comptes.acte_echec')}</Text>}
+        {perdue?.etat === 'passe' && <Notice tone="success" check>{t('reponse.passe')}</Notice>}
+        {perdue?.etat === 'inconnu' && <Text style={ALERTE}>{t('reponse.inconnu')}</Text>}
+        {perdue?.etat === 'rien' && perdue.acte === offert && <Text style={ALERTE}>{t('reponse.rien')}</Text>}
+        {/* A new code over one the book shows back: her row cannot tell which
+            waits, and another new code — shown this time — is always right. */}
+        {perdue?.etat === 'incertain' && perdue.acte === offert && <Text style={ALERTE}>{t('comptes.voir_echec')}</Text>}
         {/* A NETWORK failure asks for a retry — never the cannot-show-again
             sentence, whose remedy (a new code) would kill her working one. */}
         {ui.echec === `voir:${id}` && <Text style={ALERTE}>{t('comptes.voir_echec')}</Text>}

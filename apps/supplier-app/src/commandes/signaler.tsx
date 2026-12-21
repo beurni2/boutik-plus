@@ -52,8 +52,9 @@ export function SignalerRefus({
    *  (one doorstep, one fault), and the article it sits on. */
   signalement: { readonly orderId: string; readonly reason: string } | null;
   /** A refused key C goes back to its door, like every key on this console —
-   *  never « pas de réponse » about a call the server answered. */
-  onCleCRefusee: () => void;
+   *  never « pas de réponse » about a call the server answered. Named, so a
+   *  key typed meanwhile is never the one forgotten. */
+  onCleCRefusee: (refusee: string) => void;
 }) {
   const [ouvert, setOuvert] = useState(false);
   const [etat, setEtat] = useState<'repos' | 'envoi' | 'fait' | 'echec' | 'sans_contact' | 'deja' | 'deja_sac' | 'pas_refus'>('repos');
@@ -85,7 +86,7 @@ export function SignalerRefus({
         }
         if (res.reason === 'bad_key') {
           setAnnulation('repos');
-          onCleCRefusee();
+          onCleCRefusee(cleC);
           return;
         }
         setAnnulation('echec');
@@ -125,7 +126,9 @@ export function SignalerRefus({
         return;
       }
       if (res.reason === 'bad_key') {
-        onCleCRefusee();
+        // Offered again: under a key typed meanwhile the card stays (CLE-UNE-SEULE).
+        setEtat('repos');
+        onCleCRefusee(cleC);
         return;
       }
       if (res.reason === 'sans_contact') {

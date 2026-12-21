@@ -105,8 +105,9 @@ const DUREE = ty(TY.stat, R.ink);
 type Read =
   | { kind: 'chargement' }
   | { kind: 'echec' }
-  /** CROISSANCE-1 — `incomplet`: the page cap stopped the book's read (said on screen). */
-  | { kind: 'ok'; orders: readonly PaidOrderRow[]; contacts: readonly SupplierContact[]; incomplet?: boolean };
+  /** CROISSANCE-1 — `incomplet`: the page cap stopped the book's read (said on screen).
+   *  LIGNES-ILLISIBLES — `illisibles`: the records of the book it could not read (said on screen). */
+  | { kind: 'ok'; orders: readonly PaidOrderRow[]; contacts: readonly SupplierContact[]; incomplet?: boolean; illisibles: number };
 
 /**
  * Founder choices 14 and 16 — ONE DOORSTEP, ONE FAULT. The bag's card for
@@ -129,12 +130,22 @@ export function carteDuSac(
 
 /** The same minute as « Opérations » and the supplier page: the tab reads the book again while it is open. */
 const REFRESH_EVERY_MS = 60_000;
+/** CROISSANCE-2 — the lines drawn at first, and added by each « Voir la suite »:
+ *  a long book drawn whole made the tab slow to open on a small phone. */
+const PAS_LISTE = 50;
 
-export function SCommandesReel({ ouvrir = null }: {
+export function SCommandesReel({ ouvrir = null, opsKey, onOpsKey }: {
   /** BOUTIK-R2 phase 5a — an order Finances asked to see: its page opens first. */
   ouvrir?: string | null;
+  /** CLE-UNE-SEULE — in the console, the operator key lives in its frame, one
+   *  home for every room: the tab receives it and says which key it saved or
+   *  kept. Mounted alone, the tab holds its own. */
+  opsKey?: string | null;
+  onOpsKey?: (cle: string | null) => void;
 } = {}) {
-  const [cle, setCle] = useState<string | null>(() => readStoredOpsKey());
+  const [cleSeule, setCleSeule] = useState<string | null>(() => readStoredOpsKey());
+  const cle = opsKey !== undefined ? opsKey : cleSeule;
+  const poser = onOpsKey ?? setCleSeule;
   const service = useMemo(() => resolveOperationsService(), []);
 
   // UNSET ⇒ nothing, never demo — the standing law of this app's outbound
@@ -152,19 +163,24 @@ export function SCommandesReel({ ouvrir = null }: {
       <PorteCommandes
         onOuverte={(k) => {
           storeOpsKey(k);
-          setCle(k);
+          poser(k);
         }}
       />
     );
   }
   return (
     <LivreCommandes
+      // CLE-UNE-SEULE — another key starts the tab again: nothing begun with
+      // the refused one is left waiting on its answer.
+      key={cle}
       service={service}
       cle={cle}
       ouvrir={ouvrir}
       onCleRefusee={() => {
-        clearStoredOpsKey();
-        setCle(null);
+        // CLE-UNE-SEULE — only the refused key is forgotten. A key typed in
+        // another room meanwhile stays, and the tab reads again with it.
+        if (readStoredOpsKey() === cle) clearStoredOpsKey();
+        poser(readStoredOpsKey());
       }}
     />
   );
@@ -196,7 +212,7 @@ function PorteCommandes({ onOuverte }: { onOuverte: (cle: string) => void }) {
       <Panel style={{ gap: SP.x3, maxWidth: LAYOUT.maxReading }}>
         <Text style={TITRE}>{t('commandes.cle_titre')}</Text>
         <Text style={CORPS}>{t('commandes.cle_aide')}</Text>
-        <Field label={t('commandes.cle_placeholder')} value={draft} onChangeText={setDraft} />
+        <Field label={t('commandes.cle_placeholder')} value={draft} onChangeText={setDraft} secret />
         <Btn
           label={t('commandes.cle_entrer')}
           icon="check"
@@ -224,9 +240,17 @@ function LivreCommandes({
   // BOUTIK-R2 phase 3a — « Tous » first (pack F-20); an order opens on its own page.
   const [onglet, setOnglet] = useState<OngletCommandes>('tous');
   const [ouvert, setOuvert] = useState<string | null>(ouvrir);
+  /** CROISSANCE-2 — how many lines of the tab are drawn; a new tab starts again at the first step. */
+  const [montrees, setMontrees] = useState(PAS_LISTE);
+  /** The order he opened last: back on the list it is still drawn, wherever the book now puts it. */
+  const [vu, setVu] = useState<string | null>(ouvrir);
   /** The open page closed by itself because its order left the book — or the
    *  order another screen asked for is not in it: said once on the list. */
   const [partie, setPartie] = useState<string | null>(null);
+  /** REPONSE-PERDUE — the order whose act got no answer and went through all
+   *  the same, as the book read again showed: said on its page, and on the
+   *  list when the page closed because the order left it. */
+  const [passee, setPassee] = useState<string | null>(null);
   /** Whether the open order's page was ever drawn (an order asked by Finances may never be). */
   const pageVue = useRef(false);
   /** The test-order sweep is running: a row does not open under it (its result would be lost). */
@@ -307,6 +331,7 @@ function LivreCommandes({
     setRead({
       kind: 'ok', orders: orders.orders, contacts: contacts.ok ? contacts.contacts : [],
       ...(orders.incomplet === true ? { incomplet: true } : {}),
+      illisibles: orders.illisibles,
     });
 
     let echec = false;
@@ -323,7 +348,11 @@ function LivreCommandes({
     if (cleC !== null && gains !== null) {
       const g = await gains.listGains(cleC);
       if (perimee()) return;
-      if (g.ok) setLivrees(new Set(g.rows.filter((r) => r.livree).map((r) => r.orderId)));
+      if (g.ok) {
+        setLivrees(new Set(g.rows.filter((r) => r.livree).map((r) => r.orderId)));
+        // A sale it could not read may be a delivered order: said as a partial read.
+        if (g.illisibles > 0) echec = true;
+      }
       else echec = true;
     }
     const dispatch = resolveDispatchService();
@@ -337,14 +366,21 @@ function LivreCommandes({
       if (perimee()) return;
       if (l.ok) {
         setLivraisons(new Map(l.rows.map((r) => [r.orderId, r] as const)));
-        setLivraisonsIncompletes(l.incomplet);
+        // A row it could not read may be one Shop+ flags: no « À vérifier » count either.
+        setLivraisonsIncompletes(l.incomplet || l.illisibles > 0);
         // A sweep the page cap cut short is a partial read, said as one.
-        if (l.incomplet) echec = true;
+        if (l.incomplet || l.illisibles > 0) echec = true;
         const d = await dispatch.compterDlq(cleC);
         if (perimee()) return;
         setDlq(d.ok ? d.n : d.reason === 'bad_key' ? null : 'illisible');
       }
       else if (l.reason === 'bad_key') {
+        // CLE-UNE-SEULE — a key C typed in another room meanwhile was not the
+        // one refused: it stays, and the tab reads again with it.
+        if (readStoredCleC() !== cleC) {
+          void charger();
+          return;
+        }
         // A refused key C clears back to its door — the rotation moment, same
         // law as every stored key in this app.
         clearStoredCleC();
@@ -374,6 +410,11 @@ function LivreCommandes({
       if (perimee()) return;
       if (signalees.ok) setClaims(signalees.orderIds);
       else if (signalees.reason === 'bad_key') {
+        // CLE-UNE-SEULE — the same for a fund key typed meanwhile.
+        if (readStoredCleFonds() !== cleFonds) {
+          void charger();
+          return;
+        }
         clearStoredCleFonds();
         setClaims(null);
       } else setClaims('illisible');
@@ -382,7 +423,7 @@ function LivreCommandes({
 
   useEffect(() => {
     void charger();
-    return rafraichirQuandVisible(() => { void charger(); }, REFRESH_EVERY_MS);
+    return rafraichirQuandVisible(() => charger(), REFRESH_EVERY_MS);
   }, [charger]);
   // The order's page is a layer: the browser's Back closes it first.
   useCouche(ouvert === null ? null : `commande:${ouvert}`, () => setOuvert(null));
@@ -455,6 +496,7 @@ function LivreCommandes({
   const segments = incidentsIllisibles || incidentsPasLus ? { ...lus, terminees: [] } : lus;
   const vus = ongletsCommandes(segments);
   const rows = vus[onglet];
+  const dessinees = rows.slice(0, Math.max(montrees, rows.findIndex((o) => o.orderId === vu) + 1));
   // Each order's own stage, whichever tab shows it: the row's word and the page's acts.
   const stades = stadesParCommande(lus);
   const now = Date.now();
@@ -484,7 +526,10 @@ function LivreCommandes({
         segment={stades.get(o.orderId) ?? 'a_traiter'}
         contacts={read.contacts}
         nowMs={now}
-        onRetour={() => setOuvert(null)}
+        onRetour={() => {
+          setPassee(null);
+          setOuvert(null);
+        }}
         service={service}
         cle={cle}
         mediaBase={mediaBase}
@@ -502,17 +547,31 @@ function LivreCommandes({
           setLivraisons('chargement');
           void charger();
         }}
-        onCleCRefusee={() => {
+        onCleCRefusee={(refusee) => {
+          // CLE-UNE-SEULE — an act refused on a key C that is no longer the
+          // stored one: the newer key stays, and the page reads again with it,
+          // as when he types one here.
+          if (readStoredCleC() !== refusee) {
+            setLivraisons('chargement');
+            void charger();
+            return;
+          }
           clearStoredCleC();
           setCleCRefusee(true);
           setLivraisons('cle_c_absente');
           setDlq(null);
         }}
         onChanged={() => void charger()}
+        passe={passee === o.orderId}
+        onPasse={() => {
+          setPassee(o.orderId);
+          void charger();
+        }}
         onCleRefusee={onCleRefusee}
         lectureEchouee={lectureEchouee}
         incomplet={read.incomplet === true}
-        incidentsInconnus={incidentsIllisibles ? 'illisibles' : incidentsPasLus ? 'pas_lus' : null}
+        // INCIDENTS-NON-LUS — no fund key on this device is not « read, none ».
+        incidentsInconnus={incidentsIllisibles ? 'illisibles' : incidentsPasLus ? 'pas_lus' : claims === null ? 'sans_cle' : null}
       />
     );
   }
@@ -531,6 +590,13 @@ function LivreCommandes({
       )}
       {lectureEchouee && <Notice tone="info">{t('commandes.lecture_partielle')}</Notice>}
       {read.incomplet === true && <Notice tone="warning">{t('operations.carnet_partiel')}</Notice>}
+      {/* LIGNES-ILLISIBLES — records of his book it could not read are in no tab: said once, above them all. */}
+      {read.illisibles > 0 && (
+        <Notice tone="warning">
+          {read.illisibles === 1 ? t('listes.illisibles_une') : t('listes.illisibles_n').replace('{n}', String(read.illisibles))}
+        </Notice>
+      )}
+      {passee !== null && <Notice tone="success">{t('reponse.passe')}</Notice>}
       {partie !== null && <Notice tone="info">{t(partie)}</Notice>}
       {/* « À vérifier » — what Shop+'s own records flag on his orders, counted
           once per order. A sweep cut short claims no count. */}
@@ -570,7 +636,10 @@ function LivreCommandes({
           actif: onglet === o.cle,
           onPress: () => {
             setPartie(null);
+            setPassee(null);
             setOnglet(o.cle);
+            setMontrees(PAS_LISTE);
+            setVu(null);
           },
         }))}
       />
@@ -579,11 +648,11 @@ function LivreCommandes({
       {incidentsIllisibles && montreTerminees && <Notice tone="warning">{t('commandes.incidents_illisibles')}</Notice>}
       {incidentsPasLus && montreTerminees && <Meta>{t('commandes.incidents_chargement')}</Meta>}
 
-      {rows.length === 0 && (incidentsIllisibles || incidentsPasLus) && montreTerminees ? null : rows.length === 0 ? (
+      {rows.length === 0 && (read.illisibles > 0 || ((incidentsIllisibles || incidentsPasLus) && montreTerminees)) ? null : rows.length === 0 ? (
         <Meta>{t(ONGLETS.find((o) => o.cle === onglet)?.vide ?? 'commandes.vide_tous')}</Meta>
       ) : (
         <View style={{ gap: SP.x3 }}>
-          {rows.map((o) => (
+          {dessinees.map((o) => (
             <RangeeCommande
               key={o.orderId}
               row={o}
@@ -596,16 +665,24 @@ function LivreCommandes({
               enPause={balayage}
               onOuvrir={() => {
                 setPartie(null);
+                setPassee(null);
+                setVu(o.orderId);
                 setOuvert(o.orderId);
               }}
             />
           ))}
+          {dessinees.length < rows.length && (
+            <View style={{ alignSelf: 'flex-start' }}>
+              <Btn kind="secondary" label={t('listes.voir_suite')} onPress={() => setMontrees(dessinees.length + PAS_LISTE)} />
+            </View>
+          )}
         </View>
       )}
 
       {/* PURGE-ESSAI — the sweep, UNDER the list and never above it: a
           destructive control does not greet him. It loops the rows he can
-          SEE, one named call each; the Worker has no « retirer tout ». */}
+          SEE, one named call each; the Worker has no « retirer tout ».
+          CROISSANCE-2: the rows he can see are the drawn ones. */}
       {rows.length > 0 ? (
         // KEYED BY TAB (verifier MAJOR, round 1): switching tabs must
         // START THE QUESTION OVER, never carry a standing confirmation onto
@@ -614,7 +691,7 @@ function LivreCommandes({
         // what he was actually shown.
         <BalayageEssai
           key={onglet}
-          rows={rows}
+          rows={dessinees}
           service={service}
           cle={cle}
           onChanged={() => void charger()}
@@ -882,6 +959,8 @@ function PageCommande({
   onCleC,
   onCleCRefusee,
   onChanged,
+  passe,
+  onPasse,
   onCleRefusee,
   lectureEchouee,
   incomplet,
@@ -913,8 +992,12 @@ function PageCommande({
   cleCRefusee: boolean;
   /** Key C typed at a card's door: kept, and the tab reads again. */
   onCleC: (cle: string) => void;
-  onCleCRefusee: () => void;
+  /** An act on key C was refused, for the key it was sent with. */
+  onCleCRefusee: (refusee: string) => void;
   onChanged: () => void;
+  /** REPONSE-PERDUE — an act here got no answer, and the book read again shows it done. */
+  passe: boolean;
+  onPasse: () => void;
   /** Threaded down for the retire control: a refused key escalates to the
    *  console's own surface instead of dying silently on this card. */
   onCleRefusee: () => void;
@@ -923,9 +1006,10 @@ function PageCommande({
   lectureEchouee: boolean;
   /** The book's read was cut short: this page may not be the whole story. */
   incomplet: boolean;
-  /** The incidents are not read yet, or could not be: a delivered order is
-   *  not told as complete before they are (BOUTIK-FLOW, incidents first). */
-  incidentsInconnus: 'illisibles' | 'pas_lus' | null;
+  /** The incidents are not read yet, could not be, or cannot be on this
+   *  device (no fund key): a delivered order is not told as complete before
+   *  they are (BOUTIK-FLOW, incidents first). */
+  incidentsInconnus: 'illisibles' | 'pas_lus' | 'sans_cle' | null;
 }) {
   const qui = nomFournisseur(row.supplierId, contacts);
   const pill = pilluleCommande(row, segment, remboursement);
@@ -940,6 +1024,7 @@ function PageCommande({
   const annulerApresPret = (segment === 'pret' || segment === 'en_route') && row.fulfillment?.handedOverAt === undefined && remboursement === undefined;
   return (
     <PageRetour titre={qui.nom} sous={`${row.productName !== '' ? row.productName : row.productVersionId} · ${row.zoneTo}`} onRetour={onRetour}>
+      {passe && <Notice tone="success">{t('reponse.passe')}</Notice>}
       {lectureEchouee && <Notice tone="info">{t('commandes.lecture_partielle')}</Notice>}
       {incomplet && <Notice tone="warning">{t('operations.carnet_partiel')}</Notice>}
       {segment === 'terminees' && incidentsInconnus === 'illisibles' && <Notice tone="warning">{t('commandes.incidents_illisibles')}</Notice>}
@@ -966,7 +1051,7 @@ function PageCommande({
           <>
             <DetailTerminee row={row} service={service} cle={cle} mediaBase={mediaBase} etape={segment} complet={incidentsInconnus === null} coursier={coursier} articlesColis={articlesColis} buyer={livraison} cleCRefusee={cleCRefusee} onCleC={onCleC} onChanged={onChanged} onCleRefusee={onCleRefusee} />
             {annulerApresPret ? (
-              <AnnulerRembourser row={row} resteDuColisPart={resteDuColisPart} service={service} cle={cle} onChanged={onChanged} onCleRefusee={onCleRefusee} />
+              <AnnulerRembourser row={row} resteDuColisPart={resteDuColisPart} service={service} cle={cle} onChanged={onChanged} onPasse={onPasse} onCleRefusee={onCleRefusee} />
             ) : null}
           </>
         ) : (
@@ -998,7 +1083,7 @@ function PageCommande({
                 order can still be cancelled and before any refund has begun.
                 After « prêt » it is offered on the ready card (above). */}
             {annulerOuvert ? (
-              <AnnulerRembourser row={row} resteDuColisPart={resteDuColisPart} service={service} cle={cle} onChanged={onChanged} onCleRefusee={onCleRefusee} />
+              <AnnulerRembourser row={row} resteDuColisPart={resteDuColisPart} service={service} cle={cle} onChanged={onChanged} onPasse={onPasse} onCleRefusee={onCleRefusee} />
             ) : null}
             {/* REMBOURSABLE-1 (F-10) — « Signaler », back where a course that
                 failed at her door lands. Never on an order the SUPPLIER refused
@@ -1045,6 +1130,7 @@ function PageCommande({
         service={service}
         cle={cle}
         onChanged={onChanged}
+        onPasse={onPasse}
         onCleRefusee={onCleRefusee}
       />
     </PageRetour>
@@ -1121,13 +1207,15 @@ function CarteHorsCarnet({ row, nowMs, ouvert, onToggle }: {
  * remember that. A failure says so and keeps the row; nothing here reports a
  * removal the book did not confirm.
  */
-function RetraitCommande({ row, annulable, service, cle, onChanged, onCleRefusee }: {
+function RetraitCommande({ row, annulable, service, cle, onChanged, onPasse, onCleRefusee }: {
   row: PaidOrderRow;
   /** RETRAIT-PAYE-1 — « Annuler et rembourser » is on this card. */
   annulable: boolean;
   service: OperationsServicePort;
   cle: string;
   onChanged: () => void;
+  /** REPONSE-PERDUE — the answer was lost and the book read again no longer holds the order. */
+  onPasse: () => void;
   /** ⚠ VERIFIER MAJOR (round 1) — A REFUSED KEY MUST NOT BE A SILENT NO-OP.
    *  The first cut handled only `refresh`, so a mid-session key refusal reset
    *  the card to its button with no sentence at all: he taps, nothing
@@ -1136,11 +1224,15 @@ function RetraitCommande({ row, annulable, service, cle, onChanged, onCleRefusee
   onCleRefusee: () => void;
 }) {
   const [ui, setUi] = useState<RetraitUi>(RETRAIT_IDLE);
+  /** REPONSE-PERDUE — after a lost answer: the book being read again, then what it holds. */
+  const [perdue, setPerdue] = useState<'relecture' | 'passe' | 'rien' | 'inconnu' | null>(null);
   return (
     <View style={{ paddingTop: SP.x4, borderTopWidth: 1, borderTopColor: R.border, gap: SP.x2, alignItems: 'flex-start' }}>
       {ui.busy === row.orderId ? (
         <Text style={PETIT}>{t('operations.retrait_encours')}</Text>
-      ) : ui.demande === row.orderId ? (
+      ) : perdue === 'relecture' ? (
+        <Text style={PETIT}>{t('reponse.relecture')}</Text>
+      ) : perdue === 'passe' ? null : ui.demande === row.orderId ? (
         <>
           <Text style={CORPS}>{t('operations.retrait_question')}</Text>
           <Btn
@@ -1150,12 +1242,21 @@ function RetraitCommande({ row, annulable, service, cle, onChanged, onCleRefusee
               const started = retraitStart(ui, row.orderId);
               if (started === null) return void 0;
               setUi(started);
-              void service.retirerCommande(cle, row.orderId).then((r) => {
+              void service.retirerCommande(cle, row.orderId).then(async (r) => {
                 // The « prêt » photograph left the book with the order and only
                 // this console can destroy it. It is on the device's list before
                 // the first revoke, so a page closed now still finishes it from
                 // « Réessayer d'effacer les photos » in Opérations.
                 if (r.ok) void effacerPhotosAppareilDabord(r.refs);
+                // REPONSE-PERDUE — no answer is not « not withdrawn »: the book, read again, says which.
+                if (!r.ok && r.reason === 'unreachable') {
+                  setUi(RETRAIT_IDLE);
+                  setPerdue('relecture');
+                  const lu = await relireCommande(service, cle, row.orderId);
+                  setPerdue(lu === 'absente' ? 'passe' : lu === 'echec' ? 'inconnu' : 'rien');
+                  if (lu === 'absente') onPasse();
+                  return;
+                }
                 const settled = retraitSettled(row.orderId, r);
                 setUi(settled.ui);
                 if (settled.then === 'refresh') onChanged();
@@ -1172,13 +1273,12 @@ function RetraitCommande({ row, annulable, service, cle, onChanged, onCleRefusee
           onPress={() => {
             const asked = retraitDemande(ui, row.orderId);
             if (asked === null) return void 0;
+            setPerdue(null);
             setUi(asked);
           }}
         />
       )}
-      {ui.echec === row.orderId ? (
-        <Text style={PETIT}>{t('operations.retrait_echec')}</Text>
-      ) : null}
+      {perdue === 'rien' || perdue === 'inconnu' ? <Text style={PETIT}>{t(perdue === 'rien' ? 'reponse.rien' : 'reponse.inconnu')}</Text> : null}
       {/* REMBOURSABLE-1 (F-37) — the book refused because the buyer's refund
           notice has not reached Shop+ yet: a wait, said as one. */}
       {ui.enAttente === row.orderId ? (
@@ -1196,6 +1296,20 @@ function RetraitCommande({ row, annulable, service, cle, onChanged, onCleRefusee
 }
 
 /**
+ * REPONSE-PERDUE — after an act whose answer was lost, the order as the book
+ * holds it now: its row; `absente` when the book no longer holds it; `echec`
+ * when the read did not answer, or was cut short (a list cut short proves no
+ * absence).
+ */
+async function relireCommande(service: OperationsServicePort, cle: string, orderId: string): Promise<PaidOrderRow | 'absente' | 'echec'> {
+  const r = await service.listPaidOrders(cle);
+  if (!r.ok) return 'echec';
+  const row = r.orders.find((o) => o.orderId === orderId);
+  if (row !== undefined) return row;
+  return r.incomplet === true || r.illisibles > 0 ? 'echec' : 'absente';
+}
+
+/**
  * REMBOURSABLE-1 (AUDIT-B+2 F-02) — « ANNULER ET REMBOURSER », his act on a
  * paid order no supplier will serve (unanswered, his access cut, or a product
  * nobody could attribute). The buyer's money must never wait on a supplier's
@@ -1207,15 +1321,31 @@ function RetraitCommande({ row, annulable, service, cle, onChanged, onCleRefusee
  * avez annulé » appears only once the re-read carries the mark, and the refund
  * itself is Shop+'s to state. The automatic timer is NOT here (his ruling).
  */
-function AnnulerRembourser({ row, resteDuColisPart, service, cle, onChanged, onCleRefusee }: {
+function AnnulerRembourser({ row, resteDuColisPart, service, cle, onChanged, onPasse, onCleRefusee }: {
   row: PaidOrderRow;
   resteDuColisPart: boolean;
   service: OperationsServicePort;
   cle: string;
   onChanged: () => void;
+  /** REPONSE-PERDUE — the answer was lost and the book read again shows the order cancelled. */
+  onPasse: () => void;
   onCleRefusee: () => void;
 }) {
-  const [etat, setEtat] = useState<'repos' | 'question' | 'envoi' | 'echec' | 'verification' | 'deja_prete' | 'remis' | 'inconnue'>('repos');
+  const [etat, setEtat] = useState<
+    'repos' | 'question' | 'envoi' | 'relecture' | 'passe' | 'rien' | 'inconnu' | 'verification' | 'incertain' | 'deja_prete' | 'remis' | 'inconnue'
+  >('repos');
+  /** REPONSE-PERDUE — no answer is not « not cancelled »: the book, read again, says which. */
+  const relire = async (): Promise<void> => {
+    setEtat('relecture');
+    const lu = await relireCommande(service, cle, row.orderId);
+    if (lu === 'echec') setEtat('inconnu');
+    else if (lu === 'absente') setEtat('inconnue');
+    else if (lu.fulfillment?.refusedAt === undefined) setEtat('rien');
+    else {
+      setEtat('passe');
+      onPasse();
+    }
+  };
   if (etat === 'deja_prete' || etat === 'remis' || etat === 'inconnue') {
     return (
       <Notice tone="info">
@@ -1227,7 +1357,9 @@ function AnnulerRembourser({ row, resteDuColisPart, service, cle, onChanged, onC
     <View style={{ paddingTop: SP.x4, borderTopWidth: 1, borderTopColor: R.border, gap: SP.x2, alignItems: 'flex-start' }}>
       {etat === 'envoi' ? (
         <Text style={PETIT}>{t('commandes.annuler_encours')}</Text>
-      ) : etat === 'question' ? (
+      ) : etat === 'relecture' ? (
+        <Text style={PETIT}>{t('reponse.relecture')}</Text>
+      ) : etat === 'passe' ? null : etat === 'question' ? (
         <>
           {/* Once the parcel is ready, the question says it stays with the supplier (founder's words, batch 21);
               for one article of a bag, that the rest of the bag still leaves (batch 22). */}
@@ -1254,8 +1386,11 @@ function AnnulerRembourser({ row, resteDuColisPart, service, cle, onChanged, onC
                 else if (r.reason === 'remis_au_coursier') setEtat('remis');
                 // A rider's code is being checked right now: said, and the button stays.
                 else if (r.reason === 'verification_en_cours') setEtat('verification');
+                // RAMASSAGE-INCERTAIN-1 — Séra could not say whether the rider took
+                // the parcel: the book cancelled nothing, the order stays, the act too.
+                else if (r.reason === 'ramassage_incertain') setEtat('incertain');
                 else if (r.reason === 'inconnue') setEtat('inconnue');
-                else setEtat('echec');
+                else void relire();
               });
             }}
           />
@@ -1263,8 +1398,9 @@ function AnnulerRembourser({ row, resteDuColisPart, service, cle, onChanged, onC
       ) : (
         <>
           <Btn kind="secondary" label={t('commandes.annuler_action')} onPress={() => setEtat('question')} />
-          {etat === 'echec' ? <Text style={PETIT}>{t('commandes.annuler_echec')}</Text> : null}
+          {etat === 'rien' || etat === 'inconnu' ? <Text style={PETIT}>{t(etat === 'rien' ? 'reponse.rien' : 'reponse.inconnu')}</Text> : null}
           {etat === 'verification' ? <Text style={PETIT}>{t('commandes.annuler_verification')}</Text> : null}
+          {etat === 'incertain' ? <Text style={PETIT}>{t('commandes.annuler_incertain')}</Text> : null}
         </>
       )}
     </View>
@@ -1433,17 +1569,23 @@ function DetailTerminee({
   onChanged: () => void;
   onCleRefusee: () => void;
 }) {
-  const [preuve, setPreuve] = useState<OrderEvidence | 'chargement' | 'echec'>('chargement');
+  /** `echec`: no ready photo was ever sent (or the book does not know the
+   *  order) — the course goes without one, as it always has. `illisible`: a
+   *  photo the console could not read — PHOTO-AVANT-COURSE, the course waits. */
+  const [preuve, setPreuve] = useState<OrderEvidence | 'chargement' | 'echec' | 'illisible'>('chargement');
+  /** « Relire la photo » asks the book again. */
+  const [relecturePreuve, setRelecturePreuve] = useState(0);
 
   useEffect(() => {
     let alive = true;
     void service.orderEvidence(cle, row.orderId).then((r) => {
-      if (alive) setPreuve(r.ok ? r.evidence : 'echec');
+      if (!alive) return;
+      setPreuve(r.ok ? r.evidence : r.reason === 'not_ready' || r.reason === 'unknown_order' ? 'echec' : 'illisible');
     });
     return () => {
       alive = false;
     };
-  }, [service, cle, row.orderId]);
+  }, [service, cle, row.orderId, relecturePreuve]);
 
   return (
     <View style={{ gap: SP.x4 }}>
@@ -1451,7 +1593,7 @@ function DetailTerminee({
         <Text style={TITRE}>{t('commandes.preuve_titre')}</Text>
         {preuve === 'chargement' ? (
           <Text style={CORPS}>{t('commandes.chargement')}</Text>
-        ) : preuve === 'echec' ? (
+        ) : preuve === 'echec' || preuve === 'illisible' ? (
           <Text style={CORPS}>{t('commandes.preuve_echec')}</Text>
         ) : mediaBase === null ? (
           <Text style={CORPS}>{t('commandes.preuve_sans_media')}</Text>
@@ -1516,7 +1658,14 @@ function DetailTerminee({
           <Notice tone="success" check>
             {t('commandes.livree_banner')}
           </Notice>
-        ) : null
+        ) : (
+          // INCIDENTS-NON-LUS — delivered, but nothing on this device has read
+          // whether a claim stands on it: said, with where the claims open.
+          <>
+            <Notice tone="info">{t('commandes.livree_non_verifiee')}</Notice>
+            <Meta>{t('commandes.incidents_pas_relie')}</Meta>
+          </>
+        )
       ) : (
         /* RB-2 — the dispatch act itself, the fold this detail was built for.
            COURSE-BRIEF (founder order 2026-08-09): the readiness proof photo
@@ -1532,6 +1681,15 @@ function DetailTerminee({
             row={row}
             buyer={typeof buyer === 'object' ? buyer : null}
             preuvePhotoRef={typeof preuve === 'object' ? preuve.photoRef.ref : null}
+            // PHOTO-AVANT-COURSE — the course never leaves before the ready photo
+            // it should carry: it waits, or goes without it on his explicit choice.
+            photoPret={
+              preuve === 'chargement'
+                ? { etat: 'attente' }
+                : preuve === 'illisible'
+                  ? { etat: 'illisible', relire: () => { setPreuve('chargement'); setRelecturePreuve((n) => n + 1); } }
+                  : null
+            }
             articles={articlesColis}
             onConfiee={onChanged}
           />
@@ -1551,7 +1709,7 @@ function PorteCleC({ refusee, onCleC }: { refusee: boolean; onCleC: (cle: string
   return (
     <View style={{ gap: SP.x2 }}>
       <Notice tone={refusee ? 'warning' : 'info'}>{t(refusee ? 'livraisons.cle_refusee' : 'commandes.cle_c_requise')}</Notice>
-      <Field label={t('commandes.cle_c_placeholder')} value={draft} onChangeText={setDraft} />
+      <Field label={t('commandes.cle_c_placeholder')} value={draft} onChangeText={setDraft} secret />
       <Btn
         kind="secondary"
         label={t('commandes.cle_entrer')}

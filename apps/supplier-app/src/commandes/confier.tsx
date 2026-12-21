@@ -85,10 +85,16 @@ type Retrait =
   | { kind: 'encours' }
   | { kind: 'retiree'; quoi: 'course' | 'article' | 'colis' };
 
+/** PHOTO-AVANT-COURSE — the supplier's ready photo is still being read (the
+ *  course waits for it), or it could not be read (read it again, or the course
+ *  leaves without it by his own choice). Null: nothing to wait for. */
+export type PhotoPret = { readonly etat: 'attente' } | { readonly etat: 'illisible'; readonly relire: () => void } | null;
+
 export function ConfierCoursier({
   row,
   buyer,
   preuvePhotoRef = null,
+  photoPret = null,
   articles = [],
   onConfiee,
 }: {
@@ -96,6 +102,7 @@ export function ConfierCoursier({
   buyer: LivraisonRow | null;
   /** COURSE-BRIEF — the supplier's readiness proof, travelling to the rider. */
   preuvePhotoRef?: string | null;
+  photoPret?: PhotoPret;
   /** COLIS-FOURNISSEUR-1 — the names of the articles of this order's package. */
   articles?: readonly { orderId: string; libelle: string }[];
   onConfiee?: () => void;
@@ -123,6 +130,7 @@ export function ConfierCoursier({
       busy={busy}
       setBusy={setBusy}
       preuvePhotoRef={preuvePhotoRef}
+      photoPret={photoPret}
       articles={articles}
       {...(onConfiee !== undefined ? { onConfiee } : {})}
     />
@@ -142,6 +150,7 @@ function ConfierAvecService({
   busy,
   setBusy,
   preuvePhotoRef,
+  photoPret,
   articles,
   onConfiee,
 }: {
@@ -150,6 +159,7 @@ function ConfierAvecService({
   buyer: LivraisonRow | null;
   /** COURSE-BRIEF — the readiness proof that travels with the relay. */
   preuvePhotoRef: string | null;
+  photoPret: PhotoPret;
   articles: readonly { orderId: string; libelle: string }[];
   cle: string | null;
   setCle: (v: string | null) => void;
@@ -202,14 +212,23 @@ function ConfierAvecService({
   const pinDeLaCliente = buyer?.contact?.pin;
   const zone = zoneDeLaCliente !== '' ? zoneDeLaCliente : zoneSaisie;
 
+  /** CLE-UNE-SEULE — a refusal forgets the Séra key only while it is still the
+   *  stored one. A key typed in another room meanwhile is taken and the card
+   *  goes on with it: a read starts again on it, an act is offered again (true). */
+  const surCleRefusee = useCallback((refusee: string): boolean => {
+    if (readStoredCleCoursiers() === refusee) clearStoredCleCoursiers();
+    const k = readStoredCleCoursiers();
+    setCle(k);
+    if (k === null) setEtape({ kind: 'porte' });
+    return k !== null;
+  }, [setCle, setEtape]);
+
   const charger = useCallback(async (): Promise<void> => {
     if (cle === null) return;
     setEtape({ kind: 'chargement' });
     const answer = await service.board(cle);
     if (answer.kind === 'bad_key') {
-      clearStoredCleCoursiers();
-      setCle(null);
-      setEtape({ kind: 'porte' });
+      surCleRefusee(cle);
       return;
     }
     if (answer.kind !== 'ok') {
@@ -228,7 +247,7 @@ function ConfierAvecService({
     const tache = answer.value.queued.find((q) => q.orderId === row.orderId);
     if (tache !== undefined) setEtape({ kind: 'choisir', taskId: tache.taskId, board: answer.value });
     else setEtape({ kind: 'composer' });
-  }, [service, cle, row.orderId, setCle, setEtape]);
+  }, [service, cle, row.orderId, setEtape, surCleRefusee]);
 
   useEffect(() => {
     if (cle !== null && (etape.kind === 'porte' || etape.kind === 'chargement')) void charger();
@@ -309,9 +328,7 @@ function ConfierAvecService({
     );
     setBusy(false);
     if (answer.kind === 'bad_key') {
-      clearStoredCleCoursiers();
-      setCle(null);
-      setEtape({ kind: 'porte' });
+      surCleRefusee(cle);
       return;
     }
     if (answer.kind === 'unreachable') {
@@ -355,9 +372,7 @@ function ConfierAvecService({
     const answer = await service.confier(cle, taskId, riderId);
     setBusy(false);
     if (answer.kind === 'bad_key') {
-      clearStoredCleCoursiers();
-      setCle(null);
-      setEtape({ kind: 'porte' });
+      surCleRefusee(cle);
       return;
     }
     if (answer.kind === 'unreachable') {
@@ -406,22 +421,42 @@ function ConfierAvecService({
       setAvis(t('confier.injoignable'));
       return;
     }
+    // REPONSE-PERDUE — only a course the board showed before the act can be told withdrawn by its absence.
+    const visibleAvant = etape.kind === 'deja' || etape.kind === 'choisir';
     setBusy(true);
     setAvis(null);
     setRetrait({ kind: 'encours' });
     const answer = await desk.retirerCourse(row.orderId, mintCommandId(), entier);
-    setBusy(false);
-    if (answer.kind === 'bad_key') {
-      clearStoredCleCoursiers();
-      setCle(null);
-      setRetrait({ kind: 'aucun' });
-      setEtape({ kind: 'porte' });
+    if (answer.kind === 'unreachable' || (answer.kind === 'refused' && answer.reason === 'unknown')) {
+      // REPONSE-PERDUE — no answer, or one with no word in it, is not « not
+      // withdrawn »: the board, read again, says which.
+      setAvis(t('reponse.relecture'));
+      const lu = await service.board(cle);
+      setBusy(false);
+      if (lu.kind !== 'ok') {
+        setAvis(t('reponse.inconnu'));
+        setRetrait({ kind: lu.kind === 'bad_key' && !surCleRefusee(cle) ? 'aucun' : 'propose' });
+        return;
+      }
+      if (lu.value.affectations.some((a) => a.orderId === row.orderId) || lu.value.queued.some((q) => q.orderId === row.orderId)) {
+        setAvis(t('reponse.rien'));
+        setRetrait({ kind: 'propose' });
+        return;
+      }
+      if (visibleAvant) {
+        setAvis(t('reponse.passe'));
+        setRetrait({ kind: 'retiree', quoi: entier ? 'colis' : article ? 'article' : 'course' });
+        return;
+      }
+      // A finished course is never on the board, so its absence says nothing.
+      // The act stays offered: Séra's withdrawal ends the same way when sent again.
+      setAvis(t('reponse.inconnu'));
+      setRetrait({ kind: 'propose' });
       return;
     }
-    if (answer.kind === 'unreachable') {
-      // The act stays offered: nothing came back, so nothing changed.
-      setAvis(t('confier.injoignable'));
-      setRetrait({ kind: 'propose' });
+    setBusy(false);
+    if (answer.kind === 'bad_key') {
+      setRetrait({ kind: surCleRefusee(cle) ? 'propose' : 'aucun' });
       return;
     }
     if (answer.kind === 'refused' && answer.reason === 'colis_en_course') {
@@ -452,8 +487,8 @@ function ConfierAvecService({
       return;
     }
     if (answer.kind === 'refused') {
-      // The door's other named refusal here is `malformed` (a client bug) —
-      // the zone's own failure sentence says it without inventing a cause.
+      // The door's other named refusals (`malformed`, a custody Séra could not
+      // check) — the zone's own failure sentence says it without inventing a cause.
       setAvis(t('coursiers.course_echec'));
       setRetrait({ kind: 'propose' });
       return;
@@ -491,10 +526,7 @@ function ConfierAvecService({
               void charger();
             }}
             onCleRefusee={() => {
-              clearStoredCleCoursiers();
-              setCle(null);
-              setVerifiee(false);
-              setEtape({ kind: 'porte' });
+              if (!surCleRefusee(cle)) setVerifiee(false);
             }}
           />
         </View>
@@ -543,7 +575,7 @@ function ConfierAvecService({
       {etape.kind === 'porte' ? (
         <View style={{ gap: SP.x2 }}>
           <Text style={CORPS}>{t('confier.cle_aide')}</Text>
-          <Field label={t('coursiers.cle_placeholder')} value={cleDraft} onChangeText={setCleDraft} />
+          <Field label={t('coursiers.cle_placeholder')} value={cleDraft} onChangeText={setCleDraft} secret />
           <Btn
             kind="secondary"
             label={t('commandes.cle_entrer')}
@@ -591,7 +623,20 @@ function ConfierAvecService({
             <Field label={t('confier.zone')} value={zoneSaisie} onChangeText={setZoneSaisie} />
           )}
           <Text style={PETIT}>{t('confier.fenetre')}</Text>
-          <Btn label={t('confier.creer')} icon="check" onPress={() => void composer()} />
+          {photoPret?.etat === 'illisible' ? (
+            // The rider checks the parcel against this photo: it leaves without
+            // it only on the button that says so.
+            <>
+              <Notice tone="warning">{t('confier.photo_illisible')}</Notice>
+              <Btn label={t('confier.photo_relire')} icon="retry" onPress={photoPret.relire} />
+              <Btn kind="secondary" label={t('confier.creer_sans_photo')} onPress={() => void composer()} />
+            </>
+          ) : (
+            <>
+              {photoPret?.etat === 'attente' ? <Text style={PETIT}>{t('confier.photo_attente')}</Text> : null}
+              <Btn label={t('confier.creer')} icon="check" disabled={photoPret?.etat === 'attente'} onPress={() => void composer()} />
+            </>
+          )}
         </View>
       ) : etape.kind === 'choisir' ? (
         <View style={{ gap: SP.x2 }}>

@@ -220,7 +220,7 @@ const LIVRE_VENTES = [
 ];
 const carnet = (orders: readonly unknown[]): Route => (path) =>
   path === '/fulfillment/orders' ? { status: 200, json: { ok: true, orders: orders as never } } : null;
-const offresVides: Route = (path) => (path === '/offers' ? { status: 200, json: { items: [], asOf: T } } : null);
+const offresVides: Route = (path) => (path === '/offers/inventaire' ? { status: 200, json: { items: [], asOf: T } } : null);
 /** Shop+'s dispatch rows — the certified key set (rendu-console). */
 const ligneShop = (orderId: string, remboursement: unknown) => ({
   ok: true, exists: true, orderId, state: 'confirmed', createdAt: T,

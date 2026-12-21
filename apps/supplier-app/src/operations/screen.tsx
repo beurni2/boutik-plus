@@ -5,16 +5,18 @@ import { ScrollView, View, useWindowDimensions } from 'react-native';
 import { t } from '../i18n';
 import { Btn, Field, Meta, Notice, PageHead, Panel, SectionTitle } from '../ui/r2/kit';
 import { LAYOUT, SP } from '../ui/r2/tokens';
-import { ZoneFournisseurs, type PageFournisseurs, type RaisonEffacer } from './fournisseurs';
+import { ZoneFournisseurs, type PageFournisseurs, type Perdue, type RaisonEffacer } from './fournisseurs';
 import type { PageRevendeuses, RecupUi } from './revendeuses';
 import type { Lectures, OngletParametres, ServiceLu, Verdict } from './parametres';
 import {
   clearStoredClePhotos,
   clearStoredOpsKey,
   readStoredClePhotos,
+  readStoredOpsKey,
   resolveOperationsService,
   storeClePhotos,
   storeOpsKey,
+  type CodeRow,
   type OperationsServicePort,
   type SupplierContact,
 } from './service';
@@ -24,6 +26,7 @@ import {
   storeCleC,
   resolveComptesService,
   type ComptesServicePort,
+  type CompteRow,
 } from './dispatch-service';
 import {
   CHASE_AFTER_MIN,
@@ -49,6 +52,7 @@ import {
   codeDonne,
   compteVoirSettled,
   comptesReadOf,
+  issueRelue,
   suiviReadOf,
   type ActeCompte,
   type ComptesRead,
@@ -58,6 +62,7 @@ import {
 } from './view';
 import { effacerPhotosAppareilDabord, garderPhotosRestantes, photosRestantes as photosRestantesTenues, reessayerPhotosRestantes } from '../supply/media';
 import { mintCommandId } from '../offline/commandId';
+import { PartieAbsente } from '../ui/r2/partie-absente';
 
 /** Founder choice 17 — heavy sections load after the console opens, never in its first load. */
 const sectionFonds = (): Promise<typeof import('../fonds/zone')> => import('../fonds/zone');
@@ -72,9 +77,10 @@ const sectionBureauShop = (): Promise<typeof import('./bureau-shop')> => import(
 /**
  * A section whose file comes after the console opens. A file that does not
  * come (a page opened with no network after a release) costs that section
- * only: it says so, and « Réessayer » asks for the file again — the riders
- * desk's own pattern (`coursiers/zone.tsx`). `titre` names the section above
- * the failure line when its title lives in the file that did not come.
+ * only: it says so, and « Réessayer » asks for the file again. RECHARGER-1 —
+ * after a release the new version may no longer have that file, so it says
+ * that too and offers « Recharger la page » first. `titre` names the section
+ * above the line when its title lives in the file that did not come.
  */
 function SectionPlusTard<M>({ charger, attente, titre, children }: {
   charger: () => Promise<M>;
@@ -100,10 +106,8 @@ function SectionPlusTard<M>({ charger, attente, titre, children }: {
   if (section === 'chargement') return <>{attente}</>;
   if (section === 'echec') {
     return (
-      <View style={{ marginTop: SP.x4, gap: SP.x3, alignItems: 'flex-start' }}>
-        {titre !== undefined ? <SectionTitle>{titre}</SectionTitle> : null}
-        <Notice tone="warning">{t('coursiers.acte_echoue')}</Notice>
-        <Btn kind="secondary" icon="retry" label={t('coursiers.reessayer')} onPress={demander} />
+      <View style={{ marginTop: SP.x4 }}>
+        <PartieAbsente {...(titre !== undefined ? { titre } : {})} onReessayer={demander} />
       </View>
     );
   }
@@ -189,6 +193,15 @@ export function SOperations({ zone, opsKey, onKeySaved, onKeyCleared, onVoirComm
       opsKey={opsKey}
       onVoirCommande={onVoirCommande}
       onBadKeyReset={() => {
+        // CLE-UNE-SEULE — « Saisir la clé à nouveau » forgets the refused key
+        // only: a key typed in another room meanwhile opens the board again.
+        if (readStoredOpsKey() === opsKey) clearStoredOpsKey();
+        const k = readStoredOpsKey();
+        if (k === null) onKeyCleared();
+        else onKeySaved(k);
+      }}
+      // « Oublier » is his own act: the key on this device goes, whichever it is.
+      onOublier={() => {
         clearStoredOpsKey();
         onKeyCleared();
       }}
@@ -214,7 +227,7 @@ function SCleOperateur({ titre, onKeySaved }: { titre: string; onKeySaved: (key:
       <Panel style={{ gap: SP.x3, maxWidth: LAYOUT.maxReading }}>
         <SectionTitle>{t('operations.cle_libelle')}</SectionTitle>
         <Meta>{t('operations.cle_explication')}</Meta>
-        <Field label={t('operations.cle_libelle')} value={draft} onChangeText={setDraft} />
+        <Field label={t('operations.cle_libelle')} value={draft} onChangeText={setDraft} secret />
         <View style={{ alignItems: 'flex-start' }}>
           <Btn
             label={t('operations.cle_ouvrir')}
@@ -253,11 +266,12 @@ function PageBureau({ titre, outil, children }: { titre: string; outil?: ReactNo
 
 /* ─────────────────────────────── the board ───────────────────────────────── */
 
-function SBoard({ zone, service, opsKey, onBadKeyReset, onVoirCommande }: {
+function SBoard({ zone, service, opsKey, onBadKeyReset, onOublier, onVoirCommande }: {
   zone: ZoneConsole;
   service: OperationsServicePort | null;
   opsKey: string;
   onBadKeyReset: () => void;
+  onOublier: () => void;
   onVoirCommande: (orderId: string) => void;
 }) {
   const [read, setRead] = useState<OperationsRead>(() =>
@@ -265,6 +279,10 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onVoirCommande }: {
   );
   const [nowMs, setNowMs] = useState(() => Date.now());
   const inFlight = useRef(false);
+  /** CLE-UNE-SEULE — the key the board reads with. The minute's read was set
+   *  up at mount, so it takes the key from here, never from that first render;
+   *  and an answer to a key the board has left writes nothing. */
+  const cleLue = useRef(opsKey);
   // CONSOLE-3 — the code inventory: its own read (codes change on the
   // founder's acts, not by the minute) and its own one-at-a-time write state.
   const [codesRead, setCodesRead] = useState<CodesRead>({ kind: 'loading' });
@@ -287,7 +305,9 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onVoirCommande }: {
     if (service === null || (inFlight.current && !force)) return;
     inFlight.current = true;
     try {
-      const res = await service.listPaidOrders(opsKey);
+      const avec = cleLue.current;
+      const res = await service.listPaidOrders(avec);
+      if (avec !== cleLue.current) return;
       setNowMs(Date.now());
       if (res.ok) setRead({ kind: 'ok', rows: res.orders, ...(res.incomplet === true ? { incomplet: true } : {}) });
       else setRead({ kind: res.reason === 'bad_key' ? 'bad_key' : 'failed' });
@@ -302,8 +322,10 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onVoirCommande }: {
    *  the one screen whose question is « who holds a door? ». Only the newest
    *  read may write the section. */
   const codesSeq = useRef(0);
-  const loadCodes = async (): Promise<void> => {
-    if (service === null) return;
+  /** REPONSE-PERDUE — it also hands back what it read, both lists whole, or
+   *  null: an act whose answer was lost decides from that read. */
+  const loadCodes = async (): Promise<{ codes: readonly CodeRow[]; contacts: readonly SupplierContact[] } | null> => {
+    if (service === null) return null;
     codesSeq.current += 1;
     const seq = codesSeq.current;
     const [codesRes, cartes] = await Promise.all([
@@ -311,13 +333,17 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onVoirCommande }: {
       service.listSupplierContacts(opsKey).catch(() => ({ ok: false, reason: 'unreachable' } as const)),
     ]);
     const read = codesReadOf(codesRes);
-    if (seq !== codesSeq.current) return; // a newer read owns the section
+    const relu = codesRes.ok && cartes.ok ? { codes: codesRes.codes, contacts: cartes.contacts } : null;
+    if (seq !== codesSeq.current) return relu; // a newer read owns the section
+    // The read « on ne sait pas » told him to wait for has come: the list now says it.
+    if (relu !== null) setPerdue((x) => (x?.etat === 'inconnu' ? null : x));
     // A card read that failed leaves each number alone on its row — true, only colder.
     if (cartes.ok) setContacts(cartes.contacts);
     // ONE door, one sentence: a refused key on the codes read escalates the
     // whole board, exactly as the orders read does.
     if (read.kind === 'bad_key') setRead({ kind: 'bad_key' });
     else setCodesRead(read);
+    return relu;
   };
 
   const settleCodes = async (settlement: ReturnType<typeof mintSettled>): Promise<void> => {
@@ -327,10 +353,14 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onVoirCommande }: {
   };
 
   /** Founder choice 2 (batch 21) — he admits a supplier by NAME; the book gives the number. */
-  /** One admission, one command: kept — whatever name is in the field — until the book answers definitely. */
-  const admission = useRef<string | null>(null);
+  /** One admission, one command, kept until the book answers definitely — for the SAME name only
+   *  (ACTE-NOUVEAU): the book answers a repeated command with its first admission, so a changed
+   *  name sent under it would be kept as the first while the page said the second. */
+  const admission = useRef<{ readonly id: string; readonly nom: string } | null>(null);
   /** BOUTIK-R2 phase 4a — where the last code act was asked (null: the add page), so its refusal is said there only. */
   const [mintPour, setMintPour] = useState<string | null>(null);
+  /** REPONSE-PERDUE — a supplier act whose answer was lost, and what the list read again holds. */
+  const [perdue, setPerdue] = useState<Perdue | null>(null);
   /** The zone as it is NOW, for an answer that arrives after he moved on. */
   const zoneActuelle = useRef(zone);
   zoneActuelle.current = zone;
@@ -339,16 +369,38 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onVoirCommande }: {
     const started = mintStart(codesUi);
     if (started === null) return;
     setMintPour(null);
+    setPerdue(null);
     setCodesUi(started);
+    const commande = admission.current?.nom === nom ? admission.current : { id: mintCommandId(), nom };
+    admission.current = commande;
+    // Who was on his list before: what the book admitted is a NEW number under this name.
+    const avant = codesRead.kind === 'ok' ? codesRead.codes.map((c) => c.supplierId) : null;
     let result;
     try {
-      const commandId = (admission.current ??= mintCommandId());
-      result = await service.admettreFournisseur(opsKey, nom, commandId);
+      result = await service.admettreFournisseur(opsKey, nom, commande.id);
     } catch {
       result = { ok: false, reason: 'unreachable' } as const;
     }
     // Only a lost answer keeps the command, so « Réessayez » is the same admission.
     if (result.ok || result.reason !== 'unreachable') admission.current = null;
+    if (!result.ok && result.reason === 'unreachable') {
+      // REPONSE-PERDUE — no answer is not « not created »: his list, read again, says which.
+      setPerdue({ acte: 'admettre', pour: null, etat: 'relecture' });
+      const lu = await loadCodes();
+      const nommes = lu === null ? [] : lu.codes.filter((c) => lu.contacts.some((k) => k.supplierId === c.supplierId && k.name === nom));
+      const admis = avant === null ? undefined : nommes.find((c) => !avant.includes(c.supplierId));
+      setCodesUi(CODES_IDLE);
+      if (admis !== undefined) {
+        admission.current = null;
+        setCodeDraft('');
+        if (zoneActuelle.current === 'fournisseurs') ouvrirPageF({ id: admis.supplierId });
+        setPerdue({ acte: 'admettre', pour: admis.supplierId, etat: 'passe' });
+      } else {
+        // Unread, or his name already there with no list from before to tell a new number by: unknown.
+        setPerdue({ acte: 'admettre', pour: null, etat: lu === null || (avant === null && nommes.length > 0) ? 'inconnu' : 'rien' });
+      }
+      return;
+    }
     if (result.ok) setCodeDraft('');
     await settleCodes(mintSettled(result));
     // F-89 — admitted: his own page, under the code to hand over — if he is
@@ -362,17 +414,34 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onVoirCommande }: {
     const started = mintStart(codesUi);
     if (started === null) return;
     setMintPour(supplierId);
+    setPerdue(null);
     // A stored number that cannot travel to Séra is refused HERE, in words, and nothing is sent.
     if (!numeroConvient(supplierId)) {
       await settleCodes(mintSettled({ ok: false, reason: 'numero_refuse' }));
       return;
     }
     setCodesUi(started);
+    const avant = codesRead.kind === 'ok' ? codesRead.codes.find((c) => c.supplierId === supplierId)?.mintedAt : undefined;
     let result;
     try {
       result = await service.mintCode(opsKey, supplierId);
     } catch {
       result = { ok: false, reason: 'unreachable' } as const;
+    }
+    if (!result.ok && result.reason === 'unreachable') {
+      // REPONSE-PERDUE — no answer is not « not given »: his row, read again, says which (a new code has a new date).
+      setPerdue({ acte: 'code', pour: supplierId, etat: 'relecture' });
+      const lu = await loadCodes();
+      const apres = lu?.codes.find((c) => c.supplierId === supplierId);
+      const donne = apres !== undefined && apres.mintedAt !== avant;
+      if (donne) {
+        // The products a cut had retired come back after the code: the walk the lost answer never started.
+        const fin = await service.finirProduits(opsKey, supplierId, 'mint').catch(() => ({ ok: false, reason: 'unreachable' } as const));
+        setInacheves(finirSettled(fin).oublier ? oublierInacheve(supplierId) : noterInacheve(supplierId, 'mint'));
+      }
+      setCodesUi(CODES_IDLE);
+      setPerdue({ acte: 'code', pour: supplierId, etat: lu === null ? 'inconnu' : donne ? 'passe' : 'rien' });
+      return;
     }
     // CATALOGUE-PAGES-1 — the products this cut had retired: all back, or said on his row
     if (result.ok) setInacheves(result.produitsIncomplets === true ? noterInacheve(result.supplierId, 'mint') : oublierInacheve(result.supplierId));
@@ -408,6 +477,7 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onVoirCommande }: {
   const ouvrirPageF = (page: PageFournisseurs): void => {
     setAEffacer(null);
     setEffacerEchec(null);
+    setPerdue(null);
     setPageF(page);
   };
   // The menu's « Fournisseurs » lands on the list: leaving the zone closes the
@@ -430,7 +500,20 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onVoirCommande }: {
     setAEffacer(null);
     setEffacerEchec(null);
     setCarteEffacee(null);
+    setPerdue(null);
     const res = await service.effacerFournisseur(opsKey, supplierId, (page) => { garderPhotosRestantes(page); });
+    if (!res.ok && res.reason === 'unreachable') {
+      // REPONSE-PERDUE — no answer is not « not erased »: the list, read again, says whether he is still on it.
+      setPerdue({ acte: 'effacer', pour: supplierId, etat: 'relecture' });
+      const lu = await loadCodes();
+      const reste = lu === null ? null : lu.codes.some((c) => c.supplierId === supplierId) || lu.contacts.some((c) => c.supplierId === supplierId);
+      if (reste === false) {
+        setInacheves(oublierInacheve(supplierId));
+        setPageF((p) => (p !== null && p !== 'nouveau' && p.id === supplierId ? null : p));
+      }
+      setPerdue({ acte: 'effacer', pour: supplierId, etat: reste === null ? 'inconnu' : reste ? 'rien' : 'passe' });
+      return reste === false;
+    }
     /**
      * ⚠ THE BYTES ARE DESTROYED ON THE PARTIAL TOO (verifier BLOCKER). When the
      * catalogue went but the registry row did not, the products are ALREADY
@@ -568,9 +651,19 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onVoirCommande }: {
     // his hand, not by the clock.)
     // CROISSANCE-1 (F-04 d) — and only while he is looking: a console tab
     // left open behind others re-read the whole book every minute for nobody.
-    return rafraichirQuandVisible(() => { void load(); }, REFRESH_EVERY_MS);
+    return rafraichirQuandVisible(() => load(), REFRESH_EVERY_MS);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // CLE-UNE-SEULE — a newer key from the frame (typed in another room): the
+  // board stays mounted (a live code below must survive) and reads with it.
+  useEffect(() => {
+    if (cleLue.current === opsKey) return;
+    cleLue.current = opsKey;
+    setRead({ kind: 'loading' });
+    void load(true);
+    void loadCodes();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opsKey]);
 
   const view = operationsView(read, nowMs);
 
@@ -666,6 +759,7 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onVoirCommande }: {
             onCreer={() => { void admettre(codeDraft.trim()); }}
             onRedonner={(supplierId) => { void nouveauCode(supplierId); }}
             mintPour={mintPour}
+            perdue={perdue}
             effacerEnCours={effacerEnCours}
             arme={aEffacer}
             clePhotosPresente={clePhotos !== null}
@@ -741,7 +835,7 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onVoirCommande }: {
             setClePhotos(k);
           }}
           onOpsRefusee={() => setRead({ kind: 'bad_key' })}
-          onOublierOps={onBadKeyReset}
+          onOublierOps={onOublier}
         />
 
         {/* F-70 — HIS OPERATOR KEY, SAID AND REMOVABLE, at the foot of every
@@ -752,7 +846,7 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onVoirCommande }: {
           <View style={{ marginTop: SP.x8, gap: SP.x2, alignItems: 'flex-start' }}>
             <SectionTitle>{t('operations.cle_libelle')}</SectionTitle>
             <Meta>{t('operations.cle_reste_ici')}</Meta>
-            <Btn kind="quiet" label={t('console.oublier_cle')} onPress={onBadKeyReset} />
+            <Btn kind="quiet" label={t('console.oublier_cle')} onPress={onOublier} />
           </View>
         )}
       </View>
@@ -845,15 +939,19 @@ function SLivraisons({ zone, service, opsKey, clePhotos, onClePhotos, onOpsRefus
     setRecupUi({ busy: false, echec: res.reason, nouveau: null });
   };
 
-  const loadComptes = async (key: string): Promise<void> => {
-    if (comptes === null) { setComptesRead({ kind: 'failed' }); return; }
+  /** The roster as read, or null when a newer read took its place. */
+  const loadComptes = async (key: string): Promise<ComptesRead | null> => {
+    if (comptes === null) { setComptesRead({ kind: 'failed' }); return null; }
     comptesSeq.current += 1;
     const mine = comptesSeq.current;
     const res = await comptes.listComptes(key).catch(() => ({ ok: false, reason: 'unreachable' } as const));
-    if (mine !== comptesSeq.current) return;
+    if (mine !== comptesSeq.current) return null;
     const read = comptesReadOf(res);
     if (read.kind === 'bad_key') setCleRefusee(true);
     else setComptesRead(read);
+    // The read « on ne sait pas » told him to wait for has come.
+    if (read.kind === 'ok') setComptesUi((u) => (u.perdue?.etat === 'inconnu' ? { ...u, perdue: null } : u));
+    return read;
   };
 
   const loadSuivi = async (key: string): Promise<void> => {
@@ -873,13 +971,24 @@ function SLivraisons({ zone, service, opsKey, clePhotos, onClePhotos, onOpsRefus
     else if (settlement.then === 'bad_key') setCleRefusee(true);
   };
 
+  /** REPONSE-PERDUE — no answer is not a no: her row is read again before
+   *  anything is said, and the sentence says what the book holds. */
+  const relireCompte = async (acte: ActeCompte, avant: CompteRow | undefined, key: string): Promise<void> => {
+    setComptesUi({ busy: acte, nouveau: null, echec: null, perdue: { acte, etat: 'relecture' } });
+    const etat = issueRelue(acte, avant, await loadComptes(key));
+    setComptesUi({ busy: null, nouveau: null, echec: null, perdue: { acte, etat } });
+    if (etat === 'passe') await loadSuivi(key);
+  };
+
   const agirCompte = async (acte: ActeCompte, accountId: string, key: string): Promise<void> => {
     if (comptes === null || recupUi.busy || recupUi.nouveau !== null) return; // a buyer's code holds it too
     const started = acteStart(comptesUi, acte);
     if (started === null) return; // a live one-time code blocks every other act
+    const avant = comptesRead.kind === 'ok' ? comptesRead.comptes.find((c) => c.accountId === accountId) : undefined;
     setComptesUi(started);
     if (acte.startsWith('code:')) {
       const res = await comptes.codeAcces(key, accountId).catch(() => ({ ok: false, reason: 'unreachable' } as const));
+      if (!res.ok && res.reason === 'unreachable') return relireCompte(acte, avant, key);
       // Her row says a code waits at once; the roster read the settle starts drops any older read.
       if (res.ok) setComptesRead((r) => codeDonne(r, accountId));
       await settleCompte(codeAccesSettled(accountId, res), key);
@@ -890,6 +999,7 @@ function SLivraisons({ zone, service, opsKey, clePhotos, onClePhotos, onOpsRefus
     } else {
       const verbe = acte.startsWith('pause:') ? comptes.pause : comptes.resume;
       const res = await verbe(key, accountId).catch(() => ({ ok: false, reason: 'unreachable' } as const));
+      if (!res.ok && res.reason === 'unreachable') return relireCompte(acte, avant, key);
       await settleCompte(acteSettled(acte, res), key);
     }
   };
@@ -932,6 +1042,18 @@ function SLivraisons({ zone, service, opsKey, clePhotos, onClePhotos, onOpsRefus
     setCleC(null);
   };
 
+  /** CLE-UNE-SEULE — « Ressaisir la clé » after a refusal forgets key C only
+   *  while it is still the refused one: a key typed in another room meanwhile
+   *  is taken, and read with at once. « Oublier » stays his own act. */
+  const ressaisirCleC = (): void => {
+    const stockee = readStoredCleC();
+    if (stockee === null || stockee === cleC) return oublierCleC();
+    setCleRefusee(false);
+    setCleC(stockee);
+    void loadComptes(stockee);
+    void loadSuivi(stockee);
+  };
+
   const porteC = {
     cleC,
     cleRefusee,
@@ -946,6 +1068,7 @@ function SLivraisons({ zone, service, opsKey, clePhotos, onClePhotos, onOpsRefus
       void loadSuivi(v);
     },
     onOublierCle: oublierCleC,
+    onRessaisirCle: ressaisirCleC,
   };
 
   // BOUTIK-R2 phase 4c — Paramètres. Its drawing comes with the room (the same
@@ -1002,7 +1125,7 @@ function SLivraisons({ zone, service, opsKey, clePhotos, onClePhotos, onOpsRefus
           onPage={(pg) => {
             setPageRev(pg);
             // A failure belongs to the page that asked: leaving it lets it go.
-            setComptesUi((u) => (u.echec !== null && u.busy === null && u.nouveau === null ? { ...u, echec: null } : u));
+            setComptesUi((u) => ((u.echec !== null || (u.perdue ?? null) !== null) && u.busy === null && u.nouveau === null ? { ...u, echec: null, perdue: null } : u));
           }}
           comptesRead={comptesRead}
           comptesUi={comptesUi}
