@@ -3,8 +3,12 @@ import { act } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route, type Screen } from './rendu';
 import { pageAjout, pageFournisseur } from './fournisseurs-nav';
+import { bureauRevendeuses } from './revendeuses-nav';
 import { SCommandesReel } from '../src/commandes/screen';
+import { ConfierCoursier } from '../src/commandes/confier';
 import { SOperations } from '../src/operations/screen';
+import type { PaidOrderRow } from '../src/operations/service';
+import type { LivraisonRow } from '../src/operations/dispatch-service';
 import { t } from '../src/i18n';
 
 /**
@@ -56,14 +60,14 @@ function livre(rows: unknown[]): { routes: Route[]; etat: { rows: unknown[]; pan
   };
 }
 
-/** Holds the book's reads once armed, so the walk can see what is said while it reads again. */
-function tenirLivre(): { armer: () => void; lacher: () => void } {
+/** Holds the reads of `path` once armed, so the walk can see what is said while it reads again. */
+function tenir(path: string): { armer: () => void; lacher: () => void } {
   const viaWire = (globalThis as { fetch: (i: string, init?: RequestInit) => Promise<Response> }).fetch;
   let arme = false;
   let lacher: () => void = () => undefined;
   const porte = new Promise<void>((r) => { lacher = r; });
   (globalThis as { fetch: unknown }).fetch = async (input: string, init?: RequestInit): Promise<Response> => {
-    if (arme && new URL(input).pathname === '/fulfillment/orders') await porte;
+    if (arme && new URL(input).pathname === path) await porte;
     return viaWire(input, init);
   };
   return { armer: () => { arme = true; }, lacher: () => lacher() };
@@ -99,7 +103,7 @@ describe('REPONSE-PERDUE — « Annuler et rembourser »', () => {
       (p) => (p === '/fulfillment/order/annuler' ? ((b.etat.rows = [ANNULEE, AUTRE]), PERDUE) : null),
       ...b.routes,
     ]);
-    const h = tenirLivre();
+    const h = tenir('/fulfillment/orders');
     const s = await mountEcran(<SCommandesReel />);
     await attendre(s, () => s.canPress('Bazin riche'), 'the book');
     h.armer();
@@ -164,7 +168,7 @@ describe('REPONSE-PERDUE — « Retirer cette commande »', () => {
     storage({ [OPS_SLOT]: 'cle-ops' });
     const b = livre([ATTENTE, AUTRE]);
     wire([(p) => (p === '/fulfillment/order/retirer' ? ((b.etat.rows = [AUTRE]), PERDUE) : null), ...b.routes]);
-    const h = tenirLivre();
+    const h = tenir('/fulfillment/orders');
     const s = await mountEcran(<SCommandesReel />);
     await attendre(s, () => s.canPress('Bazin riche'), 'the book');
     h.armer();
@@ -252,19 +256,6 @@ function registre(fiches: Fiche[]) {
   return { etat, admettre, lectures };
 }
 
-/** Holds his list's reads once armed, so the walk sees what is said while it reads again. */
-function tenirListe(): { armer: () => void; lacher: () => void } {
-  const viaWire = (globalThis as { fetch: (i: string, init?: RequestInit) => Promise<Response> }).fetch;
-  let arme = false;
-  let lacher: () => void = () => undefined;
-  const porte = new Promise<void>((r) => { lacher = r; });
-  (globalThis as { fetch: unknown }).fetch = async (input: string, init?: RequestInit): Promise<Response> => {
-    if (arme && new URL(input).pathname === '/fulfillment/supplier-codes') await porte;
-    return viaWire(input, init);
-  };
-  return { armer: () => { arme = true; }, lacher: () => lacher() };
-}
-
 const monterFournisseurs = (): Promise<Screen> =>
   mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onVoirCommande={() => {}} />);
 
@@ -276,7 +267,7 @@ describe('REPONSE-PERDUE — « Créer cet accès fournisseur »', () => {
       (p, b) => (p === '/fulfillment/supplier-code' ? (r.admettre(String(b?.['nom']), String(b?.['commandId'])), PERDUE) : null),
       ...r.lectures,
     ]);
-    const h = tenirListe();
+    const h = tenir('/fulfillment/supplier-codes');
     const s = await monterFournisseurs();
     await s.settle();
     await pageAjout(s);
@@ -348,7 +339,7 @@ describe('REPONSE-PERDUE — « Redonner un code »', () => {
       (p) => (p === '/fulfillment/supplier-acces/suite' ? { status: 200, json: { ok: true, produits: 2 } } : null),
       ...r.lectures,
     ]);
-    const h = tenirListe();
+    const h = tenir('/fulfillment/supplier-codes');
     const s = await monterFournisseurs();
     await s.settle();
     h.armer();
@@ -431,7 +422,7 @@ describe('REPONSE-PERDUE — « Supprimer définitivement », and a card left al
     storage({ [OPS_SLOT]: OPS, [PHOTOS_SLOT]: 'cle-photos' });
     const r = registre([AUTRE, COUPEE]);
     wire([effacer(sans(r, 'F-0005')), ...r.lectures]);
-    const h = tenirListe();
+    const h = tenir('/fulfillment/supplier-codes');
     const s = await monterFournisseurs();
     await s.settle();
     h.armer();
@@ -507,6 +498,316 @@ describe('REPONSE-PERDUE — « Supprimer définitivement », and a card left al
     await s.press('Réessayer');
     await attendre(s, () => s.canPress('Salif Ouédraogo'), 'the list read again');
     expect(s.shows(INCONNU), 'a read that answered, under « la console n’a pas pu relire »').toBe(false);
+    s.unmount();
+  });
+});
+
+/* ─────────────── « Confier »: a course withdrawn from Séra's board ─────────────── */
+
+describe('REPONSE-PERDUE — « Retirer la course » on « Confier »', () => {
+  const CLE_SLOT = 'boutik.coursiers.cle';
+  const ECHEC_COURSE = "Cette course n'a pas été retirée. Réessayez.";
+  const ROW = commande('ord-course', 'Pagne tissé') as PaidOrderRow;
+  const ARTICLE = { ...commande('ord-colis-b', 'Pagne tissé'), colis: { packageId: 'col-1', orderIds: ['ord-colis-a', 'ord-colis-b'] } } as PaidOrderRow;
+  const BUYER = (orderId: string): LivraisonRow => ({
+    orderId, state: 'paid', createdAt: T, contact: { phone: '70 00 00 00', quartier: 'Zogona', repere: 'Portail vert' }, productVersionId: `pv-${orderId}`, zoneTo: 'Gounghin',
+  });
+  const SANS_MOT = { status: 503, json: { ok: false } };
+  /** The course as the board shows it while a rider has it. */
+  const affectation = (orderId: string) => ({
+    ackDeadline: T, assignedAt: T, assignmentId: `asg-${orderId}`, correlationId: `corr-asg-${orderId}`, dispatcherId: 'fondateur',
+    lease: { riderId: 'rider-boss', taskId: `task-${orderId}`, version: 1 }, orderId, riderId: 'rider-boss', status: 'acknowledged', taskId: `task-${orderId}`,
+  });
+  const manifeste = (orderId: string) => {
+    const arret = (kind: string) => ({ stopId: `${kind}-asg-${orderId}`, kind, assignmentId: `asg-${orderId}`, taskId: `task-${orderId}`, orderId });
+    return {
+      id: 'man-rider-boss', riderId: 'rider-boss', version: 1, orderedStops: [`ramassage-asg-${orderId}`, `livraison-asg-${orderId}`], custodyInventory: [], status: 'active',
+      stops: [arret('ramassage'), arret('livraison')], currentStop: arret('ramassage'), custodyReadings: [{ orderId, reading: 'inconnue', asOf: null }],
+    };
+  };
+  /** Séra's board, read after read: `lectures[i]` is the i-th read (the last one repeats) — the course on it, absent, or a read that fails. */
+  function tableau(orderId: string, lectures: ('avec' | 'sans' | 'panne')[]): Route {
+    let n = 0;
+    return (path) => {
+      if (path !== '/ops/board') return null;
+      const quoi = lectures[Math.min(n++, lectures.length - 1)];
+      if (quoi === 'panne') return SANS_MOT;
+      const avec = quoi === 'avec';
+      return {
+        status: 200,
+        json: {
+          ok: true,
+          board: {
+            queued: [], riders: [], assignments: avec ? [affectation(orderId)] : [], aReprogrammer: [], enDeuxiemePassage: [],
+            manifestes: avec ? { 'rider-boss': manifeste(orderId) } : {}, finDeService: {}, colisEnCourse: {},
+          },
+        },
+      };
+    };
+  }
+  /** The compose door, answering the certified refusal: this order already has a course at Séra. */
+  const dejaUneCourse: Route = (path) =>
+    path === '/ops/task' ? { status: 409, json: { ok: false, reason: 'order_already_has_task', taskId: 'task-x', status: 'assigned' } } : null;
+  const retraits = (w: ReturnType<typeof wire>) => w.calls.filter((c) => c.path === '/ops/order/retirer' && c.method === 'POST');
+
+  beforeEach(() => {
+    process.env['EXPO_PUBLIC_SERA_LOGISTICS_BASE'] = 'http://logistics.test';
+    process.env['EXPO_PUBLIC_SHOP_CHECKOUT_BASE'] = 'http://shop.test';
+    storage({ [CLE_SLOT]: 'cle-sera' });
+  });
+  afterEach(() => {
+    delete process.env['EXPO_PUBLIC_SHOP_CHECKOUT_BASE'];
+  });
+
+  async function retirerApresRefus(s: Screen): Promise<void> {
+    await s.settle();
+    await s.press('Créer la course');
+    await s.press('Retirer la course');
+    await s.press('Oui, retirer');
+  }
+
+  it('lost (an answer with no word in it), and the board never showed the course: « on ne sait pas », and the act is there again — never « pas été retirée »', async () => {
+    const w = wire([tableau('ord-course', ['sans']), dejaUneCourse, (p) => (p === '/ops/order/retirer' ? SANS_MOT : null)]);
+    const s = await mountEcran(<ConfierCoursier row={ROW} buyer={BUYER('ord-course')} />);
+    await retirerApresRefus(s);
+    await attendre(s, () => s.shows(INCONNU), '« on ne sait pas »');
+    expect(retraits(w)).toHaveLength(1);
+    expect(s.shows(ECHEC_COURSE), 'a lost answer told as a failure').toBe(false);
+    expect(s.canPress('Retirer la course'), 'Séra’s withdrawal ends the same way when sent again').toBe(true);
+    expect(s.shows(PASSE) || s.shows(RIEN)).toBe(false);
+    s.unmount();
+  });
+
+  it('lost (no answer at all), and the board read again shows the course: « rien n’a changé », and the act is there again', async () => {
+    wire([tableau('ord-course', ['sans', 'avec']), dejaUneCourse]);
+    // The withdrawal never answers: the line drops.
+    const viaWire = (globalThis as { fetch: (i: string, init?: RequestInit) => Promise<Response> }).fetch;
+    (globalThis as { fetch: unknown }).fetch = async (input: string, init?: RequestInit): Promise<Response> => {
+      if (new URL(input).pathname === '/ops/order/retirer') throw new TypeError('Network request failed');
+      return viaWire(input, init);
+    };
+    const s = await mountEcran(<ConfierCoursier row={ROW} buyer={BUYER('ord-course')} />);
+    await retirerApresRefus(s);
+    await attendre(s, () => s.shows(RIEN), '« rien n’a changé »');
+    expect(s.canPress('Retirer la course')).toBe(true);
+    expect(s.shows(ECHEC_COURSE) || s.shows('Séra ne répond pas. Réessayez.')).toBe(false);
+    s.unmount();
+  });
+
+  it('lost, and the board read again fails too: « on ne sait pas »', async () => {
+    wire([tableau('ord-course', ['sans', 'panne']), dejaUneCourse, (p) => (p === '/ops/order/retirer' ? SANS_MOT : null)]);
+    const s = await mountEcran(<ConfierCoursier row={ROW} buyer={BUYER('ord-course')} />);
+    await retirerApresRefus(s);
+    await attendre(s, () => s.shows(INCONNU), '« on ne sait pas »');
+    expect(s.shows(PASSE) || s.shows(RIEN) || s.shows(ECHEC_COURSE)).toBe(false);
+    s.unmount();
+  });
+
+  it('a bag the board showed with its rider, lost, and gone when read again: « relit », then « c’est bien passé » and the bag is withdrawn', async () => {
+    const retirer: Route = (p, b) =>
+      p !== '/ops/order/retirer' ? null
+      : b?.['colisEntier'] === true ? SANS_MOT
+      : { status: 409, json: { ok: false, reason: 'colis_en_course', orderIds: ['ord-colis-a', 'ord-colis-b'] } };
+    const w = wire([tableau('ord-colis-b', ['sans', 'avec', 'sans']), dejaUneCourse, retirer]);
+    const h = tenir('/ops/board');
+    const s = await mountEcran(<ConfierCoursier row={ARTICLE} buyer={BUYER('ord-colis-b')} />);
+    await retirerApresRefus(s);
+    // Refused by name; the board read again shows the bag with its rider.
+    await attendre(s, () => s.canPress('Retirer tout le colis'), 'the bag offered whole');
+    h.armer();
+    await s.press('Retirer tout le colis');
+    await s.press('Oui, retirer');
+    await attendre(s, () => s.shows(RELECTURE), 'the read again said');
+    expect(s.shows(ECHEC_COURSE), 'a lost answer told as a failure').toBe(false);
+    h.lacher();
+    await attendre(s, () => s.shows(PASSE), '« c’est bien passé »');
+    expect(s.shows('Le colis est retiré du tableau Séra')).toBe(true);
+    expect(retraits(w).map((c) => c.body?.['colisEntier'])).toEqual([undefined, true]);
+    expect(s.canPress('Retirer tout le colis')).toBe(false);
+    s.unmount();
+  });
+
+  it('a refusal Séra names keeps its own sentence, with no read again', async () => {
+    const w = wire([tableau('ord-course', ['sans']), dejaUneCourse, (p) => (p === '/ops/order/retirer' ? { status: 409, json: { ok: false, reason: 'custody_begun', orderIds: ['ord-course'] } } : null)]);
+    const s = await mountEcran(<ConfierCoursier row={ROW} buyer={BUYER('ord-course')} />);
+    await retirerApresRefus(s);
+    await attendre(s, () => s.shows(ECHEC_COURSE), 'the refusal said');
+    const lectures = w.calls.filter((c) => c.path === '/ops/board').length;
+    await s.settle();
+    expect(w.calls.filter((c) => c.path === '/ops/board').length, 'no read again for a refusal').toBe(lectures);
+    expect(s.shows(RELECTURE) || s.shows(RIEN) || s.shows(INCONNU)).toBe(false);
+    s.unmount();
+  });
+});
+
+describe('REPONSE-PERDUE — a reseller act: « Couper l’accès », « Rouvrir l’accès », her code', () => {
+  const CLE_C = 'cle-c-perdue';
+  const ACTE_ECHEC = "Ça n'a pas abouti. Réessayez.";
+  /** The closest true sentence the words hold for « her row cannot tell » (named in the report). */
+  const INCERTAIN = t('comptes.voir_echec');
+  const compte = (accountId: string, name: string, state: string, code = false, revelable = code): Record<string, unknown> => ({
+    accessCodePending: code, accessCodeRevelable: revelable, accountId, createdAt: '2026-09-20T08:00:00.000Z',
+    email: `${accountId}@exemple.bf`, name, phone: '+22670000000', state,
+  });
+  /** Shop+'s roster as a book: `etat.comptes` is what it holds, `etat.panne` makes its read fail. */
+  function registre(comptes: Record<string, unknown>[]) {
+    const etat = { comptes, panne: false };
+    const routes: Route[] = [
+      (p) => (p === '/fulfillment/orders' ? { status: 200, json: { ok: true, orders: [] } } : null),
+      (p) => (p === '/fulfillment/supplier-contacts' ? { status: 200, json: { ok: true, contacts: [] } } : null),
+      (p) => (p === '/fulfillment/supplier-codes' ? { status: 200, json: { ok: true, codes: [] } } : null),
+      (p) => (p === '/reseller/accounts' ? (etat.panne ? PERDUE : { status: 200, json: { ok: true, accounts: etat.comptes } }) : null),
+      (p) =>
+        p === '/reseller/suivi'
+          ? {
+              status: 200,
+              json: {
+                ok: true,
+                total: etat.comptes.length,
+                lignes: etat.comptes.map((c) => ({ accountId: c['accountId'], incomplet: false, name: c['name'], netFcfa: 0, state: c['state'], ventes: 0 })),
+              },
+            }
+          : null,
+    ];
+    /** Her row in the book, moved as an act that went through moves it. */
+    const bouger = (accountId: string, champs: Record<string, unknown>): void => {
+      etat.comptes = etat.comptes.map((c) => (c['accountId'] === accountId ? { ...c, ...champs } : c));
+    };
+    return { etat, routes, bouger };
+  }
+  const lus = (w: ReturnType<typeof wire>, path: string) => w.calls.filter((c) => c.path === path && c.method === 'GET').length;
+
+  beforeEach(() => {
+    process.env['EXPO_PUBLIC_SHOP_CHECKOUT_BASE'] = 'http://shop.test';
+    storage({ [OPS_SLOT]: 'cle-ops', 'boutik.livraisons.cle': CLE_C });
+  });
+  afterEach(() => {
+    delete process.env['EXPO_PUBLIC_SHOP_CHECKOUT_BASE'];
+  });
+
+  async function saPage(nom: string): Promise<Screen> {
+    const s = await mountEcran(<SOperations zone="revendeuses" opsKey="cle-ops" onKeySaved={() => {}} onKeyCleared={() => {}} onVoirCommande={() => {}} />);
+    await bureauRevendeuses(s);
+    await attendre(s, () => s.canPress(nom), 'her row');
+    await s.press(nom);
+    await s.settle();
+    return s;
+  }
+
+  it('« Couper l’accès » lost, but done: « relit », then « c’est bien passé », her access shown cut and « Rouvrir » offered — never « n’a pas abouti »', async () => {
+    const b = registre([compte('rs-0001', 'Awa', 'active')]);
+    const w = wire([(p) => (p === '/reseller/accounts/pause' ? (b.bouger('rs-0001', { state: 'paused' }), PERDUE) : null), ...b.routes]);
+    const s = await saPage('Awa');
+    const suivisAvant = lus(w, '/reseller/suivi');
+    const h = tenir('/reseller/accounts');
+    h.armer();
+    await s.press("Couper l'accès");
+    await s.press("Oui, couper l'accès");
+    await attendre(s, () => s.shows(RELECTURE), 'the read again said');
+    expect(s.shows(ACTE_ECHEC), 'a lost answer told as a failure').toBe(false);
+    h.lacher();
+    await attendre(s, () => s.shows(PASSE), '« c’est bien passé »');
+    expect(s.shows('Accès coupé'), 'her page shows her access cut').toBe(true);
+    expect(s.canPress("Rouvrir l'accès"), 'the act her new state offers').toBe(true);
+    expect(s.shows(ACTE_ECHEC) || s.shows(RIEN) || s.shows(INCONNU)).toBe(false);
+    expect(w.calls.filter((c) => c.path === '/reseller/accounts/pause'), 'sent once').toHaveLength(1);
+    await attendre(s, () => lus(w, '/reseller/suivi') > suivisAvant, 'her sales board read again');
+    s.unmount();
+  });
+
+  it('« Rouvrir l’accès » lost (no answer at all), and her access still cut: « rien n’a changé », and « Rouvrir » is there again', async () => {
+    const b = registre([compte('rs-0003', 'Mariam', 'paused')]);
+    wire(b.routes);
+    // The line drops: « Rouvrir » never answers.
+    const viaWire = (globalThis as { fetch: (i: string, init?: RequestInit) => Promise<Response> }).fetch;
+    (globalThis as { fetch: unknown }).fetch = async (input: string, init?: RequestInit): Promise<Response> => {
+      if (new URL(input).pathname === '/reseller/accounts/resume') throw new TypeError('Network request failed');
+      return viaWire(input, init);
+    };
+    const s = await saPage('Mariam');
+    await s.press("Rouvrir l'accès");
+    await s.press("Oui, rouvrir l'accès");
+    await attendre(s, () => s.shows(RIEN), '« rien n’a changé »');
+    expect(s.shows('Accès coupé')).toBe(true);
+    expect(s.canPress("Rouvrir l'accès"), 'the button again').toBe(true);
+    expect(s.shows(PASSE) || s.shows(INCONNU) || s.shows(ACTE_ECHEC)).toBe(false);
+    s.unmount();
+  });
+
+  it('« Couper l’accès » lost, and the roster read again fails too: « on ne sait pas »; the next read that answers lets it go', async () => {
+    const b = registre([compte('rs-0001', 'Awa', 'active')]);
+    wire([(p) => (p === '/reseller/accounts/pause' ? ((b.etat.panne = true), PERDUE) : null), ...b.routes]);
+    const s = await saPage('Awa');
+    await s.press("Couper l'accès");
+    await s.press("Oui, couper l'accès");
+    await attendre(s, () => s.shows(INCONNU), '« on ne sait pas »');
+    expect(s.shows(PASSE) || s.shows(RIEN) || s.shows(ACTE_ECHEC)).toBe(false);
+    b.etat.panne = false;
+    await s.press('Réessayer');
+    await attendre(s, () => s.shows('Accès ouvert'), 'her row read again');
+    expect(s.shows(INCONNU), 'the read it told him to wait for has come').toBe(false);
+    expect(s.canPress("Couper l'accès")).toBe(true);
+    s.unmount();
+  });
+
+  it('« Donner son code » lost, but the book made it: « c’est bien passé », her code shown waiting, and « Voir le code » offered', async () => {
+    const b = registre([compte('rs-0002', 'Fati', 'pending_access')]);
+    const w = wire([(p) => (p === '/reseller/accounts/access-code' ? (b.bouger('rs-0002', { accessCodePending: true, accessCodeRevelable: true }), PERDUE) : null), ...b.routes]);
+    const s = await saPage('Fati');
+    await s.press('Donner son code');
+    await attendre(s, () => s.shows(PASSE), '« c’est bien passé »');
+    expect(s.shows('Code déjà donné, pas encore utilisé')).toBe(true);
+    expect(s.canPress('Voir le code'), 'the code the book made, to be seen again').toBe(true);
+    expect(s.shows(ACTE_ECHEC) || s.shows(RIEN) || s.shows(INCONNU)).toBe(false);
+    expect(w.calls.filter((c) => c.path === '/reseller/accounts/access-code'), 'sent once').toHaveLength(1);
+    s.unmount();
+  });
+
+  it('« Donner son code » lost, and no code waits: « rien n’a changé », and « Donner son code » is there again', async () => {
+    const b = registre([compte('rs-0002', 'Fati', 'pending_access')]);
+    wire([(p) => (p === '/reseller/accounts/access-code' ? PERDUE : null), ...b.routes]);
+    const s = await saPage('Fati');
+    await s.press('Donner son code');
+    await attendre(s, () => s.shows(RIEN), '« rien n’a changé »');
+    expect(s.canPress('Donner son code'), 'the button again').toBe(true);
+    expect(s.shows(PASSE) || s.shows(INCONNU) || s.shows(ACTE_ECHEC)).toBe(false);
+    s.unmount();
+  });
+
+  it('a new code over one the book could not show back, lost, and a code it can show waits now: « c’est bien passé »', async () => {
+    const b = registre([compte('rs-0002', 'Fati', 'pending_access', true, false)]);
+    wire([(p) => (p === '/reseller/accounts/access-code' ? (b.bouger('rs-0002', { accessCodeRevelable: true }), PERDUE) : null), ...b.routes]);
+    const s = await saPage('Fati');
+    expect(s.canPress('Voir le code'), 'an older code is never shown back').toBe(false);
+    await s.press('Donner un nouveau code');
+    await s.press('Oui, un nouveau code');
+    await attendre(s, () => s.shows(PASSE), '« c’est bien passé »');
+    expect(s.canPress('Voir le code'), 'the new code, to be seen again').toBe(true);
+    expect(s.shows(RIEN) || s.shows(INCONNU) || s.shows(INCERTAIN)).toBe(false);
+    s.unmount();
+  });
+
+  it('a new code over one the book shows back, lost: her row cannot tell which waits, so neither « passé » nor « rien » — « Réessayez », the act there again', async () => {
+    const b = registre([compte('rs-0002', 'Fati', 'pending_access', true)]);
+    wire([(p) => (p === '/reseller/accounts/access-code' ? PERDUE : null), ...b.routes]);
+    const s = await saPage('Fati');
+    await s.press('Donner un nouveau code');
+    await s.press('Oui, un nouveau code');
+    await attendre(s, () => s.shows(INCERTAIN), 'no answer, and nothing claimed');
+    expect(s.shows(PASSE) || s.shows(RIEN) || s.shows(INCONNU) || s.shows(ACTE_ECHEC)).toBe(false);
+    expect(s.canPress('Donner un nouveau code'), 'another new code, shown this time').toBe(true);
+    expect(s.canPress('Voir le code')).toBe(true);
+    s.unmount();
+  });
+
+  it('a clear refusal keeps its own sentence, with no « Pas de réponse »', async () => {
+    const b = registre([compte('rs-0001', 'Awa', 'active')]);
+    wire([(p) => (p === '/reseller/accounts/pause' ? { status: 409, json: { ok: false, reason: 'wrong_state', state: 'pending_access' } } : null), ...b.routes]);
+    const s = await saPage('Awa');
+    await s.press("Couper l'accès");
+    await s.press("Oui, couper l'accès");
+    await attendre(s, () => s.shows(ACTE_ECHEC), 'the refusal said');
+    expect(s.shows(RELECTURE) || s.shows(PASSE) || s.shows(RIEN) || s.shows(INCONNU)).toBe(false);
     s.unmount();
   });
 });

@@ -442,6 +442,29 @@ export interface ComptesUi {
   /** The one-time admission code, until he says he has written it down. */
   readonly nouveau: { readonly accountId: string; readonly code: string; readonly revele?: boolean } | null;
   readonly echec: EchecCompte | null;
+  /** REPONSE-PERDUE — an act whose answer was lost, and what her row read again says of it. */
+  readonly perdue?: { readonly acte: ActeCompte; readonly etat: 'relecture' | IssueRelue } | null;
+}
+
+/** `incertain`: a new code over one the book can show back leaves her row as
+ *  it was whether it was made or not — only another new code, shown this
+ *  time, is sure. */
+export type IssueRelue = 'passe' | 'rien' | 'inconnu' | 'incertain';
+
+/** REPONSE-PERDUE — her row, read again after an act whose answer was lost:
+ *  `passe` when it shows the act done, `rien` when it does not, `inconnu`
+ *  when the read itself failed. `avant` is her row as he saw it when he acted. */
+export function issueRelue(acte: ActeCompte, avant: CompteRow | undefined, lu: ComptesRead | null): IssueRelue {
+  if (lu === null || lu.kind !== 'ok') return 'inconnu';
+  const id = acte.slice(acte.indexOf(':') + 1);
+  const c = lu.comptes.find((r) => r.accountId === id);
+  if (acte.startsWith('pause:')) return c?.state === 'paused' ? 'passe' : 'rien';
+  if (acte.startsWith('resume:')) return c?.state === 'active' ? 'passe' : 'rien';
+  if (c?.state !== 'pending_access' || !c.accessCodePending) return 'rien';
+  // Only a code made since the book could show codes back is revelable: over
+  // none, or over an older one, a revelable code waiting is the new one.
+  if (avant?.accessCodePending !== true || !avant.accessCodeRevelable) return c.accessCodeRevelable ? 'passe' : 'rien';
+  return 'incertain';
 }
 
 export const COMPTES_IDLE: ComptesUi = { busy: null, nouveau: null, echec: null };

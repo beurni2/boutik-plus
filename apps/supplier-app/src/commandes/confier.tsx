@@ -421,19 +421,42 @@ function ConfierAvecService({
       setAvis(t('confier.injoignable'));
       return;
     }
+    // REPONSE-PERDUE — only a course the board showed before the act can be told withdrawn by its absence.
+    const visibleAvant = etape.kind === 'deja' || etape.kind === 'choisir';
     setBusy(true);
     setAvis(null);
     setRetrait({ kind: 'encours' });
     const answer = await desk.retirerCourse(row.orderId, mintCommandId(), entier);
+    if (answer.kind === 'unreachable' || (answer.kind === 'refused' && answer.reason === 'unknown')) {
+      // REPONSE-PERDUE — no answer, or one with no word in it, is not « not
+      // withdrawn »: the board, read again, says which.
+      setAvis(t('reponse.relecture'));
+      const lu = await service.board(cle);
+      setBusy(false);
+      if (lu.kind !== 'ok') {
+        setAvis(t('reponse.inconnu'));
+        setRetrait({ kind: lu.kind === 'bad_key' && !surCleRefusee(cle) ? 'aucun' : 'propose' });
+        return;
+      }
+      if (lu.value.affectations.some((a) => a.orderId === row.orderId) || lu.value.queued.some((q) => q.orderId === row.orderId)) {
+        setAvis(t('reponse.rien'));
+        setRetrait({ kind: 'propose' });
+        return;
+      }
+      if (visibleAvant) {
+        setAvis(t('reponse.passe'));
+        setRetrait({ kind: 'retiree', quoi: entier ? 'colis' : article ? 'article' : 'course' });
+        return;
+      }
+      // A finished course is never on the board, so its absence says nothing.
+      // The act stays offered: Séra's withdrawal ends the same way when sent again.
+      setAvis(t('reponse.inconnu'));
+      setRetrait({ kind: 'propose' });
+      return;
+    }
     setBusy(false);
     if (answer.kind === 'bad_key') {
       setRetrait({ kind: surCleRefusee(cle) ? 'propose' : 'aucun' });
-      return;
-    }
-    if (answer.kind === 'unreachable') {
-      // The act stays offered: nothing came back, so nothing changed.
-      setAvis(t('confier.injoignable'));
-      setRetrait({ kind: 'propose' });
       return;
     }
     if (answer.kind === 'refused' && answer.reason === 'colis_en_course') {
@@ -464,8 +487,8 @@ function ConfierAvecService({
       return;
     }
     if (answer.kind === 'refused') {
-      // The door's other named refusal here is `malformed` (a client bug) —
-      // the zone's own failure sentence says it without inventing a cause.
+      // The door's other named refusals (`malformed`, a custody Séra could not
+      // check) — the zone's own failure sentence says it without inventing a cause.
       setAvis(t('coursiers.course_echec'));
       setRetrait({ kind: 'propose' });
       return;

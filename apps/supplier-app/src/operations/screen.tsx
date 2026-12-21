@@ -26,6 +26,7 @@ import {
   storeCleC,
   resolveComptesService,
   type ComptesServicePort,
+  type CompteRow,
 } from './dispatch-service';
 import {
   CHASE_AFTER_MIN,
@@ -51,6 +52,7 @@ import {
   codeDonne,
   compteVoirSettled,
   comptesReadOf,
+  issueRelue,
   suiviReadOf,
   type ActeCompte,
   type ComptesRead,
@@ -937,15 +939,19 @@ function SLivraisons({ zone, service, opsKey, clePhotos, onClePhotos, onOpsRefus
     setRecupUi({ busy: false, echec: res.reason, nouveau: null });
   };
 
-  const loadComptes = async (key: string): Promise<void> => {
-    if (comptes === null) { setComptesRead({ kind: 'failed' }); return; }
+  /** The roster as read, or null when a newer read took its place. */
+  const loadComptes = async (key: string): Promise<ComptesRead | null> => {
+    if (comptes === null) { setComptesRead({ kind: 'failed' }); return null; }
     comptesSeq.current += 1;
     const mine = comptesSeq.current;
     const res = await comptes.listComptes(key).catch(() => ({ ok: false, reason: 'unreachable' } as const));
-    if (mine !== comptesSeq.current) return;
+    if (mine !== comptesSeq.current) return null;
     const read = comptesReadOf(res);
     if (read.kind === 'bad_key') setCleRefusee(true);
     else setComptesRead(read);
+    // The read « on ne sait pas » told him to wait for has come.
+    if (read.kind === 'ok') setComptesUi((u) => (u.perdue?.etat === 'inconnu' ? { ...u, perdue: null } : u));
+    return read;
   };
 
   const loadSuivi = async (key: string): Promise<void> => {
@@ -965,13 +971,24 @@ function SLivraisons({ zone, service, opsKey, clePhotos, onClePhotos, onOpsRefus
     else if (settlement.then === 'bad_key') setCleRefusee(true);
   };
 
+  /** REPONSE-PERDUE — no answer is not a no: her row is read again before
+   *  anything is said, and the sentence says what the book holds. */
+  const relireCompte = async (acte: ActeCompte, avant: CompteRow | undefined, key: string): Promise<void> => {
+    setComptesUi({ busy: acte, nouveau: null, echec: null, perdue: { acte, etat: 'relecture' } });
+    const etat = issueRelue(acte, avant, await loadComptes(key));
+    setComptesUi({ busy: null, nouveau: null, echec: null, perdue: { acte, etat } });
+    if (etat === 'passe') await loadSuivi(key);
+  };
+
   const agirCompte = async (acte: ActeCompte, accountId: string, key: string): Promise<void> => {
     if (comptes === null || recupUi.busy || recupUi.nouveau !== null) return; // a buyer's code holds it too
     const started = acteStart(comptesUi, acte);
     if (started === null) return; // a live one-time code blocks every other act
+    const avant = comptesRead.kind === 'ok' ? comptesRead.comptes.find((c) => c.accountId === accountId) : undefined;
     setComptesUi(started);
     if (acte.startsWith('code:')) {
       const res = await comptes.codeAcces(key, accountId).catch(() => ({ ok: false, reason: 'unreachable' } as const));
+      if (!res.ok && res.reason === 'unreachable') return relireCompte(acte, avant, key);
       // Her row says a code waits at once; the roster read the settle starts drops any older read.
       if (res.ok) setComptesRead((r) => codeDonne(r, accountId));
       await settleCompte(codeAccesSettled(accountId, res), key);
@@ -982,6 +999,7 @@ function SLivraisons({ zone, service, opsKey, clePhotos, onClePhotos, onOpsRefus
     } else {
       const verbe = acte.startsWith('pause:') ? comptes.pause : comptes.resume;
       const res = await verbe(key, accountId).catch(() => ({ ok: false, reason: 'unreachable' } as const));
+      if (!res.ok && res.reason === 'unreachable') return relireCompte(acte, avant, key);
       await settleCompte(acteSettled(acte, res), key);
     }
   };
@@ -1107,7 +1125,7 @@ function SLivraisons({ zone, service, opsKey, clePhotos, onClePhotos, onOpsRefus
           onPage={(pg) => {
             setPageRev(pg);
             // A failure belongs to the page that asked: leaving it lets it go.
-            setComptesUi((u) => (u.echec !== null && u.busy === null && u.nouveau === null ? { ...u, echec: null } : u));
+            setComptesUi((u) => ((u.echec !== null || (u.perdue ?? null) !== null) && u.busy === null && u.nouveau === null ? { ...u, echec: null, perdue: null } : u));
           }}
           comptesRead={comptesRead}
           comptesUi={comptesUi}

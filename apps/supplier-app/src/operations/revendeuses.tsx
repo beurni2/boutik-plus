@@ -335,6 +335,8 @@ function PageCompte(p: ZoneRevendeusesProps & { id: string }) {
   const q = encore ? question : null;
   const retour = (): void => p.onPage({ onglet: p.page.onglet, compte: null });
   const ligne = p.suiviRead.kind === 'ok' ? p.suiviRead.lignes.find((l) => l.accountId === id) : undefined;
+  /** REPONSE-PERDUE — her act whose answer was lost, and what the roster read again says of it. */
+  const perdue = ui.perdue != null && ui.perdue.acte.endsWith(`:${id}`) ? ui.perdue : null;
 
   if (c === undefined) {
     const vue = comptesVue(p.comptesRead);
@@ -344,11 +346,14 @@ function PageCompte(p: ZoneRevendeusesProps & { id: string }) {
         {vue === null ? null : vue.kind === 'liste' || vue.kind === 'empty'
           ? <Notice tone="info">{t('revendeuses.introuvable')}</Notice>
           : <Lecture vue={vue} onRetry={p.onRetryComptes} />}
+        {perdue?.etat === 'inconnu' && <Text style={ALERTE}>{t('reponse.inconnu')}</Text>}
       </>
     );
   }
 
   const etat = ETAT[c.state];
+  /** The act her state offers now — the one a « Réessayez » can point at. */
+  const offert: ActeCompte = c.state === 'pending_access' ? `code:${id}` : c.state === 'active' ? `pause:${id}` : `resume:${id}`;
   const acte = (a: ActeCompte): void => {
     setQuestion(null);
     p.onActe(a, id);
@@ -357,7 +362,7 @@ function PageCompte(p: ZoneRevendeusesProps & { id: string }) {
   /** What the acts say while they cannot act — in words, never a dead tap. */
   // A code on screen — hers or a buyer's — holds every act: one code at a time.
   let attendre: string | null = null;
-  if (ui.busy !== null && ui.busy.endsWith(`:${id}`)) attendre = t('comptes.acte_encours');
+  if (ui.busy !== null && ui.busy.endsWith(`:${id}`)) attendre = perdue?.etat === 'relecture' ? t('reponse.relecture') : t('comptes.acte_encours');
   else if (ui.nouveau !== null || p.recupUi.nouveau !== null) attendre = t('comptes.noter_dabord');
   else if (ui.busy !== null || p.recupUi.busy) attendre = t('comptes.acte_encours');
 
@@ -419,9 +424,13 @@ function PageCompte(p: ZoneRevendeusesProps & { id: string }) {
         {actes}
         {/* Said only under the act her state still offers: after the book
             moved her, « Réessayez » would point at an act she no longer has. */}
-        {ui.echec === (c.state === 'pending_access' ? `code:${id}` : c.state === 'active' ? `pause:${id}` : `resume:${id}`) && (
-          <Text style={ALERTE}>{t('comptes.acte_echec')}</Text>
-        )}
+        {ui.echec === offert && <Text style={ALERTE}>{t('comptes.acte_echec')}</Text>}
+        {perdue?.etat === 'passe' && <Notice tone="success" check>{t('reponse.passe')}</Notice>}
+        {perdue?.etat === 'inconnu' && <Text style={ALERTE}>{t('reponse.inconnu')}</Text>}
+        {perdue?.etat === 'rien' && perdue.acte === offert && <Text style={ALERTE}>{t('reponse.rien')}</Text>}
+        {/* A new code over one the book shows back: her row cannot tell which
+            waits, and another new code — shown this time — is always right. */}
+        {perdue?.etat === 'incertain' && perdue.acte === offert && <Text style={ALERTE}>{t('comptes.voir_echec')}</Text>}
         {/* A NETWORK failure asks for a retry — never the cannot-show-again
             sentence, whose remedy (a new code) would kill her working one. */}
         {ui.echec === `voir:${id}` && <Text style={ALERTE}>{t('comptes.voir_echec')}</Text>}
