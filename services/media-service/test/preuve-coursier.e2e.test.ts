@@ -16,7 +16,7 @@ import { IMAGE_MAX_BYTES } from '../src/media.js';
  * entrypoint with no URL and no key, reachable only by a Worker that declares
  * the binding. It takes a photograph and nothing else, answers exactly as the
  * public door answers, and the photograph is proof: it is never provisional,
- * so the daily sweep never touches it.
+ * so the hourly sweep never touches it.
  *
  * Driven against the REAL bundle (`dist/worker/worker.mjs`, built by
  * `pretest`) on workerd, with an R2 binding, the wrangler-declared ceiling,
@@ -200,7 +200,7 @@ describe('PreuveCoursier — the rider’s photo door', () => {
     expect(await b.cles()).toEqual([r.json['ref'] as string]);
   }, LIMITE);
 
-  it('the daily sweep never touches it: 31 days on it bins an unclaimed upload beside it and leaves the rider’s photograph; 62 days on, still there', async () => {
+  it('the hourly sweep never touches it: 31 days on it bins an unclaimed upload beside it and leaves the rider’s photograph; 62 days on, still there', async () => {
     const b = await ouvrir();
     const r = await b.preuve('POST', '/media', { body: jpeg(1024, 768, 2_000, 0x24) });
     expect(r.status, r.texte).toBe(201);

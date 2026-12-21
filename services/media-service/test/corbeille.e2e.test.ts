@@ -16,13 +16,15 @@ import type { R2BucketLike } from '../src/media-store.js';
  * to a bin no one can open, and is erased after 30 days, the same window as
  * the ledgers. Voice notes are never kept. » R2 keeps no old versions, so the
  * bin is ours: a copy under `corbeille/` + the live key, in the same private
- * bucket. No route ever answers it; the daily sweep erases it after 30 days;
+ * bucket. No route ever answers it; the hourly sweep erases it after 30 days;
  * the one way back is `POST /ops/restauration`, behind a key made for one run.
  *
  * Driven against the REAL bundle (`dist/worker/worker.mjs`, built by
  * `pretest`) on workerd, under the deployed compatibility date, with a real
- * R2 binding, the real `caches.default` and a caller bound to `AudioRead`.
- * Every outcome is asked of the bucket or the cache, never only of the answer.
+ * R2 binding, the real `caches.default`, a caller bound to `AudioRead`, and
+ * one bound to `PhotoDepot`, the only door a clip or a vignette enters by
+ * (PHOTO-PORTE-2). Every outcome is asked of the bucket or the cache, never
+ * only of the answer.
  */
 
 const LIMITE = 30_000;
@@ -39,7 +41,7 @@ const WRITE = 'test-media-write-corbeille';
 const REVOKE = 'test-media-revoke-corbeille-kkkk';
 const CLE = 'test-restauration-cle-corbeille';
 const JUMELLE = 'test-restauration-cle-jumelle';
-const CRON = '17 3 * * *';
+const CRON = '17 * * * *';
 const JOUR = 86_400_000;
 const UNIFORME = { service: 'media-service', status: 'not_found', reason: 'unknown_media_key' };
 const NON = { error: 'unauthorized' };
@@ -113,6 +115,15 @@ export default {
   },
 };`;
 
+/** The bound caller that drops a clip or a vignette, in offer-service's place: they enter by `PhotoDepot` only. */
+const PHOTOGRAPHE = `
+export default {
+  async fetch(request, env) {
+    const u = new URL(request.url);
+    return env.MEDIA_PHOTO.fetch(new Request('https://media' + u.pathname + u.search, { method: 'POST', headers: request.headers, body: await request.arrayBuffer() }));
+  },
+};`;
+
 const bundle = readFileSync(BUNDLE, 'utf8');
 const dirs: string[] = [];
 const ouverts: Miniflare[] = [];
@@ -164,6 +175,12 @@ async function ouvrir(options: { cles?: Record<string, string>; seau?: boolean }
         compatibilityDate: COMPAT,
         serviceBindings: { MEDIA_DEPOT: { name: 'media-service', entrypoint: 'AudioDepot' } },
       },
+      {
+        name: 'photographe',
+        modules: [{ type: 'ESModule', path: 'photographe.mjs', contents: PHOTOGRAPHE }],
+        compatibilityDate: COMPAT,
+        serviceBindings: { MEDIA_PHOTO: { name: 'media-service', entrypoint: 'PhotoDepot' } },
+      },
     ],
   });
   ouverts.push(mf);
@@ -199,11 +216,14 @@ async function ouvrir(options: { cles?: Record<string, string>; seau?: boolean }
       ...(o.cid !== undefined ? { cid: o.cid } : {}),
     });
   };
+  /** Through the private photo door: the bound caller forwards, no key. */
+  const prive = async (path: string, o: { headers?: Record<string, string>; body: Uint8Array }): Promise<Reponse> =>
+    lire((await (await mf.getWorker('photographe')).fetch(`http://photographe${path}`, { method: 'POST', headers: o.headers ?? {}, body: o.body } as never)) as unknown as Response);
   const deposer = async (path: string, bytes: Uint8Array): Promise<string> => {
-    // A voice note enters by the private door only.
+    // A voice note enters by its private door only; a clip by the private photo door.
     const r = path === '/media/audio'
       ? await lire((await (await mf.getWorker('deposant')).fetch(`http://deposant${path}`, { method: 'POST', body: bytes } as never)) as unknown as Response)
-      : await appel('POST', path, { headers: { 'X-Write-Key': WRITE }, body: bytes });
+      : await prive(path, { body: bytes });
     expect(r.status, r.texte).toBe(201);
     return (r.json as { ref: string }).ref;
   };
@@ -215,7 +235,7 @@ async function ouvrir(options: { cles?: Record<string, string>; seau?: boolean }
     return { ref: corps.ref, jeton: corps.thumbToken, octets };
   };
   const vignette = (pour: string, jeton: string, octets: Uint8Array): Promise<Reponse> =>
-    appel('POST', `/media/thumb?for=${pour}`, { headers: { 'X-Write-Key': WRITE, 'X-Thumb-Token': jeton }, body: octets });
+    prive(`/media/thumb?for=${pour}`, { headers: { 'X-Thumb-Token': jeton }, body: octets });
   const avecVignette = async (remplissage: number): Promise<Photo> => {
     const p = await photographie(remplissage);
     const v = jpeg(320, 320, 1_500, remplissage + 0x40);
@@ -640,8 +660,8 @@ describe('ramener brings back at most 4 photos per call, and goes on after suite
   }, LONG);
 });
 
-describe('the daily sweep erases what waited more than 30 days, and only that', () => {
-  it('wrangler.toml carries one daily schedule', () => {
+describe('the hourly sweep erases what waited more than 30 days, and only that', () => {
+  it('wrangler.toml carries one schedule, every hour (PHOTO-PROVISOIRE-1)', () => {
     expect(unstable_readConfig({ config: TOML }).triggers).toEqual({ crons: [CRON] });
   });
 

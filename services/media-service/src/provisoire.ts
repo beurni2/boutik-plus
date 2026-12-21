@@ -16,7 +16,7 @@ import type { MediaStore } from './media-store.js';
  * vignette to the hidden bin, a clip erased. An upload through the public key
  * door is never marked, so a Séra rider's proof photograph is never swept.
  *
- * EVERY BUCKET CALL COUNTS (corbeille.ts): the daily run gives the bin's sweep
+ * EVERY BUCKET CALL COUNTS (corbeille.ts): the hourly run gives the bin's sweep
  * at most 20 calls and its outcome 1; this sweep takes at most 3 lists, 6
  * calls per take-down (read, copy, read the vignette, copy, two removes) for
  * 2 of them, and 1 batch delete of their marks — 16, so the run stays at 37.
@@ -39,7 +39,7 @@ export async function garderLesProvisoires(store: MediaStore, refs: readonly str
   await store.removeMany(refs.map(marqueDe));
 }
 
-/** The daily run's second part: every mark written more than 30 days before `scheduledTime`, at most two a run. */
+/** The hourly run's second part: every mark written more than 30 days before `scheduledTime`, at most two a run. */
 export async function balayerLesProvisoires(
   store: MediaStore,
   scheduledTime: number,

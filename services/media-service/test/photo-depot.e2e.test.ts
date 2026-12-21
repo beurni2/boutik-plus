@@ -17,10 +17,11 @@ import { IMAGE_MAX_BYTES } from '../src/media.js';
  * reachable only by a Worker that declares the binding. A photograph or clip
  * that enters there is PROVISIONAL: a small mark under `provisoire/` says when
  * it came, until offer-service claims it (`POST /media/garder`) at the write
- * that stores its ref. The daily sweep sends an upload still unclaimed after
+ * that stores its ref. The hourly sweep sends an upload still unclaimed after
  * 30 days to the hidden bin exactly as a takedown does; the bin's own sweep
  * erases it 30 days later. An upload through the public key door is never
  * marked: Séra's rider app keeps custody proof there, and it is never swept.
+ * That door takes a photograph only: a clip or a vignette enters here alone.
  *
  * Driven against the REAL bundle (`dist/worker/worker.mjs`, built by
  * `pretest`) on workerd, with an R2 binding, the wrangler-declared ceiling
@@ -305,6 +306,33 @@ describe('PhotoDepot — the private photo door', () => {
     expect(avant).toContain(`provisoire/${ref}`);
   }, LIMITE);
 
+  it('PHOTO-PORTE-2 — the public URL takes no clip and no vignette: with the upload key and the photograph’s own token each is the unknown road’s 404, with no key the gate’s 401, and the bucket holds nothing new; the private door takes the same two', async () => {
+    const b = await ouvrir();
+    const photo = await b.publique('/media', jpeg(1280, 1280, 2_000, 0x36));
+    expect(photo.status, photo.texte).toBe(201);
+    const ref = photo.json['ref'] as string;
+    const jeton = photo.json['thumbToken'] as string;
+    const clip = mp4Of(3);
+    const vignette = jpeg(320, 320, 1_500, 0x76);
+    const thumb = `/media/thumb?for=${encodeURIComponent(ref)}`;
+    const avant = await b.cles();
+    for (const [chemin, corps] of [['/media/video', clip], [thumb, vignette]] as const) {
+      const avec = await b.publique(chemin, corps, { 'X-Write-Key': WRITE, 'X-Thumb-Token': jeton });
+      expect([avec.status, avec.json], `${chemin} with the upload key`).toEqual([404, { service: 'media-service', status: 'not_found' }]);
+      // No key: the gate answers before any byte is read, so no body rides it.
+      const sans = await b.publique(chemin, new Uint8Array(0), { 'X-Thumb-Token': jeton });
+      expect([sans.status, sans.json], `${chemin} with no key`).toEqual([401, { error: 'unauthorized' }]);
+    }
+    expect(await b.cles(), 'ASK THE BUCKET: the public URL wrote nothing').toEqual(avant);
+    // The same clip, and the same vignette with the same token, through the private door: both stored.
+    const prive = await b.depot('POST', '/media/video', { body: clip });
+    expect(prive.status, prive.texte).toBe(201);
+    const v = await b.depot('POST', thumb, { body: vignette, headers: { 'X-Thumb-Token': jeton } });
+    expect(v.status, v.texte).toBe(201);
+    const clipRef = prive.json['ref'] as string;
+    expect(await b.cles(), 'ASK THE BUCKET').toEqual([...avant, clipRef, `provisoire/${clipRef}`, `${ref}~t`].sort());
+  }, LIMITE);
+
   it('the upload ceiling per address never counts it: past the public door’s ceiling, the private door still stores', async () => {
     const b = await ouvrir(1);
     expect((await b.publique('/media', jpeg(1280, 1280, 2_000, 0x40))).status).toBe(201);
@@ -323,7 +351,7 @@ describe('PhotoDepot — the private photo door', () => {
   }, LIMITE);
 });
 
-describe('PHOTO-PROVISOIRE-1 — the daily sweep sends what nothing claimed in 30 days to the bin', () => {
+describe('PHOTO-PROVISOIRE-1 — the hourly sweep sends what nothing claimed in 30 days to the bin', () => {
   it('+29 days moves nothing; +31 days bins the unclaimed photograph with its vignette, erases the unclaimed clip, and leaves the claimed one and the public one', async () => {
     const b = await ouvrir();
     const seul = await b.photoAvecVignette(0x60);

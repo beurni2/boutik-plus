@@ -67,8 +67,9 @@ import { admis, admisFondateur, refusLimite, type Limiteur } from './limite.js';
 
 export interface MediaWorkerEnv {
   BUCKET?: R2BucketLike;
-  /** PLAFONDS-PORTES-1 — the ceiling on the upload doors, and, on a count of
-   *  its own, on the founder's removal door (wrangler.toml `[[ratelimits]]`).
+  /** PLAFONDS-PORTES-1 — the ceiling on the photograph upload, the one upload
+   *  the public door takes (PHOTO-PORTE-2), and, on a count of its own, on the
+   *  founder's removal door (wrangler.toml `[[ratelimits]]`).
    *  UNSET ⇒ the doors stay open (worker/limite.ts). */
   LIMITE_TELEVERSEMENTS?: Limiteur;
 }
@@ -599,9 +600,9 @@ export const VIDEO_UPLOAD_PATH = '/media/video';
  * laws as `POST /media`, restated because each carries weight here too: the
  * body IS the video (raw bytes, no multipart, no filename); the declared
  * Content-Type is IGNORED (the `ftyp` sniff decides, the stored type derives
- * from the bytes); NO caller input reaches the key; and behind the SAME write
- * gate as the image upload — a video is exactly as sensitive as a photo, no
- * more (the revoke split's founder-only secret is about DELETION, not entry).
+ * from the bytes); NO caller input reaches the key. A clip enters through
+ * `PhotoDepot` alone (PHOTO-PORTE-2): the caller is offer-service, forwarding
+ * the founder's clip over its binding; the public URL takes no clip.
  * The response adds ONE fact images do not have: `durationSeconds`, MEASURED
  * from the container — the caller derives canon's integer `durationSec` from
  * it, never from its own clock.
@@ -682,7 +683,9 @@ export const THUMB_TOKEN_HEADER = 'X-Thumb-Token';
  * `POST /media/thumb?for=media/{token}` — the 320 px vignette of an existing
  * photograph. Same laws as every other door: the body IS the image (raw bytes,
  * no multipart, no filename), the declared Content-Type is IGNORED (the magic
- * sniff decides), and it sits behind the same write gate as the photo upload.
+ * sniff decides). It enters through `PhotoDepot` alone (PHOTO-PORTE-2): the
+ * caller is offer-service, forwarding a vignette over its binding; the public
+ * URL takes no vignette.
  *
  * ONE THING IS DIFFERENT, AND IT IS THE POINT: this is the only route in the
  * service that writes at a key it did not mint. What makes that safe is stated
@@ -777,9 +780,11 @@ async function handleGarder(request: Request, env: MediaWorkerEnv): Promise<Resp
  * PHOTO-PORTE-2 — THE PRIVATE PHOTO DOOR, `PhotoDepot` (`photo-depot.ts`), a
  * named entrypoint with no URL and no key: who may drop here is who binds it
  * (offer-service, which answers to the founder's key or a supplier's code).
- * The photograph and the clip are answered exactly as on the public doors and
- * are PROVISIONAL until claimed (PHOTO-PROVISOIRE-1); the vignette is the
- * public door's own; `garder` claims. Every other road is AudioRead's own 404.
+ * The photograph is answered exactly as on the public door; the clip and the
+ * vignette enter here alone, never by the public URL. The photograph and the
+ * clip are PROVISIONAL until claimed (PHOTO-PROVISOIRE-1); a vignette is never
+ * marked, it goes where its photograph goes; `garder` claims. Every other road
+ * is AudioRead's own 404.
  * The ceiling per caller address does not apply: a binding has no address,
  * and offer-service counts its supplier door itself.
  *
@@ -804,7 +809,7 @@ export async function handlePhotoDepot(request: Request, env: MediaWorkerEnv): P
  * drop here is who binds it (Séra's delivery service, which answers to the
  * rider's own code; the rider app holds no upload key). It takes `POST /media`,
  * a photograph and nothing else, answered exactly as the public door answers
- * it. A rider's photograph is proof, so it is NEVER provisional: the daily
+ * it. A rider's photograph is proof, so it is NEVER provisional: the hourly
  * sweep never touches it. Every other road is AudioRead's own 404. The ceiling
  * per caller address does not apply: a binding has no address, and Séra's door
  * stands behind the rider's own code.
@@ -945,7 +950,9 @@ async function handleRestauration(request: Request, env: MediaWorkerEnv & MediaW
 const CORS_HEADERS: Readonly<Record<string, string>> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': `Content-Type, X-Write-Key, ${THUMB_TOKEN_HEADER}`,
+  // PHOTO-PORTE-2 — no vignette token header: a vignette enters through
+  // `PhotoDepot` alone, so no page ever sends that header to this door.
+  'Access-Control-Allow-Headers': 'Content-Type, X-Write-Key',
   'Access-Control-Max-Age': '86400',
 };
 
@@ -1008,7 +1015,7 @@ export default {
   },
 
   /**
-   * CORBEILLE-PHOTO-1 — the daily sweep (wrangler.toml `[triggers]`): one line of counts, never a key.
+   * CORBEILLE-PHOTO-1 — the hourly sweep (wrangler.toml `[triggers]`): one line of counts, never a key.
    * Each run also leaves its outcome where `/health` reads it, so a run that
    * throws or stops at its page bound reaches the founder's live check. A run
    * that throws is still thrown, so the platform's own record of the run says
@@ -1065,14 +1072,11 @@ async function handle(request: Request, env: MediaWorkerEnv & MediaWriteAuthEnv,
       return handleMediaRevoke(request, env);
     }
 
-    // PLAFONDS-PORTES-1 — the photograph, the clip and the vignette meet one
-    // ceiling per caller address BEFORE the write gate and before any byte is
-    // read or stored (worker/limite.ts). The voice note is not counted.
-    if (
-      request.method === 'POST' &&
-      (pathname === UPLOAD_PATH || pathname === VIDEO_UPLOAD_PATH || pathname === THUMB_UPLOAD_PATH) &&
-      !(await admis(env.LIMITE_TELEVERSEMENTS, request))
-    ) {
+    // PLAFONDS-PORTES-1 — the photograph, the one upload this door takes,
+    // meets one ceiling per caller address BEFORE the write gate and before
+    // any byte is read or stored (worker/limite.ts). The voice note, the clip
+    // and the vignette enter through a binding only, and are not counted.
+    if (request.method === 'POST' && pathname === UPLOAD_PATH && !(await admis(env.LIMITE_TELEVERSEMENTS, request))) {
       return refusLimite();
     }
 
@@ -1084,16 +1088,10 @@ async function handle(request: Request, env: MediaWorkerEnv & MediaWriteAuthEnv,
     const denied = await rejectUnauthorizedWrite(request, env);
     if (denied) return denied;
 
+    // PHOTO-PORTE-2 — the photograph is the one upload this door takes: a clip
+    // or a vignette sent here is answered as any road it does not have.
     if (request.method === 'POST' && pathname === UPLOAD_PATH) {
       return handleMediaUpload(request, env);
-    }
-    // VIDEO-PRODUIT-1b — behind the same write gate above; dispatch only.
-    if (request.method === 'POST' && pathname === VIDEO_UPLOAD_PATH) {
-      return handleVideoUpload(request, env);
-    }
-    // THUMB-PRODUIT-1 — behind the same write gate above; dispatch only.
-    if (request.method === 'POST' && pathname === THUMB_UPLOAD_PATH) {
-      return handleThumbUpload(request, env);
     }
     if (request.method === 'GET' && pathname.startsWith(`/${MEDIA_KEY_PREFIX}`)) {
       // strip the leading slash — the key is `media/{token}`, the path is `/media/{token}`.

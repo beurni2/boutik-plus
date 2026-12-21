@@ -16,7 +16,9 @@ import { THUMB_MAX_BYTES } from '../src/media.js';
  *
  * Driven against the REAL bundle (`dist/worker/worker.mjs`, built by
  * `pretest`) on workerd with an R2 binding, under the deployed
- * compatibility date; the outcome is asked of the read route and of the
+ * compatibility date; the vignette goes through `PhotoDepot`, the only door
+ * it enters by (PHOTO-PORTE-2), from a bound caller that only forwards, as
+ * offer-service does. The outcome is asked of the read route and of the
  * bucket, never only of the write's answer.
  *
  * The photograph's own ceiling is NOT lowered here: this same door takes the
@@ -31,6 +33,15 @@ const COMPAT = ((): string => {
   return found[1]!;
 })();
 const WRITE = 'test-media-write-plafond';
+/** The bound caller: forwards every request to `PhotoDepot`, as offer-service does. */
+const RELAIS = `
+export default {
+  async fetch(request, env) {
+    const u = new URL(request.url);
+    const body = request.method === 'GET' || request.method === 'HEAD' ? undefined : await request.arrayBuffer();
+    return env.MEDIA_PHOTO.fetch(new Request('https://media' + u.pathname + u.search, { method: request.method, headers: request.headers, body }));
+  },
+};`;
 const LIMITE = 30_000;
 const PLAFOND = 15 * 1024;
 
@@ -59,11 +70,22 @@ beforeAll(async () => {
   const d = mkdtempSync(join(tmpdir(), 'vignette-plafond-'));
   dirs.push(d);
   mf = new Miniflare({
-    modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(BUNDLE, 'utf8') }],
-    compatibilityDate: COMPAT,
-    r2Buckets: { BUCKET: 'vignette-plafond-bucket' },
     r2Persist: d,
-    bindings: { MEDIA_WRITE_SECRET: WRITE },
+    workers: [
+      {
+        name: 'media-service',
+        modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(BUNDLE, 'utf8') }],
+        compatibilityDate: COMPAT,
+        r2Buckets: { BUCKET: 'vignette-plafond-bucket' },
+        bindings: { MEDIA_WRITE_SECRET: WRITE },
+      },
+      {
+        name: 'relais',
+        modules: [{ type: 'ESModule', path: 'relais.mjs', contents: RELAIS }],
+        compatibilityDate: COMPAT,
+        serviceBindings: { MEDIA_PHOTO: { name: 'media-service', entrypoint: 'PhotoDepot' } },
+      },
+    ],
   });
   await mf.ready;
 }, LIMITE);
@@ -81,12 +103,13 @@ async function photographie(remplissage: number): Promise<{ ref: string; jeton: 
   return { ref: corps.ref, jeton: corps.thumbToken, octets };
 }
 
+/** A vignette through the private door: the bound caller forwards it with the photograph's token, no key. */
 async function vignette(ref: string, jeton: string, octets: Uint8Array): Promise<Response> {
-  return mf.dispatchFetch(`http://media/media/thumb?for=${encodeURIComponent(ref)}`, {
+  return (await mf.getWorker('relais')).fetch(`http://relais/media/thumb?for=${encodeURIComponent(ref)}`, {
     method: 'POST',
-    headers: { 'X-Write-Key': WRITE, 'X-Thumb-Token': jeton },
+    headers: { 'X-Thumb-Token': jeton },
     body: octets,
-  });
+  } as never) as unknown as Response;
 }
 
 describe('the vignette door holds the canon thumbnail row', () => {

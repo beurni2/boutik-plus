@@ -3,10 +3,10 @@ import worker from '../worker/index.js';
 import type { R2BucketLike, R2ObjectBodyLike } from '../src/media-store.js';
 
 /**
- * ═══ THE DAILY BIN SWEEP LEAVES ONE OUTCOME, AND /health SAYS IT ═══
+ * ═══ THE HOURLY BIN SWEEP LEAVES ONE OUTCOME, AND /health SAYS IT ═══
  *
  * A sweep that fails or stops short must reach the founder's live check,
- * which calls `/health` with no key. So each run of the daily sweep writes
+ * which calls `/health` with no key. So each run of the hourly sweep writes
  * one outcome — `complet`, `coupe` (it stopped at its page bound) or `echec`
  * (it threw) — with the run's scheduled time, in the same private bucket but
  * OUTSIDE the bin and outside the photographs, and `/health` carries the
@@ -68,7 +68,7 @@ function seauEnMemoire() {
 
 type Seau = ReturnType<typeof seauEnMemoire>;
 
-/** One run of the daily sweep. Whether it throws on a failed run is not this test's question: only what it leaves. */
+/** One run of the hourly sweep. Whether it throws on a failed run is not this test's question: only what it leaves. */
 const balayer = async (s: Seau | null, scheduledTime: number): Promise<void> => {
   await worker.scheduled({ scheduledTime }, s === null ? {} : { BUCKET: s.bucket }).catch(() => undefined);
 };
@@ -78,7 +78,7 @@ const sante = async (s: Seau | null): Promise<{ status: number; json: Record<str
   return { status: res.status, json: (await res.json()) as Record<string, unknown> };
 };
 
-describe('each daily sweep leaves its outcome, and /health carries the last one', () => {
+describe('each hourly sweep leaves its outcome, and /health carries the last one', () => {
   it('before any sweep, /health is what it was: no outcome', async () => {
     const s = seauEnMemoire();
     const r = await sante(s);
