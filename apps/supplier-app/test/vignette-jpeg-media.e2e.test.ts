@@ -5,6 +5,8 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { armerManipulateur } from './doubles/expo-image-manipulator';
+import { deuxServices } from './deux-services';
+import { storage } from './rendu';
 import { HttpMediaService } from '../src/supply/media';
 import { uploadRole } from '../src/supply/upload-role';
 import { renderThumbDerivative } from '../src/studio/capture';
@@ -22,8 +24,9 @@ import { bytesToBase64, jpegCarriesExif, stripJpegMetadata } from '../src/studio
  * phone's encoder hands back (APP0, Exif with a zeroed GPS block, ICC, IPTC, a
  * comment, fill bytes, a TEM marker, restart markers in the scan, a progressive
  * file with a second scan). Everything after it is real: `renderThumbDerivative`
- * (strip and post-condition), `uploadRole`, this app's `HttpMediaService`, and
- * the media Worker on workerd with its R2 bucket. The outcome is asked of the
+ * (strip and post-condition), `uploadRole`, this app's `HttpMediaService`, the
+ * order service it uploads through on his operator key (PHOTO-PORTE-2), and the
+ * media Worker on workerd with its R2 bucket. The outcome is asked of the
  * READ ROUTE, byte for byte, never taken from the upload's answer.
  *
  * The control proves each fixture really carries metadata the door sees: the
@@ -32,12 +35,7 @@ import { bytesToBase64, jpegCarriesExif, stripJpegMetadata } from '../src/studio
 
 const MEDIA_BUNDLE = fileURLToPath(new URL('../../../services/media-service/dist/worker/worker.mjs', import.meta.url));
 const WRITE = 'test-media-write-vignette-jpeg';
-const MEDIA_COMPAT = ((): string => {
-  const toml = readFileSync(fileURLToPath(new URL('../../../services/media-service/wrangler.toml', import.meta.url)), 'utf8');
-  const found = /^compatibility_date\s*=\s*"([^"]+)"/m.exec(toml);
-  if (found === null) throw new Error('media-service wrangler.toml has no compatibility_date');
-  return found[1]!;
-})();
+const OPS = 'seam-ops-secret-vignette-jpeg-kk';
 
 type MiniflareCtor = new (opts: Record<string, unknown>) => {
   dispatchFetch(url: string, init?: unknown): Promise<Response>;
@@ -107,21 +105,21 @@ describe('the app’s own JPEG vignette is stored by the real vignette door — 
   });
 
   for (const [quoi, encodee] of [['a baseline vignette', BASELINE], ['a progressive vignette', PROGRESSIVE]] as const) {
-    // PHOTO-PORTE-2 — waits for the order service's photo door in this seam: the console's photos now go there, on his operator key.
-    it.todo(`${quoi}: stripped by the app, stored by the door, read back byte-identical; unstripped, refused`, async () => {
+    it(`${quoi}: stripped by the app, stored by the door, read back byte-identical; unstripped, refused`, async () => {
       expect(jpegCarriesExif(encodee), 'the fixture carries an APP1').toBe(true);
       const dir = mkdtempSync(join(tmpdir(), 'vignette-jpeg-seam-'));
-      const mf = new Miniflare!({
-        modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(MEDIA_BUNDLE, 'utf8') }],
-        compatibilityDate: MEDIA_COMPAT,
-        r2Buckets: { BUCKET: 'vignette-jpeg-seam-bucket' },
-        r2Persist: dir,
-        bindings: { MEDIA_WRITE_SECRET: WRITE },
+      const deux = deuxServices({
+        durableObjectsPersist: join(dir, 'offre'),
+        r2Persist: join(dir, 'media'),
+        offre: { bindings: { FULFILLMENT_OPS_SECRET: OPS } },
+        media: { r2Buckets: { BUCKET: 'vignette-jpeg-seam-bucket' }, bindings: { MEDIA_WRITE_SECRET: WRITE } },
       });
+      const mf = deux.media;
+      storage({ 'boutik.operateur.cle': OPS });
       const previous = globalThis.fetch;
-      // NOT A FAKE: every call the app's port makes is routed to the real Worker.
+      // NOT A FAKE: every call the app's port makes is routed to the real Worker its host names.
       globalThis.fetch = ((url: string | URL | Request, init?: RequestInit) =>
-        mf.dispatchFetch(String(url), init as never)) as unknown as typeof globalThis.fetch;
+        (new URL(String(url)).host === 'media' ? deux.media : deux).dispatchFetch(String(url), init as never)) as unknown as typeof globalThis.fetch;
       try {
         const port = new HttpMediaService('http://offer', 'http://media');
         armerManipulateur({ base64: bytesToBase64(encodee), width: 320, height: 320 });
@@ -146,7 +144,7 @@ describe('the app’s own JPEG vignette is stored by the real vignette door — 
         expect(refusee !== null && !refusee.ok && refusee.reason).toContain('metadata_present');
       } finally {
         globalThis.fetch = previous;
-        await mf.dispose();
+        await deux.dispose();
         rmSync(dir, { recursive: true, force: true });
       }
     });

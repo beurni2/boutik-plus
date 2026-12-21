@@ -5,6 +5,8 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { HttpMediaService } from '../src/supply/media';
+import { deuxServices } from './deux-services';
+import { storage } from './rendu';
 
 /**
  * ═══ THUMB-PRODUIT-1 · THE SEAM: this app's OWN media port against the REAL
@@ -39,6 +41,7 @@ import { HttpMediaService } from '../src/supply/media';
  */
 const MEDIA_BUNDLE = fileURLToPath(new URL('../../../services/media-service/dist/worker/worker.mjs', import.meta.url));
 const WRITE = 'test-media-write-vignette';
+const OPS = 'seam-ops-secret-vignette-kkkkkkk';
 /**
  * ⚠ THE DEPLOY'S OWN COMPATIBILITY DATE, read from `services/media-service/
  * wrangler.toml` — not a default. Running the bundle under a NEWER date than
@@ -110,23 +113,25 @@ describe('VIGNETTE-MEDIA — the 54 px row stops pulling the whole photograph', 
       expect(existsSync(MEDIA_BUNDLE), `run pnpm --filter @boutik/media-service bundle:worker — missing ${MEDIA_BUNDLE}`).toBe(true);
     });
 
-    // PHOTO-PORTE-2 — waits for the order service's photo door in this seam: the console's photos now go there, on his operator key.
-    it.todo('uploads a photograph and its vignette through THIS app’s port, and the READ ROUTE hands back the small one', async () => {
+    it('uploads a photograph and its vignette through THIS app’s port, and the READ ROUTE hands back the small one', async () => {
       const dir = mkdtempSync(join(tmpdir(), 'vignette-seam-'));
       dirs.push(dir);
-      const mf = new Miniflare!({
-        modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(MEDIA_BUNDLE, 'utf8') }],
-        compatibilityDate: MEDIA_COMPAT,
-        r2Buckets: { BUCKET: 'vignette-seam-bucket' },
-        r2Persist: dir,
-        bindings: { MEDIA_WRITE_SECRET: WRITE },
+      // PHOTO-PORTE-2 — his uploads go through the order service on his
+      // operator key; `mf` is the photo service itself, for its own doors.
+      const deux = deuxServices({
+        durableObjectsPersist: join(dir, 'offre'),
+        r2Persist: join(dir, 'media'),
+        offre: { bindings: { FULFILLMENT_OPS_SECRET: OPS } },
+        media: { r2Buckets: { BUCKET: 'vignette-seam-bucket' }, bindings: { MEDIA_WRITE_SECRET: WRITE } },
       });
+      const mf = deux.media;
+      storage({ 'boutik.operateur.cle': OPS });
       const previous = globalThis.fetch;
-      // NOT A FAKE — every call is ROUTED to the real Worker. The app's port
-      // reaches for the global `fetch` by design, so this is how its own code
-      // path (headers, query string, raw body) is exercised verbatim.
+      // NOT A FAKE — every call is ROUTED to the real Worker its host names.
+      // The app's port reaches for the global `fetch` by design, so this is how
+      // its own code path (headers, query string, raw body) is exercised verbatim.
       globalThis.fetch = ((url: string | URL | Request, init?: RequestInit) =>
-        mf.dispatchFetch(String(url), init as never)) as unknown as typeof globalThis.fetch;
+        (new URL(String(url)).host === 'media' ? deux.media : deux).dispatchFetch(String(url), init as never)) as unknown as typeof globalThis.fetch;
       try {
         const port = new HttpMediaService('http://offer', 'http://media');
 
@@ -235,7 +240,7 @@ describe('VIGNETTE-MEDIA — the 54 px row stops pulling the whole photograph', 
         expect(!tropGrand.ok && tropGrand.reason).toContain('bad_dimensions');
       } finally {
         globalThis.fetch = previous;
-        await mf.dispose();
+        await deux.dispose();
       }
     });
 

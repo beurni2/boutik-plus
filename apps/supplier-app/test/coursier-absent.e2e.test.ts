@@ -13,6 +13,7 @@ import { resolveOperationsService } from '../src/operations/service';
 import { SERA, miniflareDuDepot, voisin } from './bundle-voisin';
 import { admettre } from './admettre';
 import { mountEcran, storage, type Screen } from './rendu';
+import { gardePhotos } from '../../../services/offer-service/test/doubles/garde-photos';
 
 /**
  * THE SEAM: « Le coursier ne revient pas », from the founder's console through
@@ -256,6 +257,8 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
         durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
         durableObjectsPersist: dossier('offre'),
         bindings: { FULFILLMENT_OPS_SECRET: OPS, FULFILLMENT_WRITE_SECRET: INTAKE, SERA_INTAKE_BASE: SERA_BASE, SERA_INTAKE_SECRET: SERA_INTAKE },
+        // PHOTO-PORTE-2 — media's claim door, as the certified stand-in answers it: « prêt » claims its photo first.
+        serviceBindings: { MEDIA_PHOTO: gardePhotos },
         // The network between the two Workers: handed to Séra as sent.
         outboundService: async (request: Request) => {
           const u = new URL(request.url);

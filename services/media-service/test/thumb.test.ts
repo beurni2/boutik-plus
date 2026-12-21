@@ -261,6 +261,35 @@ describe('THUMB-PRODUIT-1 — the read route’s variant', () => {
     const hit = await worker.fetch(new Request(`https://media.test/${PARENT}?v=thumb`), { BUCKET: frais.bucket, MEDIA_WRITE_SECRET: SECRET });
     expect(hit.headers.get('Cache-Control'), 'a real vignette is as cacheable as any object').toBe(CACHE_CONTROL);
   });
+
+  it('PHOTO-PORTE-2 — the fallback while a vignette could still arrive is NEVER stored at the edge; an old one is, as always', async () => {
+    // The vignette now arrives through `PhotoDepot`, whose request carries no
+    // serving origin, so a purge aimed from it finds nothing. With no stored
+    // fallback there is nothing to purge, on any colo.
+    const puts: string[] = [];
+    const cache = {
+      match: async () => undefined,
+      put: async (r: Request) => { puts.push(r.url); },
+    } as unknown as Cache;
+    const globals = globalThis as { caches?: unknown };
+    const saved = globals.caches;
+    globals.caches = { default: cache };
+    try {
+      const frais = stubBucket(new Date());
+      await frais.store.put(PARENT, png(1280, 1280, 300_000), { httpMetadata: { contentType: 'image/png' } });
+      const fell = await worker.fetch(new Request(`https://media.test/${PARENT}?v=thumb`), { BUCKET: frais.bucket, MEDIA_WRITE_SECRET: SECRET });
+      expect((await fell.arrayBuffer()).byteLength, 'still the photograph, never a 404').toBe(300_000);
+      expect(puts, 'the fallback was stored under the vignette\u2019s address').toEqual([]);
+
+      const vieux = stubBucket(new Date(Date.now() - 30 * 24 * 3600 * 1000));
+      await vieux.store.put(PARENT, png(1280, 1280, 300_000), { httpMetadata: { contentType: 'image/png' } });
+      await worker.fetch(new Request(`https://media.test/${PARENT}?v=thumb`), { BUCKET: vieux.bucket, MEDIA_WRITE_SECRET: SECRET });
+      expect(puts, 'no vignette can ever arrive: the edge spares the origin as before').toEqual([`https://media.test/${PARENT}?v=thumb`]);
+    } finally {
+      if (saved === undefined) delete globals.caches;
+      else globals.caches = saved;
+    }
+  });
 });
 
 /** An R2-shaped stub that records what was written — the house pattern here. */

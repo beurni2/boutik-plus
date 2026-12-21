@@ -98,9 +98,11 @@ export const CACHE_CONTROL = `public, max-age=${BROWSER_MAX_AGE_S}, s-maxage=${E
  * instead of every 300 s. An old photograph can never gain a vignette (the
  * window is shut), so it gets the full TTL and behaves exactly as it did.
  *
- * Together with `handleThumbUpload`'s colo-local purge, the poisoning window is
- * bounded at five minutes on every other colo and closed immediately on the one
- * that will serve the row.
+ * PHOTO-PORTE-2 — and that answer is never stored at the edge (the read route,
+ * step 4): the vignette now arrives through `PhotoDepot`, whose request names no
+ * serving origin, so a purge aimed from the vignette door would find nothing.
+ * With no stored fallback there is nothing to purge, on any colo; the browser
+ * keeps it at most `FALLBACK_BROWSER_MAX_AGE_S`.
  */
 export const FALLBACK_BROWSER_MAX_AGE_S = 60;
 export const FALLBACK_EDGE_MAX_AGE_S = 300;
@@ -414,7 +416,10 @@ export async function handleMediaRead(
     },
   });
   // 4 — populate the edge for the next reader. `clone()` because the body streams once.
-  if (cache) {
+  //     Never the fallback while a vignette could still arrive (PHOTO-PORTE-2,
+  //     above `FALLBACK_BROWSER_MAX_AGE_S`): stored, it would hold the photograph
+  //     under the vignette's address with no purge able to reach it.
+  if (cache && !fellBack) {
     const store = cache.put(request, res.clone());
     if (ctx) ctx.waitUntil(store);
     else await store;
@@ -730,13 +735,8 @@ export async function handleThumbUpload(request: Request, env: MediaWorkerEnv, n
     // wrong_token · window_closed · already_set.
     return Response.json({ error: 'rejected', reason: outcome.reason }, { status });
   }
-  // THE FALLBACK'S CACHE ENTRY DIES HERE. A read that arrived between the
-  // photograph's upload and this call was answered with the photograph and
-  // cached under the vignette's URL; without this, the row it was meant to
-  // make cheap would keep paying full price until that entry expired. Same
-  // property as revoke's purge — colo-local and best-effort, which is why
-  // `FALLBACK_CACHE_CONTROL` bounds the rest.
-  await makeEdgeCachePurge(new URL(request.url).origin)(`${parent}?v=thumb`);
+  // No edge entry to purge: a read before this call was answered with the
+  // photograph and never stored at the edge (the read route, PHOTO-PORTE-2).
   return Response.json({ status: 'stored', for: parent, byteLength: outcome.byteLength }, { status: 201 });
 }
 

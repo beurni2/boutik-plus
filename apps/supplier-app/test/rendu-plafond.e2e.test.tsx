@@ -13,6 +13,7 @@ import { miniflareDuDepot } from './bundle-voisin';
 import { admettre } from './admettre';
 import { FournisseurApp } from '../src/fournisseur/FournisseurApp';
 import { t } from '../src/i18n';
+import { gardePhotos } from '../../../services/offer-service/test/doubles/garde-photos';
 
 /**
  * ═══ RENDU-RÉEL + THE SEAM — PLAFONDS-PORTES-1: the supplier's screen when
@@ -246,6 +247,8 @@ beforeAll(async () => {
       SERA_INTAKE_SECRET: SERA_INTAKE,
     },
     ratelimits: { [NOM]: { namespace_id: bloc.namespace_id, simple: { limit: PLAFOND, period: 60 } } },
+    // PHOTO-PORTE-2 — media's claim door, as the certified stand-in answers it: « prêt » claims its photo first.
+    serviceBindings: { MEDIA_PHOTO: gardePhotos },
   });
   code = await scene();
 }, 60_000);

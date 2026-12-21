@@ -8,6 +8,7 @@ import { act } from 'react-test-renderer';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wiredEnv, type Screen } from './rendu';
 import { avecLigneDAvant } from './admettre';
+import { deuxServices, type DeuxServices } from './deux-services';
 import { armerManipulateur, armerManipulateurMesure, journalManipulateur, jpegDeTaille, octetsBornes } from './doubles/expo-image-manipulator';
 import { armerLectureDataUri, desarmerLecture } from './doubles/expo-file-system';
 import { armerSelecteur, desarmerSelecteur } from './doubles/expo-image-picker';
@@ -52,12 +53,6 @@ import { t } from '../src/i18n';
 
 const OFFER_BUNDLE = fileURLToPath(new URL('../../../services/offer-service/dist/worker/worker.mjs', import.meta.url));
 const MEDIA_BUNDLE = fileURLToPath(new URL('../../../services/media-service/dist/worker/worker.mjs', import.meta.url));
-const compat = (svc: string): string => {
-  const toml = readFileSync(fileURLToPath(new URL(`../../../services/${svc}/wrangler.toml`, import.meta.url)), 'utf8');
-  const found = /^compatibility_date\s*=\s*"([^"]+)"/m.exec(toml);
-  if (found === null) throw new Error(`${svc} wrangler.toml has no compatibility_date`);
-  return found[1]!;
-};
 
 type MiniflareCtor = new (opts: Record<string, unknown>) => {
   dispatchFetch(url: string, init?: unknown): Promise<Response>;
@@ -97,8 +92,9 @@ const PHOTO_URI = `data:image/jpeg;base64,${bytesToBase64(JPEG)}`;
 const choix = (n: number) =>
   Array.from({ length: n }, (_, i) => ({ uri: PHOTO_URI, mimeType: 'image/jpeg', fileName: `photo-${i + 1}.jpg` }));
 
-let offre!: InstanceType<MiniflareCtor>;
-let media!: InstanceType<MiniflareCtor>;
+let deux!: DeuxServices;
+let offre!: DeuxServices;
+let media!: DeuxServices['media'];
 const dirs: string[] = [];
 const previous = globalThis.fetch;
 /** Every call the app made, in order — what went on the wire, not what it meant to send. */
@@ -111,26 +107,19 @@ beforeAll(async () => {
   dirs.push(d1, d2);
   // The app's own founder id was in the book before numbers were given: his
   // row as the previous release left it, so « mintCode » below re-codes him.
-  offre = await avecLigneDAvant(() => new Miniflare!({
-    modules: [{ type: 'ESModule', path: 'offer.mjs', contents: readFileSync(OFFER_BUNDLE, 'utf8') }],
-    compatibilityDate: compat('offer-service'),
-    durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
+  deux = await avecLigneDAvant(() => deuxServices({
     durableObjectsPersist: d1,
-    bindings: { FULFILLMENT_OPS_SECRET: OPS },
-  }), d1, 'http://offer', OPS, SUPPLIER_ID);
-  media = new Miniflare({
-    modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(MEDIA_BUNDLE, 'utf8') }],
-    compatibilityDate: compat('media-service'),
-    r2Buckets: { BUCKET: 'lister-seam-bucket' },
     r2Persist: d2,
-    bindings: { MEDIA_WRITE_SECRET: MEDIA_WRITE, MEDIA_REVOKE_SECRET: REVOKE },
-  });
+    offre: { bindings: { FULFILLMENT_OPS_SECRET: OPS } },
+    media: { r2Buckets: { BUCKET: 'lister-seam-bucket' }, bindings: { MEDIA_WRITE_SECRET: MEDIA_WRITE, MEDIA_REVOKE_SECRET: REVOKE } },
+  }), d1, 'http://offer', OPS, SUPPLIER_ID);
+  offre = deux;
+  media = deux.media;
 });
 
 afterAll(async () => {
   globalThis.fetch = previous;
-  await offre?.dispose();
-  await media?.dispose();
+  await deux?.dispose();
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 });
 
@@ -208,8 +197,7 @@ describe('F-15 — « Publier » on the real wizard reaches the real product ser
     expect(existsSync(MEDIA_BUNDLE), `run pnpm --filter @boutik/media-service bundle:worker — missing ${MEDIA_BUNDLE}`).toBe(true);
   });
 
-  // PHOTO-PORTE-2 — waits for the order service's photo door in this seam: the console's photos now go there, on his operator key.
-  it.todo('every step by its words → Studio → confirm → « Publier »: one POST /offers carrying his name, the offer Worker holds it with its photographs, the media Worker holds each, and no demo toast', async () => {
+  it('every step by its words → Studio → confirm → « Publier »: one POST /offers carrying his name, the offer Worker holds it with its photographs, the media Worker holds each, and no demo toast', async () => {
     // His own code on the real door, so the listing can be for him.
     const code = await resolveOperationsService()!.mintCode(OPS, SUPPLIER_ID);
     expect(code.ok, JSON.stringify(code)).toBe(true);
@@ -313,10 +301,9 @@ const CLIP_LOCALISE = coller(
 );
 const SECONDES_MESUREES = 4; // what the browser's own decoder reads off this clip
 
-type Seau = { list(o?: unknown): Promise<{ objects: { httpMetadata?: { contentType?: string } }[] }> };
 /** ASK THE MEDIA WORKER'S BUCKET: how many clips it holds. */
 async function clipsStockes(): Promise<number> {
-  const seau = await (media as unknown as { getR2Bucket(n: string): Promise<Seau> }).getR2Bucket('BUCKET');
+  const seau = await deux.seau();
   const { objects } = await seau.list({ include: ['httpMetadata'] });
   return objects.filter((o) => o.httpMetadata?.contentType === 'video/mp4').length;
 }
@@ -342,8 +329,7 @@ async function jusquAuControle(screen: Screen, nom: string): Promise<void> {
 describe('a clip that still says where it was filmed — refused by the real media Worker, said plainly on his screen', () => {
   afterEach(() => { semence.video = null; });
 
-  // PHOTO-PORTE-2 — waits for the order service's photo door in this seam: the console's photos now go there, on his operator key.
-  it.todo('the console\u2019s OWN media port gets the named refusal, and it maps to its own sentence; the bucket holds no clip', async () => {
+  it('the console\u2019s OWN media port gets the named refusal, and it maps to its own sentence; the bucket holds no clip', async () => {
     const avant = await clipsStockes();
     const port = resolveMediaService();
     expect(port, 'the media port is configured').not.toBeNull();
@@ -357,8 +343,7 @@ describe('a clip that still says where it was filmed — refused by the real med
     expect(await clipsStockes(), 'ASK THE BUCKET: no clip was stored').toBe(avant);
   }, 30_000);
 
-  // PHOTO-PORTE-2 — waits for the order service's photo door in this seam: the console's photos now go there, on his operator key.
-  it.todo('he publishes with a located clip: the product goes out WITHOUT it, he reads why, and he can leave', async () => {
+  it('he publishes with a located clip: the product goes out WITHOUT it, he reads why, and he can leave', async () => {
     const code = await resolveOperationsService()!.mintCode(OPS, SUPPLIER_ID);
     expect(code.ok, JSON.stringify(code)).toBe(true);
     const choisi = decideVideoChoisie(SECONDES_MESUREES, CLIP_LOCALISE.length);
@@ -430,8 +415,7 @@ describe('photos légères — every photograph « Publier » sends fits its bud
   const PLEINE = 150 * 1024;
   const VIGNETTE = 15 * 1024;
 
-  // PHOTO-PORTE-2 — waits for the order service's photo door in this seam: the console's photos now go there, on his operator key.
-  it.todo('hero crops ≤ 80 KB · proof and detail ≤ 150 KB · each vignette ≤ 15 KB and stored · the proof that shipped is the one he saw', async () => {
+  it('hero crops ≤ 80 KB · proof and detail ≤ 150 KB · each vignette ≤ 15 KB and stored · the proof that shipped is the one he saw', async () => {
     expect(octetsBornes(1280, 1280, 0.8, 2), 'precondition: the hero’s first save is over budget').toBeGreaterThan(HERO);
     expect(octetsBornes(1280, 960, 0.8, 2), 'precondition: the proof’s first save is over budget').toBeGreaterThan(PLEINE);
     expect(octetsBornes(320, 320, 0.8, 2), 'precondition: a vignette’s first save is over budget').toBeGreaterThan(VIGNETTE);

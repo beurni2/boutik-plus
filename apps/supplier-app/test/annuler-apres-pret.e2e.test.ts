@@ -11,6 +11,7 @@ import { etapeOf } from '../src/fournisseur/view';
 import { resolveOperationsService } from '../src/operations/service';
 import { admettre } from './admettre';
 import { SERA, miniflareDuDepot, voisin } from './bundle-voisin';
+import { gardePhotos } from '../../../services/offer-service/test/doubles/garde-photos';
 
 /**
  * THE SEAM: « Annuler et rembourser » after « prêt », from the founder's
@@ -290,6 +291,8 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
           SERA_INTAKE_BASE: SERA_BASE, SERA_INTAKE_SECRET: SERA_INTAKE,
         },
         serviceBindings: {
+          // PHOTO-PORTE-2 — media's claim door, as the certified stand-in answers it: « prêt » claims its photo first.
+          MEDIA_PHOTO: gardePhotos,
           // Shop+'s progress door: what it receives, kept verbatim; its own answer.
           STOREFRONT: async (request: Request) => {
             if (request.headers.get('Authorization') !== `Bearer ${PROGRESS}`) return Response.json({ error: 'unauthorized' }, { status: 401 });

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
@@ -7,6 +7,7 @@ import { act } from 'react-test-renderer';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wiredEnv, type Screen } from './rendu';
 import { avecLigneDAvant } from './admettre';
+import { deuxServices, type DeuxServices } from './deux-services';
 import { armerManipulateur } from './doubles/expo-image-manipulator';
 import { armerLectureDataUri, desarmerLecture } from './doubles/expo-file-system';
 import { armerSelecteur, desarmerSelecteur } from './doubles/expo-image-picker';
@@ -23,10 +24,12 @@ import { t } from '../src/i18n';
  *
  * « Pas de photo, pas en vente » (founder ruling). The walk beside this file
  * proves the pane against a fake book; this one proves it against the BUILT
- * offer and media Workers in miniflare. He opens the photo-less product from
- * his REAL Produits tab, photographs through the real Studio, ticks, and
- * presses « Envoyer les photos »: the app's own media port uploads to the
- * real media Worker and its own attach port writes to the real offer Worker.
+ * offer and media Workers in miniflare, wired as deployed (PHOTO-PORTE-2).
+ * He opens the photo-less product from his REAL Produits tab, photographs
+ * through the real Studio, ticks, and presses « Envoyer les photos »: the
+ * app's own media port uploads through the real offer Worker on his operator
+ * key, which hands the bytes to the real media Worker over its binding, and
+ * its own attach port writes to the real offer Worker, which claims them.
  *
  * The outcome is asked of the LEDGER, never of the screen: the single read
  * Shop+ makes refuses the product by name (409 no_photo) before, and serves it
@@ -41,12 +44,6 @@ import { t } from '../src/i18n';
 
 const OFFER_BUNDLE = fileURLToPath(new URL('../../../services/offer-service/dist/worker/worker.mjs', import.meta.url));
 const MEDIA_BUNDLE = fileURLToPath(new URL('../../../services/media-service/dist/worker/worker.mjs', import.meta.url));
-const compat = (svc: string): string => {
-  const toml = readFileSync(fileURLToPath(new URL(`../../../services/${svc}/wrangler.toml`, import.meta.url)), 'utf8');
-  const found = /^compatibility_date\s*=\s*"([^"]+)"/m.exec(toml);
-  if (found === null) throw new Error(`${svc} wrangler.toml has no compatibility_date`);
-  return found[1]!;
-};
 
 type MiniflareCtor = new (opts: Record<string, unknown>) => {
   dispatchFetch(url: string, init?: unknown): Promise<Response>;
@@ -82,8 +79,9 @@ const PHOTO_URI = `data:image/jpeg;base64,${bytesToBase64(JPEG)}`;
 const choix = (n: number) =>
   Array.from({ length: n }, (_, i) => ({ uri: PHOTO_URI, mimeType: 'image/jpeg', fileName: `photo-${i + 1}.jpg` }));
 
-let offre!: InstanceType<MiniflareCtor>;
-let media!: InstanceType<MiniflareCtor>;
+let deux!: DeuxServices;
+let offre!: DeuxServices;
+let media!: DeuxServices['media'];
 const dirs: string[] = [];
 const previous = globalThis.fetch;
 /** Every call the app made, in order — what went on the wire. */
@@ -96,26 +94,19 @@ beforeAll(async () => {
   dirs.push(d1, d2);
   // The app's own founder id was in the book before numbers were given: his
   // row as the previous release left it, so « mintCode » below re-codes him.
-  offre = await avecLigneDAvant(() => new Miniflare!({
-    modules: [{ type: 'ESModule', path: 'offer.mjs', contents: readFileSync(OFFER_BUNDLE, 'utf8') }],
-    compatibilityDate: compat('offer-service'),
-    durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
+  deux = await avecLigneDAvant(() => deuxServices({
     durableObjectsPersist: d1,
-    bindings: { FULFILLMENT_OPS_SECRET: OPS, SUPPLY_READ_SECRET: READ },
-  }), d1, 'http://offer', OPS, SUPPLIER_ID);
-  media = new Miniflare({
-    modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(MEDIA_BUNDLE, 'utf8') }],
-    compatibilityDate: compat('media-service'),
-    r2Buckets: { BUCKET: 'ajout-seam-bucket' },
     r2Persist: d2,
-    bindings: { MEDIA_WRITE_SECRET: MEDIA_WRITE, MEDIA_REVOKE_SECRET: REVOKE },
-  });
+    offre: { bindings: { FULFILLMENT_OPS_SECRET: OPS, SUPPLY_READ_SECRET: READ } },
+    media: { r2Buckets: { BUCKET: 'ajout-seam-bucket' }, bindings: { MEDIA_WRITE_SECRET: MEDIA_WRITE, MEDIA_REVOKE_SECRET: REVOKE } },
+  }), d1, 'http://offer', OPS, SUPPLIER_ID);
+  offre = deux;
+  media = deux.media;
 });
 
 afterAll(async () => {
   globalThis.fetch = previous;
-  await offre?.dispose();
-  await media?.dispose();
+  await deux?.dispose();
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 });
 
@@ -177,8 +168,7 @@ describe('a product with no photo, on the real offer and media Workers: his fich
     expect(existsSync(MEDIA_BUNDLE), `run pnpm --filter @boutik/media-service bundle:worker — missing ${MEDIA_BUNDLE}`).toBe(true);
   });
 
-  // PHOTO-PORTE-2 — waits for the order service's photo door in this seam: the console's photos now go there, on his operator key.
-  it.todo('409 no_photo before; fiche → Studio → tick → « Envoyer les photos »; then 200 with the three refs the attach carried, each stored', async () => {
+  it('409 no_photo before; fiche → Studio → tick → « Envoyer les photos »; then 200 with the three refs the attach carried, each stored', async () => {
     // His code on the real door, then a product created with NO photo.
     const code = await resolveOperationsService()!.mintCode(OPS, SUPPLIER_ID);
     expect(code.ok, JSON.stringify(code)).toBe(true);
@@ -247,6 +237,9 @@ describe('a product with no photo, on the real offer and media Workers: his fich
     for (const ref of refs) {
       expect((await media.dispatchFetch(`http://media/${ref}`)).status, `${ref} is not stored`).toBe(200);
     }
+    // PHOTO-PROVISOIRE-1 — the attach claimed what it names: ASK THE BUCKET, the sweep will never take them.
+    const seau = await deux.seau();
+    for (const ref of trois) expect(await seau.head(`provisoire/${ref}`), `${ref} is still provisional after the attach`).toBeNull();
 
     // He can leave, and his fiche is no longer « Sans photo ».
     expect(screen.canPress(t('publier.retour'))).toBe(true);

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
@@ -10,6 +10,7 @@ import { pretColis } from '../src/fournisseur/pret-colis';
 import { fournisseurVue } from '../src/fournisseur/view';
 import { stripJpegMetadata } from '../src/studio/normalization';
 import { admettre } from './admettre';
+import { deuxServices, type DeuxServices } from './deux-services';
 
 /**
  * ═══ THE SEAM — PREUVE-PRETE-1 (AUDIT-B+2 F-16): « Envoyer la preuve », on the REAL Workers ═══
@@ -21,7 +22,10 @@ import { admettre } from './admettre';
  * WHAT RUNS: the supplier's OWN ports — `resolveFournisseurService` (his list,
  * his accept, the challenge, « prêt »), `resolveReadinessUpload` (the upload-
  * only photo client) and `pretColis` (the parcel loop the screen calls) —
- * against the built offer-service and media-service bundles in miniflare. The
+ * against the built offer-service and media-service bundles in miniflare,
+ * wired as deployed (PHOTO-PORTE-2): his photo goes up through the order
+ * service on his own code, which hands it to the photo service over its
+ * binding, and « prêt » claims it there before it stores it. The
  * only things done outside his ports are what other actors do: the founder
  * seeds the product and mints his code, Shop+ registers the paid order. Every
  * outcome is then asked of the WORKERS (the founder's order list, the evidence
@@ -35,12 +39,6 @@ import { admettre } from './admettre';
 
 const OFFER_BUNDLE = fileURLToPath(new URL('../../../services/offer-service/dist/worker/worker.mjs', import.meta.url));
 const MEDIA_BUNDLE = fileURLToPath(new URL('../../../services/media-service/dist/worker/worker.mjs', import.meta.url));
-const compat = (svc: string): string => {
-  const toml = readFileSync(fileURLToPath(new URL(`../../../services/${svc}/wrangler.toml`, import.meta.url)), 'utf8');
-  const found = /^compatibility_date\s*=\s*"([^"]+)"/m.exec(toml);
-  if (found === null) throw new Error(`${svc} wrangler.toml has no compatibility_date`);
-  return found[1]!;
-};
 
 type MiniflareCtor = new (opts: Record<string, unknown>) => {
   dispatchFetch(url: string, init?: unknown): Promise<Response>;
@@ -61,8 +59,9 @@ const MEDIA_WRITE = 'test-seam-media-write-preuve';
 const SUPPLIER = 'F-0001'; // the number the book gives at the first admission
 const T0 = '2026-09-29T08:00:00.000Z';
 
-let offre!: InstanceType<MiniflareCtor>;
-let media!: InstanceType<MiniflareCtor>;
+let deux!: DeuxServices;
+let offre!: DeuxServices;
+let media!: DeuxServices['media'];
 const dirs: string[] = [];
 const previous = globalThis.fetch;
 let code = '';
@@ -147,20 +146,14 @@ beforeAll(async () => {
   const d1 = mkdtempSync(join(tmpdir(), 'preuve-seam-offre-'));
   const d2 = mkdtempSync(join(tmpdir(), 'preuve-seam-media-'));
   dirs.push(d1, d2);
-  offre = new Miniflare({
-    modules: [{ type: 'ESModule', path: 'offer.mjs', contents: readFileSync(OFFER_BUNDLE, 'utf8') }],
-    compatibilityDate: compat('offer-service'),
-    durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
+  deux = deuxServices({
     durableObjectsPersist: d1,
-    bindings: { FULFILLMENT_OPS_SECRET: OPS, FULFILLMENT_WRITE_SECRET: INTAKE },
-  });
-  media = new Miniflare({
-    modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(MEDIA_BUNDLE, 'utf8') }],
-    compatibilityDate: compat('media-service'),
-    r2Buckets: { BUCKET: 'preuve-seam-bucket' },
     r2Persist: d2,
-    bindings: { MEDIA_WRITE_SECRET: MEDIA_WRITE },
+    offre: { bindings: { FULFILLMENT_OPS_SECRET: OPS, FULFILLMENT_WRITE_SECRET: INTAKE } },
+    media: { r2Buckets: { BUCKET: 'preuve-seam-bucket' }, bindings: { MEDIA_WRITE_SECRET: MEDIA_WRITE } },
   });
+  offre = deux;
+  media = deux.media;
   // NOT A FAKE: every call his app makes is ROUTED to the real Worker it names.
   globalThis.fetch = ((url: string | URL | Request, init?: RequestInit) => {
     const u = String(url);
@@ -182,8 +175,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   globalThis.fetch = previous;
-  await offre?.dispose();
-  await media?.dispose();
+  await deux?.dispose();
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 }, 30_000);
 
@@ -200,8 +192,7 @@ describe('PREUVE-PRETE-1 — « Envoyer la preuve » through his own code, on th
     expect(existsSync(MEDIA_BUNDLE), `run pnpm --filter @boutik/media-service bundle:worker — missing ${MEDIA_BUNDLE}`).toBe(true);
   });
 
-  // PHOTO-PORTE-2 — waits for the order service's photo door in this seam: his photo now goes there, on his own code.
-  it.todo('one order: his list → accept → a fresh challenge → the photo uploaded → « prêt » — and the BOOK says ready, the evidence names the stored photo, the store holds its bytes', async () => {
+  it('one order: his list → accept → a fresh challenge → the photo uploaded → « prêt » — and the BOOK says ready, the evidence names the stored photo, the store holds its bytes', async () => {
     const intake = await opsPost('/fulfillment/order-confirmed', paye('ord-preuve-1', 'pv-preuve-seul'), INTAKE);
     expect(intake.status, await intake.clone().text()).toBe(200);
     const svc = port();
@@ -218,6 +209,9 @@ describe('PREUVE-PRETE-1 — « Envoyer la preuve » through his own code, on th
     expect(up.ok, 'the real media Worker refused his photo').toBe(true);
     if (!up.ok || !ch.ok) return;
     expect(up.value.mimeType).toBe('image/jpeg');
+    // PHOTO-PROVISOIRE-1 — his upload is provisional until a write claims it: ASK THE BUCKET.
+    const marque = `provisoire/${up.value.ref}`;
+    expect(await (await deux.seau()).head(marque), 'his upload carries no provisional mark').not.toBeNull();
 
     const ready = await svc.ready(code, {
       orderId: 'ord-preuve-1', photoRef: up.value, readinessChallenge: ch.challenge,
@@ -230,14 +224,15 @@ describe('PREUVE-PRETE-1 — « Envoyer la preuve » through his own code, on th
     const preuve = await preuveDe('ord-preuve-1');
     expect(preuve.photoRef.ref).toBe(up.value.ref);
     expect(await photoStockee(up.value.ref)).toEqual(PHOTO);
+    // « prêt » claimed it: the daily sweep will never take the proof the book names.
+    expect(await (await deux.seau()).head(marque), '« prêt » left the mark on the photo it stored').toBeNull();
     // and his own next read says so — the card turns « Prêt, preuve reçue »
     const apres = await svc.listMine(code);
     const ligne = apres.ok ? apres.orders.find((o) => o.orderId === 'ord-preuve-1') : undefined;
     expect(ligne?.fulfillment?.readyAt).toEqual(expect.any(String));
   });
 
-  // PHOTO-PORTE-2 — waits for the order service's photo door in this seam: his photo now goes there, on his own code.
-  it.todo('a colis: ONE upload, ONE code, then the parcel loop the screen calls — every article ready in the book, all under the same stored photo', async () => {
+  it('a colis: ONE upload, ONE code, then the parcel loop the screen calls — every article ready in the book, all under the same stored photo', async () => {
     const colis = { packageId: 'col-preuve-1', orderIds: ['ord-preuve-c1', 'ord-preuve-c2'] };
     for (const [o, pv] of [['ord-preuve-c1', 'pv-preuve-c1'], ['ord-preuve-c2', 'pv-preuve-c2']] as const) {
       const intake = await opsPost('/fulfillment/order-confirmed', paye(o, pv, colis), INTAKE);
@@ -272,8 +267,7 @@ describe('PREUVE-PRETE-1 — « Envoyer la preuve » through his own code, on th
     expect(await photoStockee(up.value.ref)).toEqual(PHOTO);
   });
 
-  // PHOTO-PORTE-2 — waits for the order service's photo door in this seam: his photo now goes there, on his own code.
-  it.todo('verifier MINOR 1 · 2 — a colis whose second « prêt » was lost: the next tap on the SAME (stale) card finishes it on the real door, and a tap after that finds it all ready', async () => {
+  it('verifier MINOR 1 · 2 — a colis whose second « prêt » was lost: the next tap on the SAME (stale) card finishes it on the real door, and a tap after that finds it all ready', async () => {
     const colis = { packageId: 'col-preuve-2', orderIds: ['ord-preuve-h1', 'ord-preuve-h2'] };
     for (const [o, pv] of [['ord-preuve-h1', 'pv-preuve-c1'], ['ord-preuve-h2', 'pv-preuve-c2']] as const) {
       expect((await opsPost('/fulfillment/order-confirmed', paye(o, pv, colis), INTAKE)).status).toBe(200);
@@ -315,8 +309,7 @@ describe('PREUVE-PRETE-1 — « Envoyer la preuve » through his own code, on th
     expect(appels).toEqual(['challenge:ord-preuve-h1', 'challenge:ord-preuve-h2']);
   });
 
-  // PHOTO-PORTE-2 — waits for the order service's photo door in this seam: his photo now goes there, on his own code.
-  it.todo('the upload on a code that is not his is refused at the photo door — his app takes the code road, and the book stays not ready', async () => {
+  it('the upload on a code that is not his is refused at the photo door — his app takes the code road, and the book stays not ready', async () => {
     const intake = await opsPost('/fulfillment/order-confirmed', paye('ord-preuve-2', 'pv-preuve-seul'), INTAKE);
     expect(intake.status).toBe(200);
     const svc = port();

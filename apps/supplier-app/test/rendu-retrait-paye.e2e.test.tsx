@@ -10,6 +10,7 @@ import { miniflareDuDepot } from './bundle-voisin';
 import { admettre } from './admettre';
 import { SCommandesReel } from '../src/commandes/screen';
 import { t } from '../src/i18n';
+import { gardePhotos } from '../../../services/offer-service/test/doubles/garde-photos';
 
 /**
  * ═══ RENDU-RÉEL + THE SEAM — « Retirer » on a paid order, pressed for real ═══
@@ -70,6 +71,8 @@ function ouvrirLivre(): Livre {
     durableObjectsPersist: d,
     bindings: { FULFILLMENT_OPS_SECRET: OPS, FULFILLMENT_WRITE_SECRET: FULFILL, PROGRESS_WRITE_SECRET: PROGRESS },
     serviceBindings: {
+      // PHOTO-PORTE-2 — media's claim door, as the certified stand-in answers it: « prêt » claims its photo first.
+      MEDIA_PHOTO: gardePhotos,
       STOREFRONT: async (request: Request) => {
         if (request.headers.get('Authorization') !== `Bearer ${PROGRESS}`) {
           return Response.json({ ok: false, reason: 'unauthorized' }, { status: 401 });
