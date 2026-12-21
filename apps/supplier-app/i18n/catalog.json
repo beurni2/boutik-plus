@@ -5802,6 +5802,24 @@
     "screenClass": "label"
   },
   {
+    "key": "publier.photos_cle_refusee",
+    "fr": "Votre clé d'opérateur n'a pas été acceptée : les photos ne sont pas encore sur le produit. Entrez la bonne clé ici : vos photos sont gardées.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "publier.photos_sans_cle",
+    "fr": "Votre clé d'opérateur n'est plus sur cet appareil : les photos ne sont pas encore sur le produit. Entrez-la ici : vos photos sont gardées.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "publier.cle_enregistrer_envoyer",
+    "fr": "Enregistrer la clé et envoyer les photos",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
     "key": "publier.photos_confirmation",
     "fr": "Aucun prix, aucun numéro, aucune enseigne sur les photos",
     "register": "neutral",

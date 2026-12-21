@@ -56,10 +56,13 @@ export interface ProductAssetsInput {
   readonly processingVersion: string;
 }
 
-/** One shot's upload outcome — a ref that made it, or the role that did not. */
+/** One shot's upload outcome — a ref that made it, or the role that did not.
+ *  `cle` (PHOTO-PORTE-2): it did not go because of his operator key — refused
+ *  by the order service, or none on this device — so a retry on the same key
+ *  can only fail again, and the screens ask for the key instead. */
 export type RoleUpload =
   | { readonly ok: true; readonly ref: MediaRefInput }
-  | { readonly ok: false };
+  | { readonly ok: false; readonly cle?: 'refusee' | 'absente' };
 
 export interface AssemblyInput {
   readonly master: RoleUpload;

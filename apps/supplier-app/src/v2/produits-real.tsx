@@ -52,13 +52,17 @@ export interface ProduitsCache {
 const octetsDuProduit = (row: SupplierOfferRow): readonly string[] =>
   row.videoRef === undefined ? row.assetRefs : [...row.assetRefs, row.videoRef];
 
-export function SProduitsReal({ st, d, supplierId, cache }: {
+export function SProduitsReal({ st, d, supplierId, cache, onKeySaved }: {
   st: S;
   d: (a: A) => void;
   supplierId: string;
   cache: { current: ProduitsCache };
+  /** PHOTO-PORTE-2 — a key he types over his photos reaches the shell too. */
+  onKeySaved?: (key: string) => void;
 }) {
-  const service = useMemo<SupplyServicePort | null>(() => resolveSupplyService(), []);
+  // STATE, not a memo: a key he types while adding photos is the key this
+  // tab's own reads and acts ride from then on.
+  const [service, setService] = useState<SupplyServicePort | null>(() => resolveSupplyService());
   const mediaBase = useMemo(() => resolveMediaBase(), []);
   // CLE-FONDATEUR-1: no client means either « not wired » or « no key typed
   // here » — two different sentences, because only one has a next step.
@@ -513,9 +517,14 @@ export function SProduitsReal({ st, d, supplierId, cache }: {
           mediaService={mediaService}
           onJointes={() => {
             cache.current = { rows: null, asOf: null };
-            void load();
+            // Through the ref: a key typed on that page made a newer read than this render's.
+            void loadRef.current();
           }}
           onRetour={() => setAjout(null)}
+          onKeySaved={(cle) => {
+            setService(resolveSupplyService());
+            onKeySaved?.(cle);
+          }}
         />
       );
     }

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Modal, View } from 'react-native';
 import { R } from '../ui/r2/tokens';
-import { Btn, Notice } from '../ui/r2/kit';
+import { Btn, Field, Notice } from '../ui/r2/kit';
 import { t } from '../i18n';
 import { PhotoViewer } from './components';
 import { PageRetour } from './formulaire-r2';
@@ -11,8 +11,9 @@ import type { A } from './machine';
 import { mintCommandId } from '../offline/commandId';
 import { assembleAssets } from '../supply/assets';
 import type { MediaServicePort } from '../supply/media';
-import type { SupplierOfferRow, SupplyServicePort } from '../supply/service';
-import { joindrePhotos, reessayerPhotos, televerserPhotos, type PendingPhotos } from '../supply/joindre-photos';
+import { resolveSupplyService, type SupplierOfferRow, type SupplyServicePort } from '../supply/service';
+import { storeOpsKey } from '../operations/service';
+import { cleDesPhotos, joindrePhotos, reessayerPhotos, televerserPhotos, type PendingPhotos } from '../supply/joindre-photos';
 import { defaultRoles, publishOrder, roleChipKey, swapToNext, type PhotoRole } from '../studio/roles';
 import { useCouche } from '../ui/retour-web';
 
@@ -34,10 +35,15 @@ import { useCouche } from '../ui/retour-web';
  *
  * ONE COMMAND ID PER SET, kept until the photos are on the product: a retry
  * after a lost answer is the same attach, so the server joins them once.
+ *
+ * HIS KEY IS ASKED HERE (PHOTO-PORTE-2): the photos and the attach ride his
+ * operator key, so a key refused — or gone from this device — can only fail
+ * again on a retry. The page says it is the key and takes the new one here:
+ * leaving for Opérations would unmount this page and lose the photos.
  */
-type Note = 'envoi' | 'jointes' | { readonly cle: string; readonly detail?: string };
+type Note = 'envoi' | 'jointes' | { readonly cle: string; readonly detail?: string; readonly saisirCle?: true };
 
-export function SAjoutPhotos({ row, offerService, mediaService, onJointes, onRetour }: {
+export function SAjoutPhotos({ row, offerService, mediaService, onJointes, onRetour, onKeySaved }: {
   row: SupplierOfferRow;
   offerService: SupplyServicePort;
   mediaService: MediaServicePort;
@@ -45,7 +51,12 @@ export function SAjoutPhotos({ row, offerService, mediaService, onJointes, onRet
   onJointes: () => void;
   /** Back to the fiche. */
   onRetour: () => void;
+  /** A key typed here is his key now: the parent and the shell read on it. */
+  onKeySaved?: (key: string) => void;
 }) {
+  // STATE, as in the wizard: a key typed here must reach the attach without leaving.
+  const [offre, setOffre] = useState(offerService);
+  const [cleDraft, setCleDraft] = useState('');
   const [studio, setStudio] = useState(true);
   const [set, setSet] = useState<CaptureSet | null>(null);
   const [roles, setRoles] = useState<readonly PhotoRole[] | null>(null);
@@ -68,7 +79,7 @@ export function SAjoutPhotos({ row, offerService, mediaService, onJointes, onRet
 
   const assigned = set === null ? null : roles !== null && roles.length === set.photos.length ? roles : defaultRoles(set.photos.length);
 
-  const envoyer = async (): Promise<void> => {
+  const envoyer = async (service: SupplyServicePort = offre): Promise<void> => {
     if (inFlight.current || set === null || assigned === null || !confirmee) return;
     const order = publishOrder(assigned);
     if (order === null) {
@@ -86,17 +97,24 @@ export function SAjoutPhotos({ row, offerService, mediaService, onJointes, onRet
       setPending(essai);
       const assembled = assembleAssets(essai.uploads);
       if (!assembled.ok) {
-        setNote({ cle: 'publier.photos_encore' });
+        const cle = cleDesPhotos(essai.uploads);
+        setNote(
+          cle === null
+            ? { cle: 'publier.photos_encore' }
+            : { cle: cle === 'refusee' ? 'publier.photos_cle_refusee' : 'publier.photos_sans_cle', saisirCle: true },
+        );
         return;
       }
       if (commande.current === null) commande.current = mintCommandId();
-      const res = await joindrePhotos(offerService, { commandId: commande.current, offerId: row.offerId, assets: assembled.assets });
+      const res = await joindrePhotos(service, { commandId: commande.current, offerId: row.offerId, assets: assembled.assets });
       if (res.kind === 'jointes') {
         commande.current = null;
         setNote('jointes');
         onJointes();
       } else if (res.kind === 'reseau') {
         setNote({ cle: 'publier.photos_echec_reseau' });
+      } else if (res.kind === 'cle') {
+        setNote({ cle: 'publier.photos_cle_refusee', saisirCle: true });
       } else {
         setNote({ cle: 'publier.echec', detail: res.detail });
       }
@@ -105,6 +123,19 @@ export function SAjoutPhotos({ row, offerService, mediaService, onJointes, onRet
     } finally {
       inFlight.current = false;
     }
+  };
+
+  /** The key box's one act: keep the new key, send the SAME photos on it —
+   *  only what is missing goes again, and the attach keeps its command id. */
+  const reprendreAvecCle = (): void => {
+    const v = cleDraft.trim();
+    if (v === '') return;
+    storeOpsKey(v);
+    onKeySaved?.(v);
+    const service = resolveSupplyService() ?? offre;
+    setOffre(service);
+    setCleDraft('');
+    void envoyer(service);
   };
 
   if (studio) {
@@ -153,11 +184,19 @@ export function SAjoutPhotos({ row, offerService, mediaService, onJointes, onRet
           {note !== null && typeof note === 'object' && (
             <Notice tone="warning">{note.detail === undefined ? t(note.cle) : `${t(note.cle)}\n${note.detail}`}</Notice>
           )}
-          <Btn
-            label={note === 'envoi' ? t('publier.envoi') : t('publier.photos_action')}
-            disabled={!confirmee || note === 'envoi'}
-            onPress={() => { void envoyer(); }}
-          />
+          {note !== null && typeof note === 'object' && note.saisirCle === true ? (
+            // A retry on the refused key can only fail again: the one act is the key's.
+            <>
+              <Field label={t('operations.cle_libelle')} value={cleDraft} onChangeText={setCleDraft} secret />
+              <Btn label={t('publier.cle_enregistrer_envoyer')} icon="check" disabled={!confirmee} onPress={reprendreAvecCle} />
+            </>
+          ) : (
+            <Btn
+              label={note === 'envoi' ? t('publier.envoi') : t('publier.photos_action')}
+              disabled={!confirmee || note === 'envoi'}
+              onPress={() => { void envoyer(); }}
+            />
+          )}
         </>
       )}
       <PhotoViewer photo={viewing} onClose={() => setViewing(null)} />

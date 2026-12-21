@@ -57,7 +57,7 @@ import {
 } from '../supply/authoring';
 import { randomSuffixBytes, suggestProductCode } from '../supply/product-code';
 import { previewSellerNet, type SellerNetLine } from '../supply/preview';
-import { joindrePhotos, reessayerPhotos, televerserPhotos, type PendingPhotos } from '../supply/joindre-photos';
+import { cleDesPhotos, joindrePhotos, reessayerPhotos, televerserPhotos, type PendingPhotos } from '../supply/joindre-photos';
 import { defaultRoles, publishOrder, roleChipKey, swapToNext, type PhotoRole } from '../studio/roles';
 import type { CaptureSet } from './studio-real';
 import { ETAPE, categorieEffaceReponses, formulaireVierge, reduce, type A, type S } from './machine';
@@ -245,6 +245,8 @@ export function SListerReal({ st, d, captures, session, onKeySaved }: {
     };
   }, [relire]);
   const [attachNote, setAttachNote] = useState<'sending' | 'done' | string | null>(null);
+  /** PHOTO-PORTE-2 — « Envoyer les photos » stopped on his operator key: the key is asked on this pane. */
+  const [photosCle, setPhotosCle] = useState(false);
   const inFlight = useRef(false);
   /** THE ROLE ASSIGNMENT (STUDIO-BATCH-1) — index-aligned with the capture
    * set's photos, chosen by the chips on the verify step. KEYED TO THE SET
@@ -481,18 +483,22 @@ export function SListerReal({ st, d, captures, session, onKeySaved }: {
   };
 
   /** THE COMPLETION PATH — re-upload only what failed, then attach. No republish. */
-  const onCompletePhotos = async (): Promise<void> => {
-    if (inFlight.current || pending === null || mediaService === null || offerService === null) return;
+  const onCompletePhotos = async (service: SupplyServicePort | null = offerService): Promise<void> => {
+    if (inFlight.current || pending === null || mediaService === null || service === null) return;
     const identity = session.current.identity;
     if (identity === undefined) return;
     inFlight.current = true;
     setAttachNote('sending');
+    setPhotosCle(false);
     try {
       const uploads = await reessayerPhotos(mediaService, pending);
       const assembled = assembleAssets(uploads);
       if (!assembled.ok) {
         setPending({ uploads, bytes: pending.bytes }); // keep the successes for the next retry
-        setAttachNote(t('publier.photos_encore'));
+        // PHOTO-PORTE-2 — his key refused or gone: a retry on it can only fail again.
+        const cle = cleDesPhotos(uploads);
+        setPhotosCle(cle !== null);
+        setAttachNote(t(cle === null ? 'publier.photos_encore' : cle === 'refusee' ? 'publier.photos_cle_refusee' : 'publier.photos_sans_cle'));
         return;
       }
       // VIDEO-PRODUIT-1c — the completion path carries the clip too: if the
@@ -505,7 +511,7 @@ export function SListerReal({ st, d, captures, session, onKeySaved }: {
         if (up.ok) assetsToAttach = avecVideo(assetsToAttach, up.value);
         else setVideoNote(up.cause === 'http' ? videoEchecKey(up.reason) : 'publier.video_echec_envoi');
       }
-      const res = await joindrePhotos(offerService, {
+      const res = await joindrePhotos(service, {
         commandId: `${identity.commandId}-assets`, // stable per attempt → the attach is idempotent too
         offerId: identity.offerId,
         assets: assetsToAttach,
@@ -516,6 +522,9 @@ export function SListerReal({ st, d, captures, session, onKeySaved }: {
       } else if (res.kind === 'reseau') {
         // The answer did not arrive; the attach may have landed (F-45a).
         setAttachNote(t('publier.photos_echec_reseau'));
+      } else if (res.kind === 'cle') {
+        setPhotosCle(true);
+        setAttachNote(t('publier.photos_cle_refusee'));
       } else {
         // the diagnostic NEVER stands alone — framed by the catalog sentence,
         // exactly as every other failure surface in this file (verifier finding)
@@ -540,6 +549,18 @@ export function SListerReal({ st, d, captures, session, onKeySaved }: {
     setOfferService(service);
     setCleDraft('');
     void onPublish(service);
+  };
+
+  /** The same act for « Envoyer les photos »: keep the new key, send what is missing on it. */
+  const reprendrePhotosAvecCle = (): void => {
+    const v = cleDraft.trim();
+    if (v === '') return;
+    storeOpsKey(v);
+    onKeySaved?.(v);
+    const service = resolveSupplyService();
+    setOfferService(service);
+    setCleDraft('');
+    void onCompletePhotos(service);
   };
 
   // ── NON CONFIGURÉ / SANS CLÉ — a condition, stated BEFORE he types ──────────
@@ -584,12 +605,20 @@ export function SListerReal({ st, d, captures, session, onKeySaved }: {
               <>
                 <Notice tone="warning">{t('publier.photos_manquantes')}</Notice>
                 {typeof attachNote === 'string' && attachNote !== 'sending' && attachNote !== 'done' && <Meta>{attachNote}</Meta>}
-                <Btn
-                  label={attachNote === 'sending' ? t('publier.envoi') : t('publier.photos_action')}
-                  icon="retry"
-                  disabled={attachNote === 'sending'}
-                  onPress={() => { void onCompletePhotos(); }}
-                />
+                {photosCle && attachNote !== 'sending' ? (
+                  // A retry on the refused key can only fail again: the key is typed HERE.
+                  <>
+                    <Field label={t('operations.cle_libelle')} value={cleDraft} onChangeText={setCleDraft} secret />
+                    <Btn label={t('publier.cle_enregistrer_envoyer')} icon="check" onPress={reprendrePhotosAvecCle} />
+                  </>
+                ) : (
+                  <Btn
+                    label={attachNote === 'sending' ? t('publier.envoi') : t('publier.photos_action')}
+                    icon="retry"
+                    disabled={attachNote === 'sending'}
+                    onPress={() => { void onCompletePhotos(); }}
+                  />
+                )}
               </>
             ) : attachNote === 'done' ? (
               <Notice tone="success" check>{t('publier.photos_jointes')}</Notice>

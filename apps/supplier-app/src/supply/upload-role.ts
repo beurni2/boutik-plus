@@ -55,7 +55,17 @@ export async function uploadRole(
   const res = await media.uploadImage(source.bytes);
   // A FAILED PHOTOGRAPH HAS NO PARENT TO HANG A VIGNETTE ON. Attempting one
   // anyway would burn a request and, worse, could only ever answer `no_parent`.
-  if (!res.ok) return { upload: { ok: false }, vignette: null };
+  if (!res.ok) {
+    // PHOTO-PORTE-2 — the photograph goes up on his operator key: a 401 is
+    // that key refused, `sans_cle` is no key on this device. Every other
+    // failure is a plain missing role.
+    const cle = res.cause === 'http' && /^HTTP 401\b/.test(res.reason)
+      ? 'refusee'
+      : res.cause === 'device' && res.reason === 'sans_cle'
+        ? 'absente'
+        : null;
+    return { upload: cle === null ? { ok: false } : { ok: false, cle }, vignette: null };
+  }
 
   let vignette: VignetteOutcome;
   try {
