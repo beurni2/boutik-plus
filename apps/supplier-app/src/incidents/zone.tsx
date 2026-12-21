@@ -88,7 +88,7 @@ type LectureVerifier =
   | { readonly kind: 'lecture' }
   | { readonly kind: 'echec' }
   | { readonly kind: 'refusee' }
-  | { readonly kind: 'pret'; readonly rows: readonly LivraisonRow[]; readonly incomplet: boolean; readonly dlq: number | 'illisible' };
+  | { readonly kind: 'pret'; readonly rows: readonly LivraisonRow[]; readonly incomplet: boolean; readonly illisibles: number; readonly dlq: number | 'illisible' };
 
 /**
  * Read on key C through the same carved-out read Commandes makes (Shop+'s
@@ -132,6 +132,7 @@ function SAVerifier({ page, visible, onOuvrir, onRetour, onVoirCommande }: {
       kind: 'pret',
       rows: l.rows.filter((r) => r.aVerifier !== undefined),
       incomplet: l.incomplet,
+      illisibles: l.illisibles,
       dlq: d.ok ? d.n : 'illisible',
     });
   }, []);
@@ -151,7 +152,8 @@ function SAVerifier({ page, visible, onOuvrir, onRetour, onVoirCommande }: {
       <View style={{ marginTop: SP.x4, gap: SP.x4 }}>
         <TeteDePage titre={t('incidents.verifier_titre')} sous={t('incidents.verifier_sous')} onRetour={onRetour} />
         {lecture.incomplet && <Notice tone="warning">{t('incidents.verifier_partiel')}</Notice>}
-        {lecture.rows.length === 0 && <Meta>{t('incidents.verifier_vide')}</Meta>}
+        {lecture.illisibles > 0 && <Notice tone="warning">{illisiblesDit(lecture.illisibles)}</Notice>}
+        {lecture.rows.length === 0 && lecture.illisibles === 0 && <Meta>{t('incidents.verifier_vide')}</Meta>}
         {lecture.rows.map((r) => (
           <RangeeAVerifier key={r.orderId} row={r} nowMs={nowMs} onVoir={() => onVoirCommande(r.orderId)} />
         ))}
@@ -175,10 +177,12 @@ function SAVerifier({ page, visible, onOuvrir, onRetour, onVoirCommande }: {
       {lecture.kind === 'pret' && (
         <>
           {lecture.incomplet && <Notice tone="warning">{t('incidents.verifier_partiel')}</Notice>}
-          {/* A sweep cut short claims no count: what was read is still listed on the page. */}
-          {n === 0 && !lecture.incomplet ? (
+          {lecture.illisibles > 0 && <Notice tone="warning">{illisiblesDit(lecture.illisibles)}</Notice>}
+          {/* A sweep cut short, or a row it could not read (LIGNES-ILLISIBLES),
+              claims no count: what was read is still listed on the page. */}
+          {n === 0 && !lecture.incomplet && lecture.illisibles === 0 ? (
             <Meta>{t('incidents.verifier_vide')}</Meta>
-          ) : !lecture.incomplet ? (
+          ) : !lecture.incomplet && lecture.illisibles === 0 ? (
             <Text style={NOM}>{n === 1 ? t('commandes.a_verifier_un') : t('commandes.a_verifier_n').replace('{n}', String(n))}</Text>
           ) : null}
           {typeof lecture.dlq === 'number' && lecture.dlq > 0 ? (
@@ -195,6 +199,9 @@ function SAVerifier({ page, visible, onOuvrir, onRetour, onVoirCommande }: {
     </View>
   );
 }
+
+/** LIGNES-ILLISIBLES — how many of Shop+'s rows this read could not read. */
+const illisiblesDit = (n: number): string => (n === 1 ? t('listes.illisibles_une') : t('listes.illisibles_n').replace('{n}', String(n)));
 
 /** One order Shop+ flags: the order, what is to check and when, Shop+ as the source, and its page in Commandes. */
 function RangeeAVerifier({ row, nowMs, onVoir }: { row: LivraisonRow; nowMs: number; onVoir: () => void }) {

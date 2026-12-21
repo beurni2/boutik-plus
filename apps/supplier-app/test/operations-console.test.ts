@@ -451,7 +451,7 @@ describe('the resolver — unset means NOTHING, never demo (standing law of this
     vi.stubEnv('EXPO_PUBLIC_OFFER_BASE', 'https://offer.example/');
     const spy = stubFetch(async () => new Response(JSON.stringify({ ok: true, orders: [] })));
     return resolveOperationsService()!.listPaidOrders('cle-du-fondateur').then((res) => {
-      expect(res).toEqual({ ok: true, orders: [] });
+      expect(res).toEqual({ ok: true, orders: [], illisibles: 0 });
       expect(spy).toHaveBeenCalledOnce();
       const [url, init] = spy.mock.calls[0]!;
       // CROISSANCE-1 — the board asks for its first page by name
@@ -1352,11 +1352,13 @@ describe('CONSOLE-GT-1 — one column, one masthead, four zones', () => {
     const desk = revendeusesSource();
     expect(desk).toContain('if (compte !== null) corps = <PageCompte key={compte} {...p} id={compte} />;');
     expect(desk).toContain("else if (onglet === 'ventes') corps = <Ventes {...p} />;");
-    expect(desk).toContain('else corps = <ListeComptes {...p} />;');
+    // CROISSANCE-2: the list draws its lines a step at a time, held by the desk.
+    expect(desk).toContain('else corps = <ListeComptes {...p} montrees={montrees} vu={vu.current} onSuite={setMontrees} />;');
     expect([...desk.matchAll(/\{corps\}/g)].length).toBe(1);
     for (const o of ['comptes', 'ventes']) {
-      expect(desk, `the « ${o} » tab`).toContain(`onPress: () => p.onPage({ onglet: '${o}', compte: null })`);
+      expect(desk, `the « ${o} » tab`).toContain(`onPress: () => versOnglet('${o}')`);
     }
+    expect(desk).toContain('p.onPage({ onglet, compte: null });');
     expect(desk).not.toContain("onglet: 'clientes'");
     const reglages = parametresSource();
     expect(reglages).toContain('corps = porteShop(p) ?? <AiderCliente {...p} />;');
@@ -1422,7 +1424,7 @@ describe('CONSOLE-GT-1 — one column, one masthead, four zones', () => {
   it('each tab opens with its section OWN sentence — nothing new to learn between the tap and the screen', () => {
     const desk = revendeusesSource() + parametresSource();
     for (const [fn, k] of [['ListeComptes', 'comptes.sens'], ['Ventes', 'suivi.sens'], ['AiderCliente', 'clientes.sens']] as const) {
-      const debut = desk.search(new RegExp(`function ${fn}\\(p: Zone(Revendeuses|Parametres)Props\\) \\{`));
+      const debut = desk.search(new RegExp(`function ${fn}\\(p: Zone(Revendeuses|Parametres)Props( & \\{[^}]*\\})?\\) \\{`));
       expect(debut, fn).toBeGreaterThan(-1);
       expect(desk.slice(debut, debut + 900), `${k} opens its tab`).toContain(`<Meta>{t('${k}')}</Meta>`);
     }

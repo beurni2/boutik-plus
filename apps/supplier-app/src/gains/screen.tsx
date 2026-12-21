@@ -56,7 +56,7 @@ export type VueFinances = 'ventes' | 'remboursements';
 type Ventes =
   | { kind: 'chargement' }
   | { kind: 'echec' }
-  | { kind: 'pret'; rows: readonly GainRow[]; board: BoardSera | null; incomplet: boolean };
+  | { kind: 'pret'; rows: readonly GainRow[]; board: BoardSera | null; incomplet: boolean; illisibles: number };
 
 export function SGainsReel({ vue = 'ventes', onVoirCommande }: {
   vue?: VueFinances;
@@ -125,7 +125,7 @@ function FinancesAvecService({ service, vue, onVoirCommande }: {
       void dispatch.listLivraisons(cle).then((l) => {
         if (!alive) return;
         if (!l.ok && l.reason === 'bad_key') return refusee();
-        setShop(l.ok ? { kind: 'lu', rows: l.rows, incomplet: l.incomplet } : { kind: 'echec' });
+        setShop(l.ok ? { kind: 'lu', rows: l.rows, incomplet: l.incomplet, illisibles: l.illisibles } : { kind: 'echec' });
       });
     }
     void (async () => {
@@ -148,7 +148,7 @@ function FinancesAvecService({ service, vue, onVoirCommande }: {
         if (b.kind === 'ok') board = b.value;
         else if (b.kind === 'bad_key' && readStoredCleCoursiers() === cleSera) clearStoredCleCoursiers();
       }
-      setVentes({ kind: 'pret', rows: ordonnerGains(g.rows), board, incomplet: g.incomplet });
+      setVentes({ kind: 'pret', rows: ordonnerGains(g.rows), board, incomplet: g.incomplet, illisibles: g.illisibles });
     })();
     return () => {
       alive = false;
@@ -221,7 +221,7 @@ function FinancesAvecService({ service, vue, onVoirCommande }: {
             <Btn kind="secondary" icon="retry" label={t('commandes.reessayer')} onPress={() => setRecharge((n) => n + 1)} />
           </View>
         </>
-      ) : ventes.rows.length === 0 && !ventes.incomplet ? (
+      ) : ventes.rows.length === 0 && !ventes.incomplet && ventes.illisibles === 0 ? (
         // DISPATCH-PAGES-1 (verifier MAJOR): a capped sweep with zero rows is
         // NOT « aucun gain » — it falls through to the list arm, where the
         // partial declaration stands over however little the sweep held.
@@ -232,6 +232,12 @@ function FinancesAvecService({ service, vue, onVoirCommande }: {
               the rows below are real and newest-first, and the money read is
               DECLARED partial (B3's law) rather than served as the whole. */}
           {ventes.incomplet && <Notice tone="warning">{t('suivi.incomplet')}</Notice>}
+          {/* LIGNES-ILLISIBLES — a sale it could not read is not in the list, and is said. */}
+          {ventes.illisibles > 0 && (
+            <Notice tone="warning">
+              {ventes.illisibles === 1 ? t('listes.illisibles_une') : t('listes.illisibles_n').replace('{n}', String(ventes.illisibles))}
+            </Notice>
+          )}
           <Meta>{t('gains.reconcilie')}</Meta>
           {ventes.rows.map((row) => (
             <RangeeVente key={row.orderId} row={row} onOuvrir={() => setOuvert(row.orderId)} />
@@ -343,8 +349,13 @@ function Remboursements({ shop, onVoirCommande, onReessayer }: {
   return (
     <>
       {shop.incomplet && <Notice tone="warning">{t('suivi.incomplet')}</Notice>}
+      {shop.illisibles > 0 && (
+        <Notice tone="warning">
+          {shop.illisibles === 1 ? t('listes.illisibles_une') : t('listes.illisibles_n').replace('{n}', String(shop.illisibles))}
+        </Notice>
+      )}
       <Meta>{t('finances.remb_sens')}</Meta>
-      {rows.length === 0 && !shop.incomplet ? (
+      {rows.length === 0 && !shop.incomplet && shop.illisibles === 0 ? (
         <Notice tone="info">{t('finances.remb_vide')}</Notice>
       ) : (
         rows.map((r) => <RangeeRemboursement key={r.orderId} row={r} onVoirCommande={onVoirCommande} />)

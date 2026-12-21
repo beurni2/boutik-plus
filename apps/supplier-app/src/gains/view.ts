@@ -51,4 +51,4 @@ export function remboursementsDe(rows: readonly LivraisonRow[]): LivraisonRow[] 
 export type LectureShop =
   | { readonly kind: 'lecture' }
   | { readonly kind: 'echec' }
-  | { readonly kind: 'lu'; readonly rows: readonly LivraisonRow[]; readonly incomplet: boolean };
+  | { readonly kind: 'lu'; readonly rows: readonly LivraisonRow[]; readonly incomplet: boolean; readonly illisibles: number };

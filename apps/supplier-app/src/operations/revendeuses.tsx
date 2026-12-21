@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { t } from '../i18n';
 import { Btn, Chip, Field, Meta, Notice, Panel, SectionTitle } from '../ui/r2/kit';
@@ -81,6 +81,9 @@ const CORPS = ty(TY.dense, R.ink);
 const ALERTE = ty(TY.denseStrong, R.warningText);
 const ACTES = { flexDirection: 'row', flexWrap: 'wrap', gap: SP.x2 } as const;
 const COLONNE = { gap: SP.x3, maxWidth: LAYOUT.maxReading } as const;
+/** CROISSANCE-2 — the accounts drawn at first, and added by each « Voir la suite »:
+ *  a long roster drawn whole made the desk slow to open on a small phone. */
+const PAS_LISTE = 50;
 
 const ETAT: Readonly<Record<EtatCompte, { label: string; ton: Tone }>> = {
   pending_access: { label: 'comptes.etat_pending', ton: 'warning' },
@@ -172,6 +175,17 @@ export function CartesCodes(p: Pick<ZoneRevendeusesProps, 'comptesRead' | 'compt
 }
 
 export function ZoneRevendeuses(p: ZoneRevendeusesProps) {
+  // CROISSANCE-2 — held here, above her page, so « Retour » finds the list as
+  // he left it; a tab starts it again at the first step.
+  const [montrees, setMontrees] = useState(PAS_LISTE);
+  // The account whose page he opened last: back on the list it is still drawn.
+  const vu = useRef<string | null>(p.page.compte);
+  if (p.page.compte !== null) vu.current = p.page.compte;
+  const versOnglet = (onglet: OngletRevendeuses): void => {
+    setMontrees(PAS_LISTE);
+    vu.current = null;
+    p.onPage({ onglet, compte: null });
+  };
   const porte = porteShop(p);
   // The live codes stay above key C's door: a refusal never hides one.
   if (porte !== null) return <><CartesCodes {...p} />{porte}</>;
@@ -182,7 +196,7 @@ export function ZoneRevendeuses(p: ZoneRevendeusesProps) {
   let corps: ReactNode;
   if (compte !== null) corps = <PageCompte key={compte} {...p} id={compte} />;
   else if (onglet === 'ventes') corps = <Ventes {...p} />;
-  else corps = <ListeComptes {...p} />;
+  else corps = <ListeComptes {...p} montrees={montrees} vu={vu.current} onSuite={setMontrees} />;
 
   return (
     <View style={{ marginTop: SP.x4, gap: SP.x4 }}>
@@ -195,9 +209,9 @@ export function ZoneRevendeuses(p: ZoneRevendeusesProps) {
               label: t('revendeuses.onglet_comptes'),
               n: comptes === null ? undefined : comptes.length,
               actif: onglet === 'comptes',
-              onPress: () => p.onPage({ onglet: 'comptes', compte: null }),
+              onPress: () => versOnglet('comptes'),
             },
-            { cle: 'ventes', label: t('revendeuses.ventes'), actif: onglet === 'ventes', onPress: () => p.onPage({ onglet: 'ventes', compte: null }) },
+            { cle: 'ventes', label: t('revendeuses.ventes'), actif: onglet === 'ventes', onPress: () => versOnglet('ventes') },
           ]}
         />
       )}
@@ -253,17 +267,24 @@ function Lecture({ vue, onRetry }: { vue: { kind: string; message: string }; onR
 
 /* ─────────────────────────────── F-43 — the accounts ─────────────────────────────── */
 
-function ListeComptes(p: ZoneRevendeusesProps) {
+function ListeComptes(p: ZoneRevendeusesProps & { montrees: number; vu: string | null; onSuite: (n: number) => void }) {
   const vue = comptesVue(p.comptesRead);
   if (vue === null) return null;
+  const comptes = vue.kind === 'liste' ? vue.comptes : [];
+  const dessines = comptes.slice(0, Math.max(p.montrees, comptes.findIndex((c) => c.accountId === p.vu) + 1));
   return (
     <>
       <Meta>{t('comptes.sens')}</Meta>
       {vue.kind === 'liste' ? (
         <View style={{ gap: SP.x2 }}>
-          {vue.comptes.map((c) => (
+          {dessines.map((c) => (
             <RangeeCompte key={c.accountId} c={c} onOuvrir={() => p.onPage({ onglet: 'comptes', compte: c.accountId })} />
           ))}
+          {dessines.length < comptes.length && (
+            <View style={{ alignItems: 'flex-start' }}>
+              <Btn kind="secondary" label={t('listes.voir_suite')} onPress={() => p.onSuite(dessines.length + PAS_LISTE)} />
+            </View>
+          )}
         </View>
       ) : (
         <Lecture vue={vue} onRetry={p.onRetryComptes} />

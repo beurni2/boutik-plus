@@ -121,8 +121,10 @@ export interface MessageEnRetard {
 
 export type PaidOrdersResult =
   /** CROISSANCE-1 — `incomplet` TRUE means the page cap ended the sweep with
-   *  pages still standing: the rows are real, the book is declared partial. */
-  | { readonly ok: true; readonly orders: readonly PaidOrderRow[]; readonly incomplet?: boolean }
+   *  pages still standing: the rows are real, the book is declared partial.
+   *  LIGNES-ILLISIBLES — `illisibles`: the records this read could not read
+   *  and set aside (0 when none); a screen says they are missing. */
+  | { readonly ok: true; readonly orders: readonly PaidOrderRow[]; readonly incomplet?: boolean; readonly illisibles: number }
   /** The key was REFUSED — a different honest sentence from « unreachable »:
    *  one asks the founder to re-check what he typed, the other to retry. */
   | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' };
@@ -610,6 +612,7 @@ export function resolveOperationsService(): OperationsServicePort | null {
   return {
     async listPaidOrders(opsKey: string): Promise<PaidOrdersResult> {
       const orders: PaidOrderRow[] = [];
+      let illisibles = 0;
       let cursor: string | undefined;
       for (let tour = 0; tour < PAGES_MAX_CARNET; tour += 1) {
         let res: Response;
@@ -635,11 +638,12 @@ export function resolveOperationsService(): OperationsServicePort | null {
         for (const raw of body.orders) {
           const row = readPaidOrderRow(raw);
           if (row !== null) orders.push(row);
+          else illisibles += 1;
         }
-        if (typeof body.next !== 'string' || body.next === '') return { ok: true, orders: plusRecentesDabord(orders) };
+        if (typeof body.next !== 'string' || body.next === '') return { ok: true, orders: plusRecentesDabord(orders), illisibles };
         cursor = body.next;
       }
-      return { ok: true, orders: plusRecentesDabord(orders), incomplet: true };
+      return { ok: true, orders: plusRecentesDabord(orders), incomplet: true, illisibles };
     },
 
     async listInventaire(opsKey: string): Promise<InventaireResult> {

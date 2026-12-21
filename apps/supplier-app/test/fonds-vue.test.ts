@@ -122,7 +122,7 @@ describe('montantEntier — a money field refuses, never coerces (verifier r1 BL
 describe('the buyer’s refund beside a seller-fault claim — read, or said unread, never guessed', () => {
   const ligne = (orderId: string, remboursement?: RemboursementOperateur): LivraisonRow =>
     ({ orderId, ...(remboursement !== undefined ? { remboursement } : {}) }) as unknown as LivraisonRow;
-  const lu = (rows: readonly LivraisonRow[]) => ({ kind: 'lu' as const, rows: new Map(rows.map((r) => [r.orderId, r] as const)) });
+  const lu = (rows: readonly LivraisonRow[]) => ({ kind: 'lu' as const, rows: new Map(rows.map((r) => [r.orderId, r] as const)), illisibles: 0 });
 
   it('each state that is not a read refund has its own sentence', () => {
     expect(remboursementCarte('ord-1', { kind: 'sans_cle' })).toEqual({ kind: 'phrase', phraseKey: 'fonds.remb_sans_cle' });

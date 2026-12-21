@@ -171,7 +171,7 @@ function LivreFondsZone({ service, cle, onCleRefusee }: {
     }
     setRemb({ kind: 'lecture' });
     const l = await dispatch.listLivraisons(cleC);
-    setRemb(l.ok ? { kind: 'lu', rows: new Map(l.rows.map((r) => [r.orderId, r] as const)) } : { kind: 'illisible' });
+    setRemb(l.ok ? { kind: 'lu', rows: new Map(l.rows.map((r) => [r.orderId, r] as const)), illisibles: l.illisibles } : { kind: 'illisible' });
   }
 
   async function charger(): Promise<void> {
@@ -433,7 +433,18 @@ function RangeeReclamation({ row, onOuvrir }: { row: ReclamationRow; onOuvrir: (
 /** The buyer's refund, as Shop+ judges it, in the Commandes tab's own words —
  *  or why it could not be read. */
 function RemboursementShop({ carte }: { carte: RemboursementCarte }) {
-  if (carte.kind === 'phrase') return <Text style={CORPS}>{t(carte.phraseKey)}</Text>;
+  if (carte.kind === 'phrase') {
+    return (
+      <>
+        <Text style={CORPS}>{t(carte.phraseKey)}</Text>
+        {carte.illisibles !== undefined && (
+          <Text style={CORPS}>
+            {carte.illisibles === 1 ? t('listes.illisibles_une') : t('listes.illisibles_n').replace('{n}', String(carte.illisibles))}
+          </Text>
+        )}
+      </>
+    );
+  }
   return (
     <View style={{ gap: SP.x1 }}>
       <Meta strong>{t('fonds.remb_selon_shop')}</Meta>

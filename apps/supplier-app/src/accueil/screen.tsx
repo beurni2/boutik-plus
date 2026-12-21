@@ -66,6 +66,8 @@ async function faitsDeRoute(): Promise<{ enRoute: Set<string>; livrees: Set<stri
   const remboursees = new Set<string>();
   const signalees = new Set<string>();
   let lus = 0;
+  // LIGNES-ILLISIBLES — a Shop+ row it could not read leaves these facts short of it.
+  let illisibles = 0;
   const cleSera = readStoredCleCoursiers();
   const sera = cleSera === null ? null : resolveSeraDispatch();
   const cleC = readStoredCleC();
@@ -78,16 +80,16 @@ async function faitsDeRoute(): Promise<{ enRoute: Set<string>; livrees: Set<stri
       ? sera.board(cleSera).then((b) => { if (b.kind === 'ok') { lus += 1; for (const a of b.value.affectations) enRoute.add(a.orderId); } })
       : null,
     cleC !== null && gains !== null
-      ? gains.listGains(cleC).then((g) => { if (g.ok) { lus += 1; for (const r of g.rows) if (r.livree) livrees.add(r.orderId); } })
+      ? gains.listGains(cleC).then((g) => { if (g.ok) { lus += 1; illisibles += g.illisibles; for (const r of g.rows) if (r.livree) livrees.add(r.orderId); } })
       : null,
     cleC !== null && dispatch !== null
-      ? dispatch.listLivraisons(cleC).then((l) => { if (l.ok) { lus += 1; for (const r of l.rows) if (r.remboursement !== undefined) remboursees.add(r.orderId); } })
+      ? dispatch.listLivraisons(cleC).then((l) => { if (l.ok) { lus += 1; illisibles += l.illisibles; for (const r of l.rows) if (r.remboursement !== undefined) remboursees.add(r.orderId); } })
       : null,
     cleFonds !== null && fonds !== null
       ? fonds.lireSignalees(cleFonds).then((f) => { if (f.ok) { lus += 1; for (const id of f.orderIds) signalees.add(id); } })
       : null,
   ]);
-  return { enRoute, livrees, remboursees, signalees, complet: lus === 4, aucun: lus === 0 };
+  return { enRoute, livrees, remboursees, signalees, complet: lus === 4 && illisibles === 0, aucun: lus === 0 };
 }
 
 type Offres =
@@ -105,6 +107,8 @@ type Ventes =
   | { kind: 'echec' }
   | {
       kind: 'ok'; aTraiter: readonly PaidOrderRow[]; enAttente: number; pretes: number; enRoute: number; incidents: number; total: number; incomplet: boolean;
+      /** LIGNES-ILLISIBLES — records of the book it could not read: every count is short of them. */
+      illisibles: number;
       /** The road facts: not landed yet, all four read, or one short (no key, or a failed read). */
       faits: 'attente' | 'complet' | 'partiel';
       /** When the book answered, and when the road facts landed (null while they are read). */
@@ -133,7 +137,7 @@ function etatsDesLectures(offres: Offres, ventes: Ventes): { source: string; eta
   return [
     {
       source: t('accueil.source_commandes'),
-      etat: ventes.kind === 'chargement' ? enCours : ventes.kind === 'ok' ? (ventes.incomplet ? incomplete(ventes.at) : complete(ventes.at)) : pasArrivee,
+      etat: ventes.kind === 'chargement' ? enCours : ventes.kind === 'ok' ? (ventes.incomplet || ventes.illisibles > 0 ? incomplete(ventes.at) : complete(ventes.at)) : pasArrivee,
     },
     {
       source: t('accueil.source_produits'),
@@ -223,6 +227,7 @@ export function SAccueilReel({ d, opsKey }: { d: (a: A) => void; opsKey: string 
             total: ventesPayees(r.orders, f.remboursees),
             // CROISSANCE-1 — counts from a book the page cap stopped are « at least ».
             incomplet: r.incomplet === true,
+            illisibles: r.illisibles,
             faits: faits === null ? 'attente' : faits.complet ? 'complet' : 'partiel',
             at,
             faitsAt: faits === null ? null : Date.now(),
@@ -257,7 +262,7 @@ export function SAccueilReel({ d, opsKey }: { d: (a: A) => void; opsKey: string 
   const queue = ventes.kind === 'ok' && ventes.enAttente > 0;
   // AUDIT A1 (F-04) — « nothing to do » is known only from a book that answered
   // whole and empty; loading, a failed read or no key is not « nothing to do ».
-  const rienAFaire = ventes.kind === 'ok' && ventes.enAttente === 0 && !ventes.incomplet;
+  const rienAFaire = ventes.kind === 'ok' && ventes.enAttente === 0 && !ventes.incomplet && ventes.illisibles === 0;
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: large ? SP.x8 : SP.x4, gap: SP.x4 }} showsVerticalScrollIndicator={false}>
       <PageHead
@@ -310,9 +315,9 @@ export function SAccueilReel({ d, opsKey }: { d: (a: A) => void; opsKey: string 
                 </Pressable>
               );
             })
-          ) : (
+          ) : ventes.illisibles === 0 ? (
             <Meta>{t('commandes.vide_a_traiter')}</Meta>
-          )}
+          ) : null}
           <Btn kind={queue ? 'primary' : 'secondary'} label={t('accueil.voir_commandes')} onPress={versCommandes} />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x3 }}>
             <StatTile label={t('commandes.seg_pret')} value={ventes.pretes} />
@@ -326,7 +331,7 @@ export function SAccueilReel({ d, opsKey }: { d: (a: A) => void; opsKey: string 
           {/* CROISSANCE-1 — the counts above came from a book the page cap
               stopped: they are real, and not everything. */}
           {ventes.incomplet && <Meta>{t('operations.carnet_partiel')}</Meta>}
-          {ventes.faits === 'partiel' && <Meta>{t('accueil.chiffres_partiels')}</Meta>}
+          {(ventes.faits === 'partiel' || ventes.illisibles > 0) && <Meta>{t('accueil.chiffres_partiels')}</Meta>}
         </>
       )}
 

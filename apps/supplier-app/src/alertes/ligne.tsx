@@ -67,7 +67,7 @@ export function LigneAlertesOuvertes({ onVoir }: { onVoir: () => void }) {
       }
     };
     void lire();
-    const arreter = rafraichirQuandVisible(() => { void lire(); }, ALERTES_RELECTURE_MS);
+    const arreter = rafraichirQuandVisible(lire, ALERTES_RELECTURE_MS);
     return () => {
       monte.current = false;
       arreter();

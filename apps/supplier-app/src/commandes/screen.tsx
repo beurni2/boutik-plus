@@ -105,8 +105,9 @@ const DUREE = ty(TY.stat, R.ink);
 type Read =
   | { kind: 'chargement' }
   | { kind: 'echec' }
-  /** CROISSANCE-1 — `incomplet`: the page cap stopped the book's read (said on screen). */
-  | { kind: 'ok'; orders: readonly PaidOrderRow[]; contacts: readonly SupplierContact[]; incomplet?: boolean };
+  /** CROISSANCE-1 — `incomplet`: the page cap stopped the book's read (said on screen).
+   *  LIGNES-ILLISIBLES — `illisibles`: the records of the book it could not read (said on screen). */
+  | { kind: 'ok'; orders: readonly PaidOrderRow[]; contacts: readonly SupplierContact[]; incomplet?: boolean; illisibles: number };
 
 /**
  * Founder choices 14 and 16 — ONE DOORSTEP, ONE FAULT. The bag's card for
@@ -129,6 +130,9 @@ export function carteDuSac(
 
 /** The same minute as « Opérations » and the supplier page: the tab reads the book again while it is open. */
 const REFRESH_EVERY_MS = 60_000;
+/** CROISSANCE-2 — the lines drawn at first, and added by each « Voir la suite »:
+ *  a long book drawn whole made the tab slow to open on a small phone. */
+const PAS_LISTE = 50;
 
 export function SCommandesReel({ ouvrir = null }: {
   /** BOUTIK-R2 phase 5a — an order Finances asked to see: its page opens first. */
@@ -224,6 +228,10 @@ function LivreCommandes({
   // BOUTIK-R2 phase 3a — « Tous » first (pack F-20); an order opens on its own page.
   const [onglet, setOnglet] = useState<OngletCommandes>('tous');
   const [ouvert, setOuvert] = useState<string | null>(ouvrir);
+  /** CROISSANCE-2 — how many lines of the tab are drawn; a new tab starts again at the first step. */
+  const [montrees, setMontrees] = useState(PAS_LISTE);
+  /** The order he opened last: back on the list it is still drawn, wherever the book now puts it. */
+  const [vu, setVu] = useState<string | null>(ouvrir);
   /** The open page closed by itself because its order left the book — or the
    *  order another screen asked for is not in it: said once on the list. */
   const [partie, setPartie] = useState<string | null>(null);
@@ -307,6 +315,7 @@ function LivreCommandes({
     setRead({
       kind: 'ok', orders: orders.orders, contacts: contacts.ok ? contacts.contacts : [],
       ...(orders.incomplet === true ? { incomplet: true } : {}),
+      illisibles: orders.illisibles,
     });
 
     let echec = false;
@@ -323,7 +332,11 @@ function LivreCommandes({
     if (cleC !== null && gains !== null) {
       const g = await gains.listGains(cleC);
       if (perimee()) return;
-      if (g.ok) setLivrees(new Set(g.rows.filter((r) => r.livree).map((r) => r.orderId)));
+      if (g.ok) {
+        setLivrees(new Set(g.rows.filter((r) => r.livree).map((r) => r.orderId)));
+        // A sale it could not read may be a delivered order: said as a partial read.
+        if (g.illisibles > 0) echec = true;
+      }
       else echec = true;
     }
     const dispatch = resolveDispatchService();
@@ -337,9 +350,10 @@ function LivreCommandes({
       if (perimee()) return;
       if (l.ok) {
         setLivraisons(new Map(l.rows.map((r) => [r.orderId, r] as const)));
-        setLivraisonsIncompletes(l.incomplet);
+        // A row it could not read may be one Shop+ flags: no « À vérifier » count either.
+        setLivraisonsIncompletes(l.incomplet || l.illisibles > 0);
         // A sweep the page cap cut short is a partial read, said as one.
-        if (l.incomplet) echec = true;
+        if (l.incomplet || l.illisibles > 0) echec = true;
         const d = await dispatch.compterDlq(cleC);
         if (perimee()) return;
         setDlq(d.ok ? d.n : d.reason === 'bad_key' ? null : 'illisible');
@@ -382,7 +396,7 @@ function LivreCommandes({
 
   useEffect(() => {
     void charger();
-    return rafraichirQuandVisible(() => { void charger(); }, REFRESH_EVERY_MS);
+    return rafraichirQuandVisible(() => charger(), REFRESH_EVERY_MS);
   }, [charger]);
   // The order's page is a layer: the browser's Back closes it first.
   useCouche(ouvert === null ? null : `commande:${ouvert}`, () => setOuvert(null));
@@ -455,6 +469,7 @@ function LivreCommandes({
   const segments = incidentsIllisibles || incidentsPasLus ? { ...lus, terminees: [] } : lus;
   const vus = ongletsCommandes(segments);
   const rows = vus[onglet];
+  const dessinees = rows.slice(0, Math.max(montrees, rows.findIndex((o) => o.orderId === vu) + 1));
   // Each order's own stage, whichever tab shows it: the row's word and the page's acts.
   const stades = stadesParCommande(lus);
   const now = Date.now();
@@ -532,6 +547,12 @@ function LivreCommandes({
       )}
       {lectureEchouee && <Notice tone="info">{t('commandes.lecture_partielle')}</Notice>}
       {read.incomplet === true && <Notice tone="warning">{t('operations.carnet_partiel')}</Notice>}
+      {/* LIGNES-ILLISIBLES — records of his book it could not read are in no tab: said once, above them all. */}
+      {read.illisibles > 0 && (
+        <Notice tone="warning">
+          {read.illisibles === 1 ? t('listes.illisibles_une') : t('listes.illisibles_n').replace('{n}', String(read.illisibles))}
+        </Notice>
+      )}
       {partie !== null && <Notice tone="info">{t(partie)}</Notice>}
       {/* « À vérifier » — what Shop+'s own records flag on his orders, counted
           once per order. A sweep cut short claims no count. */}
@@ -572,6 +593,8 @@ function LivreCommandes({
           onPress: () => {
             setPartie(null);
             setOnglet(o.cle);
+            setMontrees(PAS_LISTE);
+            setVu(null);
           },
         }))}
       />
@@ -580,11 +603,11 @@ function LivreCommandes({
       {incidentsIllisibles && montreTerminees && <Notice tone="warning">{t('commandes.incidents_illisibles')}</Notice>}
       {incidentsPasLus && montreTerminees && <Meta>{t('commandes.incidents_chargement')}</Meta>}
 
-      {rows.length === 0 && (incidentsIllisibles || incidentsPasLus) && montreTerminees ? null : rows.length === 0 ? (
+      {rows.length === 0 && (read.illisibles > 0 || ((incidentsIllisibles || incidentsPasLus) && montreTerminees)) ? null : rows.length === 0 ? (
         <Meta>{t(ONGLETS.find((o) => o.cle === onglet)?.vide ?? 'commandes.vide_tous')}</Meta>
       ) : (
         <View style={{ gap: SP.x3 }}>
-          {rows.map((o) => (
+          {dessinees.map((o) => (
             <RangeeCommande
               key={o.orderId}
               row={o}
@@ -597,16 +620,23 @@ function LivreCommandes({
               enPause={balayage}
               onOuvrir={() => {
                 setPartie(null);
+                setVu(o.orderId);
                 setOuvert(o.orderId);
               }}
             />
           ))}
+          {dessinees.length < rows.length && (
+            <View style={{ alignSelf: 'flex-start' }}>
+              <Btn kind="secondary" label={t('listes.voir_suite')} onPress={() => setMontrees(dessinees.length + PAS_LISTE)} />
+            </View>
+          )}
         </View>
       )}
 
       {/* PURGE-ESSAI — the sweep, UNDER the list and never above it: a
           destructive control does not greet him. It loops the rows he can
-          SEE, one named call each; the Worker has no « retirer tout ». */}
+          SEE, one named call each; the Worker has no « retirer tout ».
+          CROISSANCE-2: the rows he can see are the drawn ones. */}
       {rows.length > 0 ? (
         // KEYED BY TAB (verifier MAJOR, round 1): switching tabs must
         // START THE QUESTION OVER, never carry a standing confirmation onto
@@ -615,7 +645,7 @@ function LivreCommandes({
         // what he was actually shown.
         <BalayageEssai
           key={onglet}
-          rows={rows}
+          rows={dessinees}
           service={service}
           cle={cle}
           onChanged={() => void charger()}

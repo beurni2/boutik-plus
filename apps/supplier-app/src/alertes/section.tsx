@@ -119,9 +119,7 @@ export function SAlertesSera({ page, onPage, visible }: {
   useEffect(() => {
     monte.current = true;
     void charger();
-    const arreter = rafraichirQuandVisible(() => {
-      void charger();
-    }, ALERTES_RELECTURE_MS);
+    const arreter = rafraichirQuandVisible(charger, ALERTES_RELECTURE_MS);
     return () => {
       monte.current = false;
       arreter();

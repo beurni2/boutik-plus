@@ -568,7 +568,7 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onVoirCommande }: {
     // his hand, not by the clock.)
     // CROISSANCE-1 (F-04 d) — and only while he is looking: a console tab
     // left open behind others re-read the whole book every minute for nobody.
-    return rafraichirQuandVisible(() => { void load(); }, REFRESH_EVERY_MS);
+    return rafraichirQuandVisible(() => load(), REFRESH_EVERY_MS);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
