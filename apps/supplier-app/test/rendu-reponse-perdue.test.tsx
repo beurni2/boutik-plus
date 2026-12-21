@@ -668,8 +668,8 @@ describe('REPONSE-PERDUE — « Retirer la course » on « Confier »', () => {
 describe('REPONSE-PERDUE — a reseller act: « Couper l’accès », « Rouvrir l’accès », her code', () => {
   const CLE_C = 'cle-c-perdue';
   const ACTE_ECHEC = "Ça n'a pas abouti. Réessayez.";
-  /** The closest true sentence the words hold for « her row cannot tell » (named in the report). */
-  const INCERTAIN = t('comptes.voir_echec');
+  /** « Her row cannot tell » — and « Voir le code » shows the code the book holds now, whichever it is. */
+  const INCERTAIN = t('comptes.code_incertain');
   const compte = (accountId: string, name: string, state: string, code = false, revelable = code): Record<string, unknown> => ({
     accessCodePending: code, accessCodeRevelable: revelable, accountId, createdAt: '2026-09-20T08:00:00.000Z',
     email: `${accountId}@exemple.bf`, name, phone: '+22670000000', state,
@@ -812,16 +812,21 @@ describe('REPONSE-PERDUE — a reseller act: « Couper l’accès », « Rouvrir
     s.unmount();
   });
 
-  it('a new code over one the book shows back, lost: her row cannot tell which waits, so neither « passé » nor « rien » — « Réessayez », the act there again', async () => {
+  it('a new code over one the book shows back, lost: her row cannot tell which waits, so neither « passé » nor « rien » — he is sent to « Voir le code », never to make yet another code', async () => {
     const b = registre([compte('rs-0002', 'Fati', 'pending_access', true)]);
-    wire([(p) => (p === '/reseller/accounts/access-code' ? PERDUE : null), ...b.routes]);
+    const w = wire([(p) => (p === '/reseller/accounts/access-code' ? PERDUE : null), ...b.routes]);
     const s = await saPage('Fati');
     await s.press('Donner un nouveau code');
     await s.press('Oui, un nouveau code');
     await attendre(s, () => s.shows(INCERTAIN), 'no answer, and nothing claimed');
     expect(s.shows(PASSE) || s.shows(RIEN) || s.shows(INCONNU) || s.shows(ACTE_ECHEC)).toBe(false);
-    expect(s.canPress('Donner un nouveau code'), 'another new code, shown this time').toBe(true);
-    expect(s.canPress('Voir le code')).toBe(true);
+    expect(s.shows(t('comptes.voir_echec')), '« Réessayez » here sends him to make yet another code').toBe(false);
+    // The book keeps only its latest code (Shop+ reseller-accounts-do.ts: each
+    // new code overwrites the one it shows back), so the act the sentence
+    // names shows the code that works. Its door has no recorded answer yet,
+    // so this walk stops at the act being there to press.
+    expect(s.canPress('Voir le code'), 'the act the sentence names').toBe(true);
+    expect(w.calls.filter((c) => c.path === '/reseller/accounts/access-code'), 'no second new code').toHaveLength(1);
     s.unmount();
   });
 

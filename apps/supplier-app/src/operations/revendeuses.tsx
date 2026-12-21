@@ -429,8 +429,9 @@ function PageCompte(p: ZoneRevendeusesProps & { id: string }) {
         {perdue?.etat === 'inconnu' && <Text style={ALERTE}>{t('reponse.inconnu')}</Text>}
         {perdue?.etat === 'rien' && perdue.acte === offert && <Text style={ALERTE}>{t('reponse.rien')}</Text>}
         {/* A new code over one the book shows back: her row cannot tell which
-            waits, and another new code — shown this time — is always right. */}
-        {perdue?.etat === 'incertain' && perdue.acte === offert && <Text style={ALERTE}>{t('comptes.voir_echec')}</Text>}
+            waits — but the book keeps only its latest code, and « Voir le
+            code » shows that one, so nothing is made twice. */}
+        {perdue?.etat === 'incertain' && perdue.acte === offert && <Text style={ALERTE}>{t('comptes.code_incertain')}</Text>}
         {/* A NETWORK failure asks for a retry — never the cannot-show-again
             sentence, whose remedy (a new code) would kill her working one. */}
         {ui.echec === `voir:${id}` && <Text style={ALERTE}>{t('comptes.voir_echec')}</Text>}

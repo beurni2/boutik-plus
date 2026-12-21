@@ -4254,12 +4254,6 @@
     "screenClass": "status"
   },
   {
-    "key": "commandes.annuler_echec",
-    "fr": "L'annulation n'a pas abouti. Réessayez.",
-    "register": "money",
-    "screenClass": "status"
-  },
-  {
     "key": "commandes.annuler_deja_prete",
     "fr": "Le colis est déjà prêt : il ne peut plus être annulé ici.",
     "register": "money",
@@ -4770,6 +4764,12 @@
     "screenClass": "status"
   },
   {
+    "key": "comptes.code_incertain",
+    "fr": "Pas de réponse. Touchez « Voir le code » : la console vous montrera le code qui marche.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
     "key": "ramassage.titre",
     "fr": "Code de ramassage",
     "register": "neutral",
@@ -4845,12 +4845,6 @@
     "key": "operations.retrait_encours",
     "fr": "Retrait en cours…",
     "register": "neutral",
-    "screenClass": "status"
-  },
-  {
-    "key": "operations.retrait_echec",
-    "fr": "Cette commande n'a pas été retirée. Réessayez.",
-    "register": "money",
     "screenClass": "status"
   },
   {

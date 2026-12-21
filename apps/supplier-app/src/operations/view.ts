@@ -447,8 +447,8 @@ export interface ComptesUi {
 }
 
 /** `incertain`: a new code over one the book can show back leaves her row as
- *  it was whether it was made or not — only another new code, shown this
- *  time, is sure. */
+ *  it was whether it was made or not. The book keeps only its latest code,
+ *  so « Voir le code » shows the one that works either way. */
 export type IssueRelue = 'passe' | 'rien' | 'inconnu' | 'incertain';
 
 /** REPONSE-PERDUE — her row, read again after an act whose answer was lost:

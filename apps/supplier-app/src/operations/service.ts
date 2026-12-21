@@ -4,9 +4,10 @@
  *
  * ═══ THE KEY IS TYPED BY THE FOUNDER, NEVER BUNDLED ═══
  *
- * Every other credential this app presents ships inside the published bundle
- * (the write key — a scanner-stopper, not a secret). THIS one is different in
- * kind: `FULFILLMENT_OPS_SECRET` unlocks supplier identities and every paid
+ * No credential this app presents ships inside the published bundle — since
+ * PHOTO-PORTE-2 not even a photo key: the console's photos go up on THIS key,
+ * the supplier page's on the supplier's own code. And this one matters most:
+ * `FULFILLMENT_OPS_SECRET` unlocks supplier identities and every paid
  * order on the platform, it exists in exactly two places — the Worker's
  * encrypted store and the founder's head — and it must never become a third.
  * So there is NO `EXPO_PUBLIC_*` for it, deliberately: the resolver takes the
