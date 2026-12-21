@@ -61,7 +61,6 @@ const Miniflare = ((): MiniflareCtor | null => {
 const OPS = 'seam-ops-secret-ajout-kkkkkkkkkk';
 const OPS_SLOT = 'boutik.operateur.cle';
 const READ = 'seam-supply-read-ajout';
-const MEDIA_WRITE = 'seam-media-write-ajout';
 const REVOKE = 'seam-media-revoke-ajout-kkkkkkkk';
 
 /** 256 × 256: inside the media Worker's photograph AND vignette bounds (the lister seam's own). */
@@ -98,7 +97,7 @@ beforeAll(async () => {
     durableObjectsPersist: d1,
     r2Persist: d2,
     offre: { bindings: { FULFILLMENT_OPS_SECRET: OPS, SUPPLY_READ_SECRET: READ } },
-    media: { r2Buckets: { BUCKET: 'ajout-seam-bucket' }, bindings: { MEDIA_WRITE_SECRET: MEDIA_WRITE, MEDIA_REVOKE_SECRET: REVOKE } },
+    media: { r2Buckets: { BUCKET: 'ajout-seam-bucket' }, bindings: { MEDIA_REVOKE_SECRET: REVOKE } },
   }), d1, 'http://offer', OPS, SUPPLIER_ID);
   offre = deux;
   media = deux.media;

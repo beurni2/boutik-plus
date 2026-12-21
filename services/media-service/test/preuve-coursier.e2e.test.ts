@@ -15,8 +15,10 @@ import { IMAGE_MAX_BYTES } from '../src/media.js';
  * own code, and that service hands it here through `PreuveCoursier` — a named
  * entrypoint with no URL and no key, reachable only by a Worker that declares
  * the binding. It takes a photograph and nothing else, answers exactly as the
- * public door answers, and the photograph is proof: it is never provisional,
- * so the hourly sweep never touches it.
+ * order service's door (`PhotoDepot`) answers a photograph — the public
+ * address takes no upload any more (PORTE-PUBLIQUE-FERMEE) — and the
+ * photograph is proof: it is never provisional, so the hourly sweep never
+ * touches it.
  *
  * Driven against the REAL bundle (`dist/worker/worker.mjs`, built by
  * `pretest`) on workerd, with an R2 binding, the wrangler-declared ceiling,
@@ -33,7 +35,8 @@ const PLAFOND = config.ratelimits?.[0];
 if (PLAFOND === undefined) throw new Error('wrangler.toml declares no ceiling');
 const CRON = '17 3 * * *';
 const JOUR = 86_400_000;
-const WRITE = 'test-media-write-preuve-coursier';
+/** The upload key the public address once answered to: still set on the Worker, it opens nothing. */
+const ANCIENNE_CLE = 'test-media-write-preuve-coursier';
 const REVOKE = 'test-media-revoke-preuve-coursier-kkk';
 const IP = '203.0.113.78';
 const INTROUVABLE = { error: 'not_found' };
@@ -113,7 +116,7 @@ async function ouvrir(o: { plafond?: number; sansSeau?: boolean } = {}) {
         modules: [{ type: 'ESModule', path: 'media.mjs', contents: bundle }],
         compatibilityDate: COMPAT,
         ...(o.sansSeau === true ? {} : { r2Buckets: { BUCKET: 'preuve-coursier-bucket' } }),
-        bindings: { MEDIA_WRITE_SECRET: WRITE, MEDIA_REVOKE_SECRET: REVOKE },
+        bindings: { MEDIA_WRITE_SECRET: ANCIENNE_CLE, MEDIA_REVOKE_SECRET: REVOKE },
         ratelimits: { [PLAFOND!.name]: { namespace_id: PLAFOND!.namespace_id, simple: { limit: o.plafond ?? 1_000, period: 60 } } },
       },
       {
@@ -143,9 +146,9 @@ async function ouvrir(o: { plafond?: number; sansSeau?: boolean } = {}) {
   /** Through offer-service's PhotoDepot: a provisional upload, for the sweep to act on. */
   const depotOffre = async (body: Uint8Array): Promise<Reponse> =>
     lire((await (await mf.getWorker('relais-offre')).fetch('http://relais-offre/media', { method: 'POST', body } as never)) as unknown as Response);
-  /** Through the public URL, with the write key. */
-  const publique = async (chemin: string, body: Uint8Array): Promise<Reponse> =>
-    lire((await mf.dispatchFetch(`http://media${chemin}`, { method: 'POST', headers: { 'CF-Connecting-IP': IP, 'X-Write-Key': WRITE }, body: body as never })) as unknown as Response);
+  /** His removal door, from the same address, his right key and nothing named: what the ceiling counts. */
+  const retrait = async (): Promise<Reponse> =>
+    lire((await mf.dispatchFetch('http://media/media/revoke', { method: 'POST', headers: { 'CF-Connecting-IP': IP, 'X-Write-Key': REVOKE } })) as unknown as Response);
   /** ASK THE BUCKET: every key it holds, sorted. */
   const cles = async (): Promise<string[]> => {
     const seau = await mf.getR2Bucket('BUCKET');
@@ -164,11 +167,11 @@ async function ouvrir(o: { plafond?: number; sansSeau?: boolean } = {}) {
   const balayer = async (scheduledTime: number): Promise<void> => {
     await (await mf.getWorker('media-service')).scheduled({ scheduledTime: new Date(scheduledTime), cron: CRON });
   };
-  return { preuve, depotOffre, publique, cles, octetsDe, balayer };
+  return { preuve, depotOffre, retrait, cles, octetsDe, balayer };
 }
 
 describe('PreuveCoursier — the rider’s photo door', () => {
-  it('a photograph through it answers exactly the public door’s six fields, and the bucket holds those bytes with NO mark', async () => {
+  it('a photograph through it answers exactly the six fields of the order service’s door, and the bucket holds those bytes with NO mark', async () => {
     const b = await ouvrir();
     const octets = jpeg(1280, 960, 2_000, 0x21);
     const r = await b.preuve('POST', '/media', { body: octets });
@@ -179,12 +182,13 @@ describe('PreuveCoursier — the rider’s photo door', () => {
     expect(ref).toMatch(/^media\/[0-9a-f-]{36}$/);
     expect(typeof r.json['thumbToken']).toBe('string');
 
-    const publique = await b.publique('/media', jpeg(1280, 960, 2_000, 0x22));
-    expect(publique.status, publique.texte).toBe(201);
-    expect(Object.keys(publique.json).sort(), 'the same six fields as the public door').toEqual(Object.keys(r.json).sort());
+    const offre = await b.depotOffre(jpeg(1280, 960, 2_000, 0x22));
+    expect(offre.status, offre.texte).toBe(201);
+    expect(Object.keys(offre.json).sort(), 'the same six fields as the order service’s door').toEqual(Object.keys(r.json).sort());
+    const refOffre = offre.json['ref'] as string;
 
-    expect(await b.cles(), 'ASK THE BUCKET: both photographs, and no provisional mark for either').toEqual(
-      [ref, publique.json['ref'] as string].sort(),
+    expect(await b.cles(), 'ASK THE BUCKET: both photographs, and a provisional mark for the order service’s one alone').toEqual(
+      [ref, refOffre, `provisoire/${refOffre}`].sort(),
     );
     expect(await b.octetsDe(ref)).toEqual(octets);
   }, LIMITE);
@@ -221,7 +225,7 @@ describe('PreuveCoursier — the rider’s photo door', () => {
     expect(await b.octetsDe(ref)).toEqual(jpeg(1024, 768, 2_000, 0x24));
   }, LIMITE);
 
-  it('each refusal is the public door’s own 400, and nothing reaches the bucket', async () => {
+  it('each refusal is the upload handler’s own 400, and nothing reaches the bucket', async () => {
     const b = await ouvrir();
     const cas: ReadonlyArray<readonly [string, Uint8Array]> = [
       ['empty', new Uint8Array(0)],
@@ -265,17 +269,17 @@ describe('PreuveCoursier — the rider’s photo door', () => {
     expect(await b.cles(), 'ASK THE BUCKET: nothing moved, and no vignette was stored').toEqual(avant);
   }, LIMITE);
 
-  it('the upload ceiling per address never counts it: past the public door’s ceiling, the rider’s door still stores', async () => {
+  it('the ceiling per address never counts it: from an address past his removal door’s ceiling, the rider’s door still stores', async () => {
     const b = await ouvrir({ plafond: 1 });
-    expect((await b.publique('/media', jpeg(1280, 1280, 2_000, 0x40))).status).toBe(201);
-    expect((await b.publique('/media', jpeg(1280, 1280, 2_000, 0x41))).status, 'the public door is past its ceiling').toBe(429);
+    expect((await b.retrait()).status, 'his right key with nothing named').toBe(400);
+    expect((await b.retrait()).status, 'his door is past its ceiling for this address').toBe(429);
     for (let i = 0; i < 3; i += 1) {
       const r = await b.preuve('POST', '/media', { body: jpeg(1280, 1280, 2_000, 0x50 + i) });
       expect(r.status, r.texte).toBe(201);
     }
   }, LIMITE);
 
-  it('with no bucket bound it says so, as the public door does: 503 storage_unbound', async () => {
+  it('with no bucket bound it says so, as the order service’s door does: 503 storage_unbound', async () => {
     const b = await ouvrir({ sansSeau: true });
     const r = await b.preuve('POST', '/media', { body: jpeg(1280, 960, 2_000) });
     expect([r.status, r.json]).toEqual([503, { service: 'media-service', status: 'unavailable', reason: 'storage_unbound' }]);

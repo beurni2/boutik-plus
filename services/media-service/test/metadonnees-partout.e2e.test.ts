@@ -26,9 +26,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
  * Driven against the REAL bundle (`dist/worker/worker.mjs`, built by
  * `pretest`) on workerd with its R2 bucket, the vignette through `PhotoDepot`
  * — the only door it enters by (PHOTO-PORTE-2) — from a bound caller that
- * only forwards, as offer-service does; every outcome is asked of the
- * BUCKET. Every segment and chunk is built by hand from the published
- * layouts; the GPS blocks hold zeros, never a real position.
+ * only forwards, as offer-service does, and the photograph through
+ * `PreuveCoursier`, as Séra's service forwards it: the public address takes
+ * no upload (PORTE-PUBLIQUE-FERMEE), and both doors hand the photograph to
+ * the one upload handler, which marks no rider photograph provisional. Every
+ * outcome is asked of the BUCKET. Every segment and chunk is built by hand
+ * from the published layouts; the GPS blocks hold zeros, never a real
+ * position.
  */
 
 const BUNDLE = fileURLToPath(new URL('../dist/worker/worker.mjs', import.meta.url));
@@ -38,14 +42,13 @@ const COMPAT = ((): string => {
   if (found === null) throw new Error('wrangler.toml has no compatibility_date');
   return found[1]!;
 })();
-const WRITE = 'test-media-write-metadonnees-partout';
-/** The bound caller: forwards every request to `PhotoDepot`, as offer-service does. */
-const RELAIS = `
+/** A bound caller that forwards every request to `binding`: offer-service to `PhotoDepot`, Séra's service to `PreuveCoursier`. */
+const relais = (binding: string): string => `
 export default {
   async fetch(request, env) {
     const u = new URL(request.url);
     const body = request.method === 'GET' || request.method === 'HEAD' ? undefined : await request.arrayBuffer();
-    return env.MEDIA_PHOTO.fetch(new Request('https://media' + u.pathname + u.search, { method: request.method, headers: request.headers, body }));
+    return env.${binding}.fetch(new Request('https://media' + u.pathname + u.search, { method: request.method, headers: request.headers, body }));
   },
 };`;
 
@@ -166,13 +169,18 @@ beforeAll(async () => {
         modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(BUNDLE, 'utf8') }],
         compatibilityDate: COMPAT,
         r2Buckets: { BUCKET: 'metadonnees-partout-bucket' },
-        bindings: { MEDIA_WRITE_SECRET: WRITE },
       },
       {
         name: 'relais',
-        modules: [{ type: 'ESModule', path: 'relais.mjs', contents: RELAIS }],
+        modules: [{ type: 'ESModule', path: 'relais.mjs', contents: relais('MEDIA_PHOTO') }],
         compatibilityDate: COMPAT,
         serviceBindings: { MEDIA_PHOTO: { name: 'media-service', entrypoint: 'PhotoDepot' } },
+      },
+      {
+        name: 'relais-coursier',
+        modules: [{ type: 'ESModule', path: 'relais-coursier.mjs', contents: relais('MEDIA_PREUVE') }],
+        compatibilityDate: COMPAT,
+        serviceBindings: { MEDIA_PREUVE: { name: 'media-service', entrypoint: 'PreuveCoursier' } },
       },
     ],
   });
@@ -186,8 +194,9 @@ afterAll(async () => {
 /** ASK THE BUCKET: every key it holds right now. */
 const cles = async (): Promise<string[]> => (await (await mf.getR2Bucket('BUCKET')).list()).objects.map((o) => o.key).sort();
 
-const envoyerPhoto = (octets: Uint8Array): Promise<Response> =>
-  mf.dispatchFetch('http://media/media', { method: 'POST', headers: { 'X-Write-Key': WRITE }, body: octets }) as unknown as Promise<Response>;
+/** A photograph through the rider's private door: the bound caller forwards it, no key. */
+const envoyerPhoto = async (octets: Uint8Array): Promise<Response> =>
+  (await mf.getWorker('relais-coursier')).fetch('http://relais-coursier/media', { method: 'POST', body: octets } as never) as unknown as Promise<Response>;
 /** A vignette through the private door: the bound caller forwards it with the photograph's token, no key. */
 const envoyerVignette = async (ref: string, jeton: string, octets: Uint8Array): Promise<Response> =>
   (await mf.getWorker('relais')).fetch(`http://relais/media/thumb?for=${encodeURIComponent(ref)}`, {

@@ -14,12 +14,14 @@ name: media-deploy
 # in wrangler.toml is proven only by a real release.
 #
 # SECRETS (correction 2026-08-02 — this header once said "no write route yet",
-# true when written, long since false): the Worker now gates TWO capabilities
+# true when written, long since false): the Worker once gated TWO capabilities
 # behind TWO wrangler secrets, both set with `wrangler secret put` (value
 # PIPED, never an argument) — NEVER the dashboard, never [vars] (public repo):
-#   · MEDIA_WRITE_SECRET  — uploads on the keyed door (POST /media). Since
-#     PHOTO-PORTE-2 its value rides no Boutik+ page: Boutik+ photographs reach
-#     this Worker through the order service's service binding instead.
+#   · MEDIA_WRITE_SECRET  — uploads on the keyed door (POST /media). GONE
+#     since PORTE-PUBLIQUE-FERMEE: every app hands its photographs to a
+#     private door over a service binding, the public address takes no
+#     upload, and no code reads this key. One still set opens nothing; the
+#     founder deletes it by hand.
 #   · MEDIA_REVOKE_SECRET — MEDIA-KEY-SPLIT (2026-08-02): destruction
 #     (POST /media/revoke) answers ONLY to this one. Since CLE-FONDATEUR-1 its
 #     value rides NO bundle: the founder types it once in his console
@@ -99,9 +101,12 @@ jobs:
         run: pnpm exec wrangler deploy --message "${{ github.sha }} media-deploy ${{ github.run_number }}"
 
       # KEY CHANGE WINDOW (batch 8) — the keys this Worker checks are set by
-      # hand (MEDIA_WRITE_SECRET, MEDIA_REVOKE_SECRET). A change sets X_NEXT beside X, moves the sender, puts
+      # hand (MEDIA_REVOKE_SECRET). A change sets X_NEXT beside X, moves the sender, puts
       # the new value in X and deletes X_NEXT. A forgotten X_NEXT would keep an
       # old value open, so every release says which ones are still set.
+      # PORTE-PUBLIQUE-FERMEE — MEDIA_WRITE_SECRET and MEDIA_WRITE_SECRET_NEXT are
+      # read by nothing now: no key change, only keys to delete by hand, and
+      # every release names them until they are gone.
       # Names only.
       - name: Say which key changes are still open (names only)
         working-directory: services/media-service
@@ -115,7 +120,7 @@ jobs:
             echo "::warning title=Changement de clé : liste indisponible::Cloudflare did not list this Worker's keys, so this run cannot say whether a key change is still open. Look at the Worker's keys by hand for any name ending in _NEXT."
             exit 0
           fi
-          OPEN=$(grep -o '"name": *"[A-Z0-9_]*_NEXT"' <<<"$LISTED" | sed 's/.*"\([A-Z0-9_]*\)"$/\1/' || true)
+          OPEN=$(grep -o '"name": *"[A-Z0-9_]*_NEXT"' <<<"$LISTED" | sed 's/.*"\([A-Z0-9_]*\)"$/\1/' | grep -vx 'MEDIA_WRITE_SECRET_NEXT' || true)
           if [ -z "$OPEN" ]; then
             echo "No key change open on this Worker."
           else
@@ -123,6 +128,11 @@ jobs:
               echo "::warning title=Changement de clé en cours::$NAME is set on the Worker — the old and the new value of ${NAME%_NEXT} both open its doors. Finish the change and delete $NAME."
             done
           fi
+          for NAME in MEDIA_WRITE_SECRET MEDIA_WRITE_SECRET_NEXT; do
+            if grep -q "\"name\": *\"$NAME\"" <<<"$LISTED"; then
+              echo "::warning title=Ancienne clé encore là::$NAME is still set on the Worker. The photo service no longer reads it: delete it by hand (Cloudflare dashboard, Workers & Pages, media-service, Settings, Variables and Secrets, $NAME, delete)."
+            fi
+          done
 
       # ═══ AUDIT-B+1 F9 — THE ASSERTION offer-deploy HAS AND THIS ONE DID NOT ═══
       #

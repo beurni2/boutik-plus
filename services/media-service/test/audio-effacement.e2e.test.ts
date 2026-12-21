@@ -33,7 +33,8 @@ const COMPAT = ((): string => {
   if (found === null) throw new Error('wrangler.toml has no compatibility_date');
   return found[1]!;
 })();
-const WRITE = 'test-media-write-effacement';
+/** The upload key the public address once answered to: still set on the Worker, it opens nothing. */
+const ANCIENNE_CLE = 'test-media-write-effacement';
 const REVOKE = 'test-media-revoke-effacement-kkk';
 const LIMITE = 30_000;
 
@@ -133,6 +134,15 @@ export default {
   },
 };`;
 
+/** The bound caller that drops a rider's proof photograph, in Séra's service's place: it enters by `PreuveCoursier`. */
+const COURSIER = `
+export default {
+  async fetch(request, env) {
+    const u = new URL(request.url);
+    return env.MEDIA_PREUVE.fetch(new Request('https://media' + u.pathname, { method: 'POST', body: await request.arrayBuffer() }));
+  },
+};`;
+
 /** A reader bound to `AudioRead` — the shape Séra's and offer-service's use. */
 const LECTEUR = `
 export default {
@@ -175,7 +185,7 @@ async function ouvrir(options: { seau?: boolean } = {}) {
         modules: [{ type: 'ESModule', path: 'media.mjs', contents: bundle }],
         compatibilityDate: COMPAT,
         ...(options.seau === false ? {} : { r2Buckets: { BUCKET: 'effacement-bucket' } }),
-        bindings: { MEDIA_WRITE_SECRET: WRITE, MEDIA_REVOKE_SECRET: REVOKE },
+        bindings: { MEDIA_WRITE_SECRET: ANCIENNE_CLE, MEDIA_REVOKE_SECRET: REVOKE },
       },
       {
         name: 'appelant',
@@ -201,6 +211,12 @@ async function ouvrir(options: { seau?: boolean } = {}) {
         compatibilityDate: COMPAT,
         serviceBindings: { MEDIA_PHOTO: { name: 'media-service', entrypoint: 'PhotoDepot' } },
       },
+      {
+        name: 'coursier',
+        modules: [{ type: 'ESModule', path: 'coursier.mjs', contents: COURSIER }],
+        compatibilityDate: COMPAT,
+        serviceBindings: { MEDIA_PREUVE: { name: 'media-service', entrypoint: 'PreuveCoursier' } },
+      },
     ],
   });
   ouverts.push(mf);
@@ -209,12 +225,13 @@ async function ouvrir(options: { seau?: boolean } = {}) {
   /** The media Worker's PUBLIC fetch — the web's only way in. */
   const publique = async (method: string, path: string, o: { headers?: Record<string, string>; body?: BodyInit } = {}): Promise<Reponse> =>
     lire((await mf.dispatchFetch(`http://media${path}`, { method, headers: o.headers ?? {}, ...(o.body !== undefined ? { body: o.body as never } : {}) })) as unknown as Response);
-  const deposer = async (path: string, bytes: Uint8Array, headers: Record<string, string> = {}): Promise<Reponse> => {
-    const r = await publique('POST', path, { headers: { 'X-Write-Key': WRITE, ...headers }, body: bytes });
+  /** A proof photograph enters by the rider's door: the public address takes no upload (PORTE-PUBLIQUE-FERMEE). */
+  const deposerPreuve = async (bytes: Uint8Array): Promise<Reponse> => {
+    const r = await lire((await (await mf.getWorker('coursier')).fetch('http://coursier/media', { method: 'POST', body: bytes } as never)) as unknown as Response);
     expect(r.status, r.texte).toBe(201);
     return r;
   };
-  /** A clip or a vignette enters by the private photo door only (PHOTO-PORTE-2). */
+  /** A photograph, a clip or a vignette enters by the private photo door (PHOTO-PORTE-2). */
   const deposerPrive = async (path: string, bytes: Uint8Array, headers: Record<string, string> = {}): Promise<Reponse> => {
     const r = await lire((await (await mf.getWorker('photographe')).fetch(`http://photographe${path}`, { method: 'POST', headers, body: bytes } as never)) as unknown as Response);
     expect(r.status, r.texte).toBe(201);
@@ -257,7 +274,7 @@ async function ouvrir(options: { seau?: boolean } = {}) {
     cles.sort();
     return Promise.all(cles.map(async (key) => ({ key, octets: await octetsDe(key) })));
   };
-  return { mf, publique, deposer, deposerPrive, note, effacer, ecouter, seau, octetsDe, instantane };
+  return { mf, publique, deposerPreuve, deposerPrive, note, effacer, ecouter, seau, octetsDe, instantane };
 }
 
 let lie: Awaited<ReturnType<typeof ouvrir>> | undefined;
@@ -327,11 +344,11 @@ describe('V3 — only voice notes: everything else is refused by name and kept, 
   it('a photograph, its vignette, a proof photograph and a clip are refused; the same clip bytes stored as a note are erased', async () => {
     const b = await banc();
     const photoOctets = jpeg(1280, 1280, 2_000, 0x23);
-    const photo = (await b.deposer('/media', photoOctets)).json as { ref: string; thumbToken: string };
+    const photo = (await b.deposerPrive('/media', photoOctets)).json as { ref: string; thumbToken: string };
     const vignetteOctets = jpeg(320, 320, 1_500, 0x63);
     await b.deposerPrive(`/media/thumb?for=${encodeURIComponent(photo.ref)}`, vignetteOctets, { 'X-Thumb-Token': photo.thumbToken });
     const preuveOctets = jpeg(1280, 960, 2_400, 0x2f);
-    const preuve = ((await b.deposer('/media', preuveOctets)).json as { ref: string }).ref;
+    const preuve = ((await b.deposerPreuve(preuveOctets)).json as { ref: string }).ref;
     const clipOctets = mp4Of(3);
     const clip = ((await b.deposerPrive('/media/video', clipOctets)).json as { ref: string }).ref;
     const s = await b.seau();
@@ -409,7 +426,7 @@ describe('V4 — a malformed ref is refused before any storage is touched', () =
 });
 
 describe('V5 — the public door cannot erase a voice note', () => {
-  it('every path and method tried, with no key and with the upload key: the note stays in the bucket, byte for byte', async () => {
+  it('every path and method tried, with no key and with the old upload key: the note stays in the bucket, byte for byte', async () => {
     const b = await banc();
     const elle = webmNote(0x46);
     const ref = await b.note(elle);
@@ -419,7 +436,7 @@ describe('V5 — the public door cannot erase a voice note', () => {
     const vus: string[] = [];
     for (const chemin of chemins) {
       for (const methode of ['POST', 'PUT', 'DELETE', 'PATCH']) {
-        for (const [qui, cle] of [['no key', null], ['the upload key', WRITE]] as const) {
+        for (const [qui, cle] of [['no key', null], ['the old upload key', ANCIENNE_CLE]] as const) {
           const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(cle !== null ? { 'X-Write-Key': cle } : {}) };
           const res = await b.publique(methode, chemin, { headers, body: corps });
           vus.push(`${methode} ${chemin} ${qui} → ${res.status}`);

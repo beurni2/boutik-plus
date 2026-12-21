@@ -34,7 +34,6 @@ import { bytesToBase64, jpegCarriesExif, stripJpegMetadata } from '../src/studio
  */
 
 const MEDIA_BUNDLE = fileURLToPath(new URL('../../../services/media-service/dist/worker/worker.mjs', import.meta.url));
-const WRITE = 'test-media-write-vignette-jpeg';
 const OPS = 'seam-ops-secret-vignette-jpeg-kk';
 
 type MiniflareCtor = new (opts: Record<string, unknown>) => {
@@ -112,7 +111,7 @@ describe('the app’s own JPEG vignette is stored by the real vignette door — 
         durableObjectsPersist: join(dir, 'offre'),
         r2Persist: join(dir, 'media'),
         offre: { bindings: { FULFILLMENT_OPS_SECRET: OPS } },
-        media: { r2Buckets: { BUCKET: 'vignette-jpeg-seam-bucket' }, bindings: { MEDIA_WRITE_SECRET: WRITE } },
+        media: { r2Buckets: { BUCKET: 'vignette-jpeg-seam-bucket' } },
       });
       const mf = deux.media;
       storage({ 'boutik.operateur.cle': OPS });

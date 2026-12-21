@@ -40,7 +40,6 @@ import { resolveOperationsService } from '../src/operations/service';
 const OPS = 'seam-ops-secret-effacer-pages-kk';
 const FULFILL = 'seam-fulfillment-write-effacer-pages';
 const PROGRESS = 'seam-progress-write-effacer-pages';
-const MEDIA_WRITE = 'seam-media-write-effacer-pages';
 const REVOKE = 'seam-media-revoke-effacer-pages-';
 const OPS_SLOT = 'boutik.operateur.cle';
 const PHOTOS_SLOT = 'boutik.photos.cle';
@@ -126,7 +125,7 @@ beforeAll(async () => {
             : Response.json({ ok: true, status: 'recorded' }),
       },
     },
-    media: { r2Buckets: { BUCKET: 'effacer-pages-bucket' }, bindings: { MEDIA_WRITE_SECRET: MEDIA_WRITE, MEDIA_REVOKE_SECRET: REVOKE } },
+    media: { r2Buckets: { BUCKET: 'effacer-pages-bucket' }, bindings: { MEDIA_REVOKE_SECRET: REVOKE } },
   });
   media = livre.media;
   supplierId = (await admettre(livre, 'http://offer', OPS, 'Awa Ouédraogo')).supplierId;

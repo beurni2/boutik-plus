@@ -17,7 +17,8 @@ import type { R2BucketLike, R2ObjectBodyLike } from '../src/media-store.js';
  * the whole road the founder's Commandes player will drive.
  */
 
-const SECRET = 'test-media-write-secret';
+/** The upload key the public address once answered to: still set on a Worker, it opens nothing. */
+const ANCIENNE_CLE = 'test-media-write-secret';
 const AT = '2026-08-08T00:00:00.000Z';
 
 /* ------------------------------------------------------------- fixtures -- */
@@ -138,18 +139,18 @@ describe('uploadAudio — every refusal named, the MP4 clock bounded, WebM/Ogg o
 });
 
 describe('POST /media/audio — the private door, then the whole read-back road', () => {
-  it('the public URL: no key and a wrong key are the uniform 401, the write key finds no voice door — nothing reaches the bucket', async () => {
+  it('the public URL has no voice door: no key, a wrong key and the old key all find the unknown road’s 404 — nothing reaches the bucket', async () => {
     const { bucket, objects } = stubBucket();
-    const env = { BUCKET: bucket, MEDIA_WRITE_SECRET: SECRET };
-    expect((await worker.fetch(audioReq(webmNote()), env)).status).toBe(401);
-    expect((await worker.fetch(audioReq(webmNote(), { 'X-Write-Key': 'wrong' }), env)).status).toBe(401);
-    expect((await worker.fetch(audioReq(webmNote(), { 'X-Write-Key': SECRET }), env)).status).toBe(404);
+    const env = { BUCKET: bucket, MEDIA_WRITE_SECRET: ANCIENNE_CLE };
+    expect((await worker.fetch(audioReq(webmNote()), env)).status).toBe(404);
+    expect((await worker.fetch(audioReq(webmNote(), { 'X-Write-Key': 'wrong' }), env)).status).toBe(404);
+    expect((await worker.fetch(audioReq(webmNote(), { 'X-Write-Key': ANCIENNE_CLE }), env)).status).toBe(404);
     expect(objects.size).toBe(0);
   });
 
   it('SEAM: a WebM note through the private door stores 201 {ref}; the open read refuses it, and only the voice-note door serves the very bytes back as audio/webm', async () => {
     const { bucket } = stubBucket();
-    const env = { BUCKET: bucket, MEDIA_WRITE_SECRET: SECRET };
+    const env = { BUCKET: bucket };
     const note = webmNote(200);
     const res = await handleAudioDepot(audioReq(note), env);
     expect(res.status).toBe(201);
@@ -174,7 +175,7 @@ describe('POST /media/audio — the private door, then the whole read-back road'
 
   it('a refusal names its reason on the wire — a photo at the audio door', async () => {
     const { bucket } = stubBucket();
-    const env = { BUCKET: bucket, MEDIA_WRITE_SECRET: SECRET };
+    const env = { BUCKET: bucket };
     const res = await handleAudioDepot(audioReq(jpeg()), env);
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: 'rejected', reason: 'unsupported_type' });

@@ -23,7 +23,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
  */
 
 const BUNDLE = fileURLToPath(new URL('../dist/worker/worker.mjs', import.meta.url));
-const WRITE = 'test-media-write-audio-read';
 const LIMITE = 30_000;
 
 const webmNote = (): Uint8Array => {
@@ -57,12 +56,26 @@ export default {
     return env.MEDIA_DEPOT.fetch(new Request('https://media' + u.pathname + u.search, { method: 'POST', body: await request.arrayBuffer() }));
   },
 };`;
+/** The bound caller that drops a photograph, in Séra's service's place: the public address takes no upload (PORTE-PUBLIQUE-FERMEE). */
+const PHOTOGRAPHE = `
+export default {
+  async fetch(request, env) {
+    const u = new URL(request.url);
+    return env.MEDIA_PREUVE.fetch(new Request('https://media' + u.pathname, { method: 'POST', body: await request.arrayBuffer() }));
+  },
+};`;
 const AUDIO = '/media/audio';
 const DEPOT = {
   name: 'deposant',
   modules: [{ type: 'ESModule' as const, path: 'deposant.mjs', contents: DEPOSANT }],
   compatibilityDate: '2025-07-05',
   serviceBindings: { MEDIA_DEPOT: { name: 'media-service', entrypoint: 'AudioDepot' } },
+};
+const PREUVE = {
+  name: 'photographe',
+  modules: [{ type: 'ESModule' as const, path: 'photographe.mjs', contents: PHOTOGRAPHE }],
+  compatibilityDate: '2025-07-05',
+  serviceBindings: { MEDIA_PREUVE: { name: 'media-service', entrypoint: 'PreuveCoursier' } },
 };
 
 const bundle = readFileSync(BUNDLE, 'utf8');
@@ -71,7 +84,6 @@ const MEDIA = {
   modules: [{ type: 'ESModule' as const, path: 'media.mjs', contents: bundle }],
   compatibilityDate: '2025-07-05',
   r2Buckets: { BUCKET: 'audio-read-bucket' },
-  bindings: { MEDIA_WRITE_SECRET: WRITE },
 };
 
 /** The open read alone — the media Worker as the web sees it. */
@@ -87,7 +99,7 @@ const persist = (): string => {
 
 beforeAll(async () => {
   const d = persist();
-  ouvert = new Miniflare({ r2Persist: d, cachePersist: join(d, 'cache'), workers: [MEDIA, DEPOT] });
+  ouvert = new Miniflare({ r2Persist: d, cachePersist: join(d, 'cache'), workers: [MEDIA, DEPOT, PREUVE] });
   await ouvert.ready;
 }, LIMITE);
 afterAll(async () => {
@@ -105,6 +117,7 @@ const ouvrirLie = async (): Promise<Miniflare> => {
       workers: [
         MEDIA,
         DEPOT,
+        PREUVE,
         {
           name: 'appelant',
           modules: [{ type: 'ESModule', path: 'appelant.mjs', contents: APPELANT }],
@@ -122,9 +135,10 @@ const sur = (mf: Miniflare) => ({
   media: (path: string, init?: RequestInit): Promise<Response> =>
     mf.dispatchFetch(`http://media${path}`, init as never) as unknown as Promise<Response>,
   deposer: async (path: string, bytes: Uint8Array): Promise<string> => {
-    const res = (path === AUDIO
-      ? await (await mf.getWorker('deposant')).fetch(`http://deposant${path}`, { method: 'POST', body: bytes } as never)
-      : await mf.dispatchFetch(`http://media${path}`, { method: 'POST', headers: { 'X-Write-Key': WRITE }, body: bytes })) as unknown as Response;
+    const res = (await (await mf.getWorker(path === AUDIO ? 'deposant' : 'photographe')).fetch(`http://depot${path}`, {
+      method: 'POST',
+      body: bytes,
+    } as never)) as unknown as Response;
     expect(res.status).toBe(201);
     return ((await res.json()) as { ref: string }).ref;
   },

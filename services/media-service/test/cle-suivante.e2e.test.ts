@@ -6,20 +6,23 @@ import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it } from 'vitest';
 
 /**
- * A KEY CHANGES WITH NO GAP — both keys this Worker CHECKS, on real workerd
+ * A KEY CHANGES WITH NO GAP — the key this Worker CHECKS, on real workerd
  * (Execution Contract §11, « overlapping windows »).
  *
- * The media Worker checks two keys, both presented as `X-Write-Key`:
- *   · MEDIA_WRITE_SECRET   — the photograph upload, the one upload the public
- *                            door takes, and the gate before every other write
- *                            road (a voice note, a clip and a vignette enter
- *                            through a binding only: here they are a 404);
+ * The media Worker checks one key, presented as `X-Write-Key`:
  *   · MEDIA_REVOKE_SECRET  — the founder's byte cleanup, `/media/revoke`.
- * Each also accepts `X_NEXT` while it is set: set X_NEXT beside X · move the
- * sender · put the new value in X · delete X_NEXT — nothing refused between.
+ * It also accepts MEDIA_REVOKE_SECRET_NEXT while that is set: set it beside
+ * the key · move the sender · put the new value in the key · delete the
+ * twin — nothing refused between.
  *
- * Same header, two keys: so the proof that matters most here is that one
- * key's next value never opens the other key's door. Driven against the REAL
+ * PORTE-PUBLIQUE-FERMEE — the upload key it also checked, MEDIA_WRITE_SECRET,
+ * went with the public upload door: every road it gated is answered as a road
+ * this Worker does not have, so a value still set under that name, or under
+ * its twin, opens nothing. Both stay set below on purpose, as on a Worker
+ * whose old key has not been deleted yet.
+ *
+ * Same header for every value: so the proof that matters most here is that
+ * the old upload key never opens the founder's door. Driven against the REAL
  * bundle (`dist/worker/worker.mjs`, built by `pretest`) with an R2 binding,
  * under the deployed compatibility date; the outcome of an act is asked of
  * the bucket (read the photograph back, then find it gone), never believed
@@ -35,13 +38,11 @@ const COMPAT = ((): string => {
   return found[1]!;
 })();
 const UN_401 = JSON.stringify({ error: 'unauthorized' });
+const NULLE_PART = JSON.stringify({ service: 'media-service', status: 'not_found' });
 
-type NomCle = 'ecriture' | 'retrait';
-
-const CLES: Record<NomCle, { readonly env: string; readonly ancienne: string; readonly nouvelle: string }> = {
-  ecriture: { env: 'MEDIA_WRITE_SECRET', ancienne: 'test-ecriture-ancienne-b11', nouvelle: 'test-ecriture-nouvelle-b11' },
-  retrait: { env: 'MEDIA_REVOKE_SECRET', ancienne: 'test-retrait-ancienne-b11-kkkkkk', nouvelle: 'test-retrait-nouvelle-b11-kkkkkk' },
-};
+const RETRAIT = { env: 'MEDIA_REVOKE_SECRET', ancienne: 'test-retrait-ancienne-b11-kkkkkk', nouvelle: 'test-retrait-nouvelle-b11-kkkkkk' } as const;
+/** The old upload key and its twin, still set on the Worker: they open nothing. */
+const ECRITURE = { env: 'MEDIA_WRITE_SECRET', ancienne: 'test-ecriture-ancienne-b11', nouvelle: 'test-ecriture-nouvelle-b11' } as const;
 
 interface Porte {
   readonly methode: 'POST' | 'PUT';
@@ -49,35 +50,50 @@ interface Porte {
   readonly corps: string;
 }
 
-/** Every door behind a key gate (worker/index.ts), by the key it names. */
-const PORTES: Record<NomCle, readonly Porte[]> = {
-  ecriture: [
-    { methode: 'POST', chemin: '/media', corps: 'pas-une-image' },
-    { methode: 'POST', chemin: '/media/video', corps: 'pas-une-video' },
-    { methode: 'POST', chemin: '/media/audio', corps: 'pas-un-son' },
-    { methode: 'POST', chemin: '/media/thumb', corps: 'pas-une-vignette' },
-    { methode: 'PUT', chemin: '/media', corps: 'x' },
-  ],
-  retrait: [{ methode: 'POST', chemin: '/media/revoke', corps: '{}' }],
-};
+/** The one door behind a key gate (worker/index.ts). */
+const PORTE_RETRAIT: Porte = { methode: 'POST', chemin: '/media/revoke', corps: '{}' };
+/** Every road the old upload key gated: none is a road any more. */
+const FERMEES: readonly Porte[] = [
+  { methode: 'POST', chemin: '/media', corps: 'pas-une-image' },
+  { methode: 'POST', chemin: '/media/video', corps: 'pas-une-video' },
+  { methode: 'POST', chemin: '/media/audio', corps: 'pas-un-son' },
+  { methode: 'POST', chemin: '/media/thumb', corps: 'pas-une-vignette' },
+  { methode: 'PUT', chemin: '/media', corps: 'x' },
+];
 
-const NOMS: readonly NomCle[] = ['ecriture', 'retrait'];
-const AUTRE: Record<NomCle, NomCle> = { ecriture: 'retrait', retrait: 'ecriture' };
+/** Séra's service: forwards a rider's photograph to `PreuveCoursier`, the one way a photograph enters here. */
+const RELAIS = `
+export default {
+  async fetch(request, env) {
+    const u = new URL(request.url);
+    return env.MEDIA_PREUVE.fetch(new Request('https://media' + u.pathname, { method: request.method, body: await request.arrayBuffer() }));
+  },
+};`;
 const MODULES = [{ type: 'ESModule' as const, path: 'media.mjs', contents: readFileSync(BUNDLE, 'utf8') }];
 const dossiers: string[] = [];
 
 function worker(bindings: Record<string, string>): Miniflare {
   const d = mkdtempSync(join(tmpdir(), 'cle-suivante-media-'));
   dossiers.push(d);
-  return new Miniflare({ modules: MODULES, compatibilityDate: COMPAT, r2Buckets: { BUCKET: 'cle-suivante-bucket' }, r2Persist: d, bindings });
+  return new Miniflare({
+    r2Persist: d,
+    workers: [
+      { name: 'media-service', modules: MODULES, compatibilityDate: COMPAT, r2Buckets: { BUCKET: 'cle-suivante-bucket' }, bindings },
+      {
+        name: 'relais-coursier',
+        modules: [{ type: 'ESModule', path: 'relais.mjs', contents: RELAIS }],
+        compatibilityDate: COMPAT,
+        serviceBindings: { MEDIA_PREUVE: { name: 'media-service', entrypoint: 'PreuveCoursier' } },
+      },
+    ],
+  });
 }
 
-/** During a change: both X and both X_NEXT set. */
-const pendant = worker(
-  Object.fromEntries(NOMS.flatMap((n) => [[CLES[n].env, CLES[n].ancienne], [`${CLES[n].env}_NEXT`, CLES[n].nouvelle]])),
-);
-/** After the change: the new value in X, both X_NEXT deleted. */
-const apres = worker(Object.fromEntries(NOMS.map((n) => [CLES[n].env, CLES[n].nouvelle])));
+const ANCIENNE_ECRITURE = { [ECRITURE.env]: ECRITURE.ancienne, [`${ECRITURE.env}_NEXT`]: ECRITURE.nouvelle };
+/** During a change: the key and its twin set, beside the old upload key and its twin. */
+const pendant = worker({ [RETRAIT.env]: RETRAIT.ancienne, [`${RETRAIT.env}_NEXT`]: RETRAIT.nouvelle, ...ANCIENNE_ECRITURE });
+/** After the change: the new value in the key, its twin deleted; the old upload key still set. */
+const apres = worker({ [RETRAIT.env]: RETRAIT.nouvelle, ...ANCIENNE_ECRITURE });
 
 afterAll(async () => {
   await pendant.dispose();
@@ -94,6 +110,9 @@ async function frapper(mf: Miniflare, methode: string, chemin: string, cle: stri
   });
   return { status: res.status, texte: await res.text() };
 }
+
+/** ASK THE BUCKET: every key it holds right now. */
+const cles = async (mf: Miniflare): Promise<string[]> => (await (await mf.getR2Bucket('BUCKET')).list()).objects.map((o) => o.key);
 
 /** A baseline JPEG frame of exactly `total` bytes declaring `width`×`height` (the upload validator's own reading). */
 function jpeg(width: number, height: number, total: number): Uint8Array {
@@ -113,67 +132,82 @@ function jpeg(width: number, height: number, total: number): Uint8Array {
   return out;
 }
 
-for (const nom of NOMS) {
-  const cle = CLES[nom];
-  const autre = CLES[AUTRE[nom]];
+describe(`${RETRAIT.env} — during a change (${RETRAIT.env} and ${RETRAIT.env}_NEXT both set)`, () => {
+  const porte = PORTE_RETRAIT;
+  it(`${porte.methode} ${porte.chemin}: the next value gets exactly the answer the current value gets`, async () => {
+    const actuelle = await frapper(pendant, porte.methode, porte.chemin, RETRAIT.ancienne, porte.corps);
+    expect(actuelle.status, actuelle.texte).not.toBe(401);
+    const suivante = await frapper(pendant, porte.methode, porte.chemin, RETRAIT.nouvelle, porte.corps);
+    expect(suivante.status, suivante.texte).toBe(actuelle.status);
+    expect(suivante.texte).toBe(actuelle.texte);
+  }, LIMITE);
 
-  describe(`${cle.env} — during a change (${cle.env} and ${cle.env}_NEXT both set)`, () => {
-    for (const porte of PORTES[nom]) {
-      it(`${porte.methode} ${porte.chemin}: the next value gets exactly the answer the current value gets`, async () => {
-        const actuelle = await frapper(pendant, porte.methode, porte.chemin, cle.ancienne, porte.corps);
-        expect(actuelle.status, actuelle.texte).not.toBe(401);
-        const suivante = await frapper(pendant, porte.methode, porte.chemin, cle.nouvelle, porte.corps);
-        expect(suivante.status, suivante.texte).toBe(actuelle.status);
-        expect(suivante.texte).toBe(actuelle.texte);
-      }, LIMITE);
-
-      it(`${porte.methode} ${porte.chemin}: any other value, an empty one, none, and both values of ${autre.env} get the one 401`, async () => {
-        for (const [quoi, valeur] of [
-          ['another value', 'test-ni-ancienne-ni-nouvelle-b11'],
-          ['an empty value', ''],
-          ['no header', null],
-          [autre.env, autre.ancienne],
-          [`${autre.env}_NEXT`, autre.nouvelle],
-        ] as const) {
-          const r = await frapper(pendant, porte.methode, porte.chemin, valeur, porte.corps);
-          expect(r.status, `${quoi} → ${r.texte}`).toBe(401);
-          expect(r.texte, quoi).toBe(UN_401);
-        }
-      }, LIMITE);
+  it(`${porte.methode} ${porte.chemin}: any other value, an empty one, none, and both values of the old upload key get the one 401`, async () => {
+    for (const [quoi, valeur] of [
+      ['another value', 'test-ni-ancienne-ni-nouvelle-b11'],
+      ['an empty value', ''],
+      ['no header', null],
+      [ECRITURE.env, ECRITURE.ancienne],
+      [`${ECRITURE.env}_NEXT`, ECRITURE.nouvelle],
+    ] as const) {
+      const r = await frapper(pendant, porte.methode, porte.chemin, valeur, porte.corps);
+      expect(r.status, `${quoi} → ${r.texte}`).toBe(401);
+      expect(r.texte, quoi).toBe(UN_401);
     }
-  });
+  }, LIMITE);
+});
 
-  describe(`${cle.env} — after the change (the new value in ${cle.env}, ${cle.env}_NEXT deleted)`, () => {
-    for (const porte of PORTES[nom]) {
-      it(`${porte.methode} ${porte.chemin}: the old value, an empty one and none get the one 401; the new value passes`, async () => {
+describe(`${RETRAIT.env} — after the change (the new value in ${RETRAIT.env}, ${RETRAIT.env}_NEXT deleted)`, () => {
+  const porte = PORTE_RETRAIT;
+  it(`${porte.methode} ${porte.chemin}: the old value, an empty one and none get the one 401; the new value passes`, async () => {
+    for (const [quoi, valeur] of [
+      ['the old value', RETRAIT.ancienne],
+      ['an empty value', ''],
+      ['no header', null],
+    ] as const) {
+      const r = await frapper(apres, porte.methode, porte.chemin, valeur, porte.corps);
+      expect(r.status, `${quoi} → ${r.texte}`).toBe(401);
+      expect(r.texte, quoi).toBe(UN_401);
+    }
+    const nouvelle = await frapper(apres, porte.methode, porte.chemin, RETRAIT.nouvelle, porte.corps);
+    expect(nouvelle.status, nouvelle.texte).not.toBe(401);
+  }, LIMITE);
+});
+
+describe(`${ECRITURE.env} — still set, it opens no road (PORTE-PUBLIQUE-FERMEE)`, () => {
+  for (const porte of FERMEES) {
+    it(`${porte.methode} ${porte.chemin}: both upload values, both revoke values and none find the road this Worker does not have — nothing stored`, async () => {
+      for (const mf of [pendant, apres]) {
+        const avant = await cles(mf);
         for (const [quoi, valeur] of [
-          ['the old value', cle.ancienne],
-          ['an empty value', ''],
+          [ECRITURE.env, ECRITURE.ancienne],
+          [`${ECRITURE.env}_NEXT`, ECRITURE.nouvelle],
+          [RETRAIT.env, RETRAIT.ancienne],
+          [`${RETRAIT.env}_NEXT`, RETRAIT.nouvelle],
           ['no header', null],
         ] as const) {
-          const r = await frapper(apres, porte.methode, porte.chemin, valeur, porte.corps);
-          expect(r.status, `${quoi} → ${r.texte}`).toBe(401);
-          expect(r.texte, quoi).toBe(UN_401);
+          const r = await frapper(mf, porte.methode, porte.chemin, valeur, porte.corps);
+          expect([r.status, r.texte], quoi).toEqual([404, NULLE_PART]);
         }
-        const nouvelle = await frapper(apres, porte.methode, porte.chemin, cle.nouvelle, porte.corps);
-        expect(nouvelle.status, nouvelle.texte).not.toBe(401);
-      }, LIMITE);
-    }
-  });
-}
+        expect(await cles(mf), 'ASK THE BUCKET: nothing stored').toEqual(avant);
+      }
+    }, LIMITE);
+  }
+});
 
-describe('the bucket, not the response: acts done with the next values', () => {
-  it('a photograph uploaded with the upload NEXT value is read back; revoked with the revoke NEXT value, it is gone', async () => {
+describe('the bucket, not the response: an act done with the next value', () => {
+  it('a photograph dropped through the rider\'s door is read back; revoked with the revoke NEXT value, it is gone', async () => {
     const octets = jpeg(1280, 1280, 2_000);
-    const envoi = await frapper(pendant, 'POST', '/media', CLES.ecriture.nouvelle, octets);
-    expect(envoi.status, envoi.texte).toBe(201);
-    const ref = (JSON.parse(envoi.texte) as { ref: string }).ref;
+    const envoi = await (await pendant.getWorker('relais-coursier')).fetch('http://relais/media', { method: 'POST', body: octets } as never);
+    const texte = await envoi.text();
+    expect(envoi.status, texte).toBe(201);
+    const ref = (JSON.parse(texte) as { ref: string }).ref;
 
     const lu = await pendant.dispatchFetch(`http://m/${ref}`);
     expect(lu.status).toBe(200);
     expect(new Uint8Array(await lu.arrayBuffer())).toEqual(octets);
 
-    const retrait = await frapper(pendant, 'POST', '/media/revoke', CLES.retrait.nouvelle, JSON.stringify({ ref }));
+    const retrait = await frapper(pendant, 'POST', '/media/revoke', RETRAIT.nouvelle, JSON.stringify({ ref }));
     expect(retrait.status, retrait.texte).toBe(200);
     const apresRetrait = await pendant.dispatchFetch(`http://m/${ref}`);
     expect(apresRetrait.status).toBe(404);

@@ -1,34 +1,27 @@
 import { founderKey, rejectUnauthorizedBearer, rejectUnauthorizedWriteAgainst } from '@boutik/service-auth';
 
 /**
- * MEDIA-UPLOAD-ROUTE-1 — media-service's binding of THE shared write gate
- * (`@boutik/service-auth`). Same implementation offer-service uses: fail-closed on
- * an unset secret, constant-time comparison, one identical 401 computed before any
- * storage touch.
+ * media-service's keyed doors, on THE shared gate (`@boutik/service-auth`). Same
+ * implementation offer-service uses: fail-closed on an unset secret, constant-time
+ * comparison, one identical 401 computed before any storage touch. Each key is
+ * set with `wrangler secret put`, NEVER `[vars]` (all five repos are public).
  *
- * ITS OWN SECRET, deliberately: `MEDIA_WRITE_SECRET`, not offer-service's. The two
- * services are independently revocable — rotating one does not disturb the other,
- * and a leak of one does not open the other. Set with `wrangler secret put`, NEVER
- * `[vars]` (all five repos are public) and never the dashboard.
- *
- * UNTIL THE SECRET IS SET, EVERY UPLOAD IS 401 BY DESIGN. That is the fail-closed
- * rule working, not a broken deploy — a Worker deployed before its secret exists
- * is shut, not open.
+ * PORTE-PUBLIQUE-FERMEE — the upload key is gone. `MEDIA_WRITE_SECRET` (and its
+ * `_NEXT`) opened `POST /media` at the public address; every app now hands its
+ * photographs to a private door, so the public address takes no upload and no
+ * code here reads that key. One still set on the Worker opens nothing.
  */
 
 export interface MediaWriteAuthEnv {
-  readonly MEDIA_WRITE_SECRET?: string;
-  /** Set only while the upload key changes: opens exactly the doors MEDIA_WRITE_SECRET opens. */
-  readonly MEDIA_WRITE_SECRET_NEXT?: string;
   /**
    * MEDIA-KEY-SPLIT (verifier M1 follow-through, founder-ordered 2026-08-02):
    * `/media/revoke` is DESTRUCTIVE and answers to ITS OWN secret, never the
-   * upload key. The upload key ships inside app bundles (a scanner-stopper,
+   * upload key. The upload key shipped inside app bundles (a scanner-stopper,
    * not a credential) — before this split, anyone who read a bundle held a
    * delete client for the founder's product photographs. The revoke secret
    * rides ONLY the founder's own surface. Same header (`X-Write-Key`), same
    * constant-time primitive, different value per capability — and the same
-   * fail-closed rule: unset ⇒ every revoke is 401, upload untouched.
+   * fail-closed rule: unset ⇒ every revoke is 401.
    */
   readonly MEDIA_REVOKE_SECRET?: string;
   /** Set only while the revoke key changes: opens exactly the door MEDIA_REVOKE_SECRET opens. */
@@ -43,15 +36,7 @@ export interface MediaWriteAuthEnv {
   readonly RESTAURATION_CLE?: string;
 }
 
-/** WRITE gate for media-service. `null` iff authorised; else the one identical 401. */
-export async function rejectUnauthorizedWrite(
-  request: Request,
-  env: MediaWriteAuthEnv,
-): Promise<Response | null> {
-  return rejectUnauthorizedWriteAgainst(request, env.MEDIA_WRITE_SECRET, env.MEDIA_WRITE_SECRET_NEXT);
-}
-
-/** REVOKE gate — the founder-only secret. `null` iff authorised. The upload
+/** REVOKE gate — the founder-only secret. `null` iff authorised. The old upload
  *  key answers the same identical 401 as no key at all: the compare is
  *  against MEDIA_REVOKE_SECRET (and its _NEXT) alone, so holding the upload credential
  *  reveals nothing about the revoke one. Each value has the founder key's

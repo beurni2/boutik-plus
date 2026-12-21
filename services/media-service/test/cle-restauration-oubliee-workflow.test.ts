@@ -262,3 +262,49 @@ describe('media-deploy — a rewind key left on media-service turns the release 
     laGate(F);
   });
 });
+
+/**
+ * PORTE-PUBLIQUE-FERMEE — media-deploy's key-change step, run under the same
+ * stand-in (`wrangler secret list --format json` answers the latest upload's
+ * names). The retired upload key and its twin open nothing now: each release
+ * names them to be deleted by hand, never as a key change in progress, and a
+ * real change beside them is still named as one.
+ */
+describe('media-deploy — the retired upload keys are named to be deleted, never as a key change in progress', () => {
+  const F = 'media-deploy.yml';
+  const ETAPE_CHANGE = 'Say which key changes are still open (names only)';
+  const lEtape = (): string[] => {
+    const pas = etapes(lire(F)).find((p) => nomDe(p) === ETAPE_CHANGE);
+    expect(pas, `step « ${ETAPE_CHANGE} »`).toBeDefined();
+    return pas!;
+  };
+  const scene = (noms: string[]): Scene => ({ vivantes: [{ id: V1, pct: 100, noms }], derniere: noms });
+  const aSupprimer = (nom: string): string =>
+    `::warning title=Ancienne clé encore là::${nom} is still set on the Worker. The photo service no longer reads it: delete it by hand (Cloudflare dashboard, Workers & Pages, media-service, Settings, Variables and Secrets, ${nom}, delete).`;
+  const avertis = (sortie: string): string[] => sortie.split('\n').filter((l) => l.startsWith('::warning'));
+
+  it('both still set, beside a real key change: each named to be deleted, the real change still named, the twin never called a change', async () => {
+    const j = await jouer(lEtape(), scene(['MEDIA_REVOKE_SECRET', 'MEDIA_REVOKE_SECRET_NEXT', 'MEDIA_WRITE_SECRET', 'MEDIA_WRITE_SECRET_NEXT']));
+    expect(j.code, j.sortie).toBe(0);
+    expect(avertis(j.sortie), j.sortie).toEqual([
+      '::warning title=Changement de clé en cours::MEDIA_REVOKE_SECRET_NEXT is set on the Worker — the old and the new value of MEDIA_REVOKE_SECRET both open its doors. Finish the change and delete MEDIA_REVOKE_SECRET_NEXT.',
+      aSupprimer('MEDIA_WRITE_SECRET'),
+      aSupprimer('MEDIA_WRITE_SECRET_NEXT'),
+    ]);
+    expect(j.journal).toEqual(['pnpm exec wrangler secret list --format json (in services/media-service)']);
+  });
+
+  it('only the twin still set: no key change said to be open, the twin named to be deleted', async () => {
+    const j = await jouer(lEtape(), scene(['MEDIA_REVOKE_SECRET', 'MEDIA_WRITE_SECRET_NEXT']));
+    expect(j.code, j.sortie).toBe(0);
+    expect(j.sortie.split('\n')).toContain('No key change open on this Worker.');
+    expect(avertis(j.sortie), j.sortie).toEqual([aSupprimer('MEDIA_WRITE_SECRET_NEXT')]);
+  });
+
+  it('both gone: nothing to delete and nothing said about them', async () => {
+    const j = await jouer(lEtape(), scene(['MEDIA_REVOKE_SECRET']));
+    expect(j.code, j.sortie).toBe(0);
+    expect(j.sortie.split('\n')).toContain('No key change open on this Worker.');
+    expect(j.sortie).not.toContain('MEDIA_WRITE_SECRET');
+  });
+});

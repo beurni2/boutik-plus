@@ -25,7 +25,6 @@ import { jpegCarriesExif, stripJpegMetadata } from '../src/studio/normalization'
  * cleaned bytes. The bytes are built here; nothing else is doubled.
  */
 
-const WRITE = 'test-media-write-photo-nettoyee';
 const OPS = 'seam-ops-secret-nettoyee-kkkkkkk';
 
 /* ------------------------------------------------------------ JPEG forge -- */
@@ -89,7 +88,7 @@ beforeAll(async () => {
     durableObjectsPersist: join(dir, 'offre'),
     r2Persist: join(dir, 'media'),
     offre: { bindings: { FULFILLMENT_OPS_SECRET: OPS } },
-    media: { r2Buckets: { BUCKET: 'photo-nettoyee-bucket' }, bindings: { MEDIA_WRITE_SECRET: WRITE } },
+    media: { r2Buckets: { BUCKET: 'photo-nettoyee-bucket' } },
   });
   storage({ 'boutik.operateur.cle': OPS });
   // NOT A FAKE: every call the app's port makes goes to the real Worker its host names.

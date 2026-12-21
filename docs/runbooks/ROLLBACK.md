@@ -15,7 +15,7 @@ Every live part has a **floor**: the oldest release that reads everything the se
 | Live part | Floor | Why |
 | --- | --- | --- |
 | `offer-service` | offer-deploy, the release of 21 December 2026: the first release built from `7c27393` or later | The first offer release that reads the « unsure » mark a lost code check leaves on an order. |
-| `media-service` | media-deploy, the release of 21 December 2026: the first release built from `1b4d509` or later | The first media release with the private doors for the offer service's photos and for Séra's riders' photographs. |
+| `media-service` | media-deploy, the release that closes the public address: the first release built from `e19640f` or later | The first media release that takes no upload at its public address: photographs, clips and small tiles enter only through the private doors. |
 | `boutik-plus-web` (the founder console) | web-deploy 106 (`5f987ed`) | The console released with the services now live. |
 | `boutik-plus-fournisseur` (the supplier page) | fournisseur-web-deploy 34 (`5f987ed`) | The supplier page released with the services now live. |
 
@@ -26,7 +26,8 @@ A rollback to the floor never breaks anything: if something broke, the floor wou
 ### What pauses at the media floor
 
 - **Voice notes from an older Shop+.** From batch 23 the media service takes voice notes only through the private door Shop+ uses since its batch 22 release. A Shop+ rolled back below its batch 22 release would send them to the old public door, which no longer answers: the sale still goes through, but the rider gets no spoken directions. So Shop+ is never rolled back below its batch 22 release while this media release is live.
-- **Since the founder's card of 21 December 2026**, the media floor is that day's release (BOUTIK-REVUE-1): the first with the private door for the offer service's photos, the private door for Séra's riders' photographs, and the « not claimed yet » mark on a fresh upload. Below it no new photo could be stored. Nothing else pauses at this floor.
+- **Riders' photographs from an older Séra.** From the media release that closes the public address, a rider's proof photograph reaches the media service only through Séra's delivery service, as Séra does since its release of 21 December 2026. A rider app older than that release, or a Séra delivery service rolled back below it, cannot store a proof photograph. So, once that media release is live, Séra's rider app and delivery service are never rolled back below their 21 December releases.
+- **Since the founder's card of 21 December 2026** (« Go, and raise the photo floor »), the media floor is the release that closes the public address (PORTE-PUBLIQUE-FERMEE), so that the rollback run can never open that address again. It reads everything the media service stores today, so nothing else pauses at this floor. **Until a later media release is out, the media service has no older release to go back to:** the rollback run refuses every one. If this release misbehaves before then, the way back is forward: correct it on `main` with a reviewed change that keeps the address closed, let the checks go green, and release again.
 
 ### The console and the supplier page
 
@@ -35,7 +36,7 @@ Their floors stay where the founder set them in batch 22 (web-deploy 106 and fou
 - **Retiring an order that went through « prêt ».** From a console page older than batch 22 (an old tab still open, or the console rolled back to its floor), « Retirer cette commande » retires the order without erasing the photo taken at « prêt »: the photo then stays stored with nothing pointing to it. Reload the console after each release before you retire one, and do not retire orders that went through « prêt » from a console rolled back to its floor.
 - **A lost parcel on an older supplier page.** A supplier page older than batch 23 hides an order Séra declared lost. It shows again once the page moves forward. Nothing is taken from him.
 - **A lost parcel on an older console.** A console page older than batch 23 (an old tab still open, or a console rolled back below it) shows an order Séra declared lost under « En route », as if it were still on the road. Its « Retirer cette commande » then really retires it, from your screen and the supplier's. Lost marks start only once Shop+ is on batch 23, so this can only happen with an old console tab still open or a console rolled back below batch 23. Reload the console before you retire an « En route » order.
-- **Photos from a page older than 21 December 2026.** Such a page still carries the old photo key and sends photos straight to the media service's public address. From that day's media release, that address takes no clip and no small tile, so such a page cannot add them.
+- **Photos from a page older than 21 December 2026.** Such a page still carries the old photo key and sends photos straight to the media service's public address. From that day's media release, that address takes no clip and no small tile; from the media release that closes that address, no photograph either. So such a page cannot add any photo: an old tab must be reloaded, and a console or supplier page rolled back below its 21 December release cannot add one until it moves forward again.
 - **A cancel refused as unsure.** A console older than 21 December 2026 does not know the offer service's « unsure » answer: when the service refuses a cancel after « prêt » for that reason, such a console says « L'annulation n'a pas abouti. Réessayez. ». The order is untouched; check the course on Séra's console before you try again.
 
 ### A change to stored records ships in two releases, the reader first
@@ -77,7 +78,8 @@ Each version of a service carries its own keys (its secrets). Going back to an o
 **Today's values come back only by moving forward again, never by putting a key on the rolled-back code.**
 
 - `offer-service`: run **offer-deploy** on `main`. It writes `SERA_INTAKE_SECRET` and `VERIFIED_SUPPLIERS`. Any other key was set by hand: put it again the way it was first set, only **after** offer-deploy has run.
-- `media-service`: run **media-deploy** on `main`. It writes no key. Put each key again the way it was first set, only **after** media-deploy has run.
+- `media-service`: run **media-deploy** on `main`. It writes no key. Put each key again the way it was first set, only **after** media-deploy has run, except `MEDIA_WRITE_SECRET` and `MEDIA_WRITE_SECRET_NEXT`.
+- `MEDIA_WRITE_SECRET` and `MEDIA_WRITE_SECRET_NEXT` are **never** put back: the photo service on `main` no longer reads them. If one came back with a version, delete it by hand once media-deploy has run on `main` (Cloudflare dashboard → Workers & Pages → `media-service` → Settings → Variables and Secrets → that key → delete).
 - `RESTAURATION_CLE` is **never** put back. It lives for one rewind run only. If it is still on the service, the red step « Rewind key still on this service » says how to remove it.
 
 Until that is done, whatever relies on a key that went back (another service, the console, a phone) can be refused.

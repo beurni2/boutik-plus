@@ -253,7 +253,7 @@ describe('VIGNETTE-MEDIA — the 54 px row stops pulling the whole photograph', 
         durableObjectsPersist: join(dir, 'offre'),
         r2Persist: join(dir, 'media'),
         offre: { bindings: { FULFILLMENT_OPS_SECRET: OPS } },
-        media: { r2Buckets: { BUCKET: 'vignette-revoke-bucket' }, bindings: { MEDIA_WRITE_SECRET: WRITE, MEDIA_REVOKE_SECRET: REVOKE } },
+        media: { r2Buckets: { BUCKET: 'vignette-revoke-bucket' }, bindings: { MEDIA_REVOKE_SECRET: REVOKE } },
       });
       const mf = deux.media;
       storage({ 'boutik.operateur.cle': OPS });

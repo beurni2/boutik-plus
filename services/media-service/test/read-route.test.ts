@@ -459,21 +459,20 @@ describe('the worker composes onto the health door and exposes NO upload route',
     expect((await worker.fetch(new Request('https://media.boutik.test/nope'), {})).status).toBe(404);
   });
 
-  it('POST to a media KEY path is still not a route — only POST /media uploads (MEDIA-UPLOAD-ROUTE-1)', async () => {
+  it('POST to a media KEY path is not a route — a caller-supplied key stays unexpressible (MEDIA-UPLOAD-ROUTE-1)', async () => {
     const key = mintMediaKey();
-    const SECRET = 'k';
-    // authorised, so this proves ROUTING and not the gate: a keyed path is not an
-    // upload target — the upload route is the bare collection path, which is what
-    // makes a caller-supplied key unexpressible.
-    const res = await worker.fetch(
-      new Request(`https://media.boutik.test/${key}`, { method: 'POST', headers: { 'X-Write-Key': SECRET } }),
-      { MEDIA_WRITE_SECRET: SECRET },
-    );
+    const res = await worker.fetch(new Request(`https://media.boutik.test/${key}`, { method: 'POST' }), {});
     expect(res.status).toBe(404); // falls through to the health door's 404
   });
 
-  it('an UNAUTHORISED POST anywhere is 401 — the gate precedes routing', async () => {
-    const res = await worker.fetch(new Request('https://media.boutik.test/media', { method: 'POST' }), {});
-    expect(res.status).toBe(401);
+  it('nor is POST /media, with the old upload key or without: the public address takes no upload (PORTE-PUBLIQUE-FERMEE)', async () => {
+    const ANCIENNE_CLE = 'test-media-write-secret-read';
+    for (const headers of [{}, { 'X-Write-Key': ANCIENNE_CLE }]) {
+      const res = await worker.fetch(
+        new Request('https://media.boutik.test/media', { method: 'POST', headers }),
+        { MEDIA_WRITE_SECRET: ANCIENNE_CLE },
+      );
+      expect(res.status, JSON.stringify(headers)).toBe(404); // the health door's 404, as any road this Worker does not have
+    }
   });
 });

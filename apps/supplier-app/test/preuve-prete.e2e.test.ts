@@ -55,7 +55,6 @@ const Miniflare = ((): MiniflareCtor | null => {
 
 const OPS = 'test-seam-ops-secret-preuve-kkkk';
 const INTAKE = 'test-seam-fulfillment-write-preuve';
-const MEDIA_WRITE = 'test-seam-media-write-preuve';
 const SUPPLIER = 'F-0001'; // the number the book gives at the first admission
 const T0 = '2026-09-29T08:00:00.000Z';
 
@@ -150,7 +149,7 @@ beforeAll(async () => {
     durableObjectsPersist: d1,
     r2Persist: d2,
     offre: { bindings: { FULFILLMENT_OPS_SECRET: OPS, FULFILLMENT_WRITE_SECRET: INTAKE } },
-    media: { r2Buckets: { BUCKET: 'preuve-seam-bucket' }, bindings: { MEDIA_WRITE_SECRET: MEDIA_WRITE } },
+    media: { r2Buckets: { BUCKET: 'preuve-seam-bucket' } },
   });
   offre = deux;
   media = deux.media;

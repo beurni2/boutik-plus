@@ -35,7 +35,6 @@ const OFFER = 'dist/worker/worker.mjs';
 const MEDIA_DIR = fileURLToPath(new URL('../../media-service/', import.meta.url));
 const OPS = 'test-fulfillment-ops-secret-photo-porte';
 const INTAKE = 'test-fulfillment-write-secret-photo-porte';
-const WRITE = 'test-media-write-secret-photo-porte';
 const COMPAT = '2025-07-05';
 const CRON = '17 3 * * *';
 const JOUR = 86_400_000;
@@ -98,6 +97,13 @@ export default {
     return env.MEDIA_PHOTO.fetch(new Request('https://media' + u.pathname + u.search, { method: request.method, headers: request.headers, body }));
   },
 };`;
+/** Séra's side of its own photo door: a caller bound to the REAL PreuveCoursier, as Séra's delivery service is. */
+const COURSIER = `
+export default {
+  async fetch(request, env) {
+    return env.MEDIA_PREUVE.fetch(new Request('https://media' + new URL(request.url).pathname, { method: 'POST', body: await request.arrayBuffer() }));
+  },
+};`;
 
 const dirs: string[] = [];
 const dossier = (): string => {
@@ -153,13 +159,18 @@ async function ouvrir(): Promise<Miniflare> {
         modules: [{ type: 'ESModule', path: 'media.mjs', contents: media }],
         compatibilityDate: COMPAT,
         r2Buckets: { BUCKET: 'photo-porte-bucket' },
-        bindings: { MEDIA_WRITE_SECRET: WRITE },
       },
       {
         name: 'relais',
         modules: [{ type: 'ESModule', path: 'relais.mjs', contents: RELAIS }],
         compatibilityDate: COMPAT,
         serviceBindings: { MEDIA_PHOTO: PHOTO_DEPOT },
+      },
+      {
+        name: 'coursier',
+        modules: [{ type: 'ESModule', path: 'coursier.mjs', contents: COURSIER }],
+        compatibilityDate: COMPAT,
+        serviceBindings: { MEDIA_PREUVE: { name: 'media-service', entrypoint: 'PreuveCoursier' } },
       },
     ],
   });
@@ -436,7 +447,7 @@ describe('PHOTO-PROVISOIRE-1 — a write claims every photo it names before it s
 });
 
 describe('PHOTO-PROVISOIRE-1 — media’s hourly run sends what no write claimed to the bin', () => {
-  it('31 days on: the upload nothing claimed is in the bin with its vignette, the claimed ones and the public one are untouched', async () => {
+  it('31 days on: the upload nothing claimed is in the bin with its vignette, the claimed ones and the rider’s proof are untouched', async () => {
     const mf = await ouvrir();
     const f = await admettre(mf, OPS, 'Awa Ouédraogo');
     const seule = await sienne(mf, 0x60);
@@ -444,17 +455,17 @@ describe('PHOTO-PROVISOIRE-1 — media’s hourly run sends what no write claime
     expect(v.status, v.texte).toBe(201);
     const [g1, g2, g3] = await Promise.all([0x62, 0x63, 0x64].map((n) => sienne(mf, n)));
     expect((await appel(mf, 'POST', '/offers', json(publication('offre-pp-garde', 'pv-pp-garde', f.supplierId, photos(g1!.ref, g2!.ref, g3!.ref))))).status).toBe(200);
-    // Séra's rider keeps his proof through media's public door, with its upload key: never marked, never swept.
-    const pub = await lire((await (await mf.getWorker('media-service')).fetch('http://media/media', {
-      method: 'POST', headers: { 'X-Write-Key': WRITE }, body: jpeg(1280, 1280, 2_000, 0x65),
+    // Séra's rider keeps his proof through his own door: never marked, never swept.
+    const pub = await lire((await (await mf.getWorker('coursier')).fetch('http://coursier/media', {
+      method: 'POST', body: jpeg(1280, 1280, 2_000, 0x65),
     } as never)) as unknown as Response);
     expect(pub.status, pub.texte).toBe(201);
-    const publique = pub.json['ref'] as string;
+    const duCoursier = pub.json['ref'] as string;
     const avant = await cles(mf);
     expect(avant.filter((k) => k.startsWith('provisoire/')), 'one mark: the upload no write named').toEqual([`provisoire/${seule.ref}`]);
 
     await (await mf.getWorker('media-service')).scheduled({ scheduledTime: new Date(Date.now() + 31 * JOUR), cron: CRON });
-    const reste = [g1!.ref, g2!.ref, g3!.ref, publique];
+    const reste = [g1!.ref, g2!.ref, g3!.ref, duCoursier];
     expect(await cles(mf), 'ASK THE BUCKET').toEqual(
       [`corbeille/${seule.ref}`, `corbeille/${seule.ref}~t`, ...reste, 'etat/corbeille-balayage'].sort(),
     );

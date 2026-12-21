@@ -22,7 +22,8 @@ import type { R2BucketLike, R2ObjectBodyLike } from '../src/media-store.js';
  * so what is parsed is exactly what is known.
  */
 
-const SECRET = 'test-media-write-secret';
+/** The upload key the public address once answered to: still set on a Worker, it opens nothing. */
+const ANCIENNE_CLE = 'test-media-write-secret';
 const AT = '2026-08-03T00:00:00.000Z';
 
 /* ----------------------------------------------------- mp4 fixture forge -- */
@@ -200,19 +201,19 @@ describe('uploadVideo — the founder’s bound is MEASURED, every refusal named
 });
 
 describe('the route — a clip enters by PhotoDepot alone, and the ref reads back as video', () => {
-  it('the public URL: 401 with no key / wrong key, the unknown road’s 404 with the write key, and the bytes never reach the store', async () => {
+  it('the public URL: the unknown road’s 404 with no key, a wrong key or the old key, and the bytes never reach the store', async () => {
     const { bucket, objects } = stubBucket();
-    const env = { BUCKET: bucket, MEDIA_WRITE_SECRET: SECRET };
-    expect((await worker.fetch(videoReq(mp4Of(5)), env)).status).toBe(401);
-    expect((await worker.fetch(videoReq(mp4Of(5), { 'X-Write-Key': 'wrong' }), env)).status).toBe(401);
-    const avecCle = await worker.fetch(videoReq(mp4Of(5), { 'X-Write-Key': SECRET }), env);
-    expect([avecCle.status, await avecCle.json()]).toEqual([404, { service: 'media-service', status: 'not_found' }]);
+    const env = { BUCKET: bucket, MEDIA_WRITE_SECRET: ANCIENNE_CLE };
+    for (const headers of [{}, { 'X-Write-Key': 'wrong' }, { 'X-Write-Key': ANCIENNE_CLE }]) {
+      const res = await worker.fetch(videoReq(mp4Of(5), headers), env);
+      expect([res.status, await res.json()], JSON.stringify(headers)).toEqual([404, { service: 'media-service', status: 'not_found' }]);
+    }
     expect(objects.size).toBe(0);
   });
 
   it('201 with the ref + measured duration — the DECLARED content type is ignored; then GET serves video/mp4', async () => {
     const { bucket } = stubBucket();
-    const env = { BUCKET: bucket, MEDIA_WRITE_SECRET: SECRET };
+    const env = { BUCKET: bucket };
     const res = await handlePhotoDepot(
       videoReq(mp4Of(4.5), { 'Content-Type': 'image/png' }), // lying content-type
       env,
@@ -229,7 +230,7 @@ describe('the route — a clip enters by PhotoDepot alone, and the ref reads bac
 
   it('a too-long clip is refused ON THE ROUTE with its named reason', async () => {
     const { bucket } = stubBucket();
-    const env = { BUCKET: bucket, MEDIA_WRITE_SECRET: SECRET };
+    const env = { BUCKET: bucket };
     const res = await handlePhotoDepot(videoReq(mp4Of(9)), env);
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: 'rejected', reason: 'too_long' });
