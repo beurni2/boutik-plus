@@ -1433,3 +1433,13 @@ function RangeeCourse({ c, statut, enPause, onOuvrir }: { c: CourseRow; statut: 
     </Pressable>
   );
 }
+
+/**
+ * CONFIER-PLUS-TARD — his order card's « Confier » comes in THIS file, after
+ * the console opens. It shares the rider-absent part and the board's reading
+ * with this desk; loaded as a file of its own, the web build moved those
+ * shared parts into a common file the console fetches at once (measured: the
+ * first load stayed within 342 B of the signed limit). Loaded here, it costs
+ * the first load nothing (measured: 3 213 B left).
+ */
+export { ConfierCoursier } from '../commandes/confier';

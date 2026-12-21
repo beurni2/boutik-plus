@@ -62,7 +62,7 @@ import {
 } from './view';
 import { effacerPhotosAppareilDabord, garderPhotosRestantes, photosRestantes as photosRestantesTenues, reessayerPhotosRestantes } from '../supply/media';
 import { mintCommandId } from '../offline/commandId';
-import { PartieAbsente } from '../ui/r2/partie-absente';
+import { SectionPlusTard } from '../ui/r2/partie-absente';
 
 /** Founder choice 17 — heavy sections load after the console opens, never in its first load. */
 const sectionFonds = (): Promise<typeof import('../fonds/zone')> => import('../fonds/zone');
@@ -73,46 +73,6 @@ const sectionCoursiers = (): Promise<typeof import('../coursiers/zone')> => impo
 /** BOUTIK-R2 phases 4b and 4c — Revendeuses and Paramètres are drawn only once
  *  he opens one of them, both from ONE file (`bureau-shop.ts` says why). */
 const sectionBureauShop = (): Promise<typeof import('./bureau-shop')> => import('./bureau-shop');
-
-/**
- * A section whose file comes after the console opens. A file that does not
- * come (a page opened with no network after a release) costs that section
- * only: it says so, and « Réessayer » asks for the file again. RECHARGER-1 —
- * after a release the new version may no longer have that file, so it says
- * that too and offers « Recharger la page » first. `titre` names the section
- * above the line when its title lives in the file that did not come.
- */
-function SectionPlusTard<M>({ charger, attente, titre, children }: {
-  charger: () => Promise<M>;
-  attente: ReactNode;
-  titre?: string;
-  children: (m: M) => ReactNode;
-}) {
-  const [section, setSection] = useState<{ readonly m: M } | 'chargement' | 'echec'>('chargement');
-  const monte = useRef(true);
-  const demander = (): void => {
-    setSection('chargement');
-    charger().then(
-      (m) => { if (monte.current) setSection({ m }); },
-      () => { if (monte.current) setSection('echec'); },
-    );
-  };
-  useEffect(() => {
-    monte.current = true;
-    demander();
-    return () => { monte.current = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  if (section === 'chargement') return <>{attente}</>;
-  if (section === 'echec') {
-    return (
-      <View style={{ marginTop: SP.x4 }}>
-        <PartieAbsente {...(titre !== undefined ? { titre } : {})} onReessayer={demander} />
-      </View>
-    );
-  }
-  return <>{children(section.m)}</>;
-}
 
 /**
  * CONSOLE-1 — « Opérations », the founder's board (founder directive

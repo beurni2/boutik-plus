@@ -32,7 +32,7 @@ import { resolveSeraDispatch, type BoardSera } from './sera-service';
 import { nomCoursierPour } from '../gains/view';
 import { effacerPhotosAppareilDabord, resolveMediaBase } from '../supply/media';
 import { photoUri } from '../supply/produits-view';
-import { ConfierCoursier } from './confier';
+import { SectionPlusTard } from '../ui/r2/partie-absente';
 import { SignalerRefus } from './signaler';
 import { RenvoyerSera } from './renvoyer-sera';
 import { telEnPaires } from './telephone';
@@ -56,6 +56,7 @@ import {
   type OngletCommandes,
   type SegmentCommandes,
 } from './view';
+
 // PURGE-ESSAI — the two-tap decision is PURE and lives with the other ops
 // decisions; these components hold substance only.
 import {
@@ -71,6 +72,10 @@ import {
   sweepStart,
   type RetraitUi,
 } from '../operations/view';
+
+/** CONFIER-PLUS-TARD — handing an order to a rider comes in the riders desk's
+ *  own file, after the console opens (that file's foot says why). */
+const sectionConfier = (): Promise<typeof import('../coursiers/zone')> => import('../coursiers/zone');
 
 /**
  * ═══ RB-1 — THE COMMANDES TAB, REAL (founder direction 2026-08-08) ═══
@@ -1677,22 +1682,26 @@ function DetailTerminee({
           {row.colis !== undefined ? (
             <Notice tone="info">{t('commandes.colis_note').replace('{n}', String(row.colis.orderIds.length))}</Notice>
           ) : null}
-          <ConfierCoursier
-            row={row}
-            buyer={typeof buyer === 'object' ? buyer : null}
-            preuvePhotoRef={typeof preuve === 'object' ? preuve.photoRef.ref : null}
-            // PHOTO-AVANT-COURSE — the course never leaves before the ready photo
-            // it should carry: it waits, or goes without it on his explicit choice.
-            photoPret={
-              preuve === 'chargement'
-                ? { etat: 'attente' }
-                : preuve === 'illisible'
-                  ? { etat: 'illisible', relire: () => { setPreuve('chargement'); setRelecturePreuve((n) => n + 1); } }
-                  : null
-            }
-            articles={articlesColis}
-            onConfiee={onChanged}
-          />
+          <SectionPlusTard charger={sectionConfier} attente={<Meta>{t('coursiers.chargement')}</Meta>}>
+            {(m) => (
+              <m.ConfierCoursier
+                row={row}
+                buyer={typeof buyer === 'object' ? buyer : null}
+                preuvePhotoRef={typeof preuve === 'object' ? preuve.photoRef.ref : null}
+                // PHOTO-AVANT-COURSE — the course never leaves before the ready photo
+                // it should carry: it waits, or goes without it on his explicit choice.
+                photoPret={
+                  preuve === 'chargement'
+                    ? { etat: 'attente' }
+                    : preuve === 'illisible'
+                      ? { etat: 'illisible', relire: () => { setPreuve('chargement'); setRelecturePreuve((n) => n + 1); } }
+                      : null
+                }
+                articles={articlesColis}
+                onConfiee={onChanged}
+              />
+            )}
+          </SectionPlusTard>
         </>
       )}
     </View>

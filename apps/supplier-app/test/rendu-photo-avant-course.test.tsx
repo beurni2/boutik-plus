@@ -3,6 +3,7 @@ import { act } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route, type Screen } from './rendu';
 import { SCommandesReel } from '../src/commandes/screen';
+import { confierArrive } from './confier-nav';
 
 /**
  * ═══ RENDU-RÉEL — PHOTO-AVANT-COURSE: the rider's brief waits for the ready photo ═══
@@ -89,6 +90,7 @@ async function pageDeLaCommande(): Promise<Screen> {
   await s.press('Prêt à livrer');
   await s.press('Sac en cuir · Ouagadougou');
   await s.settle();
+  await confierArrive(s);
   return s;
 }
 

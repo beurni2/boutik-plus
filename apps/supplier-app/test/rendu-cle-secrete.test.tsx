@@ -4,6 +4,7 @@ import { act } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route, type Screen } from './rendu';
 import { SCommandesReel } from '../src/commandes/screen';
+import { confierArrive } from './confier-nav';
 import { SOperations } from '../src/operations/screen';
 import { SGainsReel } from '../src/gains/screen';
 import { SZoneFonds } from '../src/fonds/zone';
@@ -102,6 +103,7 @@ describe('every key box of the console keeps the key exactly as typed', () => {
     await screen.settle();
     await screen.press('Prêt à livrer');
     await screen.press('Sac en cuir');
+    await confierArrive(screen);
     gardeTelleQuelle(screen, 'Collez la clé Shop+');
     gardeTelleQuelle(screen, 'Collez la clé');
     screen.unmount();

@@ -1,6 +1,7 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route } from './rendu';
+import { confierArrive } from './confier-nav';
 import { SCommandesReel } from '../src/commandes/screen';
 
 /**
@@ -148,6 +149,7 @@ describe('COLIS-FOURNISSEUR-1 — the rest of a colis still leaves the founder�
     expect(screen.shows('Sac en cuir'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     await screen.press('Sac en cuir · Ouagadougou');
     await screen.settle();
+    await confierArrive(screen);
     expect(screen.canPress('Créer la course'), `no compose. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     await screen.press('Créer la course');
     await screen.settle();
