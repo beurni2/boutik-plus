@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { offerBaseConfigured, resolveSupplyService, SUPPLIER_ID } from '../src/supply/service';
 import { avecLigneDAvant } from './admettre';
-import { effacerPhotos, resolveMediaService } from '../src/supply/media';
+import { effacerPhotos } from '../src/supply/media';
 import { resolveOperationsService } from '../src/operations/service';
 import { publish, type AuthoringContext, type AuthoringForm } from '../src/supply/authoring';
 import { cleEchecHttp, cleRefus } from '../src/v2/lister-pour';
@@ -97,8 +97,8 @@ beforeAll(async () => {
   }) as unknown as typeof globalThis.fetch;
   process.env['EXPO_PUBLIC_OFFER_BASE'] = 'http://offer';
   process.env['EXPO_PUBLIC_MEDIA_BASE'] = 'http://media';
-  process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'] = MEDIA_WRITE;
   // The retired names, holding the RIGHT values. They must change nothing.
+  process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'] = MEDIA_WRITE;
   process.env['EXPO_PUBLIC_OFFER_WRITE_KEY'] = OLD_WRITE;
   process.env['EXPO_PUBLIC_MEDIA_REVOKE_KEY'] = REVOKE;
 });
@@ -225,9 +225,12 @@ describe('CLE-FONDATEUR-1 — the console’s ports meet the real Workers on the
   });
 
   it('F-68 across the seam — a WRONG photo key leaves the photo LIVE and counted; the right key destroys it', async () => {
-    const up = await resolveMediaService()!.uploadImage(png());
-    expect(up.ok, up.ok ? '' : up.reason).toBe(true);
-    const ref = up.ok ? up.value.media.ref : '';
+    // The photo is put on the real photo service at its own door, as the order
+    // service does for him (PHOTO-PORTE-2): what this case proves is the
+    // erase, on the key he typed.
+    const pose = await media.dispatchFetch('http://media/media', { method: 'POST', headers: { 'X-Write-Key': MEDIA_WRITE }, body: png() });
+    expect(pose.status, await pose.clone().text()).toBe(201);
+    const ref = ((await pose.json()) as { ref: string }).ref;
     const lu = async (): Promise<number> => (await media.dispatchFetch(`http://media/${ref}`)).status;
     expect(await lu()).toBe(200);
 

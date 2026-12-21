@@ -41,7 +41,6 @@ beforeAll(async () => {
  */
 
 const CODE = 'FOURN-FILS-1';
-const CLE_MEDIA = 'test-walk-media-write-key';
 const T = '2026-12-02T08:00:00.000Z';
 const NON_SAUVE = { status: 503, json: { ok: false, reason: 'not_saved' } };
 
@@ -113,8 +112,8 @@ function livre(articles: Article[], nonSauves: Set<string>): { routes: Route[]; 
       return { status: 200, json: { ok: true, challenge, expiresAt: '2026-12-02T08:10:00.000Z' } };
     },
     (path, _b, _s, headers) => {
-      if (path !== '/media') return null;
-      if (headers['x-write-key'] !== CLE_MEDIA) return { status: 401, json: { error: 'unauthorized' } };
+      if (path !== '/fulfillment/media') return null;
+      if (headers['authorization'] !== `Bearer ${CODE}`) return { status: 401, json: { ok: false, reason: 'unauthorized' } };
       photos += 1;
       return { status: 201, json: { ref: `media/0f8fad5b-d9cb-469f-a165-${String(photos).padStart(12, '0')}`, contentType: 'image/jpeg', width: 16, height: 16, byteLength: JPEG.length } };
     },
@@ -151,7 +150,6 @@ const appels = (w: Wire, path: string) => w.calls.filter((c) => c.path === path)
 
 beforeEach(() => {
   wiredEnv();
-  process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'] = CLE_MEDIA;
   armerSelecteur([{ uri: 'file:///DCIM/colis.jpg', mimeType: 'image/jpeg', fileName: 'colis.jpg' }]);
   armerManipulateur({ base64: bytesToBase64(JPEG), width: 16, height: 16 });
   armerLectureDataUri();
@@ -161,7 +159,6 @@ afterEach(() => {
   desarmerSelecteur();
   armerManipulateur(null);
   desarmerLecture();
-  delete process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'];
   delete (globalThis as { fetch?: unknown }).fetch;
 });
 

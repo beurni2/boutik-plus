@@ -57,7 +57,7 @@ import type { ProduitVue } from './view';
  *
  * THIS ROOT IS THE WHOLE OF THEIR APP. It mounts via its own arm of the
  * entry fold (`EXPO_PUBLIC_ROOT=fournisseur`), so the authoring graph —
- * Studio, offers, the write key's client — is not hidden from this bundle,
+ * Studio, offers, the founder's photo client — is not hidden from this bundle,
  * it is ABSENT from it, and the fournisseur-bundle-absence gate proves that
  * on the real exported artifact.
  *
@@ -1023,16 +1023,17 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
       } else {
         // 2. the stripped bytes, through the UPLOAD-ONLY seam (verifier M1:
         //    resolveMediaService carried revokeImage + /media/revoke into the
-        //    artifact — a destructive capability the ruling never granted).
+        //    artifact — a destructive capability the ruling never granted),
+        //    on his code like every act: a refused code takes the code road.
         const flux = await fluxPret();
         const upload = flux.resolveReadinessUpload();
         if (upload === null) {
           issue = pretIssue(commande.orderId, { ok: false, reason: 'photo_echec' }, previewUri);
         } else {
           const bytes = await flux.bytesFromUri(previewUri);
-          const up = await upload(bytes);
+          const up = await upload(code, bytes);
           if (!up.ok) {
-            issue = pretIssue(commande.orderId, { ok: false, reason: 'photo_echec' }, previewUri);
+            issue = pretIssue(commande.orderId, { ok: false, reason: up.reason }, previewUri);
           } else {
             // 3. the strict canon confirmation — repeating the LOCKED terms.
             //    Sending IS the availability attestation; the sentence above
@@ -1125,8 +1126,8 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
       } else {
         // The photo leaves only once the book has handed the parcel's code.
         issue = await flux.pretColis(service, code, carte.packageId, carte.articles, async () => {
-          const up = await upload(await flux.bytesFromUri(previewUri));
-          return up.ok ? up.value : null;
+          const up = await upload(code, await flux.bytesFromUri(previewUri));
+          return up.ok ? up.value : up.reason === 'bad_code' ? 'bad_code' : null;
         }, previewUri);
       }
     } catch {

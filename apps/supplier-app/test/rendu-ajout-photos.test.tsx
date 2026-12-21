@@ -30,7 +30,6 @@ import { t } from '../src/i18n';
 const OPS_KEY = 'cle-ops';
 const OPS_SLOT = 'boutik.operateur.cle';
 const MOI = 'supplier-founder-001';
-const CLE_MEDIA = 'cle-media-upload';
 
 /** A minimal baseline JPEG the app's REAL strip and EXIF check accept (the lister walk's own). */
 const seg = (marker: number, body: readonly number[]): number[] => [0xff, marker, (body.length + 2) >> 8, (body.length + 2) & 0xff, ...body];
@@ -105,13 +104,15 @@ function livre(): Livre {
   return { route, photos, attaches };
 }
 
-/** The media Worker's upload and vignette doors. `rater` = upload numbers (1-based) answered 503. */
+/** The order service's photo and vignette doors (PHOTO-PORTE-2: on his
+ *  operator key, the media service's answers passed on). `rater` = upload
+ *  numbers (1-based) answered 503. */
 function media(rater: ReadonlySet<number> = new Set()) {
   let n = 0;
   const route: Route = (path, _b, _s, headers) => {
-    if (path !== '/media' && path !== '/media/thumb') return null;
-    if (headers['x-write-key'] !== CLE_MEDIA) return { status: 401, json: { error: 'unauthorized' } };
-    if (path === '/media/thumb') return { status: 201, json: { status: 'stored', for: 'media/x', byteLength: JPEG.length } };
+    if (path !== '/offers/media' && path !== '/offers/media/thumb') return null;
+    if (headers['authorization'] !== `Bearer ${OPS_KEY}`) return { status: 401, json: { error: 'unauthorized' } };
+    if (path === '/offers/media/thumb') return { status: 201, json: { status: 'stored', for: 'media/x', byteLength: JPEG.length } };
     n += 1;
     if (rater.has(n)) return { status: 503, json: { error: 'unavailable' } };
     const ref = `media/0f8fad5b-d9cb-469f-a165-${String(n).padStart(12, '0')}`;
@@ -185,7 +186,6 @@ async function pressRetour(screen: Screen): Promise<void> {
 
 beforeEach(() => {
   wiredEnv();
-  process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'] = CLE_MEDIA;
   storage({ [OPS_SLOT]: OPS_KEY });
   armerManipulateur({ base64: bytesToBase64(JPEG), width: 1280, height: 1280 });
   armerLectureDataUri();
@@ -194,7 +194,6 @@ beforeEach(() => {
 
 afterEach(() => {
   delete (globalThis as { fetch?: unknown }).fetch;
-  delete process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'];
   armerManipulateur(null);
   desarmerLecture();
   desarmerSelecteur();
@@ -305,7 +304,8 @@ describe('AJOUT-PHOTOS — a product with no photo gets its photos from its fich
     expect(avec.shows(STUDIO)).toBe(false);
     avec.unmount();
 
-    delete process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'];
+    // No media base wired: the photo service is not reachable from this build.
+    delete process.env['EXPO_PUBLIC_MEDIA_BASE'];
     const sans = await monter();
     await sans.press('Pagne sans photo');
     expect(sans.shows('Sans photo')).toBe(true);

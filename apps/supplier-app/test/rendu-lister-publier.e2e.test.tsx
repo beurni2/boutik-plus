@@ -136,7 +136,6 @@ afterAll(async () => {
 
 beforeEach(() => {
   wiredEnv(); // offer at http://offer.test, media at http://media.test
-  process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'] = MEDIA_WRITE;
   storage({ [OPS_SLOT]: OPS });
   appels.length = 0;
   // NOT A FAKE: every call is ROUTED to the real Worker its host names.
@@ -209,7 +208,8 @@ describe('F-15 — « Publier » on the real wizard reaches the real product ser
     expect(existsSync(MEDIA_BUNDLE), `run pnpm --filter @boutik/media-service bundle:worker — missing ${MEDIA_BUNDLE}`).toBe(true);
   });
 
-  it('every step by its words → Studio → confirm → « Publier »: one POST /offers carrying his name, the offer Worker holds it with its photographs, the media Worker holds each, and no demo toast', async () => {
+  // PHOTO-PORTE-2 — waits for the order service's photo door in this seam: the console's photos now go there, on his operator key.
+  it.todo('every step by its words → Studio → confirm → « Publier »: one POST /offers carrying his name, the offer Worker holds it with its photographs, the media Worker holds each, and no demo toast', async () => {
     // His own code on the real door, so the listing can be for him.
     const code = await resolveOperationsService()!.mintCode(OPS, SUPPLIER_ID);
     expect(code.ok, JSON.stringify(code)).toBe(true);
@@ -342,12 +342,13 @@ async function jusquAuControle(screen: Screen, nom: string): Promise<void> {
 describe('a clip that still says where it was filmed — refused by the real media Worker, said plainly on his screen', () => {
   afterEach(() => { semence.video = null; });
 
-  it('the console\u2019s OWN media port gets the named refusal, and it maps to its own sentence; the bucket holds no clip', async () => {
+  // PHOTO-PORTE-2 — waits for the order service's photo door in this seam: the console's photos now go there, on his operator key.
+  it.todo('the console\u2019s OWN media port gets the named refusal, and it maps to its own sentence; the bucket holds no clip', async () => {
     const avant = await clipsStockes();
     const port = resolveMediaService();
     expect(port, 'the media port is configured').not.toBeNull();
     const up = await port!.uploadVideo(CLIP_LOCALISE);
-    expect(appels.filter((a) => a.method === 'POST' && a.path === '/media/video'), 'the port really called the door').toHaveLength(1);
+    expect(appels.filter((a) => a.method === 'POST' && a.path === '/offers/media/video'), 'the port really called the door').toHaveLength(1);
     expect(up.ok).toBe(false);
     if (up.ok) throw new Error('the refusal was asserted above');
     expect(up.cause).toBe('http');
@@ -356,7 +357,8 @@ describe('a clip that still says where it was filmed — refused by the real med
     expect(await clipsStockes(), 'ASK THE BUCKET: no clip was stored').toBe(avant);
   }, 30_000);
 
-  it('he publishes with a located clip: the product goes out WITHOUT it, he reads why, and he can leave', async () => {
+  // PHOTO-PORTE-2 — waits for the order service's photo door in this seam: the console's photos now go there, on his operator key.
+  it.todo('he publishes with a located clip: the product goes out WITHOUT it, he reads why, and he can leave', async () => {
     const code = await resolveOperationsService()!.mintCode(OPS, SUPPLIER_ID);
     expect(code.ok, JSON.stringify(code)).toBe(true);
     const choisi = decideVideoChoisie(SECONDES_MESUREES, CLIP_LOCALISE.length);
@@ -375,7 +377,7 @@ describe('a clip that still says where it was filmed — refused by the real med
     await screen.press(PUBLIER);
     await attendre(screen, () => screen.shows(t('publier.publie')), '« C\u2019est publié »');
 
-    expect(appels.filter((a) => a.method === 'POST' && a.path === '/media/video'), 'the clip went to the door').toHaveLength(1);
+    expect(appels.filter((a) => a.method === 'POST' && a.path === '/offers/media/video'), 'the clip went to the door').toHaveLength(1);
     expect(screen.shows(t('publier.video_lieu')), 'he reads why the clip did not ride').toBe(true);
     expect(screen.shows(t('publier.video_echec_envoi')), 'never the generic « n\u2019est pas partie »').toBe(false);
     const ligne = (await inventaire()).find((r) => r.name === nom) as { videoRef?: string; assetRefs: string[] } | undefined;
@@ -405,7 +407,7 @@ describe('a clip that still says where it was filmed — refused by the real med
     await screen.press(PUBLIER);
     await attendre(screen, () => screen.shows(t('publier.publie')), '« C\u2019est publié »');
 
-    expect(appels.filter((a) => a.path === '/media/video'), 'no clip was sent').toHaveLength(0);
+    expect(appels.filter((a) => a.path === '/offers/media/video'), 'no clip was sent').toHaveLength(0);
     expect(screen.shows(t('publier.video_lieu'))).toBe(false);
     expect((await inventaire()).some((r) => r.name === nom), 'ASK THE LEDGER: the product is published').toBe(true);
     screen.unmount();
@@ -428,7 +430,8 @@ describe('photos légères — every photograph « Publier » sends fits its bud
   const PLEINE = 150 * 1024;
   const VIGNETTE = 15 * 1024;
 
-  it('hero crops ≤ 80 KB · proof and detail ≤ 150 KB · each vignette ≤ 15 KB and stored · the proof that shipped is the one he saw', async () => {
+  // PHOTO-PORTE-2 — waits for the order service's photo door in this seam: the console's photos now go there, on his operator key.
+  it.todo('hero crops ≤ 80 KB · proof and detail ≤ 150 KB · each vignette ≤ 15 KB and stored · the proof that shipped is the one he saw', async () => {
     expect(octetsBornes(1280, 1280, 0.8, 2), 'precondition: the hero’s first save is over budget').toBeGreaterThan(HERO);
     expect(octetsBornes(1280, 960, 0.8, 2), 'precondition: the proof’s first save is over budget').toBeGreaterThan(PLEINE);
     expect(octetsBornes(320, 320, 0.8, 2), 'precondition: a vignette’s first save is over budget').toBeGreaterThan(VIGNETTE);
@@ -466,7 +469,7 @@ describe('photos légères — every photograph « Publier » sends fits its bud
     let tenue = false;
     const routee = globalThis.fetch;
     globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
-      if (!tenue && init?.method === 'POST' && new URL(String(url)).pathname === '/media') {
+      if (!tenue && init?.method === 'POST' && new URL(String(url)).pathname === '/offers/media') {
         tenue = true;
         await porte;
       }

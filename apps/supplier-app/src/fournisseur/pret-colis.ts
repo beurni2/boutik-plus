@@ -29,8 +29,9 @@ export async function pretColis(
   code: string,
   packageId: string,
   articles: readonly CommandeVue[],
-  /** Uploads the photo on his card; `null` when it could not leave. */
-  photo: () => Promise<MediaRefInput | null>,
+  /** Uploads the photo on his card; `null` when it could not leave,
+   *  `bad_code` when the door refused his code. */
+  photo: () => Promise<MediaRefInput | 'bad_code' | null>,
   /** The photo on his card — kept through a refusal a retry can cure (F-22). */
   previewUri?: string,
 ): Promise<PretIssue> {
@@ -52,6 +53,7 @@ export async function pretColis(
   if (challenge === null) return issue;
   const photoRef = await photo();
   if (photoRef === null) return pretIssue(packageId, { ok: false, reason: 'photo_echec' }, previewUri);
+  if (photoRef === 'bad_code') return pretIssue(packageId, { ok: false, reason: 'bad_code' }, previewUri);
   for (const a of aPreparer) {
     if (passes.has(a.orderId)) continue;
     issue = pretIssue(

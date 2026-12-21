@@ -33,10 +33,12 @@ import type { SupplierOfferRow } from '../src/supply/service';
  *
  * ⚠ CONTRACT-CERTIFIED BY HAND. Boutik+'s own offer and media doors are not in
  * the recorded-answers package (it records Shop+ and Séra). So the fakes here
- * mirror the Workers' code as read for this slice: `POST /media` 201
+ * mirror the Workers' code as read for this slice: the photos go through the
+ * offer book's doors on the operator key (PHOTO-PORTE-2), which hand back the
+ * photo service's own answer — `POST /offers/media` 201
  * `{ref, contentType, width, height, byteLength, thumbToken}`
- * (media-service/worker/index.ts:394), `POST /media/thumb` 201
- * `{status:'stored', for, byteLength}` (:529), and the offer book's create and
+ * (media-service/worker/index.ts:394), `POST /offers/media/thumb` 201
+ * `{status:'stored', for, byteLength}` (:529) — and the offer book's create and
  * attach decisions (offer-service/src/offer-core.ts `decideCreateOffer` /
  * `decideAttachAssets`: `idempotent` carries the stored `entry`, attach on an
  * entry that already has photographs is refused `assets_already_present`).
@@ -51,7 +53,6 @@ import type { SupplierOfferRow } from '../src/supply/service';
 const OPS = 'cle-ops-fondateur';
 const OPS_SLOT = 'boutik.operateur.cle';
 const MOI = 'supplier-founder-001';
-const CLE_MEDIA = 'cle-media-upload';
 
 /** A minimal baseline JPEG the app's REAL strip and EXIF check accept. */
 const seg = (marker: number, body: readonly number[]): number[] => [0xff, marker, (body.length + 2) >> 8, (body.length + 2) & 0xff, ...body];
@@ -118,14 +119,14 @@ function livre() {
   return { entrees, route };
 }
 
-/** The media Worker's upload and vignette doors. `rater` = the upload
- *  numbers (1-based) this run answers 503 to. */
+/** The offer book's photo and vignette doors, on the operator key. `rater` =
+ *  the upload numbers (1-based) this run answers 503 to. */
 function media(rater: ReadonlySet<number> = new Set()) {
   let n = 0;
   const route: Route = (path, _b, _s, headers) => {
-    if (path !== '/media' && path !== '/media/thumb') return null;
-    if (headers['x-write-key'] !== CLE_MEDIA) return { status: 401, json: { error: 'unauthorized' } };
-    if (path === '/media/thumb') return { status: 201, json: { status: 'stored', for: 'media/x', byteLength: JPEG.length } };
+    if (path !== '/offers/media' && path !== '/offers/media/thumb') return null;
+    if (headers['authorization'] !== `Bearer ${OPS}`) return { status: 401, json: { error: 'unauthorized' } };
+    if (path === '/offers/media/thumb') return { status: 201, json: { status: 'stored', for: 'media/x', byteLength: JPEG.length } };
     n += 1;
     if (rater.has(n)) return { status: 503, json: { error: 'unavailable' } };
     const ref = `media/0f8fad5b-d9cb-469f-a165-${String(n).padStart(12, '0')}`;
@@ -208,7 +209,6 @@ async function photographier(screen: Screen, n: number): Promise<void> {
 
 beforeEach(() => {
   wiredEnv();
-  process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'] = CLE_MEDIA;
   storage({ [OPS_SLOT]: OPS });
   armerManipulateur({ base64: bytesToBase64(JPEG), width: 1280, height: 1280 });
   armerLectureDataUri();

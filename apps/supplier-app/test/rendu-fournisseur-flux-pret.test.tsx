@@ -33,7 +33,6 @@ import { bytesToBase64 } from '../src/studio/normalization';
  */
 
 const CODE = 'FOURN-FLUX-1';
-const CLE_MEDIA = 'test-walk-media-write-key';
 const T = '2026-12-08T08:00:00.000Z';
 const FLUX = '../src/fournisseur/pret-flux';
 
@@ -79,8 +78,8 @@ function livre(): { routes: Route[]; photos: string[] } {
       return { status: 200, json: { ok: true, challenge: defi, expiresAt: '2026-12-08T08:10:00.000Z' } };
     },
     (path, _b, _s, headers) => {
-      if (path !== '/media') return null;
-      if (headers['x-write-key'] !== CLE_MEDIA) return { status: 401, json: { error: 'unauthorized' } };
+      if (path !== '/fulfillment/media') return null;
+      if (headers['authorization'] !== `Bearer ${CODE}`) return { status: 401, json: { ok: false, reason: 'unauthorized' } };
       const ref = `media/0f8fad5b-d9cb-469f-a165-${String(photos.length + 1).padStart(12, '0')}`;
       photos.push(ref);
       return { status: 201, json: { ref, contentType: 'image/jpeg', width: 16, height: 16, byteLength: JPEG.length } };
@@ -107,7 +106,6 @@ async function attendre(screen: Screen, ok: () => boolean): Promise<void> {
 
 beforeEach(() => {
   wiredEnv();
-  process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'] = CLE_MEDIA;
   storage({ 'boutik.fournisseur.code': CODE });
   armerSelecteur([{ uri: 'file:///DCIM/colis.jpg', mimeType: 'image/jpeg', fileName: 'colis.jpg' }]);
   armerManipulateur({ base64: bytesToBase64(JPEG), width: 16, height: 16 });
@@ -119,7 +117,6 @@ afterEach(() => {
   desarmerSelecteur();
   armerManipulateur(null);
   desarmerLecture();
-  delete process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'];
   delete (globalThis as { fetch?: unknown }).fetch;
 });
 
@@ -158,7 +155,7 @@ describe('the « prêt » flow is its own file, loaded when first needed', () =>
     expect(ouvertures, 'the sheet did not open inside the tap').toHaveLength(1);
     expect(screen.shows('Impossible de joindre le service. Réessayez.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.canPress('Envoyer la preuve'), 'a send was offered with no flow to send it').toBe(false);
-    expect(w.calls.some((c) => c.path === '/media' || c.path === '/fulfillment/ready'), 'something was sent').toBe(false);
+    expect(w.calls.some((c) => c.path === '/fulfillment/media' || c.path === '/fulfillment/ready'), 'something was sent').toBe(false);
     // The way out: the same button, still there and pressable.
     expect(screen.canPress('Choisir la photo du colis')).toBe(true);
 

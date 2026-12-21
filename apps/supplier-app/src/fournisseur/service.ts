@@ -218,7 +218,7 @@ const READY_REFUSALS: readonly ReadyRefusal[] = [
 const PAGE_PRODUITS = 40;
 const PAGES_MAX_PRODUITS = 25;
 
-const enTete = (code: string): string => `Bearer ${code.replace(/[^\x20-\x7E]/g, '-')}`;
+export const enTete = (code: string): string => `Bearer ${code.replace(/[^\x20-\x7E]/g, '-')}`;
 
 export function resolveFournisseurService(): FournisseurServicePort | null {
   const base = process.env.EXPO_PUBLIC_OFFER_BASE;

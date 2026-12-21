@@ -304,11 +304,14 @@ describe('[source-text checks] the screen’s wiring the pure tests cannot see (
     // must come explain itself here.
     expect(uploader.split('\n').filter((l) => l.startsWith('import '))).toEqual([
       "import * as Crypto from 'expo-crypto';",
-      "import { MEDIA_WRITE_KEY_HEADER, hexOfDigest, readUploadResult } from '../supply/media-wire';",
+      "import { hexOfDigest, readUploadResult } from '../supply/media-wire';",
       "import type { MediaRefInput } from '../supply/assets';",
       // PREUVE-PRETE-1 (F-27) — the call's time limit. The module imports
       // nothing at all (pinned below), so it cannot carry a revoke client.
       "import { fetchBorne, PHOTO_MS } from '../reseau';",
+      // PHOTO-PORTE-2 — his code as the Bearer every one of his acts sends,
+      // from his own page's port, which carries no revoke client either.
+      "import { enTete } from './service';",
     ]);
     const reseau = readFileSync(join(import.meta.dirname, '..', 'src', 'reseau.ts'), 'utf8');
     expect(reseau.split('\n').filter((l) => l.startsWith('import '))).toEqual([]);
@@ -317,7 +320,7 @@ describe('[source-text checks] the screen’s wiring the pure tests cannot see (
   it('the challenge is fetched at SEND, before the upload — the whole act sits inside one 10-minute window', () => {
     const envoyer = bloc(app, 'const envoyer', 'const vue = fournisseurVue(read, zone);');
     const challengeAt = envoyer.indexOf('service.challenge(code, commande.orderId)');
-    const uploadAt = envoyer.indexOf('await upload(bytes)');
+    const uploadAt = envoyer.indexOf('await upload(code, bytes)');
     const readyAt = envoyer.indexOf('service.ready(code,');
     expect(challengeAt).toBeGreaterThan(-1);
     expect(uploadAt).toBeGreaterThan(challengeAt);
