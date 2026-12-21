@@ -708,7 +708,7 @@ function SPorteCode({ onCodeSaved, large }: { onCodeSaved: (code: string) => voi
             onCodeSaved(trimmed);
           }}
         />
-        {vide && <Text style={[ty(TY.metaStrong, R.warningText), { marginTop: SP.x2 }]}>{t('fournisseur.code_vide')}</Text>}
+        {vide && <Text role="alert" aria-live="assertive" style={[ty(TY.metaStrong, R.warningText), { marginTop: SP.x2 }]}>{t('fournisseur.code_vide')}</Text>}
       </View>
       <View style={{ marginTop: SP.x3 }}>
         <Text style={ty(TY.meta, R.muted)}>{t('fournisseur.code_reste_ici')}</Text>
@@ -1592,7 +1592,7 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
       )}
 
       {refusTropTard && (
-        <Text style={[ty(TY.metaStrong, R.warningText), { marginTop: SP.x3 }]}>{t('fournisseur.refus_trop_tard')}</Text>
+        <Text role="alert" aria-live="assertive" style={[ty(TY.metaStrong, R.warningText), { marginTop: SP.x3 }]}>{t('fournisseur.refus_trop_tard')}</Text>
       )}
 
       {commande.etape === 'prete' && (
@@ -1614,7 +1614,7 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
           )}
           {acceptEchec && (
             <View style={{ marginTop: SP.x2 }}>
-              <Text style={ty(TY.metaStrong, R.warningText)}>{t('fournisseur.accepter_echec')}</Text>
+              <Text role="alert" aria-live="assertive" style={ty(TY.metaStrong, R.warningText)}>{t('fournisseur.accepter_echec')}</Text>
             </View>
           )}
           {!accepting && <RefuserCommande onRefuser={refuser} />}
@@ -1647,7 +1647,7 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
           )}
           {mine(pret) && pret.etat === 'refus' && (
             <View style={{ marginTop: SP.x2 }}>
-              <Text style={ty(TY.metaStrong, R.warningText)}>{t(pret.messageKey)}</Text>
+              <Text role="alert" aria-live="assertive" style={ty(TY.metaStrong, R.warningText)}>{t(pret.messageKey)}</Text>
             </View>
           )}
           {!enEnvoi && <RefuserCommande onRefuser={refuser} />}
@@ -1745,7 +1745,7 @@ function CarteColis({ carte, pret, accepting, acceptEchec, photos, mediaBase, on
               </View>
             </View>
             {refusTropTard.has(a.orderId) && (
-              <Text style={[ty(TY.metaStrong, R.warningText), { marginTop: SP.x2 }]}>{t('fournisseur.refus_trop_tard')}</Text>
+              <Text role="alert" aria-live="assertive" style={[ty(TY.metaStrong, R.warningText), { marginTop: SP.x2 }]}>{t('fournisseur.refus_trop_tard')}</Text>
             )}
             {aFaire && (a.etape === 'a_accepter' || a.etape === 'a_preparer') && !enEnvoi && !accepting && (
               <RefuserCommande onRefuser={() => refuserArticle(a.orderId)} />
@@ -1772,7 +1772,7 @@ function CarteColis({ carte, pret, accepting, acceptEchec, photos, mediaBase, on
           </View>
           {acceptEchec && (
             <View style={{ marginTop: SP.x2 }}>
-              <Text style={ty(TY.metaStrong, R.warningText)}>{t('fournisseur.accepter_echec')}</Text>
+              <Text role="alert" aria-live="assertive" style={ty(TY.metaStrong, R.warningText)}>{t('fournisseur.accepter_echec')}</Text>
             </View>
           )}
         </View>
@@ -1801,7 +1801,7 @@ function CarteColis({ carte, pret, accepting, acceptEchec, photos, mediaBase, on
           )}
           {mine && pret.etat === 'refus' && (
             <View style={{ marginTop: SP.x2 }}>
-              <Text style={ty(TY.metaStrong, R.warningText)}>{t(pret.messageKey)}</Text>
+              <Text role="alert" aria-live="assertive" style={ty(TY.metaStrong, R.warningText)}>{t(pret.messageKey)}</Text>
             </View>
           )}
         </View>
@@ -1902,7 +1902,7 @@ function RefuserCommande({ onRefuser }: { onRefuser: () => Promise<'fait' | 'tro
         <Btn kind="quiet" label={t('fournisseur.refus_action')} onPress={() => { setIssue(null); setConfirmer(true); }} />
       )}
       {issue !== null && (
-        <Text style={ty(TY.metaStrong, R.warningText)}>{t('fournisseur.refus_echec')}</Text>
+        <Text role="alert" aria-live="assertive" style={ty(TY.metaStrong, R.warningText)}>{t('fournisseur.refus_echec')}</Text>
       )}
     </View>
   );
