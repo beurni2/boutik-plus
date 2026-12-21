@@ -1501,17 +1501,23 @@ function DetailTerminee({
   onChanged: () => void;
   onCleRefusee: () => void;
 }) {
-  const [preuve, setPreuve] = useState<OrderEvidence | 'chargement' | 'echec'>('chargement');
+  /** `echec`: no ready photo was ever sent (or the book does not know the
+   *  order) — the course goes without one, as it always has. `illisible`: a
+   *  photo the console could not read — PHOTO-AVANT-COURSE, the course waits. */
+  const [preuve, setPreuve] = useState<OrderEvidence | 'chargement' | 'echec' | 'illisible'>('chargement');
+  /** « Relire la photo » asks the book again. */
+  const [relecturePreuve, setRelecturePreuve] = useState(0);
 
   useEffect(() => {
     let alive = true;
     void service.orderEvidence(cle, row.orderId).then((r) => {
-      if (alive) setPreuve(r.ok ? r.evidence : 'echec');
+      if (!alive) return;
+      setPreuve(r.ok ? r.evidence : r.reason === 'not_ready' || r.reason === 'unknown_order' ? 'echec' : 'illisible');
     });
     return () => {
       alive = false;
     };
-  }, [service, cle, row.orderId]);
+  }, [service, cle, row.orderId, relecturePreuve]);
 
   return (
     <View style={{ gap: SP.x4 }}>
@@ -1519,7 +1525,7 @@ function DetailTerminee({
         <Text style={TITRE}>{t('commandes.preuve_titre')}</Text>
         {preuve === 'chargement' ? (
           <Text style={CORPS}>{t('commandes.chargement')}</Text>
-        ) : preuve === 'echec' ? (
+        ) : preuve === 'echec' || preuve === 'illisible' ? (
           <Text style={CORPS}>{t('commandes.preuve_echec')}</Text>
         ) : mediaBase === null ? (
           <Text style={CORPS}>{t('commandes.preuve_sans_media')}</Text>
@@ -1607,6 +1613,15 @@ function DetailTerminee({
             row={row}
             buyer={typeof buyer === 'object' ? buyer : null}
             preuvePhotoRef={typeof preuve === 'object' ? preuve.photoRef.ref : null}
+            // PHOTO-AVANT-COURSE — the course never leaves before the ready photo
+            // it should carry: it waits, or goes without it on his explicit choice.
+            photoPret={
+              preuve === 'chargement'
+                ? { etat: 'attente' }
+                : preuve === 'illisible'
+                  ? { etat: 'illisible', relire: () => { setPreuve('chargement'); setRelecturePreuve((n) => n + 1); } }
+                  : null
+            }
             articles={articlesColis}
             onConfiee={onChanged}
           />

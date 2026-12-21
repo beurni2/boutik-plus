@@ -85,10 +85,16 @@ type Retrait =
   | { kind: 'encours' }
   | { kind: 'retiree'; quoi: 'course' | 'article' | 'colis' };
 
+/** PHOTO-AVANT-COURSE — the supplier's ready photo is still being read (the
+ *  course waits for it), or it could not be read (read it again, or the course
+ *  leaves without it by his own choice). Null: nothing to wait for. */
+export type PhotoPret = { readonly etat: 'attente' } | { readonly etat: 'illisible'; readonly relire: () => void } | null;
+
 export function ConfierCoursier({
   row,
   buyer,
   preuvePhotoRef = null,
+  photoPret = null,
   articles = [],
   onConfiee,
 }: {
@@ -96,6 +102,7 @@ export function ConfierCoursier({
   buyer: LivraisonRow | null;
   /** COURSE-BRIEF — the supplier's readiness proof, travelling to the rider. */
   preuvePhotoRef?: string | null;
+  photoPret?: PhotoPret;
   /** COLIS-FOURNISSEUR-1 — the names of the articles of this order's package. */
   articles?: readonly { orderId: string; libelle: string }[];
   onConfiee?: () => void;
@@ -123,6 +130,7 @@ export function ConfierCoursier({
       busy={busy}
       setBusy={setBusy}
       preuvePhotoRef={preuvePhotoRef}
+      photoPret={photoPret}
       articles={articles}
       {...(onConfiee !== undefined ? { onConfiee } : {})}
     />
@@ -142,6 +150,7 @@ function ConfierAvecService({
   busy,
   setBusy,
   preuvePhotoRef,
+  photoPret,
   articles,
   onConfiee,
 }: {
@@ -150,6 +159,7 @@ function ConfierAvecService({
   buyer: LivraisonRow | null;
   /** COURSE-BRIEF — the readiness proof that travels with the relay. */
   preuvePhotoRef: string | null;
+  photoPret: PhotoPret;
   articles: readonly { orderId: string; libelle: string }[];
   cle: string | null;
   setCle: (v: string | null) => void;
@@ -590,7 +600,20 @@ function ConfierAvecService({
             <Field label={t('confier.zone')} value={zoneSaisie} onChangeText={setZoneSaisie} />
           )}
           <Text style={PETIT}>{t('confier.fenetre')}</Text>
-          <Btn label={t('confier.creer')} icon="check" onPress={() => void composer()} />
+          {photoPret?.etat === 'illisible' ? (
+            // The rider checks the parcel against this photo: it leaves without
+            // it only on the button that says so.
+            <>
+              <Notice tone="warning">{t('confier.photo_illisible')}</Notice>
+              <Btn label={t('confier.photo_relire')} icon="retry" onPress={photoPret.relire} />
+              <Btn kind="secondary" label={t('confier.creer_sans_photo')} onPress={() => void composer()} />
+            </>
+          ) : (
+            <>
+              {photoPret?.etat === 'attente' ? <Text style={PETIT}>{t('confier.photo_attente')}</Text> : null}
+              <Btn label={t('confier.creer')} icon="check" disabled={photoPret?.etat === 'attente'} onPress={() => void composer()} />
+            </>
+          )}
         </View>
       ) : etape.kind === 'choisir' ? (
         <View style={{ gap: SP.x2 }}>
