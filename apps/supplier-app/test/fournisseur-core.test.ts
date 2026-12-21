@@ -276,7 +276,8 @@ describe('[source-text checks] the screen’s wiring the pure tests cannot see (
   it('the photo funnel: the picker’s STRIPPED derivative is what previews, and its bytes are what upload — no laxer path for readiness proof', () => {
     // choisirPhoto hands the reducer the derivative (EXIF/XMP/IPTC-stripped,
     // post-condition-checked), never shot.original
-    expect(app).toContain('pretChoisir(pret, orderId, shot.derivative.uri)');
+    // PIN EVOLVED (CARTE-PHOTO-2): onto the card as it is when the photo comes in.
+    expect(app).toContain('pretChoisir(prev, orderId, shot.derivative.uri)');
     expect(app).not.toContain('shot.original');
     // envoyer reads bytes from that SAME previewUri
     // PIN EVOLVED (batch 22): through the lazy « prêt » module, which hands on the

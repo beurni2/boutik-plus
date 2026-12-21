@@ -1,4 +1,4 @@
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { ImageManipulator, SaveFormat, type ImageRef } from 'expo-image-manipulator';
 import { libererImage, surPapier } from './papier';
 import { PHOTO_LADDER, saveWithinBudget, type ResizeAction } from './normalization';
 import type { ImageSourcePort } from './pick';
@@ -78,19 +78,34 @@ export const nativeImageSource: ImageSourcePort = {
     return { image, width: image.width, height: image.height };
   },
   async encode(image: unknown, actions: readonly ResizeAction[]) {
-    const ctx = ImageManipulator.manipulate(image as Parameters<typeof ImageManipulator.manipulate>[0]);
-    for (const action of actions) ctx.resize(action.resize);
-    // A gallery PNG or WebP can be see-through: laid on paper, never black (F-49).
-    const rendered = await surPapier(await ctx.renderAsync());
-    // Its role is not known yet (proof, detail, or a readiness proof): held to
-    // the full-view row. A smaller edge resizes this render, never the file.
-    const saved = await saveWithinBudget(
-      rendered,
-      PHOTO_LADDER,
-      (image, compress) => image.saveAsync({ compress, format: SaveFormat.JPEG, base64: true }),
-      (image, step) => ImageManipulator.manipulate(image).resize(step.resize).renderAsync(),
-      libererImage,
-    );
-    return { base64: saved.base64 ?? '', width: saved.width, height: saved.height };
+    let rendered: ImageRef;
+    try {
+      const ctx = ImageManipulator.manipulate(image as Parameters<typeof ImageManipulator.manipulate>[0]);
+      for (const action of actions) ctx.resize(action.resize);
+      // A gallery PNG or WebP can be see-through: laid on paper, never black (F-49).
+      rendered = await surPapier(await ctx.renderAsync());
+    } finally {
+      // CARTE-PHOTO-2 — the decoded picture (the full-size one) was read only
+      // to make that render: let go now, made or failed, never held through
+      // the ladder's saves.
+      libererImage(image as object);
+    }
+    try {
+      // Its role is not known yet (proof, detail, or a readiness proof): held to
+      // the full-view row. A smaller edge resizes this render, never the file.
+      const saved = await saveWithinBudget(
+        rendered,
+        PHOTO_LADDER,
+        (image, compress) => image.saveAsync({ compress, format: SaveFormat.JPEG, base64: true }),
+        (image, step) => ImageManipulator.manipulate(image).resize(step.resize).renderAsync(),
+        libererImage,
+      );
+      // Only its bytes leave here: the save itself goes once they are read.
+      const out = { base64: saved.base64 ?? '', width: saved.width, height: saved.height };
+      libererImage(saved);
+      return out;
+    } finally {
+      libererImage(rendered);
+    }
   },
 };

@@ -180,7 +180,8 @@ export interface LadderSave {
  * then stepped past (once the smaller one has rendered), and the last image it
  * made (once the save it keeps exists): on the web each is an object URL the
  * library would keep for the tab's life. Never the save it returns, and never
- * `first`, which is the caller's.
+ * `first`, which is the caller's. CARTE-PHOTO-2 — a save or a step that fails
+ * hands it what the ladder was still holding before the error goes on.
  */
 export async function saveWithinBudget<I extends LadderImage, S extends LadderSave>(
   first: I,
@@ -195,19 +196,26 @@ export async function saveWithinBudget<I extends LadderImage, S extends LadderSa
     if (image !== first) liberer(image);
     return kept;
   };
-  for (;;) {
-    for (const compress of QUALITY_STEPS) {
-      if (refusee !== undefined) liberer(refusee);
-      const saved = await save(image, compress);
-      if (shippedLength(saved.base64) <= ladder.budgetBytes) return garder(saved);
-      refusee = saved;
+  try {
+    for (;;) {
+      for (const compress of QUALITY_STEPS) {
+        if (refusee !== undefined) liberer(refusee);
+        refusee = undefined;
+        const saved = await save(image, compress);
+        if (shippedLength(saved.base64) <= ladder.budgetBytes) return garder(saved);
+        refusee = saved;
+      }
+      const step = nextEdgeAction(image.width, image.height, ladder);
+      // At the floor the last refused save is the one that ships: not freed.
+      if (step === null) return garder(refusee!);
+      const plusPetite = await resize(image, step);
+      if (image !== first) liberer(image);
+      image = plusPetite;
     }
-    const step = nextEdgeAction(image.width, image.height, ladder);
-    // At the floor the last refused save is the one that ships: not freed.
-    if (step === null) return garder(refusee!);
-    const plusPetite = await resize(image, step);
+  } catch (e) {
+    if (refusee !== undefined) liberer(refusee);
     if (image !== first) liberer(image);
-    image = plusPetite;
+    throw e;
   }
 }
 

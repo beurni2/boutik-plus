@@ -21,14 +21,17 @@ declare const URL: { revokeObjectURL(url: string): void };
  * guidance code to every supplier for one fill.
  */
 export async function surPapier(image: ImageRef): Promise<ImageRef> {
-  const { extent } = fondPapier(image.width, image.height);
-  const pose = await ImageManipulator.manipulate(image).extent(extent).renderAsync();
-  // The input's PNG was only ever read to make this one. The library keeps
-  // every render's object URL for the page's life; freeing this one keeps the
-  // fill from adding a derivative-sized blob per photograph (verifier NIT).
-  const uri = (image as unknown as { uri?: unknown }).uri;
-  if (typeof uri === 'string' && uri.startsWith('blob:')) URL.revokeObjectURL(uri);
-  return pose;
+  try {
+    const { extent } = fondPapier(image.width, image.height);
+    const pose = await ImageManipulator.manipulate(image).extent(extent).renderAsync();
+    return pose;
+  } finally {
+    // The input was only ever read to make this one. The library keeps every
+    // render for the page's life; freeing it keeps the fill from adding a
+    // derivative-sized copy per photograph (verifier NIT) — and, CARTE-PHOTO-2,
+    // when the fill fails too.
+    libererImage(image);
+  }
 }
 
 /**
@@ -36,8 +39,17 @@ export async function surPapier(image: ImageRef): Promise<ImageRef> {
  * Each one the library made holds an object URL for the page's life, and the
  * ladder can save one photo sixteen times. Only a `blob:` URL is freed; a data
  * URI holds nothing to free.
+ *
+ * CARTE-PHOTO-2 — a render is the library's own image: its `release()` lets
+ * go of its object URL AND its canvas, the picture's pixels, which otherwise
+ * wait for the garbage collector on a phone short of memory. A save is a plain
+ * answer holding only its URL.
  */
 export function libererImage(rendu: object): void {
+  if (typeof (rendu as { release?: unknown }).release === 'function') {
+    (rendu as { release(): void }).release();
+    return;
+  }
   const uri = (rendu as { uri?: unknown }).uri;
   if (typeof uri === 'string' && uri.startsWith('blob:')) URL.revokeObjectURL(uri);
 }

@@ -786,10 +786,14 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
   const [pret, setPret] = useState<PretUi>(PRET_REPOS);
   // F-57: a readiness photo picked and not yet sent is a layer — the phone's
   // Back puts it down (as before he picked it) instead of leaving the page.
-  useCouche(pret.etat === 'photo_choisie' ? `pret:${pret.orderId}` : null, () => setPret(PRET_REPOS));
+  // CARTE-PHOTO-2: so is the photo a refusal kept for another try.
+  useCouche(pret.etat !== 'repos' && pretPhotoEnMain(pret) !== null ? `pret:${pret.orderId}` : null, () => setPret(PRET_REPOS));
   /** T12 — one send at a time: two taps in the same frame read the same
    *  `pret`, so only this mark tells the second one that a send has begun. */
   const envoiPris = useRef(false);
+  /** CARTE-PHOTO-2 — the newest tap on a photo button. A photo comes in a
+   *  moment after its tap; one asked for before another never writes over it. */
+  const choix = useRef(0);
   const [accepting, setAccepting] = useState<string | null>(null);
   const [acceptEchec, setAcceptEchec] = useState<string | null>(null);
   /** REMBOURSEMENT-2 (verifier MAJOR) — orders whose refusal came too late.
@@ -933,11 +937,19 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
   };
 
   const choisirPhoto = async (orderId: string): Promise<void> => {
+    const n = ++choix.current;
+    // CARTE-PHOTO-2 — the card is written as it is WHEN the photo comes in,
+    // never as it was at this tap: a send may have begun meanwhile, and then
+    // the photo waits its turn (one flow at a time). And only the newest tap
+    // writes at all.
+    const ecrire = (f: (prev: PretUi) => PretUi | null): void => {
+      if (n === choix.current) setPret((prev) => f(prev) ?? prev);
+    };
     // FOURNISSEUR-VRAI-1 (AUDIT-B+2 F-21) — a photo this phone cannot open
     // is said on HIS card, never a silent dead tap; bytes the privacy strip
     // cannot prove clean throw, and are refused the same way — nothing
     // uploads. Backing out of the sheet stays silent.
-    const refusee = (): void => setPret((prev) => pretPhotoRefusee(prev, orderId, 'fournisseur.pret_photo_illisible') ?? prev);
+    const refusee = (): void => ecrire((prev) => pretPhotoRefusee(prev, orderId, 'fournisseur.pret_photo_illisible'));
     // The sheet first, inside his tap (feuille-photo.ts says why).
     let picked: Awaited<ReturnType<typeof ouvrirFeuillePhoto>>;
     try {
@@ -953,7 +965,7 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
     } catch {
       // The flow's own file did not arrive: the network, never the photo. Said
       // on his card, and the button stays for the next tap.
-      setPret((prev) => pretPhotoRefusee(prev, orderId, 'fournisseur.echec') ?? prev);
+      ecrire((prev) => pretPhotoRefusee(prev, orderId, 'fournisseur.echec'));
       return;
     }
     let batch: Awaited<ReturnType<typeof flux.shotsFromAssets>>;
@@ -968,8 +980,7 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
       if (batch.refusal !== null) refusee();
       return;
     }
-    const next = pretChoisir(pret, orderId, shot.derivative.uri);
-    if (next !== null) setPret(next);
+    ecrire((prev) => pretChoisir(prev, orderId, shot.derivative.uri));
   };
 
   /** REMBOURSEMENT-2 — « Je ne peux pas fournir »: the refusal rides the
