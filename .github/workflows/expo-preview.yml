@@ -147,15 +147,13 @@ jobs:
           # typed on his own device; the parked native preview has no key door,
           # so it authors nothing (its screens say so), never invented products.
           EXPO_PUBLIC_OFFER_BASE: ${{ secrets.EXPO_PUBLIC_OFFER_BASE }}
-          # COMBINED SLICE — the media pair, mirroring the offer pair exactly:
-          # BASE is the media-service URL, WRITE_KEY is the value of
-          # MEDIA_WRITE_SECRET. Both must be set for photographs to upload;
-          # unset resolves to null and the product publishes with the honest
-          # assetRefs: [] (completion path adds photos later). Same whitespace
-          # law: a trailing space or newline stored in the secret 401s the
-          # correct key forever.
+          # The media-service URL, where photographs are read. PHOTO-PORTE-2:
+          # the upload key that rode beside it is RETIRED — photographs go up
+          # through the order service on the operator key typed on the device,
+          # so no credential is built into the bundle. With either base unset
+          # the photo client resolves to null and the product publishes with
+          # the honest assetRefs: [] (the completion path adds photos later).
           EXPO_PUBLIC_MEDIA_BASE: ${{ secrets.EXPO_PUBLIC_MEDIA_BASE }}
-          EXPO_PUBLIC_MEDIA_WRITE_KEY: ${{ secrets.EXPO_PUBLIC_MEDIA_WRITE_KEY }}
         # DEPLOI-VERROU-1 (F-17) — eas-cli is the lockfile's 20.5.1 (a
         # devDependency of this app, integrity-checked), never fetched at publish
         # time beside EXPO_TOKEN.

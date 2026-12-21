@@ -10,11 +10,16 @@
 #   · the browser must not guess a file's type;
 #   · other sites learn only our site name, never a path (OpenStreetMap's
 #     tile rules ask browser apps to send a referrer, so not `no-referrer`).
-# Report-only first: the full content policy. It blocks nothing; violations
-# appear in the browser console until it is enforced in a later slice.
+# CSP-ACTIVE — the full content policy is enforced too: a script runs only
+# from our own files, so a script slipped into a page, or one from another
+# site, is refused. Before it was switched on, both pages were opened in a
+# browser under it and walked; the one thing it refused was the validation
+# library's probe for `new Function`, which catches the refusal and checks
+# without it. Two lines carry the same header name: Cloudflare joins them
+# with a comma, which the browser reads as two policies, each enforced.
 /*
   X-Frame-Options: DENY
   Content-Security-Policy: frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin
-  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' data: blob: https:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' data: blob: https:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'

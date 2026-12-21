@@ -109,6 +109,17 @@ binding = "MEDIA_AUDIO"
 service = "media-service"
 entrypoint = "AudioRead"
 
+# PHOTO-PORTE-2 — photographs go in through this Worker: the supplier's with
+# his code (POST /fulfillment/media), the founder's with his key
+# (POST /offers/media, /offers/media/video, /offers/media/thumb). This Worker
+# also claims every photo a write names (POST /media/garder) before storing
+# it. A binding to media-service's NAMED entrypoint: no URL, no new secret.
+# Deploy media-service first, so the entrypoint exists when this binds.
+[[services]]
+binding = "MEDIA_PHOTO"
+service = "media-service"
+entrypoint = "PhotoDepot"
+
 # A FIFTH SECRET, AND IT IS ITS OWN. `PROGRESS_WRITE_SECRET` gates ONLY
 # Shop+'s POST /fulfillment/progress intake. It is deliberately NOT
 # FULFILLMENT_WRITE_SECRET: that one is Shop+'s key to write INTO this Worker,

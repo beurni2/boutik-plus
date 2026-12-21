@@ -1,6 +1,6 @@
 import type { AVerifier, ElementAVerifier, LivraisonRow, RemboursementOperateur } from '../operations/dispatch-service';
 import { t as tr } from '../i18n';
-import type { PaidOrderRow, SupplierContact } from '../operations/service';
+import type { MessageEnRetard, PaidOrderRow, SupplierContact } from '../operations/service';
 import { quandOuaga } from '../sos/view';
 import { dateCourte } from '../supply/produits-view';
 
@@ -168,16 +168,19 @@ const RETARDS = {
  */
 export function lignesRetard(row: PaidOrderRow, maintenant: Date): string[] {
   const annulee = row.fulfillment?.refusPar === 'fondateur';
-  return (row.undelivered ?? []).flatMap((m) => {
-    const paire = `${m.to}:${m.fact}`;
-    // The refusal the founder made himself is his cancellation, not the supplier's refusal.
-    const cle = paire === 'shop-plus:rejected' && annulee ? 'commandes.retard_storefront_annulation' : (RETARDS as Record<string, string>)[paire];
-    const quand = quandOuaga(m.since, maintenant);
-    if (cle === undefined || quand === '') return [];
-    // Only Shop+ ever refuses a message for good: one to Séra is never set aside.
-    const suite = m.retrying ? 'commandes.retard_reessaie' : m.to === 'shop-plus' ? 'commandes.retard_arrete' : null;
-    return [tr(cle).replace('{quand}', quand), ...(suite !== null ? [tr(suite)] : [])];
-  });
+  return (row.undelivered ?? []).flatMap((m) => lignesDUnRetard(m, annulee, maintenant));
+}
+
+/** One late message, in the order page's words. MESSAGES-EN-RETARD: Incidents lists them in the same words. */
+export function lignesDUnRetard(m: MessageEnRetard, annulee: boolean, maintenant: Date): string[] {
+  const paire = `${m.to}:${m.fact}`;
+  // The refusal the founder made himself is his cancellation, not the supplier's refusal.
+  const cle = paire === 'shop-plus:rejected' && annulee ? 'commandes.retard_storefront_annulation' : (RETARDS as Record<string, string>)[paire];
+  const quand = quandOuaga(m.since, maintenant);
+  if (cle === undefined || quand === '') return [];
+  // Only Shop+ ever refuses a message for good: one to Séra is never set aside.
+  const suite = m.retrying ? 'commandes.retard_reessaie' : m.to === 'shop-plus' ? 'commandes.retard_arrete' : null;
+  return [tr(cle).replace('{quand}', quand), ...(suite !== null ? [tr(suite)] : [])];
 }
 
 /**

@@ -167,8 +167,10 @@ export type LivraisonsResult =
   /** DISPATCH-PAGES-1 — `incomplet` TRUE means the page cap ended the sweep
    *  with a `next` still standing: the rows shown are real and newest-first,
    *  but the list is declared partial (B3's law: a short list is never served
-   *  as a complete one). At the cap that is 1 000 orders. */
-  | { readonly ok: true; readonly rows: readonly LivraisonRow[]; readonly incomplet: boolean }
+   *  as a complete one). At the cap that is 1 000 orders.
+   *  LIGNES-ILLISIBLES — `illisibles`: the rows this read could not read and
+   *  set aside (0 when none); a screen says they are missing. */
+  | { readonly ok: true; readonly rows: readonly LivraisonRow[]; readonly incomplet: boolean; readonly illisibles: number }
   | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' };
 
 export type DlqCompteResult =
@@ -220,6 +222,7 @@ export function resolveDispatchService(): DispatchServicePort | null {
   return {
     async listLivraisons(cleC: string): Promise<LivraisonsResult> {
       const rows: LivraisonRow[] = [];
+      let illisibles = 0;
       let cursor: string | undefined;
       for (let tour = 0; tour < PAGES_MAX; tour += 1) {
         let res: Response;
@@ -244,12 +247,13 @@ export function resolveDispatchService(): DispatchServicePort | null {
         for (const raw of body.orders) {
           const row = readLivraisonRow(raw);
           if (row !== null) rows.push(row);
+          else illisibles += 1;
         }
-        if (typeof body.next !== 'string' || body.next === '') return { ok: true, rows, incomplet: false };
+        if (typeof body.next !== 'string' || body.next === '') return { ok: true, rows, incomplet: false, illisibles };
         cursor = body.next;
       }
       // the cap ended the sweep with a next still standing — DECLARED partial
-      return { ok: true, rows, incomplet: true };
+      return { ok: true, rows, incomplet: true, illisibles };
     },
     async compterDlq(cleC: string): Promise<DlqCompteResult> {
       let res: Response;
@@ -641,8 +645,9 @@ export interface GainRow {
 }
 
 export type GainsResult =
-  /** DISPATCH-PAGES-1 — same declared-partial law as `LivraisonsResult`. */
-  | { readonly ok: true; readonly rows: readonly GainRow[]; readonly incomplet: boolean }
+  /** DISPATCH-PAGES-1 — same declared-partial law as `LivraisonsResult`, and
+   *  the same count of rows set aside (LIGNES-ILLISIBLES). */
+  | { readonly ok: true; readonly rows: readonly GainRow[]; readonly incomplet: boolean; readonly illisibles: number }
   | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' };
 
 export interface GainsServicePort {
@@ -701,6 +706,7 @@ export function resolveGainsService(): GainsServicePort | null {
       // empty of confirmed orders and still carry `next`: « no gains on this
       // page » is not « no more pages ».
       const rows: GainRow[] = [];
+      let illisibles = 0;
       let cursor: string | undefined;
       for (let tour = 0; tour < PAGES_MAX; tour += 1) {
         let res: Response;
@@ -722,11 +728,12 @@ export function resolveGainsService(): GainsServicePort | null {
         for (const raw of body.gains) {
           const row = readGainRow(raw);
           if (row !== null) rows.push(row);
+          else illisibles += 1;
         }
-        if (typeof body.next !== 'string' || body.next === '') return { ok: true, rows, incomplet: false };
+        if (typeof body.next !== 'string' || body.next === '') return { ok: true, rows, incomplet: false, illisibles };
         cursor = body.next;
       }
-      return { ok: true, rows, incomplet: true };
+      return { ok: true, rows, incomplet: true, illisibles };
     },
   };
 }

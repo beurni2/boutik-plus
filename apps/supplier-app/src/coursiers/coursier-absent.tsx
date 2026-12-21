@@ -6,6 +6,7 @@ import { R, SP, TY, ty } from '../ui/r2/tokens';
 import { mintCommandId } from '../offline/commandId';
 import { readStoredOpsKey, resolveOperationsService, type RemiseRefusNomme } from '../operations/service';
 import { resolveCoursiersService } from './service';
+import { rangeeRelue, reponsePerdue } from './view';
 
 const CORPS = ty(TY.dense, R.ink);
 
@@ -25,7 +26,7 @@ const CORPS = ty(TY.dense, R.ink);
  *
  * Shared by the riders desk and Confier; each says what follows in its place.
  */
-type Etat = 'pret' | 'confirmer' | 'encours' | 'echec' | 'livre_echec' | 'scelle';
+type Etat = 'pret' | 'confirmer' | 'encours' | 'echec' | 'livre_echec' | 'scelle' | 'relecture' | 'rien' | 'inconnu';
 
 /**
  * THE BOOK'S HALF STILL TO DO, remembered by the DEVICE, not by a screen.
@@ -116,7 +117,7 @@ const DEFINITIVES = new Set(['pickup_not_verified', 'custody_begun', 'custody_re
  * with the id its retry must carry. A screen that opens again reads it, and
  * every screen showing the order hears each answer.
  */
-type SurLeFil = { readonly id: string | null; readonly etat: 'encours' | 'echec' };
+type SurLeFil = { readonly id: string | null; readonly etat: 'encours' | 'echec' | 'relecture' | 'rien' | 'inconnu' };
 const fils = new Map<string, SurLeFil>();
 const ecoutes = new Set<(orderId: string, etat: Etat | null) => void>();
 
@@ -143,8 +144,9 @@ export function CoursierAbsent({
 }: {
   cle: string;
   orderId: string;
-  /** Both halves answered: the orders Séra handed back (the book's own list when Séra's is not known here). */
-  onFait: (orderIds: readonly string[]) => void;
+  /** Both halves answered: the orders Séra handed back (the book's own list when Séra's is not known here).
+   *  `sansReponse`: Séra's answer was lost and its board, read again, said yes. */
+  onFait: (orderIds: readonly string[], sansReponse?: boolean) => void;
   onRien: () => void;
   /** His book refused by name after Séra's yes: the book had nothing to clear; the orders Séra handed back when known here. */
   onChangee: (raison: RemiseRefusNomme, orderIds: readonly string[]) => void;
@@ -162,7 +164,7 @@ export function CoursierAbsent({
     };
   }, [orderId]);
 
-  const livre = async (): Promise<void> => {
+  const livre = async (sansReponse = false): Promise<void> => {
     poser(orderId, { id: null, etat: 'encours' });
     const ops = resolveOperationsService();
     const cleOps = readStoredOpsKey();
@@ -176,7 +178,7 @@ export function CoursierAbsent({
     poser(orderId, null);
     const rendus = rendusParSera.get(orderId);
     rendusParSera.delete(orderId);
-    if (r.ok) onFait(rendus ?? r.orderIds);
+    if (r.ok) onFait(rendus ?? r.orderIds, sansReponse);
     // The two unnamed reasons returned above; what is left is the book's refusal by name.
     else onChangee(r.reason as RemiseRefusNomme, rendus ?? []);
   };
@@ -194,6 +196,27 @@ export function CoursierAbsent({
       // Refused at the door: Séra did nothing with this id.
       poser(orderId, null);
       onCleRefusee();
+      return;
+    }
+    // REPONSE-PERDUE — no answer is not a failure: Séra's board, read again,
+    // says whether the course left its rider. The id is kept whatever it says,
+    // so a retry stays the same act.
+    if (reponsePerdue(a)) {
+      poser(orderId, { id, etat: 'relecture' });
+      const board = await service.tableau();
+      if (board.kind === 'bad_key') {
+        poser(orderId, { id, etat: 'inconnu' });
+        onCleRefusee();
+        return;
+      }
+      const rangee = board.kind === 'ok' ? rangeeRelue(board.value, orderId) : null;
+      if (rangee === null) poser(orderId, { id, etat: 'inconnu' });
+      else if (rangee?.confiee === true) poser(orderId, { id, etat: 'rien' });
+      else {
+        // Off the rider: Séra's half is done, so his book's half is owed now.
+        noterLivre(orderId);
+        await livre(true);
+      }
       return;
     }
     if (a.kind === 'ok') {
@@ -217,8 +240,11 @@ export function CoursierAbsent({
       {/* After Séra's yes the check is annulled already: only the book's half is left to offer. */}
       {etat === 'livre_echec' ? null : <Meta>{t('coursiers.absent_pointeur')}</Meta>}
       {etat === 'echec' || etat === 'livre_echec' ? <Meta>{t('coursiers.acte_echoue')}</Meta> : null}
+      {etat === 'relecture' || etat === 'rien' || etat === 'inconnu' ? (
+        <Meta>{t(etat === 'relecture' ? 'reponse.relecture' : etat === 'rien' ? 'reponse.rien' : 'reponse.inconnu')}</Meta>
+      ) : null}
       {etat === 'confirmer' || etat === 'encours' ? <Text style={CORPS}>{t('coursiers.absent_confirmer')}</Text> : null}
-      {etat === 'encours' ? null : etat === 'livre_echec' ? (
+      {etat === 'encours' || etat === 'relecture' ? null : etat === 'livre_echec' ? (
         <View style={{ alignSelf: 'flex-start' }}>
           <Btn kind="secondary" icon="retry" label={t('coursiers.reessayer')} onPress={() => void livre()} />
         </View>

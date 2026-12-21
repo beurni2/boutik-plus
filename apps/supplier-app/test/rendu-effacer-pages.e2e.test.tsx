@@ -1,13 +1,12 @@
 import React from 'react';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { act } from 'react-test-renderer';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wiredEnv, type Screen } from './rendu';
 import { pageFournisseur } from './fournisseurs-nav';
-import { miniflareDuDepot } from './bundle-voisin';
+import { deuxServices, MEDIA_BUNDLE, OFFER_BUNDLE, type DeuxServices } from './deux-services';
 import { admettre } from './admettre';
 import { SOperations } from '../src/operations/screen';
 import { resolveOperationsService } from '../src/operations/service';
@@ -37,16 +36,6 @@ import { resolveOperationsService } from '../src/operations/service';
  * ⚠ WHAT IT MAY NEVER CLAIM: appearance.
  */
 
-const OFFER_BUNDLE = fileURLToPath(new URL('../../../services/offer-service/dist/worker/worker.mjs', import.meta.url));
-const MEDIA_BUNDLE = fileURLToPath(new URL('../../../services/media-service/dist/worker/worker.mjs', import.meta.url));
-const compat = (svc: string): string => {
-  const toml = readFileSync(fileURLToPath(new URL(`../../../services/${svc}/wrangler.toml`, import.meta.url)), 'utf8');
-  const found = /^compatibility_date\s*=\s*"([^"]+)"/m.exec(toml);
-  if (found === null) throw new Error(`${svc} wrangler.toml has no compatibility_date`);
-  return found[1]!;
-};
-const Miniflare = miniflareDuDepot();
-type Porte = InstanceType<typeof Miniflare>;
 
 const OPS = 'seam-ops-secret-effacer-pages-kk';
 const FULFILL = 'seam-fulfillment-write-effacer-pages';
@@ -72,8 +61,8 @@ const JPEG = new Uint8Array([
   0xff, 0xd9,
 ]);
 
-let livre!: Porte;
-let media!: Porte;
+let livre!: DeuxServices;
+let media!: DeuxServices['media'];
 let supplierId = '';
 const dirs: string[] = [];
 const previous = globalThis.fetch;
@@ -88,9 +77,9 @@ async function offre(path: string, body: unknown): Promise<{ status: number; tex
   return { status: res.status, text: await res.text() };
 }
 
-/** The test's own hand: a photograph really stored by the media Worker. */
+/** The founder's own hand: a photograph up through the order service on his key (PHOTO-PORTE-2). */
 async function photoStockee(): Promise<string> {
-  const res = await media.dispatchFetch('http://media/media', { method: 'POST', headers: { 'X-Write-Key': MEDIA_WRITE }, body: JPEG });
+  const res = await livre.dispatchFetch('http://offer/offers/media', { method: 'POST', headers: { Authorization: `Bearer ${OPS}` }, body: JPEG });
   const text = await res.text();
   expect(res.status, text).toBe(201);
   return (JSON.parse(text) as { ref: string }).ref;
@@ -99,9 +88,8 @@ const photo = (r: string) => ({ ref: r, sha256: 'a'.repeat(64), mimeType: 'image
 
 /** THE BUCKET: is this photograph still readable at its address? */
 const lisible = async (ref: string): Promise<boolean> => (await media.dispatchFetch(`http://media/${ref}`)).status === 200;
-type Seau = { head(k: string): Promise<unknown> };
 const enCorbeille = async (ref: string): Promise<boolean> => {
-  const seau = await (media as unknown as { getR2Bucket(n: string): Promise<Seau> }).getR2Bucket('BUCKET');
+  const seau = await livre.seau();
   return (await seau.head(`corbeille/${ref}`)) !== null;
 };
 
@@ -126,26 +114,21 @@ beforeAll(async () => {
   const d1 = mkdtempSync(join(tmpdir(), 'effacer-pages-offre-'));
   const d2 = mkdtempSync(join(tmpdir(), 'effacer-pages-media-'));
   dirs.push(d1, d2);
-  livre = new Miniflare({
-    modules: [{ type: 'ESModule', path: 'offer.mjs', contents: readFileSync(OFFER_BUNDLE, 'utf8') }],
-    compatibilityDate: compat('offer-service'),
-    durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
+  livre = deuxServices({
     durableObjectsPersist: d1,
-    bindings: { FULFILLMENT_OPS_SECRET: OPS, FULFILLMENT_WRITE_SECRET: FULFILL, PROGRESS_WRITE_SECRET: PROGRESS },
-    serviceBindings: {
-      STOREFRONT: async (request: Request) =>
-        request.headers.get('Authorization') !== `Bearer ${PROGRESS}`
-          ? Response.json({ ok: false, reason: 'unauthorized' }, { status: 401 })
-          : Response.json({ ok: true, status: 'recorded' }),
-    },
-  });
-  media = new Miniflare({
-    modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(MEDIA_BUNDLE, 'utf8') }],
-    compatibilityDate: compat('media-service'),
-    r2Buckets: { BUCKET: 'effacer-pages-bucket' },
     r2Persist: d2,
-    bindings: { MEDIA_WRITE_SECRET: MEDIA_WRITE, MEDIA_REVOKE_SECRET: REVOKE },
+    offre: {
+      bindings: { FULFILLMENT_OPS_SECRET: OPS, FULFILLMENT_WRITE_SECRET: FULFILL, PROGRESS_WRITE_SECRET: PROGRESS },
+      serviceBindings: {
+        STOREFRONT: async (request: Request) =>
+          request.headers.get('Authorization') !== `Bearer ${PROGRESS}`
+            ? Response.json({ ok: false, reason: 'unauthorized' }, { status: 401 })
+            : Response.json({ ok: true, status: 'recorded' }),
+      },
+    },
+    media: { r2Buckets: { BUCKET: 'effacer-pages-bucket' }, bindings: { MEDIA_WRITE_SECRET: MEDIA_WRITE, MEDIA_REVOKE_SECRET: REVOKE } },
   });
+  media = livre.media;
   supplierId = (await admettre(livre, 'http://offer', OPS, 'Awa Ouédraogo')).supplierId;
   for (let i = 0; i < PRODUITS; i += 1) {
     const pv = `pv-ep-${String(i).padStart(3, '0')}`;
@@ -186,13 +169,11 @@ beforeAll(async () => {
 afterAll(async () => {
   globalThis.fetch = previous;
   await livre?.dispose();
-  await media?.dispose();
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 });
 
 beforeEach(() => {
   wiredEnv(); // offer at http://offer.test, media at http://media.test
-  process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'] = MEDIA_WRITE;
 });
 afterEach(() => {
   globalThis.fetch = previous;

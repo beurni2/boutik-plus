@@ -108,10 +108,17 @@ export type LectureRemboursements =
   | { readonly kind: 'sans_cle' }
   | { readonly kind: 'lecture' }
   | { readonly kind: 'illisible' }
-  | { readonly kind: 'lu'; readonly rows: ReadonlyMap<string, LivraisonRow> };
+  /** LIGNES-ILLISIBLES — `illisibles`: the rows of the read it could not read. */
+  | { readonly kind: 'lu'; readonly rows: ReadonlyMap<string, LivraisonRow>; readonly illisibles: number };
 
 export type RemboursementCarte =
-  | { readonly kind: 'phrase'; readonly phraseKey: string }
+  | {
+      readonly kind: 'phrase';
+      readonly phraseKey: string;
+      /** The order is not among the rows read, and this many rows could not
+       *  be read: its own may be one of them, and the card says so. */
+      readonly illisibles?: number;
+    }
   | {
       readonly kind: 'pillule';
       readonly labelKey: string;
@@ -145,7 +152,9 @@ export function remboursementCarte(orderId: string, lecture: LectureRemboursemen
       return { kind: 'phrase', phraseKey: 'fonds.remb_illisible' };
     case 'lu': {
       const row = lecture.rows.get(orderId);
-      if (row === undefined) return { kind: 'phrase', phraseKey: 'fonds.remb_introuvable' };
+      if (row === undefined) {
+        return { kind: 'phrase', phraseKey: 'fonds.remb_introuvable', ...(lecture.illisibles > 0 ? { illisibles: lecture.illisibles } : {}) };
+      }
       if (row.remboursement === undefined) return { kind: 'phrase', phraseKey: 'fonds.remb_aucun' };
       return { kind: 'pillule', ...pilluleRemboursement(row.remboursement), raisonKey: raisonBlocage(row.remboursement) };
     }

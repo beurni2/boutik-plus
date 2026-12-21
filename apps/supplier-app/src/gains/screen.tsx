@@ -20,6 +20,7 @@ import { clearStoredCleCoursiers, readStoredCleCoursiers } from '../coursiers/se
 import { resolveSeraDispatch, type BoardSera } from '../commandes/sera-service';
 import { pilluleRemboursement, raisonBlocage } from '../commandes/view';
 import { nomCoursierPour, ordonnerGains, remboursementsDe, type LectureShop } from './view';
+import { dateDite } from '../ui/dates';
 
 /**
  * ═══ BOUTIK-R2 phase 5a — FINANCES (pack F-62, F-63, F-64) ═══
@@ -55,7 +56,7 @@ export type VueFinances = 'ventes' | 'remboursements';
 type Ventes =
   | { kind: 'chargement' }
   | { kind: 'echec' }
-  | { kind: 'pret'; rows: readonly GainRow[]; board: BoardSera | null; incomplet: boolean };
+  | { kind: 'pret'; rows: readonly GainRow[]; board: BoardSera | null; incomplet: boolean; illisibles: number };
 
 export function SGainsReel({ vue = 'ventes', onVoirCommande }: {
   vue?: VueFinances;
@@ -124,7 +125,7 @@ function FinancesAvecService({ service, vue, onVoirCommande }: {
       void dispatch.listLivraisons(cle).then((l) => {
         if (!alive) return;
         if (!l.ok && l.reason === 'bad_key') return refusee();
-        setShop(l.ok ? { kind: 'lu', rows: l.rows, incomplet: l.incomplet } : { kind: 'echec' });
+        setShop(l.ok ? { kind: 'lu', rows: l.rows, incomplet: l.incomplet, illisibles: l.illisibles } : { kind: 'echec' });
       });
     }
     void (async () => {
@@ -147,7 +148,7 @@ function FinancesAvecService({ service, vue, onVoirCommande }: {
         if (b.kind === 'ok') board = b.value;
         else if (b.kind === 'bad_key' && readStoredCleCoursiers() === cleSera) clearStoredCleCoursiers();
       }
-      setVentes({ kind: 'pret', rows: ordonnerGains(g.rows), board, incomplet: g.incomplet });
+      setVentes({ kind: 'pret', rows: ordonnerGains(g.rows), board, incomplet: g.incomplet, illisibles: g.illisibles });
     })();
     return () => {
       alive = false;
@@ -169,7 +170,7 @@ function FinancesAvecService({ service, vue, onVoirCommande }: {
       <PageFinances>
         <Panel style={{ gap: SP.x3 }}>
           <Text style={CORPS}>{t('gains.cle_requise')}</Text>
-          <Field label={t('commandes.cle_c_placeholder')} value={cleDraft} onChangeText={setCleDraft} />
+          <Field label={t('commandes.cle_c_placeholder')} value={cleDraft} onChangeText={setCleDraft} secret />
           <View style={{ alignSelf: 'flex-start' }}>
             <Btn
               label={t('commandes.cle_entrer')}
@@ -220,7 +221,7 @@ function FinancesAvecService({ service, vue, onVoirCommande }: {
             <Btn kind="secondary" icon="retry" label={t('commandes.reessayer')} onPress={() => setRecharge((n) => n + 1)} />
           </View>
         </>
-      ) : ventes.rows.length === 0 && !ventes.incomplet ? (
+      ) : ventes.rows.length === 0 && !ventes.incomplet && ventes.illisibles === 0 ? (
         // DISPATCH-PAGES-1 (verifier MAJOR): a capped sweep with zero rows is
         // NOT « aucun gain » — it falls through to the list arm, where the
         // partial declaration stands over however little the sweep held.
@@ -231,6 +232,12 @@ function FinancesAvecService({ service, vue, onVoirCommande }: {
               the rows below are real and newest-first, and the money read is
               DECLARED partial (B3's law) rather than served as the whole. */}
           {ventes.incomplet && <Notice tone="warning">{t('suivi.incomplet')}</Notice>}
+          {/* LIGNES-ILLISIBLES — a sale it could not read is not in the list, and is said. */}
+          {ventes.illisibles > 0 && (
+            <Notice tone="warning">
+              {ventes.illisibles === 1 ? t('listes.illisibles_une') : t('listes.illisibles_n').replace('{n}', String(ventes.illisibles))}
+            </Notice>
+          )}
           <Meta>{t('gains.reconcilie')}</Meta>
           {ventes.rows.map((row) => (
             <RangeeVente key={row.orderId} row={row} onOuvrir={() => setOuvert(row.orderId)} />
@@ -243,7 +250,7 @@ function FinancesAvecService({ service, vue, onVoirCommande }: {
 
 /** F-62 — one paid sale in the list: which order, where it stands, what the buyer paid. */
 function RangeeVente({ row, onOuvrir }: { row: GainRow; onOuvrir: () => void }) {
-  const quand = `${t('gains.commande_du')} ${row.createdAt.slice(0, 10)}`;
+  const quand = `${t('gains.commande_du')} ${dateDite(row.createdAt)}`;
   return (
     <Pressable onPress={onOuvrir} accessibilityRole="button" accessibilityLabel={`${t('finances.detail')} · ${row.orderId}`}>
       {({ pressed }) => (
@@ -276,7 +283,7 @@ function PageVente({ row, coursier, onRetour, onVoirCommande }: {
 }) {
   const s = row.split;
   return (
-    <PageRetour titre={t('finances.detail')} sous={`${row.orderId} · ${t('gains.commande_du')} ${row.createdAt.slice(0, 10)}`} onRetour={onRetour}>
+    <PageRetour titre={t('finances.detail')} sous={`${row.orderId} · ${t('gains.commande_du')} ${dateDite(row.createdAt)}`} onRetour={onRetour}>
       <Notice tone="success" check>{t('finances.paiement_prestataire')}</Notice>
       <Panel>
         <Ligne label={t('gains.total')} valeur={formatF(s.buyerTotal)} fort />
@@ -342,8 +349,13 @@ function Remboursements({ shop, onVoirCommande, onReessayer }: {
   return (
     <>
       {shop.incomplet && <Notice tone="warning">{t('suivi.incomplet')}</Notice>}
+      {shop.illisibles > 0 && (
+        <Notice tone="warning">
+          {shop.illisibles === 1 ? t('listes.illisibles_une') : t('listes.illisibles_n').replace('{n}', String(shop.illisibles))}
+        </Notice>
+      )}
       <Meta>{t('finances.remb_sens')}</Meta>
-      {rows.length === 0 && !shop.incomplet ? (
+      {rows.length === 0 && !shop.incomplet && shop.illisibles === 0 ? (
         <Notice tone="info">{t('finances.remb_vide')}</Notice>
       ) : (
         rows.map((r) => <RangeeRemboursement key={r.orderId} row={r} onVoirCommande={onVoirCommande} />)
@@ -355,7 +367,7 @@ function Remboursements({ shop, onVoirCommande, onReessayer }: {
 function RangeeRemboursement({ row, onVoirCommande }: { row: LivraisonRow; onVoirCommande: ((orderId: string) => void) | undefined }) {
   const pill = pilluleRemboursement(row.remboursement);
   const raison = raisonBlocage(row.remboursement);
-  const quand = `${t('gains.commande_du')} ${row.createdAt.slice(0, 10)}`;
+  const quand = `${t('gains.commande_du')} ${dateDite(row.createdAt)}`;
   const contenu = (pressed: boolean) => (
     <Panel style={[{ gap: SP.x1 }, pressed ? { backgroundColor: R.brandSoft } : null]}>
       <Text style={TITRE} numberOfLines={1}>{row.orderId}</Text>

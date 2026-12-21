@@ -33,7 +33,6 @@ beforeAll(async () => {
  */
 
 const CODE = 'FOURN-ANNULEE-1';
-const CLE_MEDIA = 'test-walk-media-write-key';
 const T = '2026-12-02T08:00:00.000Z';
 const ANNULE = { refusedAt: '2026-12-02T08:05:00.000Z', refusPar: 'fondateur' };
 
@@ -104,8 +103,8 @@ function livre(articles: Article[]): Route[] {
       return { status: 200, json: { ok: true, challenge, expiresAt: '2026-12-02T08:10:00.000Z' } };
     },
     (path, _b, _s, headers) => {
-      if (path !== '/media') return null;
-      if (headers['x-write-key'] !== CLE_MEDIA) return { status: 401, json: { error: 'unauthorized' } };
+      if (path !== '/fulfillment/media') return null;
+      if (headers['authorization'] !== `Bearer ${CODE}`) return { status: 401, json: { ok: false, reason: 'unauthorized' } };
       photos += 1;
       return { status: 201, json: { ref: `media/0f8fad5b-d9cb-469f-a165-${String(photos).padStart(12, '0')}`, contentType: 'image/jpeg', width: 16, height: 16, byteLength: JPEG.length } };
     },
@@ -130,7 +129,6 @@ const actes = (w: Wire): string[] =>
 
 beforeEach(() => {
   wiredEnv();
-  process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'] = CLE_MEDIA;
   storage({ 'boutik.fournisseur.code': CODE });
   armerSelecteur([{ uri: 'file:///DCIM/colis.jpg', mimeType: 'image/jpeg', fileName: 'colis.jpg' }]);
   armerManipulateur({ base64: bytesToBase64(JPEG), width: 16, height: 16 });
@@ -140,7 +138,6 @@ afterEach(() => {
   desarmerSelecteur();
   armerManipulateur(null);
   desarmerLecture();
-  delete process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'];
   delete (globalThis as { fetch?: unknown }).fetch;
 });
 
@@ -174,7 +171,7 @@ describe('« Envoyer la preuve » on an order cancelled after her list was read'
       { orderId: 'ord-c1', productName: 'Pagne', productVersionId: 'pv-pagne', colis, annulee: true, fulfillment: { acceptedAt: T } },
       { orderId: 'ord-c2', productName: 'Sandales', productVersionId: 'pv-sandales', colis, annulee: true, fulfillment: { acceptedAt: T } },
     ]);
-    expect(actes(w).filter((a) => a === '/media'), 'a photo was uploaded for a parcel she no longer has to prepare').toEqual([]);
+    expect(actes(w).filter((a) => a === '/fulfillment/media'), 'a photo was uploaded for a parcel she no longer has to prepare').toEqual([]);
     expect(screen.shows('Réessayez'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(false);
     expect(screen.canPress('Envoyer la preuve')).toBe(false);
     screen.unmount();
@@ -190,7 +187,7 @@ describe('« Envoyer la preuve » on an order cancelled after her list was read'
     expect(actes(w)).toEqual([
       '/fulfillment/ready/challenge:ord-d1',
       '/fulfillment/ready/challenge:ord-d2',
-      '/media',
+      '/fulfillment/media',
       '/fulfillment/ready:ord-d2',
     ]);
     expect(articles[1]!.fulfillment.readyAt, 'the article still his was not made ready').toBeDefined();
@@ -207,7 +204,7 @@ describe('« Envoyer la preuve » on an order cancelled after her list was read'
     const { w, screen } = await envoyer(articles);
     expect(actes(w)).toEqual([
       '/fulfillment/ready/challenge:ord-e1',
-      '/media',
+      '/fulfillment/media',
       '/fulfillment/ready:ord-e1',
       '/fulfillment/ready:ord-e2',
     ]);

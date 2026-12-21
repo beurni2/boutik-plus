@@ -65,8 +65,15 @@ export function Chip({ tone, label }: { tone: Tone; label: string }) {
 }
 
 export function Notice({ tone, children, check }: { tone: Tone; children: ReactNode; check?: boolean }) {
+  // ANNONCE-1: a screen reader is told a notice appeared, as the toasts already
+  // were. A warning cuts in (« Ne remettez pas le colis »); the rest waits its turn.
+  const urgent = tone === 'warning' || tone === 'danger';
   return (
-    <View style={{ backgroundColor: TONE[tone].bg, borderRadius: RAD.control, padding: SP.x3, flexDirection: 'row', gap: SP.x2 }}>
+    <View
+      role={urgent ? 'alert' : 'status'}
+      aria-live={urgent ? 'assertive' : 'polite'}
+      style={{ backgroundColor: TONE[tone].bg, borderRadius: RAD.control, padding: SP.x3, flexDirection: 'row', gap: SP.x2 }}
+    >
       {check === true && <Icon name="check" size={18} stroke={TONE[tone].fg} strokeWidth={2.2} />}
       <Text style={[ty(TY.dense, TONE[tone].fg), { flex: 1 }]}>{children}</Text>
     </View>
@@ -91,7 +98,7 @@ export function Meta({ children, strong, color }: { children: ReactNode; strong?
   return <Text style={ty(strong === true ? TY.metaStrong : TY.meta, color ?? R.muted)}>{children}</Text>;
 }
 
-export function Field({ label, hint, value, defaultValue, onChangeText, code, chiffres }: {
+export function Field({ label, hint, value, defaultValue, onChangeText, code, secret, chiffres }: {
   label: string;
   hint?: string;
   value?: string;
@@ -100,6 +107,9 @@ export function Field({ label, hint, value, defaultValue, onChangeText, code, ch
   onChangeText: (v: string) => void;
   /** A code: capitals, no correction — a phone's autocorrect turns a right code into a refused one. */
   code?: boolean;
+  /** CLE-SECRETE-1 — a key: kept exactly as typed (no capital, no correction) and
+   *  never offered back by the browser's form memory. */
+  secret?: boolean;
   /** A count: the phone opens its number pad. */
   chiffres?: boolean;
 }) {
@@ -112,9 +122,10 @@ export function Field({ label, hint, value, defaultValue, onChangeText, code, ch
         value={value}
         defaultValue={defaultValue}
         onChangeText={onChangeText}
-        autoCapitalize={code === true ? 'characters' : undefined}
-        autoCorrect={code === true ? false : undefined}
-        spellCheck={code === true ? false : undefined}
+        autoCapitalize={code === true ? 'characters' : secret === true ? 'none' : undefined}
+        autoCorrect={code === true || secret === true ? false : undefined}
+        spellCheck={code === true || secret === true ? false : undefined}
+        autoComplete={secret === true ? 'off' : undefined}
         keyboardType={chiffres === true ? 'number-pad' : undefined}
         style={{
           ...ty(TY.body, R.ink),

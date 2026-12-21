@@ -141,7 +141,7 @@ describe('COLIS-FOURNISSEUR-1 — one card for one colis', () => {
     screen.unmount();
   });
 
-  it('an accept the network lost SAYS so and leaves the button; the next tap finishes the bag', async () => {
+  it('an accept the network lost SAYS what the book kept and leaves the button; the next tap finishes the bag', async () => {
     const livre: Livre = { marques: {}, acceptEnPanne: new Set(['c2']) };
     const fil = wire(routes(livre));
     const screen = await mountEcran(<FournisseurApp />);
@@ -150,7 +150,8 @@ describe('COLIS-FOURNISSEUR-1 — one card for one colis', () => {
     await screen.press('Accepter le colis');
     await screen.settle();
 
-    expect(screen.shows("L'acceptation n'a pas marché"), `failure not said. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    // REPONSE-PERDUE — no answer, and his list read again holds nothing new for c2.
+    expect(screen.shows("Pas de réponse, et rien n'a changé"), `the lost answer not said. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.canPress('Accepter le colis'), 'no way to try again').toBe(true);
 
     // S-08/T10 (audit lane B): the card re-read the book after the stop, so it

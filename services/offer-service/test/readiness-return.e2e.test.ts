@@ -5,6 +5,7 @@ import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
 import { FulfillmentProgressPayloadSchema, PlatformEventSchema } from '@platform/contracts';
+import { gardePhotos } from './doubles/garde-photos.js';
 
 /**
  * READINESS-RETURN-1b — THE RETURN LEG LEAVING BOUTIK+, on real workerd.
@@ -47,6 +48,7 @@ const mf = new Miniflare({
     PROGRESS_WRITE_SECRET: PROGRESS_SECRET,
   },
   serviceBindings: {
+    MEDIA_PHOTO: gardePhotos,
     STOREFRONT: async (request: Request) => {
       delivered.push({
         auth: request.headers.get('Authorization'),
@@ -405,6 +407,7 @@ describe('READINESS-RETURN-1b — with no progress secret, the act succeeds and 
       // PROGRESS_WRITE_SECRET deliberately ABSENT
     },
     serviceBindings: {
+      MEDIA_PHOTO: gardePhotos,
       STOREFRONT: async (request: Request) => {
         seen.push(await request.text());
         return Response.json({ ok: true });
@@ -481,6 +484,7 @@ describe('READINESS-RETURN-1b — with no progress secret, the act succeeds and 
         PROGRESS_WRITE_SECRET: PROGRESS_SECRET, // now set, as the founder would
       },
       serviceBindings: {
+        MEDIA_PHOTO: gardePhotos,
         STOREFRONT: async (request: Request) => {
           landed.push(await request.text());
           return Response.json({ ok: true });
@@ -540,6 +544,7 @@ describe('READINESS-RETURN-1b — a refusal keeps the fact alive until it truly 
         PROGRESS_WRITE_SECRET: PROGRESS_SECRET,
       },
       serviceBindings: {
+        MEDIA_PHOTO: gardePhotos,
         STOREFRONT: async (request: Request) => {
           const body = await request.text();
           if (refuse) return new Response('{"ok":false}', { status: 503 });
@@ -633,6 +638,7 @@ describe('REMBOURSEMENT-2 — a supplier refusal Shop+ refuses today is still de
         PROGRESS_WRITE_SECRET: PROGRESS_SECRET,
       },
       serviceBindings: {
+        MEDIA_PHOTO: gardePhotos,
         STOREFRONT: async (request: Request) => {
           const body = await request.text();
           if (ancien) return Response.json({ ok: false, reason: 'event_not_canonical' }, { status: 400 });

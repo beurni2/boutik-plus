@@ -139,7 +139,7 @@ await expect('bin: the last sweep finished 3 h ago → green', run(tip, { env: b
 await expect('bin: no sweep outcome yet → green, and said', run(tip, { env: bin }), 0, 'no sweep outcome yet');
 await expect('bin: the last sweep stopped at its page bound → red', run(tip, { env: bin, extra: { corbeille: { issue: 'coupe', balayage: ilYa(3) } } }), 1, 'stopped at its page bound');
 await expect('bin: the last sweep failed → red', run(tip, { env: bin, extra: { corbeille: { issue: 'echec', balayage: ilYa(3) } } }), 1, 'sweep failed');
-await expect('bin: a finished sweep 31 h old (the daily run stopped) → red', run(tip, { env: bin, extra: { corbeille: { issue: 'complet', balayage: ilYa(31) } } }), 1, 'stopped running');
+await expect('bin: a finished sweep 31 h old (the hourly run stopped) → red', run(tip, { env: bin, extra: { corbeille: { issue: 'complet', balayage: ilYa(31) } } }), 1, 'stopped running');
 await expect('bin: a finished sweep 31 h old with a 48 h limit → green', run(tip, { env: { ...bin, WATCH_CORBEILLE_MAX_H: '48' }, extra: { corbeille: { issue: 'complet', balayage: ilYa(31) } } }), 0, 'OK: live runs main');
 await expect('bin: an outcome word it does not know → red, never printed', run(tip, { env: bin, extra: { corbeille: { issue: MARKER, balayage: ilYa(3) } } }), 1, 'cannot be read');
 await expect('bin: the service could not read its own bin outcome (« illisible ») → red', run(tip, { env: bin, extra: { corbeille: 'illisible' } }), 1, 'cannot be read');

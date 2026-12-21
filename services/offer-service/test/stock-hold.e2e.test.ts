@@ -5,6 +5,8 @@ import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
+import { gardePhotos } from './doubles/garde-photos.js';
+import { journalDeLOffre } from './journal-offre.js';
 
 /**
  * ═══ B5.1 (RESERVATION-FOURNISSEUR-1) — THE SEAM, on REAL workerd ═══
@@ -38,6 +40,7 @@ function makeMf(persistDir: string, extra: Record<string, string> = {}): Minifla
     modules: true,
     scriptPath: SCRIPT,
     durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
+    serviceBindings: { MEDIA_PHOTO: gardePhotos },
     durableObjectsPersist: persistDir,
     bindings: {
       OFFER_WRITE_SECRET: WRITE_SECRET,
@@ -137,8 +140,7 @@ async function projection(inst: Miniflare, pv: string) {
 }
 
 async function journal(offerId: string) {
-  const res = await mf.dispatchFetch(`http://o/offers/journal?offerId=${offerId}`, { headers: { Authorization: `Bearer ${OPS_SECRET}` } });
-  return (await res.json()) as { available?: number; rows?: { seq: number; kind: string; from: number; to: number; orderId?: string }[] };
+  return (await journalDeLOffre(mf, offerId)).json as { available?: number; rows?: { seq: number; kind: string; from: number; to: number; orderId?: string }[] };
 }
 
 function confirmedEvent(orderId: string, pv: string) {

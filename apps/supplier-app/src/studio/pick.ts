@@ -157,7 +157,8 @@ export interface ImageSourcePort {
   pickManyFromLibrary(max: number): Promise<readonly PickedAsset[] | null>;
   /** DECODE the image. `width`/`height` are the decoded truth, not a file header claim. */
   decode(uri: string): Promise<{ image: unknown; width: number; height: number }>;
-  /** Resize the ALREADY-DECODED image and encode it as JPEG base64. */
+  /** Resize the ALREADY-DECODED image and encode it as JPEG base64. The
+   *  decoded image is the encode's to free (CARTE-PHOTO-2): nothing reads it after. */
   encode(
     image: unknown,
     actions: readonly ResizeAction[],

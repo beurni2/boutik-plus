@@ -1,12 +1,21 @@
 import { decideStock, emptyStock, type StockCommand, type StockState } from '../src/stock-reservation.js';
 
 /**
- * StockReservationDO — the atomic stock authority (B5.1). One DO per
- * variant (idFromName(variantId)); workerd's input gate serializes every
- * command for a variant, so the adversarial concurrency proof runs on the
- * REAL runtime mechanism, not a shim (same pattern as commerce-core's
- * QuoteReservationDO — a different authority over a different resource,
- * ADR-003).
+ * StockReservationDO — the per-variant stock reservation of B5.1. NOT
+ * DEPLOYED: this package has no wrangler.toml and no Worker binds this
+ * class, so nothing in production reads or writes its counts.
+ *
+ * NOTES-VRAIES — the LIVE stock authority is the offer object in
+ * offer-service (`OfferDO`, services/offer-service/worker/offer-do.ts): one
+ * object per offer holds the `available` counter and its holds, grants a
+ * hold (`/entry/hold`) only while available − held ≥ 1, and takes the unit
+ * off at the confirmed sale (`/entry/consume`); its input gate serializes
+ * every ask for that offer.
+ *
+ * What stays true of this class on its own: one DO per variant
+ * (idFromName(variantId)), workerd's input gate serializes every command for
+ * a variant, and its concurrency proof runs on the real runtime (the same
+ * pattern as commerce-core's QuoteReservationDO, ADR-003).
  */
 
 const STATE_KEY = 'stock-state';

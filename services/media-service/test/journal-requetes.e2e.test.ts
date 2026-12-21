@@ -193,20 +193,22 @@ describe('one line per request — route template, method, status, duration, not
     expect(lu(sorties).filter((l) => l['msg'] === 'route not found')).toEqual([]);
   }, LIMITE);
 
-  it('levels: a refused key and a wrong vignette token are warn; storage that is not bound is error', async () => {
+  it('levels: a refused key is warn; an ask on the vignette road at the public URL is the unknown road’s 404, info, under its route name; storage that is not bound is error', async () => {
     const cle = await appel('POST', '/media', { headers: { 'X-Write-Key': 'pas-la-bonne-cle' }, body: jpeg(1280, 1280, 2_000) });
     expect(cle.status).toBe(401);
     const photo = await photographie();
-    const jeton = await appel('POST', `/media/thumb?for=${encodeURIComponent(photo.ref)}`, {
-      headers: { 'X-Write-Key': WRITE, 'X-Thumb-Token': S.jeton },
-      body: jpeg(320, 320, 1_500),
+    // PHOTO-PORTE-2 — no vignette enters here, even with the key and the
+    // photograph's own token. Sent with no body: the door answers before it
+    // would read one, and an unread body only races the answer on the socket.
+    const vignette = await appel('POST', `/media/thumb?for=${encodeURIComponent(photo.ref)}`, {
+      headers: { 'X-Write-Key': WRITE, 'X-Thumb-Token': photo.thumbToken },
     });
-    expect(jeton.status).toBe(403);
+    expect(vignette.status).toBe(404);
     const panne = await appel('POST', '/media', { headers: { 'X-Write-Key': WRITE }, body: jpeg(1280, 1280, 2_000), sur: sansStockage });
     expect(panne.status).toBe(503);
-    await attendre(() => lignesDe(cle.cid!).length > 0 && lignesDe(jeton.cid!).length > 0 && lignesDe(panne.cid!, sortiesSansStockage).length > 0);
+    await attendre(() => lignesDe(cle.cid!).length > 0 && lignesDe(vignette.cid!).length > 0 && lignesDe(panne.cid!, sortiesSansStockage).length > 0);
     expect(lignesDe(cle.cid!)).toEqual([expect.objectContaining({ level: 'warn', status: 401, route: '/media' })]);
-    expect(lignesDe(jeton.cid!)).toEqual([expect.objectContaining({ level: 'warn', status: 403, route: '/media/thumb' })]);
+    expect(lignesDe(vignette.cid!)).toEqual([expect.objectContaining({ level: 'info', status: 404, route: '/media/thumb' })]);
     expect(lignesDe(panne.cid!, sortiesSansStockage)).toEqual([expect.objectContaining({ level: 'error', status: 503, route: '/media' })]);
   }, LIMITE);
 

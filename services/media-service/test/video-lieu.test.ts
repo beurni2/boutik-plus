@@ -15,8 +15,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
  * refuses before anything is stored.
  *
  * Driven against the REAL bundle (`dist/worker/worker.mjs`, built by
- * `pretest`) on workerd, and the outcome is asked of the BUCKET, never taken
- * from the answer.
+ * `pretest`) on workerd, through `PhotoDepot` — the only door a clip enters
+ * by (PHOTO-PORTE-2) — from a bound caller that only forwards, as
+ * offer-service does; the outcome is asked of the BUCKET, never taken from
+ * the answer.
  *
  * The controls matter as much as the refusals: a clean clip in each phone
  * layout (Android's writer and the iPhone both write a QuickTime-layout
@@ -30,6 +32,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const BUNDLE = fileURLToPath(new URL('../dist/worker/worker.mjs', import.meta.url));
 const WRITE = 'test-media-write-lieu';
+/** The bound caller: forwards every request to `PhotoDepot`, as offer-service does. */
+const RELAIS = `
+export default {
+  async fetch(request, env) {
+    const u = new URL(request.url);
+    const body = request.method === 'GET' || request.method === 'HEAD' ? undefined : await request.arrayBuffer();
+    return env.MEDIA_PHOTO.fetch(new Request('https://media' + u.pathname + u.search, { method: request.method, headers: request.headers, body }));
+  },
+};`;
 
 /* ----------------------------------------------------- mp4 fixture forge -- */
 
@@ -230,11 +241,22 @@ let dir = '';
 beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), 'video-lieu-'));
   mf = new Miniflare({
-    modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(BUNDLE, 'utf8') }],
-    compatibilityDate: '2025-07-05',
-    r2Buckets: { BUCKET: 'video-lieu-bucket' },
     r2Persist: dir,
-    bindings: { MEDIA_WRITE_SECRET: WRITE },
+    workers: [
+      {
+        name: 'media-service',
+        modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(BUNDLE, 'utf8') }],
+        compatibilityDate: '2025-07-05',
+        r2Buckets: { BUCKET: 'video-lieu-bucket' },
+        bindings: { MEDIA_WRITE_SECRET: WRITE },
+      },
+      {
+        name: 'relais',
+        modules: [{ type: 'ESModule', path: 'relais.mjs', contents: RELAIS }],
+        compatibilityDate: '2025-07-05',
+        serviceBindings: { MEDIA_PHOTO: { name: 'media-service', entrypoint: 'PhotoDepot' } },
+      },
+    ],
   });
 });
 afterAll(async () => {
@@ -242,8 +264,8 @@ afterAll(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const envoyer = (bytes: Uint8Array): Promise<Response> =>
-  mf.dispatchFetch('http://media/media/video', { method: 'POST', headers: { 'X-Write-Key': WRITE }, body: bytes }) as unknown as Promise<Response>;
+const envoyer = async (bytes: Uint8Array): Promise<Response> =>
+  (await mf.getWorker('relais')).fetch('http://relais/media/video', { method: 'POST', body: bytes } as never) as unknown as Promise<Response>;
 /** ASK THE BUCKET: how many objects it holds right now. */
 const compte = async (): Promise<number> => (await (await mf.getR2Bucket('BUCKET')).list()).objects.length;
 
@@ -264,7 +286,9 @@ describe('the media Worker refuses a clip that still says where it was filmed �
       const res = await envoyer(bytes);
       expect(res.status, JSON.stringify(await res.clone().json())).toBe(201);
       const { ref } = (await res.json()) as { ref: string };
-      expect(await compte(), 'ASK THE BUCKET: one object more').toBe(avant + 1);
+      // The clip, and the mark that keeps it provisional until offer-service claims it.
+      expect(await compte(), 'ASK THE BUCKET: the clip and its mark').toBe(avant + 2);
+      expect(await (await mf.getR2Bucket('BUCKET')).head(`provisoire/${ref}`), 'ASK THE BUCKET: the mark').not.toBeNull();
       const lu = await mf.dispatchFetch(`http://media/${ref}`);
       expect(lu.status).toBe(200);
       expect(new Uint8Array(await lu.arrayBuffer())).toEqual(bytes);

@@ -34,7 +34,6 @@ beforeAll(async () => {
 
 const CODE = 'FOURN-AUDIT-B';
 const CLE = 'boutik.fournisseur.code';
-const CLE_MEDIA = 'test-walk-media-write-key';
 const T = '2026-12-10T10:00:00.000Z';
 
 function ligne(orderId: string, productName: string, fulfillment?: Record<string, unknown>, over: Record<string, unknown> = {}): Record<string, unknown> {
@@ -146,7 +145,7 @@ function preuve(l: Livre, ready: (orderId: string) => { status: number; json: Re
       return { status: 200, json: { ok: true, challenge: `srch-00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, expiresAt: '2026-12-10T10:10:00.000Z' } };
     },
     (path) => {
-      if (path !== '/media') return null;
+      if (path !== '/fulfillment/media') return null;
       return { status: 201, json: { ref: `media/0f8fad5b-d9cb-469f-a165-${String(n).padStart(12, '0')}`, contentType: 'image/jpeg', width: 16, height: 16, byteLength: JPEG.length } };
     },
     (path, body) => {
@@ -162,7 +161,6 @@ function preuve(l: Livre, ready: (orderId: string) => { status: number; json: Re
 }
 
 const armerPhoto = (): void => {
-  process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'] = CLE_MEDIA;
   armerSelecteur([{ uri: 'file:///DCIM/colis.jpg', mimeType: 'image/jpeg', fileName: 'colis.jpg' }]);
   armerManipulateur({ base64: bytesToBase64(JPEG), width: 16, height: 16 });
   armerLectureDataUri();
@@ -193,7 +191,6 @@ afterEach(() => {
   desarmerSelecteur();
   armerManipulateur(null);
   desarmerLecture();
-  delete process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'];
   delete (globalThis as { fetch?: unknown }).fetch;
 });
 
@@ -209,8 +206,10 @@ describe('1 · S-08/T10 — a colis accepted half-way: the card re-reads, says h
     const screen = await mountEcran(<FournisseurApp />);
     await screen.press('Commandes');
     await screen.press('Accepter le colis');
+    await screen.settle();
 
-    expect(screen.shows(t('fournisseur.accepter_echec')), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    // REPONSE-PERDUE — the answer was lost and the book kept nothing of c2: said so, never « n'a pas marché ».
+    expect(screen.shows(t('reponse.rien')), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows('1 article accepté sur 2.'), `the card did not re-read the book. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     // One article left is « il en reste 1 », never « les autres ».
     expect(screen.shows('Il en reste 1 à accepter.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
@@ -753,7 +752,7 @@ describe('14 · T11/T12/T14 — the readiness send and the pickup check, under s
     await screen.settle();
     await screen.settle();
     expect(appels(w, '/fulfillment/ready/challenge'), 'a double tap asked two codes').toHaveLength(1);
-    expect(w.calls.filter((c) => c.path === '/media'), 'a double tap uploaded twice').toHaveLength(1);
+    expect(w.calls.filter((c) => c.path === '/fulfillment/media'), 'a double tap uploaded twice').toHaveLength(1);
     expect(appels(w, '/fulfillment/ready'), 'a double tap sent « prêt » twice').toHaveLength(1);
     screen.unmount();
   });
@@ -774,7 +773,7 @@ describe('14 · T11/T12/T14 — the readiness send and the pickup check, under s
     await screen.settle();
     await screen.settle();
     expect(appels(w, '/fulfillment/ready/challenge')).toHaveLength(1);
-    expect(w.calls.filter((c2) => c2.path === '/media')).toHaveLength(1);
+    expect(w.calls.filter((c2) => c2.path === '/fulfillment/media')).toHaveLength(1);
     expect(appels(w, '/fulfillment/ready')).toEqual(['c1', 'c2']);
     screen.unmount();
   });

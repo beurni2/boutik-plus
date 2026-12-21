@@ -126,6 +126,7 @@ const GROUPS = [
     gate: ['scripts/gates/founder-keys-absent.mjs', '--sources'],
     dir: 'gates/fixtures/negative/founder-keys',
     reasons: {
+      'retired-upload-key': 'EXPO_PUBLIC_MEDIA_WRITE_KEY named in gates/fixtures/negative/founder-keys/retired-upload-key/reader.ts — the app must never read a bundled founder key',
       'unlisted-public-name': 'EXPO_PUBLIC_OPS_KEY named in',
     },
   },

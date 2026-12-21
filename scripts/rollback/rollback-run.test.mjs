@@ -66,8 +66,8 @@ const lesFloors = () => JSON.parse(lire(FLOORS));
 
 /** What the founder approved (batch 22). The media floor is the commit that adds the private door for voice notes. */
 const APPROUVES = {
-  'offer-service': { kind: 'worker', sha: 'e3d95cdf61dc43dab3bac3b903104b8b80ebf9d8', label: 'offer-deploy 62' },
-  'media-service': { kind: 'worker', sha: '4db55aa11f74bb360130cbbbc0f50c5dd7637672', label: 'media-deploy, batch 22' },
+  'offer-service': { kind: 'worker', sha: '7c27393a8b40e30ba051f41338eb0196aec85e0d', label: 'offer-deploy, the release of 21 December 2026' },
+  'media-service': { kind: 'worker', sha: '1b4d5091cb2136dce37a8123c99023c7679bbd5a', label: 'media-deploy, the release of 21 December 2026' },
   'boutik-plus-web': { kind: 'pages', sha: '5f987ed66891a17d4804ed5e64726d93a7bea0a2', label: 'web-deploy 106' },
   'boutik-plus-fournisseur': { kind: 'pages', sha: '5f987ed66891a17d4804ed5e64726d93a7bea0a2', label: 'fournisseur-web-deploy 34' },
 };

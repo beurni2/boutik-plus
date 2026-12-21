@@ -124,6 +124,15 @@ export default {
   },
 };`;
 
+/** The bound caller that drops a clip or a vignette, in offer-service's place: they enter by `PhotoDepot` only. */
+const PHOTOGRAPHE = `
+export default {
+  async fetch(request, env) {
+    const u = new URL(request.url);
+    return env.MEDIA_PHOTO.fetch(new Request('https://media' + u.pathname + u.search, { method: 'POST', headers: request.headers, body: await request.arrayBuffer() }));
+  },
+};`;
+
 /** A reader bound to `AudioRead` — the shape Séra's and offer-service's use. */
 const LECTEUR = `
 export default {
@@ -186,6 +195,12 @@ async function ouvrir(options: { seau?: boolean } = {}) {
         compatibilityDate: COMPAT,
         serviceBindings: { MEDIA_AUDIO: { name: 'media-service', entrypoint: 'AudioRead' } },
       },
+      {
+        name: 'photographe',
+        modules: [{ type: 'ESModule', path: 'photographe.mjs', contents: PHOTOGRAPHE }],
+        compatibilityDate: COMPAT,
+        serviceBindings: { MEDIA_PHOTO: { name: 'media-service', entrypoint: 'PhotoDepot' } },
+      },
     ],
   });
   ouverts.push(mf);
@@ -196,6 +211,12 @@ async function ouvrir(options: { seau?: boolean } = {}) {
     lire((await mf.dispatchFetch(`http://media${path}`, { method, headers: o.headers ?? {}, ...(o.body !== undefined ? { body: o.body as never } : {}) })) as unknown as Response);
   const deposer = async (path: string, bytes: Uint8Array, headers: Record<string, string> = {}): Promise<Reponse> => {
     const r = await publique('POST', path, { headers: { 'X-Write-Key': WRITE, ...headers }, body: bytes });
+    expect(r.status, r.texte).toBe(201);
+    return r;
+  };
+  /** A clip or a vignette enters by the private photo door only (PHOTO-PORTE-2). */
+  const deposerPrive = async (path: string, bytes: Uint8Array, headers: Record<string, string> = {}): Promise<Reponse> => {
+    const r = await lire((await (await mf.getWorker('photographe')).fetch(`http://photographe${path}`, { method: 'POST', headers, body: bytes } as never)) as unknown as Response);
     expect(r.status, r.texte).toBe(201);
     return r;
   };
@@ -236,7 +257,7 @@ async function ouvrir(options: { seau?: boolean } = {}) {
     cles.sort();
     return Promise.all(cles.map(async (key) => ({ key, octets: await octetsDe(key) })));
   };
-  return { mf, publique, deposer, note, effacer, ecouter, seau, octetsDe, instantane };
+  return { mf, publique, deposer, deposerPrive, note, effacer, ecouter, seau, octetsDe, instantane };
 }
 
 let lie: Awaited<ReturnType<typeof ouvrir>> | undefined;
@@ -308,15 +329,11 @@ describe('V3 — only voice notes: everything else is refused by name and kept, 
     const photoOctets = jpeg(1280, 1280, 2_000, 0x23);
     const photo = (await b.deposer('/media', photoOctets)).json as { ref: string; thumbToken: string };
     const vignetteOctets = jpeg(320, 320, 1_500, 0x63);
-    const v = await b.publique('POST', `/media/thumb?for=${encodeURIComponent(photo.ref)}`, {
-      headers: { 'X-Write-Key': WRITE, 'X-Thumb-Token': photo.thumbToken },
-      body: vignetteOctets,
-    });
-    expect(v.status, v.texte).toBe(201);
+    await b.deposerPrive(`/media/thumb?for=${encodeURIComponent(photo.ref)}`, vignetteOctets, { 'X-Thumb-Token': photo.thumbToken });
     const preuveOctets = jpeg(1280, 960, 2_400, 0x2f);
     const preuve = ((await b.deposer('/media', preuveOctets)).json as { ref: string }).ref;
     const clipOctets = mp4Of(3);
-    const clip = ((await b.deposer('/media/video', clipOctets)).json as { ref: string }).ref;
+    const clip = ((await b.deposerPrive('/media/video', clipOctets)).json as { ref: string }).ref;
     const s = await b.seau();
     expect((await s.head(photo.ref))?.httpMetadata?.contentType).toBe('image/jpeg');
     expect((await s.head(`${photo.ref}~t`))?.httpMetadata?.contentType).toBe('image/jpeg');

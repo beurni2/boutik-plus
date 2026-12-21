@@ -1,5 +1,4 @@
 import type { PaidOrderRow } from '../operations/service';
-import type { SupplierOfferRow } from '../supply/service';
 
 /**
  * RB-4 — the Accueil's pure decisions (founder direction 2026-08-08:
@@ -15,7 +14,7 @@ import type { SupplierOfferRow } from '../supply/service';
  * (≤ 4), kept: it is a display nudge, not a business rule, and no spec names
  * a different number. Scarcest first.
  */
-export function stockBas(rows: readonly SupplierOfferRow[]): SupplierOfferRow[] {
+export function stockBas<O extends { readonly offerId: string; readonly available: number }>(rows: readonly O[]): O[] {
   return rows
     .filter((r) => r.available <= 4)
     .sort((a, b) => a.available - b.available || (a.offerId < b.offerId ? -1 : 1));
@@ -35,7 +34,7 @@ export function plusAnciennes(rows: readonly PaidOrderRow[], n: number): PaidOrd
  * number. It used to count frozen, lapsed and cut products too, and say
  * « 1 produits ».
  */
-export function produitsEnLigne(rows: readonly SupplierOfferRow[]): { readonly key: string; readonly n: number } {
+export function produitsEnLigne(rows: readonly { readonly hiddenReason?: string }[]): { readonly key: string; readonly n: number } {
   const n = rows.filter((r) => r.hiddenReason === undefined).length;
   return { key: n === 0 ? 'accueil.greeting_sub_zero' : n === 1 ? 'accueil.greeting_sub_un' : 'accueil.greeting_sub', n };
 }

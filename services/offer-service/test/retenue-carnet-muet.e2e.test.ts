@@ -7,6 +7,7 @@ import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
+import { gardePhotos } from './doubles/garde-photos.js';
 
 /**
  * ═══ THE ONE-ORDER LIMIT, WHEN THE ORDER BOOK CANNOT BE ASKED ═══
@@ -58,6 +59,7 @@ let mf: Miniflare | undefined = new Miniflare({
     { type: 'ESModule', path: 'worker.mjs', contents: readFileSync(SCRIPT, 'utf8') },
   ],
   durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'CarnetMuet' },
+  serviceBindings: { MEDIA_PHOTO: gardePhotos },
   durableObjectsPersist: persist,
   bindings: { FULFILLMENT_OPS_SECRET: OPS, FULFILLMENT_WRITE_SECRET: INTAKE, SUPPLY_READ_SECRET: READ },
   handleStructuredLogs: (l) => {

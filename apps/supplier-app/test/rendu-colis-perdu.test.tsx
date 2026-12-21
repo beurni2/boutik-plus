@@ -5,6 +5,7 @@ import { mountEcran, storage, wire, wiredEnv, type Route, type Screen } from './
 import { ouvrir } from './console-nav';
 import { AppV2 } from '../src/v2/AppV2';
 import { poserActe } from '../src/colis-perdu/acte';
+import { SColisPerdu } from '../src/colis-perdu/section';
 
 /**
  * ═══ RENDU-RÉEL — « Colis perdu en route », on the REAL console root ═══
@@ -635,4 +636,49 @@ describe('Séra\'s custody answers on the declaration, judged against its record
     expect(w.envois[1], 'the same declaration, under the same id').toEqual(w.envois[0]);
     screen.unmount();
   }, 20_000);
+});
+
+/* ─────────────────────────── the minute waits for the last read ─────────────────────────── */
+
+/**
+ * CROISSANCE-2 — the room re-reads Séra's board every minute. On a slow line
+ * a read can outlast the minute, and each minute used to start another one on
+ * top of it (only the newest answer is kept, so the others were spent for
+ * nothing). A minute that finds a read on its way now starts none.
+ */
+describe('CROISSANCE-2 — a minute that comes while the last parcel read is on its way starts none', () => {
+  async function minute(screen: Screen): Promise<void> {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    await screen.settle();
+  }
+
+  it('a slow read holds the minute: three minutes pass with one read on its way, and once it lands the next minute reads again', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    storage(CLES);
+    const b = brancher([unePlanche()]);
+    const screen = await mountEcran(<SColisPerdu />);
+    await screen.settle();
+    const lues = (): number => b.calls.filter((c) => c.path === '/ops/board').length;
+    expect(lues(), 'the room reads the board once when it opens').toBe(1);
+    expect(screen.shows(DECLARER), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+
+    b.tenir.v = true;
+    await minute(screen);
+    expect(b.tenues, 'the minute read has started').toHaveLength(1);
+    await minute(screen);
+    await minute(screen);
+    await minute(screen);
+    expect(b.tenues, 'three more minutes while it is on its way: no read piled on it').toHaveLength(1);
+
+    b.tenir.v = false;
+    await act(async () => { b.tenues[0]!(); });
+    await screen.settle();
+    expect(lues(), 'the slow read landed').toBe(2);
+    await minute(screen);
+    expect(lues(), 'and the next minute reads again').toBe(3);
+    expect(screen.shows(DECLARER)).toBe(true);
+    screen.unmount();
+  });
 });

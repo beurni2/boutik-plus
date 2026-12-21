@@ -15,6 +15,8 @@ import {
   type ActeFondsResult,
   type FauteFonds,
   type FondsServicePort,
+  type LectureFonds,
+  type LivreFonds,
   type ReclamationRow,
 } from './service';
 import {
@@ -29,6 +31,7 @@ import {
 import { montantEntier } from './service';
 import { mintCommandId } from '../offline/commandId';
 import { readStoredCleC, resolveDispatchService } from '../operations/dispatch-service';
+import { dateDite } from '../ui/dates';
 
 /**
  * FONDS-CONSOLE-B+ — the « Fonds » room of the founder's console (founder
@@ -78,8 +81,10 @@ type PageFonds = null | { kind: 'declarer' } | { kind: 'ouvrir' } | { kind: 'rec
 
 /** What he typed on the declaration page: kept across « Retour », with the
  *  command's id minted at first open — any retry replays the SAME command, so
- *  the book appends once; both reset only after a success. */
-interface BrouillonDeclaration { solde: string; capital: string; commandId: string }
+ *  the book appends once; both reset only after a success. ACTE-NOUVEAU —
+ *  `envoye` is the form that id was sent with: the book replays an id it has
+ *  seen as its first act, so a form changed since goes with a new id. */
+interface BrouillonDeclaration { solde: string; capital: string; commandId: string; envoye?: { soldeFcfa: number; capitalFcfa: number | undefined } }
 interface BrouillonReclamation { commande: string; montant: string; motif: string; faute: FauteFonds; preuve: string }
 const DECLARATION_VIDE: BrouillonDeclaration = { solde: '', capital: '', commandId: '' };
 const RECLAMATION_VIDE: BrouillonReclamation = { commande: '', montant: '', motif: '', faute: 'seller', preuve: '' };
@@ -116,7 +121,7 @@ function PorteFonds({ onOuverte }: { onOuverte: (cle: string) => void }) {
     <Panel style={{ marginTop: SP.x4, gap: SP.x3 }}>
       <Text style={TITRE}>{t('fonds.cle_libelle')}</Text>
       <Text style={CORPS}>{t('fonds.cle_explication')}</Text>
-      <Field label={t('fonds.cle_libelle')} value={draft} onChangeText={setDraft} />
+      <Field label={t('fonds.cle_libelle')} value={draft} onChangeText={setDraft} secret />
       <View style={{ alignSelf: 'flex-start' }}>
         <Btn
           label={t('fonds.cle_ouvrir')}
@@ -170,12 +175,16 @@ function LivreFondsZone({ service, cle, onCleRefusee }: {
     }
     setRemb({ kind: 'lecture' });
     const l = await dispatch.listLivraisons(cleC);
-    setRemb(l.ok ? { kind: 'lu', rows: new Map(l.rows.map((r) => [r.orderId, r] as const)) } : { kind: 'illisible' });
+    setRemb(l.ok ? { kind: 'lu', rows: new Map(l.rows.map((r) => [r.orderId, r] as const)), illisibles: l.illisibles } : { kind: 'illisible' });
   }
 
   async function charger(): Promise<void> {
     setRead((prev) => (prev.kind === 'lecture' && prev.lecture.ok ? prev : { kind: 'loading' }));
-    const lecture = await service.lire(cle);
+    await montrer(await service.lire(cle));
+  }
+
+  /** What the book answered, shown — with the buyers' refunds beside it when a claim needs them. */
+  async function montrer(lecture: LectureFonds): Promise<void> {
     setRead({ kind: 'lecture', lecture });
     if (lecture.ok && lecture.livre.reclamations.some((r) => r.clienteDabord)) await lireRemboursements();
     else setRemb({ kind: 'inutile' });
@@ -226,16 +235,26 @@ function LivreFondsZone({ service, cle, onCleRefusee }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vue.kind]);
 
+  /** REPONSE-PERDUE — what an act whose answer was lost was about (the claim's
+   *  order, or the declaration), until the book has been read and said it. */
+  const perdu = useRef<string | null>(null);
+
   /** Returns true iff the act landed — a page closes and its typing clears ONLY
    *  then, so a failure keeps what he typed and its commandId for an
-   *  idempotent retry (verifier round 1, note 2). */
-  async function agir(acte: Promise<ActeFondsResult>): Promise<boolean> {
+   *  idempotent retry (verifier round 1, note 2).
+   *  REPONSE-PERDUE — a lost answer is never said as a failure: the book is
+   *  read again first, and `issue` says what it holds of this act. */
+  async function agir(acte: Promise<ActeFondsResult>, sujet: string, issue: (livre: LivreFonds) => string): Promise<boolean> {
     if (busy) return false;
     setBusy(true);
     setFeedback(null);
     const r = await acte;
-    setBusy(false);
+    // After a lost answer, « already there » or « not forward » may be the
+    // book holding that first act: it is read again, never taken at its word.
+    const relire = !r.ok && (r.reason === 'unreachable' || ((r.reason === 'duplicate' || r.reason === 'not_forward') && perdu.current === sujet));
+    if (!relire) setBusy(false);
     if (r.ok) {
+      perdu.current = null;
       await charger();
       return true;
     }
@@ -243,8 +262,25 @@ function LivreFondsZone({ service, cle, onCleRefusee }: {
       onCleRefusee();
       return false;
     }
-    setFeedback(RAISON_MESSAGE[r.reason]);
-    return false;
+    if (!relire) {
+      setFeedback(RAISON_MESSAGE[r.reason]);
+      return false;
+    }
+    perdu.current = sujet;
+    setFeedback('reponse.relecture');
+    const lecture = await service.lire(cle);
+    if (!lecture.ok) {
+      setBusy(false);
+      if (lecture.reason === 'bad_key') onCleRefusee();
+      else setFeedback('reponse.inconnu');
+      return false;
+    }
+    await montrer(lecture);
+    const dit = issue(lecture.livre);
+    perdu.current = null;
+    setBusy(false);
+    setFeedback(dit);
+    return dit === 'reponse.passe';
   }
 
   // A claim the book no longer holds (a reload after a page of older claims
@@ -273,7 +309,12 @@ function LivreFondsZone({ service, cle, onCleRefusee }: {
   }
 
   const retour = (): void => ouvrirPage(null);
-  const refus = feedback !== null ? <Notice tone="warning">{t(feedback)}</Notice> : null;
+  /** What the last act answered: a refusal, or what the book read again holds. */
+  const refus =
+    feedback === null ? null
+    : feedback === 'reponse.passe' ? <Notice tone="success" check>{t(feedback)}</Notice>
+    : feedback === 'reponse.relecture' ? <Meta>{t(feedback)}</Meta>
+    : <Notice tone="warning">{t(feedback)}</Notice>;
 
   if (page?.kind === 'declarer') {
     return (
@@ -284,7 +325,18 @@ function LivreFondsZone({ service, cle, onCleRefusee }: {
         refus={refus}
         onRetour={retour}
         onDeclarer={(soldeFcfa, capitalFcfa) => {
-          void agir(service.declarer(cle, { soldeFcfa, ...(capitalFcfa !== undefined ? { capitalFcfa } : {}), commandId: declaration.commandId })).then((ok) => {
+          // ACTE-NOUVEAU — the same form sent again keeps its id (the book
+          // appends it once); a form changed since it was sent is a new act.
+          const envoye = declaration.envoye;
+          const commandId = envoye === undefined || (envoye.soldeFcfa === soldeFcfa && envoye.capitalFcfa === capitalFcfa) ? declaration.commandId : mintCommandId();
+          setDeclaration((d) => ({ ...d, commandId, envoye: { soldeFcfa, capitalFcfa } }));
+          const avant = vue.livre.figures.declareLe;
+          void agir(
+            service.declarer(cle, { soldeFcfa, ...(capitalFcfa !== undefined ? { capitalFcfa } : {}), commandId }),
+            'declaration',
+            // His is the declaration newer than the one he saw, at his figure.
+            (l) => (l.figures.declareLe !== avant && l.figures.soldeFcfa === soldeFcfa ? 'reponse.passe' : 'reponse.rien'),
+          ).then((ok) => {
             if (!ok) return;
             setDeclaration(DECLARATION_VIDE);
             setPage(null);
@@ -302,7 +354,14 @@ function LivreFondsZone({ service, cle, onCleRefusee }: {
         refus={refus}
         onRetour={retour}
         onOuvrir={(input) => {
-          void agir(service.ouvrir(cle, input)).then((ok) => {
+          void agir(service.ouvrir(cle, input), input.orderId, (l) => {
+            const c = l.reclamations.find((r) => r.orderId === input.orderId);
+            if (c === undefined) return 'reponse.rien';
+            // The book keeps the first claim of an order: his only if it holds what he sent.
+            return c.motif === input.motif && c.faute === input.faute && c.montantFcfa === input.montantFcfa && c.preuve === input.preuve
+              ? 'reponse.passe'
+              : 'fonds.deja_ouverte';
+          }).then((ok) => {
             if (!ok) return;
             setReclamation(RECLAMATION_VIDE);
             // The book answered: the new claim's own page (pack F-68 → F-69).
@@ -320,7 +379,13 @@ function LivreFondsZone({ service, cle, onCleRefusee }: {
         busy={busy}
         refus={refus}
         onRetour={retour}
-        onAvancer={(vers, detail) => agir(service.avancer(cle, ouverte.orderId, vers, detail))}
+        onAvancer={(vers, detail) =>
+          agir(service.avancer(cle, ouverte.orderId, vers, detail), ouverte.orderId, (l) => {
+            const c = l.reclamations.find((r) => r.orderId === ouverte.orderId);
+            if (c?.etat === vers && (vers !== 'resolved' || c.reglementRef === detail) && (vers !== 'closed_no_payout' || c.motifClassement === detail)) return 'reponse.passe';
+            return c?.etat === ouverte.etat ? 'reponse.rien' : 'fonds.pas_en_arriere';
+          })
+        }
       />
     );
   }
@@ -347,7 +412,7 @@ function LivreFondsZone({ service, cle, onCleRefusee }: {
           <Chip tone={TON[pilluleFonds.tone]} label={t(pilluleFonds.labelKey)} />
         </View>
         <View>
-          <Ligne label={t('fonds.declare_le')} valeur={figures.declareLe === null ? t('fonds.pas_declare') : figures.declareLe.slice(0, 10)} />
+          <Ligne label={t('fonds.declare_le')} valeur={figures.declareLe === null ? t('fonds.pas_declare') : dateDite(figures.declareLe)} />
           <Ligne label={t('fonds.solde_declare')} valeur={figures.soldeFcfa === null ? t('fonds.pas_declare') : formatF(figures.soldeFcfa)} fort />
           <Ligne label={t('fonds.engages')} valeur={formatF(figures.engagesFcfa)} />
           <Ligne label={t('fonds.reste')} valeur={figures.resteFcfa === null ? t('fonds.pas_declare') : formatF(figures.resteFcfa)} />
@@ -432,7 +497,18 @@ function RangeeReclamation({ row, onOuvrir }: { row: ReclamationRow; onOuvrir: (
 /** The buyer's refund, as Shop+ judges it, in the Commandes tab's own words —
  *  or why it could not be read. */
 function RemboursementShop({ carte }: { carte: RemboursementCarte }) {
-  if (carte.kind === 'phrase') return <Text style={CORPS}>{t(carte.phraseKey)}</Text>;
+  if (carte.kind === 'phrase') {
+    return (
+      <>
+        <Text style={CORPS}>{t(carte.phraseKey)}</Text>
+        {carte.illisibles !== undefined && (
+          <Text style={CORPS}>
+            {carte.illisibles === 1 ? t('listes.illisibles_une') : t('listes.illisibles_n').replace('{n}', String(carte.illisibles))}
+          </Text>
+        )}
+      </>
+    );
+  }
   return (
     <View style={{ gap: SP.x1 }}>
       <Meta strong>{t('fonds.remb_selon_shop')}</Meta>
@@ -473,7 +549,7 @@ function PageReclamation({ row, remboursement, busy, refus, onRetour, onAvancer 
       <Panel style={{ gap: SP.x2 }}>
         <Chip tone={TON[pill.tone]} label={t(pill.labelKey)} />
         <Ligne label={t('fonds.montant_libelle')} valeur={formatF(row.montantFcfa)} fort />
-        <Ligne label={t('fonds.ouverte_le')} valeur={row.ouverteLe.slice(0, 10)} />
+        <Ligne label={t('fonds.ouverte_le')} valeur={dateDite(row.ouverteLe)} />
         <Text style={CORPS}>{row.motif}</Text>
         <Meta>{`${t('fonds.preuve')} ${row.preuve}`}</Meta>
         {row.reglementRef !== undefined && <Text style={CORPS}>{`${t('fonds.reglee_ref')} ${row.reglementRef}`}</Text>}

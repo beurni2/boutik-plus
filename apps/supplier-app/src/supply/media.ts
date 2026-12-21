@@ -11,22 +11,29 @@
  * · THE RESPONSE IS VALIDATED AT THE BOUNDARY — `readUploadResult` by hand
  *   (Metro law: no `@platform/*` runtime import).
  *
- * THE WIRE, read from the service's own source, not from memory
- * (`services/media-service/worker/index.ts`): POST raw image bytes to `/media`
- * with `X-Write-Key`; the declared Content-Type is IGNORED (the sniff decides);
- * 201 answers `{ref, contentType, width, height, byteLength}` where `ref` is an
- * opaque `media/{uuid}` key; a 400 carries a TYPED reason (empty ·
- * unsupported_type · too_large · bad_dimensions).
+ * THE WIRE (PHOTO-PORTE-2): his photographs go up through the ORDER service —
+ * raw image bytes to `/offers/media` (the clip to `/offers/media/video`, a
+ * vignette to `/offers/media/thumb`), on the operator key he typed on this
+ * device. The order service carries the bytes on to the media service over a
+ * service binding — its private photo door (`PhotoDepot`), with no URL and no
+ * key — and answers what the media service answered, read from its
+ * source (`services/media-service/worker/index.ts`): the declared Content-Type
+ * is IGNORED (the sniff decides); 201 answers `{ref, contentType, width,
+ * height, byteLength}` where `ref` is an opaque `media/{uuid}` key; a 400
+ * carries a TYPED reason (empty · unsupported_type · too_large ·
+ * bad_dimensions). Its own two answers: 401 for a refused operator key, 502
+ * when the media service is out of reach.
  *
  * SHA256 IS COMPUTED ON-DEVICE, per ref, over the EXACT bytes uploaded —
  * expo-crypto's `digest` (the OS digest), never a JS reimplementation. The hash
  * lands in canon `MediaRef.sha256`, so what the offer record claims about a
  * photograph is derived from the bytes his phone actually sent.
  *
- * ENV NAMES (repo secrets, inlined at bundle time by babel-preset-expo — DOT
- * access only): `EXPO_PUBLIC_MEDIA_BASE` (the media-service URL) and
- * `EXPO_PUBLIC_MEDIA_WRITE_KEY` (the value of MEDIA_WRITE_SECRET). Mirrors the
- * offer pair. Same key limitation, founder-accepted: it ships inside the bundle.
+ * ENV NAMES (inlined at bundle time by babel-preset-expo — DOT access only):
+ * `EXPO_PUBLIC_OFFER_BASE` (where the photographs go up) and
+ * `EXPO_PUBLIC_MEDIA_BASE` (where they are read and revoked). Both are
+ * addresses, never credentials: no key rides this page — the upload rides the
+ * operator key he typed, the revoke the photo key he typed.
  */
 import * as Crypto from 'expo-crypto';
 import {
@@ -40,7 +47,7 @@ import {
   type StoredThumb,
 } from './media-wire';
 import type { FailureCause, ServiceResult } from './service';
-import { readStoredClePhotos } from '../operations/service';
+import { readStoredClePhotos, readStoredOpsKey } from '../operations/service';
 import type { MediaRefInput } from './assets';
 import { fetchBorne, CLIP_MS, PHOTO_MS } from '../reseau';
 
@@ -110,28 +117,45 @@ const REVOKE_TIMEOUT_MS = 10_000;
  *  a vignette is worth no part of a publish. */
 const THUMB_TIMEOUT_MS = 8_000;
 
+/** No operator key on this device: nothing leaves the phone. The flows ask
+ *  for the key before they get here (« Pour publier, entrez d'abord votre clé
+ *  d'opérateur. »); this is for a key forgotten in between. */
+const SANS_CLE = { ok: false, cause: 'device', reason: 'sans_cle' } as const;
+
+/** 502 is the order service saying the media service is out of reach: no
+ *  photograph was stored, exactly as when the network fails. */
+const injoignable = (text: string) => ({ ok: false, cause: 'network', reason: `HTTP 502: ${text.slice(0, 300)}` }) as const;
+
 export class HttpMediaService implements MediaServicePort {
   /**
-   * MEDIA-KEY-SPLIT (2026-08-02): upload and revoke are DIFFERENT credentials
-   * on the service — the upload key ships in bundles (including every
-   * supplier's); the revoke key is the one the founder TYPED on this device
-   * (CLE-FONDATEUR-1 — it no longer rides any bundle). An absent revoke key
-   * travels as '' and the service answers its one identical 401 — a typed
+   * Two doors, two keys (PHOTO-PORTE-2). A photograph goes UP through the
+   * order service on the operator key he typed (`readStoredOpsKey`), read at
+   * the moment of each upload, so a key he retypes after a refusal is the
+   * one the next photo carries. It comes DOWN at the media service on the
+   * revoke key he typed (MEDIA-KEY-SPLIT, CLE-FONDATEUR-1). An absent revoke
+   * key travels as '' and the service answers its one identical 401 — a typed
    * `http` failure, the wire's own truth, never a fake locally minted one.
    * Every caller counts the refusals and says how many photos remain.
    */
-  constructor(private readonly base: string, private readonly writeKey: string, private readonly revokeKey: string = '') {}
+  constructor(private readonly offerBase: string, private readonly mediaBase: string, private readonly revokeKey: string = '') {}
+
+  private cle(): { Authorization: string } | null {
+    const cle = readStoredOpsKey();
+    return cle === null ? null : { Authorization: `Bearer ${cle}` };
+  }
 
   async uploadImage(bytes: Uint8Array): Promise<ServiceResult<UploadedPhoto>> {
+    const cle = this.cle();
+    if (cle === null) return SANS_CLE;
     // The hash is computed BEFORE the upload, over the same bytes handed to
     // fetch — so a transport that mangled the body would be caught by the
     // service's own sniff/decode, never papered over by hashing what came back.
     const sha256 = await sha256Hex(bytes);
     let res: Response;
     try {
-      res = await fetchBorne(`${this.base.replace(/\/+$/, '')}/media`, {
+      res = await fetchBorne(`${this.offerBase.replace(/\/+$/, '')}/offers/media`, {
         method: 'POST',
-        headers: { [MEDIA_WRITE_KEY_HEADER]: this.writeKey },
+        headers: cle,
         // raw bytes — no multipart, no filename (the route reads no name). RN's
         // fetch types predate BufferSource bodies; the runtime accepts them.
         body: bytes as unknown as Parameters<typeof fetch>[1] extends { body?: infer B } ? B : never,
@@ -148,8 +172,9 @@ export class HttpMediaService implements MediaServicePort {
       // finding 2026-07-27, all read-the-body sites hardened together).
       return { ok: false, cause: 'network', reason: `réseau: ${String((err as Error)?.message ?? err)}` };
     }
+    if (res.status === 502) return injoignable(text);
     if (!res.ok) {
-      // 401 unauthorized · 400 with the validator's typed reason — verbatim.
+      // 401 his key refused · 400 with the validator's typed reason — verbatim.
       return { ok: false, cause: 'http', reason: `HTTP ${res.status}: ${text.slice(0, 300)}` };
     }
     let parsed: unknown;
@@ -173,12 +198,14 @@ export class HttpMediaService implements MediaServicePort {
     // body; the service's typed refusals travel verbatim (too_long,
     // unreadable_duration, too_large, unsupported_type, location_present,
     // unreadable_metadata — his screen says why).
+    const cle = this.cle();
+    if (cle === null) return SANS_CLE;
     const sha256 = await sha256Hex(bytes);
     let res: Response;
     try {
-      res = await fetchBorne(`${this.base.replace(/\/+$/, '')}/media/video`, {
+      res = await fetchBorne(`${this.offerBase.replace(/\/+$/, '')}/offers/media/video`, {
         method: 'POST',
-        headers: { [MEDIA_WRITE_KEY_HEADER]: this.writeKey },
+        headers: cle,
         body: bytes as unknown as Parameters<typeof fetch>[1] extends { body?: infer B } ? B : never,
       }, CLIP_MS);
     } catch (err) {
@@ -190,6 +217,7 @@ export class HttpMediaService implements MediaServicePort {
     } catch (err) {
       return { ok: false, cause: 'network', reason: `réseau: ${String((err as Error)?.message ?? err)}` };
     }
+    if (res.status === 502) return injoignable(text);
     if (!res.ok) {
       return { ok: false, cause: 'http', reason: `HTTP ${res.status}: ${text.slice(0, 300)}` };
     }
@@ -226,17 +254,19 @@ export class HttpMediaService implements MediaServicePort {
     // optimisation that can cost him the publish is the worse bug.
     // PREUVE-PRETE-1 (verifier MINOR 1) — the reply's body is read inside
     // the ceiling too: a thumb answer that stalls halfway held the publish.
+    const cle = this.cle();
+    if (cle === null) return SANS_CLE;
     let res: Response;
     try {
       res = await fetchBorne(
-        `${this.base.replace(/\/+$/, '')}/media/thumb?for=${encodeURIComponent(parentRef)}`,
+        `${this.offerBase.replace(/\/+$/, '')}/offers/media/thumb?for=${encodeURIComponent(parentRef)}`,
         {
           method: 'POST',
           // MEDIA-PORTE-1 (F-41) — the photograph's own token opens its slot.
           // No token (an older media service answered none): sent headerless,
           // and the service decides.
           headers: {
-            [MEDIA_WRITE_KEY_HEADER]: this.writeKey,
+            ...cle,
             ...(thumbToken !== null ? { [MEDIA_THUMB_TOKEN_HEADER]: thumbToken } : {}),
           },
           body: bytes as unknown as Parameters<typeof fetch>[1] extends { body?: infer B } ? B : never,
@@ -252,6 +282,7 @@ export class HttpMediaService implements MediaServicePort {
     } catch (err) {
       return { ok: false, cause: 'network', reason: `réseau: ${String((err as Error)?.message ?? err)}` };
     }
+    if (res.status === 502) return injoignable(text);
     if (!res.ok) {
       // 409 already_set · 404 no_parent · 403 wrong_token · 400 typed validator
       // reason · 401 — all travel verbatim. The call site does not branch on them; they are here so
@@ -280,10 +311,10 @@ export class HttpMediaService implements MediaServicePort {
     // on; the bytes orphan exactly as any other failed revoke leaves them.
     let res: Response;
     try {
-      res = await fetchBorne(`${this.base.replace(/\/+$/, '')}/media/revoke`, {
+      res = await fetchBorne(`${this.mediaBase.replace(/\/+$/, '')}/media/revoke`, {
         method: 'POST',
-        // The REVOKE credential — never the upload key (which the service now
-        // refuses on this route; MEDIA-KEY-SPLIT).
+        // The REVOKE credential he typed, at the media service itself — the
+        // upload door never carries a delete (MEDIA-KEY-SPLIT).
         headers: { 'Content-Type': 'application/json', [MEDIA_WRITE_KEY_HEADER]: this.revokeKey },
         body: JSON.stringify({ ref }),
       }, REVOKE_TIMEOUT_MS);
@@ -331,14 +362,14 @@ export function resolveMediaBase(): string | null {
 }
 
 export function resolveMediaService(): MediaServicePort | null {
-  const base = process.env.EXPO_PUBLIC_MEDIA_BASE;
-  const key = process.env.EXPO_PUBLIC_MEDIA_WRITE_KEY;
+  const offerBase = process.env.EXPO_PUBLIC_OFFER_BASE;
+  const mediaBase = process.env.EXPO_PUBLIC_MEDIA_BASE;
   // The revoke key is OPTIONAL by design: uploads (the app's core function)
   // never wait on it, and without it the service refuses each revoke with the
   // same 401 it gives everyone — fail-closed on the WIRE, not simulated here.
   // Read at resolve time, so a key he typed a moment ago is the one used.
   const revokeKey = readStoredClePhotos() ?? '';
-  if (base && key) return new HttpMediaService(base, key, revokeKey);
+  if (offerBase && mediaBase) return new HttpMediaService(offerBase, mediaBase, revokeKey);
   return null;
 }
 

@@ -4,9 +4,9 @@
     "offer-service": {
       "kind": "worker",
       "floor": {
-        "sha": "e3d95cdf61dc43dab3bac3b903104b8b80ebf9d8",
-        "label": "offer-deploy 62",
-        "why": "The oldest offer release that reads every product, order and supplier record the service may have stored without misreading it."
+        "sha": "7c27393a8b40e30ba051f41338eb0196aec85e0d",
+        "label": "offer-deploy, the release of 21 December 2026",
+        "why": "The first offer release that reads the « unsure » mark a lost code check leaves on an order: below it, a cancel after « prêt » would go through without asking Séra."
       },
       "known": [
         { "id": "a99003e5-ea59-4769-ac11-e792f2835c5f", "sha": "e3d95cdf61dc43dab3bac3b903104b8b80ebf9d8", "label": "offer-deploy 62" },
@@ -20,9 +20,9 @@
     "media-service": {
       "kind": "worker",
       "floor": {
-        "sha": "4db55aa11f74bb360130cbbbc0f50c5dd7637672",
-        "label": "media-deploy, batch 22",
-        "why": "The release that adds the private door for voice notes: once Shop+ sends them through it, an older release would refuse every new voice note."
+        "sha": "1b4d5091cb2136dce37a8123c99023c7679bbd5a",
+        "label": "media-deploy, the release of 21 December 2026",
+        "why": "The first media release with the private doors for the offer service's photos and for Séra's riders' photographs, and that reads the « not claimed yet » mark: below it, no new photo could be stored."
       },
       "known": []
     },

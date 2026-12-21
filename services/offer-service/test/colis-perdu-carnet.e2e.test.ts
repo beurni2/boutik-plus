@@ -9,6 +9,7 @@ import { PackageLostEventSchema } from '@platform/contracts';
 import { admettre } from './admettre.js';
 import { portePret } from './sera-pret.js';
 import { PHOTOS } from './photos.js';
+import { gardePhotos } from './doubles/garde-photos.js';
 
 /**
  * ═══ A PARCEL SÉRA DECLARED LOST ENDS THE SUPPLIER'S ORDER ═══
@@ -138,6 +139,7 @@ beforeAll(async () => {
     modules: true,
     scriptPath: SCRIPT,
     durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
+    serviceBindings: { MEDIA_PHOTO: gardePhotos },
     durableObjectsPersist: persist,
     bindings: {
       FULFILLMENT_OPS_SECRET: OPS, FULFILLMENT_WRITE_SECRET: INTAKE, SUPPLY_READ_SECRET: READ,

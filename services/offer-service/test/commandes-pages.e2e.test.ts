@@ -5,6 +5,7 @@ import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
+import { gardePhotos } from './doubles/garde-photos.js';
 
 /**
  * HIS ORDER LIST, A PAGE AT A TIME — on REAL workerd through the combined
@@ -50,6 +51,7 @@ const mf = new Miniflare({
   modules: true,
   scriptPath: SCRIPT,
   durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
+  serviceBindings: { MEDIA_PHOTO: gardePhotos },
   durableObjectsPersist: persist,
   bindings: {
     OFFER_WRITE_SECRET: WRITE_SECRET,

@@ -15,9 +15,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
  * name wrangler.toml declares — read from the file by wrangler itself — at a
  * small ceiling. What must be true:
  *
- *   · the photograph, the clip and the vignette share one count per address;
- *     past it each answers `429 too_many_requests` with a `Retry-After` and
- *     the CORS a browser needs to read it;
+ *   · the photograph, the one upload the public door takes (PHOTO-PORTE-2),
+ *     is counted per address; past it the door answers `429
+ *     too_many_requests` with a `Retry-After` and the CORS a browser needs to
+ *     read it; an ask on the clip or the vignette road here is the unknown
+ *     road's 404 (the write gate's 401 without the key), and is never counted;
  *   · past the ceiling NOTHING reaches the bucket — asked of the bucket's own
  *     listing, never of the answer alone;
  *   · another address still uploads in the same minute;
@@ -79,33 +81,6 @@ function jpeg(width: number, height: number, total: number, remplissage = 0x12):
   out[total - 1] = 0xd9;
   return out;
 }
-/* A minimal true-to-spec MP4 (ftyp, then moov carrying an mvhd v0), the same forge as video-upload.test.ts:
- * a clip the video door STORES when nothing stops it, so the bucket can say whether it entered. */
-const w32 = (b: Uint8Array, at: number, v: number): void => {
-  b[at] = (v >>> 24) & 255; b[at + 1] = (v >>> 16) & 255; b[at + 2] = (v >>> 8) & 255; b[at + 3] = v & 255;
-};
-function boxOf(type: string, payload: Uint8Array): Uint8Array {
-  const b = new Uint8Array(8 + payload.length);
-  w32(b, 0, b.length);
-  for (let i = 0; i < 4; i += 1) b[4 + i] = type.charCodeAt(i);
-  b.set(payload, 8);
-  return b;
-}
-const concat = (...parts: Uint8Array[]): Uint8Array => {
-  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-  let at = 0;
-  for (const p of parts) { out.set(p, at); at += p.length; }
-  return out;
-};
-function mvhdV0(timescale: number, duration: number): Uint8Array {
-  const p = new Uint8Array(100);
-  w32(p, 12, timescale);
-  w32(p, 16, duration);
-  return boxOf('mvhd', p);
-}
-const mp4Of = (seconds: number): Uint8Array =>
-  concat(boxOf('ftyp', new Uint8Array([0x69, 0x73, 0x6f, 0x6d, 0, 0, 0, 0])), boxOf('moov', mvhdV0(1_000, Math.round(seconds * 1_000))));
-
 const webmNote = (): Uint8Array => {
   const b = new Uint8Array(68).fill(0x42);
   b.set([0x1a, 0x45, 0xdf, 0xa3], 0);
@@ -194,34 +169,48 @@ describe('PLAFONDS-PORTES-1 — the ceiling wrangler declares is the one the Wor
 });
 
 describe('PLAFONDS-PORTES-1 — the upload doors meet one ceiling per address, before the bucket', () => {
-  it('past the ceiling the photograph, the clip and the vignette answer 429 by name, and the bucket holds only what came within it; another address still uploads', async () => {
+  it('only the photograph is counted: asks on the clip and vignette roads at the public URL answer the unknown road’s 404 (401 with no key) however often; past the ceiling the photograph answers 429 by name, the bucket holds only what came within it, and another address still uploads', async () => {
     const debut = await fenetreFraiche();
     const avant = await cles(mf);
-    const dans: Reponse[] = [];
-    for (let i = 0; i < PLAFOND; i += 1) dans.push(await photo(mf, ELLE, 0x21 + i));
-    const parent = dans[0]!;
+    const parent = await photo(mf, ELLE, 0x21);
+    const vignette = `/media/thumb?for=${encodeURIComponent(String(parent.json['ref']))}`;
+    const jeton = String(parent.json['thumbToken']);
 
-    const auDela = {
-      photo: vu(await photo(mf, ELLE, 0x31)),
-      clip: vu(await appel(mf, ELLE, 'POST', '/media/video', { headers: { 'X-Write-Key': WRITE }, body: mp4Of(3) })),
-      vignette: vu(await appel(mf, ELLE, 'POST', `/media/thumb?for=${encodeURIComponent(String(parent.json['ref']))}`, {
-        headers: { 'X-Write-Key': WRITE, 'X-Thumb-Token': String(parent.json['thumbToken']) },
-        body: jpeg(320, 320, 2_000, 0x41),
-      })),
-    };
+    // PHOTO-PORTE-2 — neither enters by this door: asked more times than the
+    // ceiling holds, with the key and the photograph's own token, then with no
+    // key. Sent with no body: the door answers before it would read one, and
+    // an unread body only races the answer on the socket.
+    const avecCle: Reponse[] = [];
+    for (let i = 0; i <= PLAFOND; i += 1) {
+      avecCle.push(await appel(mf, ELLE, 'POST', '/media/video', { headers: { 'X-Write-Key': WRITE } }));
+      avecCle.push(await appel(mf, ELLE, 'POST', vignette, { headers: { 'X-Write-Key': WRITE, 'X-Thumb-Token': jeton } }));
+    }
+    const sansCle = [
+      await appel(mf, ELLE, 'POST', '/media/video'),
+      await appel(mf, ELLE, 'POST', vignette, { headers: { 'X-Thumb-Token': jeton } }),
+    ];
+
+    // None of those was counted: the rest of the ceiling still takes photographs.
+    const dans: Reponse[] = [parent];
+    for (let i = 1; i < PLAFOND; i += 1) dans.push(await photo(mf, ELLE, 0x21 + i));
+    const auDela = vu(await photo(mf, ELLE, 0x31));
     const apres = await cles(mf);
     const entres = apres.filter((k) => !avant.includes(k));
     const ailleurs = (await photo(mf, AILLEURS, 0x51)).status;
 
     expect(fenetre(), 'the walk crossed a minute boundary: its counts are not one window’s').toBe(debut);
     expect({
+      avecCle: avecCle.map(vu),
+      sansCle: sansCle.map(vu),
       dans: dans.map((r) => r.status),
       auDela,
       entres: entres.sort(),
       ailleurs,
     }).toEqual({
+      avecCle: Array(2 * (PLAFOND + 1)).fill({ status: 404, corps: { service: 'media-service', status: 'not_found' }, retryAfter: null, cors: '*' }),
+      sansCle: Array(2).fill({ status: 401, corps: { error: 'unauthorized' }, retryAfter: null, cors: '*' }),
       dans: Array<number>(PLAFOND).fill(201),
-      auDela: { photo: REFUS, clip: REFUS, vignette: REFUS },
+      auDela: REFUS,
       // the bucket's own word: the photographs within the ceiling, and nothing else
       entres: dans.map((r) => String(r.json['ref'])).sort(),
       ailleurs: 201,

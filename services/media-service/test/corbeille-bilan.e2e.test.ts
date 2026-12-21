@@ -6,7 +6,7 @@ import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it } from 'vitest';
 
 /**
- * ═══ THE DAILY BIN SWEEP'S OUTCOME, ON THE REAL WORKER AND THE REAL BUCKET ═══
+ * ═══ THE HOURLY BIN SWEEP'S OUTCOME, ON THE REAL WORKER AND THE REAL BUCKET ═══
  *
  * The real bundle (`dist/worker/worker.mjs`, built by `pretest`) on workerd,
  * under the deployed compatibility date, with a real R2 binding: the cron

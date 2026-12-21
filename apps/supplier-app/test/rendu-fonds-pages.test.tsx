@@ -199,6 +199,7 @@ describe('a seller-fault claim says what is true, and shows the buyer’s refund
 
     const rembourse = await saPage(screen, 'ord-rembourse', 'Cliente remboursée');
     expect(rembourse).toContain(NE_REMBOURSE_PAS);
+    expect(rembourse, 'the day as people say it').toContain('10 nov. 2026');
     expect(rembourse).toContain(SELON_SHOP);
 
     const bloque = await saPage(screen, 'ord-bloque', 'Remboursement bloqué');

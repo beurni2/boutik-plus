@@ -40,22 +40,23 @@ describe('the fetch shell [source-text checks — media.ts is expo-bound, unimpo
   it('POSTs JSON {ref} to /media/revoke with the REVOKE key he typed', () => {
     expect(media).toContain("}/media/revoke`");
     expect(media).toContain('JSON.stringify({ ref })');
-    // MEDIA-KEY-SPLIT (2026-08-02): revoke carries the REVOKE credential,
-    // never the upload key — the upload key ships in every bundle, and the
-    // service refuses it on this route. This pin is the client half of that
+    // MEDIA-KEY-SPLIT (2026-08-02): revoke carries the REVOKE credential, at
+    // the media service itself — never the operator key the uploads carry to
+    // the order service (PHOTO-PORTE-2). This pin is the client half of that
     // split; media-service's revoke-route matrix is the server half.
     const revokeBlock = bloc(media, 'async revokeImage', 'export function resolveMediaBase');
     expect(revokeBlock).toContain("[MEDIA_WRITE_KEY_HEADER]: this.revokeKey");
-    expect(revokeBlock).not.toContain('this.writeKey');
+    expect(revokeBlock).toContain('${this.mediaBase.replace(');
+    expect(revokeBlock).not.toContain('this.cle()');
     // CLE-FONDATEUR-1: the resolver reads the key HE TYPED on this device,
     // defaulting to '' (the wire then answers its own 401 — fail-closed at the
     // service, never simulated) — and no build env can put one back.
     expect(media).toContain("const revokeKey = readStoredClePhotos() ?? '';");
     expect(media).not.toContain('EXPO_PUBLIC_MEDIA_REVOKE_KEY');
-    // and the resolver WIRES that env into the revoke slot — passing the
-    // upload key there would 401 the founder's revoke forever while every
-    // string pin above stayed green (verifier MINOR-6)
-    expect(media).toContain('new HttpMediaService(base, key, revokeKey)');
+    // and the resolver WIRES the typed key into the revoke slot, the media
+    // base beside it — passing anything else there would 401 the founder's
+    // revoke forever while every string pin above stayed green (verifier MINOR-6)
+    expect(media).toContain('new HttpMediaService(offerBase, mediaBase, revokeKey)');
   });
 
   it('every exit is a TYPED result — network, http, and unreadable each named, reader-guarded success', () => {
@@ -90,13 +91,17 @@ describe('the delete flow cleans the bytes [source-text checks on produits-real.
   // satisfy (or break) these ordering checks by accident (verifier note).
   const deleteBlock = produits.slice(produits.indexOf('const deleteOpen'), produits.indexOf('if (openOffer !== null)'));
 
-  it('revoke fires STRICTLY AFTER the offer delete succeeded — never before, never on failure', () => {
+  it('revoke fires STRICTLY AFTER the offer is known gone — never before, never on failure', () => {
     const deleteCall = deleteBlock.indexOf('service.deleteOffer');
-    const failGuard = deleteBlock.indexOf('if (!res.ok) return false;');
+    const failGuard = deleteBlock.indexOf('if (!res.ok) {');
+    // REPONSE-PERDUE — a lost answer reaches the cleanup only once the read
+    // again found the product gone (walked in rendu-reponse-perdue-produits).
+    const goneGuard = deleteBlock.indexOf("if (relu !== 'absent') return");
     const revokeCall = deleteBlock.indexOf('effacerPhotos(');
     expect(deleteCall).toBeGreaterThan(-1);
     expect(failGuard).toBeGreaterThan(deleteCall); // the guard reads the delete's answer
-    expect(revokeCall).toBeGreaterThan(failGuard); // and only past it can a byte be destroyed
+    expect(goneGuard).toBeGreaterThan(failGuard);
+    expect(revokeCall).toBeGreaterThan(goneGuard); // and only past both can a byte be destroyed
   });
 
   it('a failed revoke cannot un-succeed the delete: no false exit follows the cleanup', () => {

@@ -7,6 +7,7 @@ import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
+import { gardePhotos } from './doubles/garde-photos.js';
 
 /**
  * AN ORDER RETIRED WHILE ONE OF ITS MESSAGES IS BEING SENT STAYS RETIRED.
@@ -98,6 +99,7 @@ beforeAll(async () => {
     durableObjectsPersist: persist,
     bindings: { FULFILLMENT_OPS_SECRET: OPS, FULFILLMENT_WRITE_SECRET: INTAKE, PROGRESS_WRITE_SECRET: PROGRESS },
     serviceBindings: {
+      MEDIA_PHOTO: gardePhotos,
       STOREFRONT: async (request: Request) => {
         const corps = (await request.json().catch(() => null)) as { name?: string; payload?: { orderId?: string } } | null;
         const arrivee = { name: corps?.name ?? '', orderId: corps?.payload?.orderId ?? '' };

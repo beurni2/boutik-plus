@@ -41,7 +41,6 @@ beforeAll(async () => {
  */
 
 const CODE = 'FOURN-FILS-1';
-const CLE_MEDIA = 'test-walk-media-write-key';
 const T = '2026-12-02T08:00:00.000Z';
 const NON_SAUVE = { status: 503, json: { ok: false, reason: 'not_saved' } };
 
@@ -113,8 +112,8 @@ function livre(articles: Article[], nonSauves: Set<string>): { routes: Route[]; 
       return { status: 200, json: { ok: true, challenge, expiresAt: '2026-12-02T08:10:00.000Z' } };
     },
     (path, _b, _s, headers) => {
-      if (path !== '/media') return null;
-      if (headers['x-write-key'] !== CLE_MEDIA) return { status: 401, json: { error: 'unauthorized' } };
+      if (path !== '/fulfillment/media') return null;
+      if (headers['authorization'] !== `Bearer ${CODE}`) return { status: 401, json: { ok: false, reason: 'unauthorized' } };
       photos += 1;
       return { status: 201, json: { ref: `media/0f8fad5b-d9cb-469f-a165-${String(photos).padStart(12, '0')}`, contentType: 'image/jpeg', width: 16, height: 16, byteLength: JPEG.length } };
     },
@@ -151,7 +150,6 @@ const appels = (w: Wire, path: string) => w.calls.filter((c) => c.path === path)
 
 beforeEach(() => {
   wiredEnv();
-  process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'] = CLE_MEDIA;
   armerSelecteur([{ uri: 'file:///DCIM/colis.jpg', mimeType: 'image/jpeg', fileName: 'colis.jpg' }]);
   armerManipulateur({ base64: bytesToBase64(JPEG), width: 16, height: 16 });
   armerLectureDataUri();
@@ -161,12 +159,12 @@ afterEach(() => {
   desarmerSelecteur();
   armerManipulateur(null);
   desarmerLecture();
-  delete process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'];
   delete (globalThis as { fetch?: unknown }).fetch;
 });
 
 describe('the supplier: an act whose messages were not saved is said, and the next press does it', () => {
-  it('« Accepter la commande » not saved: « L\'acceptation n\'a pas marché. Réessayez. », the button stays; the next press accepts and he reaches the photo step', async () => {
+  // REPONSE-PERDUE — not saved reaches his page as no answer: his list, read again, holds nothing new, and that is said.
+  it('« Accepter la commande » not saved: « Pas de réponse, et rien n\'a changé », the button stays; the next press accepts and he reaches the photo step', async () => {
     storage({ 'boutik.fournisseur.code': CODE });
     const articles: Article[] = [{ orderId: 'ord-fils-acc', productName: 'Bazin', productVersionId: 'pv-bazin', fulfillment: {} }];
     const w = wire(livre(articles, new Set(['accept:ord-fils-acc'])).routes);
@@ -178,7 +176,7 @@ describe('the supplier: an act whose messages were not saved is said, and the ne
     await screen.press('Accepter la commande');
     await screen.settle();
     expect(appels(w, '/fulfillment/accept'), 'the tap reached the book').toHaveLength(1);
-    expect(screen.shows("L'acceptation n'a pas marché. Réessayez."), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows("Pas de réponse, et rien n'a changé. Vous pouvez réessayer."), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(articles[0]!.fulfillment.acceptedAt, 'nothing of the act was kept').toBeUndefined();
     expect(screen.canPress('Accepter la commande'), 'no way to try again').toBe(true);
 
@@ -191,7 +189,7 @@ describe('the supplier: an act whose messages were not saved is said, and the ne
     expect(articles[0]!.fulfillment.acceptedAt, 'the book took the second press').toBeDefined();
     expect(screen.canPress('Choisir la photo du colis'), `he never reached the photo step. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.canPress('Accepter la commande')).toBe(false);
-    expect(screen.shows("L'acceptation n'a pas marché")).toBe(false);
+    expect(screen.shows('Pas de réponse')).toBe(false);
     screen.unmount();
   });
 
@@ -225,7 +223,7 @@ describe('the supplier: an act whose messages were not saved is said, and the ne
     screen.unmount();
   });
 
-  it('« Je ne peux pas fournir » not saved: « Le refus n\'a pas marché. Réessayez. », the button stays; the next refusal is taken and the archive says so', async () => {
+  it('« Je ne peux pas fournir » not saved: « Pas de réponse, et rien n\'a changé », the button stays; the next refusal is taken and the archive says so', async () => {
     storage({ 'boutik.fournisseur.code': CODE });
     const articles: Article[] = [{ orderId: 'ord-fils-ref', productName: 'Pagne wax', productVersionId: 'pv-wax', fulfillment: {} }];
     const w = wire(livre(articles, new Set(['refuse:ord-fils-ref'])).routes);
@@ -236,7 +234,7 @@ describe('the supplier: an act whose messages were not saved is said, and the ne
     await screen.press('Oui, refuser la commande');
     await screen.settle();
     expect(appels(w, '/fulfillment/refuse')).toHaveLength(1);
-    expect(screen.shows("Le refus n'a pas marché. Réessayez."), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows("Pas de réponse, et rien n'a changé. Vous pouvez réessayer."), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(articles[0]!.fulfillment.refusedAt, 'nothing of the act was kept').toBeUndefined();
     expect(screen.canPress('Je ne peux pas fournir'), 'no way to try again').toBe(true);
 
@@ -271,7 +269,8 @@ describe('the founder: « Annuler et rembourser » not saved is said, and the ne
     registeredAt: '2026-12-02T07:00:01.000Z',
   };
 
-  it('« L\'annulation n\'a pas abouti. Réessayez. », the button stays; the next press is taken and the order moves to Incidents as his act', async () => {
+  // REPONSE-PERDUE — the answer was lost and the book, read again, holds nothing: said so, never « n'a pas abouti ».
+  it('« Pas de réponse, et rien n\'a changé », the button stays; the next press is taken and the order moves to Incidents as his act', async () => {
     storage({ [OPS_KEY_SLOT]: 'cle-ops' });
     let restants = 1;
     let annulee = false;
@@ -301,7 +300,7 @@ describe('the founder: « Annuler et rembourser » not saved is said, and the ne
     await screen.press('Oui, annuler et rembourser');
     await screen.settle();
     expect(fil.calls.filter((c) => c.path === '/fulfillment/order/annuler')).toHaveLength(1);
-    expect(screen.shows("L'annulation n'a pas abouti. Réessayez."), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows("Pas de réponse, et rien n'a changé. Vous pouvez réessayer."), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(annulee, 'nothing of the act was kept').toBe(false);
     expect(screen.canPress('Annuler et rembourser'), 'no way to try again').toBe(true);
 

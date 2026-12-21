@@ -8,6 +8,8 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
 import { portePret } from './sera-pret.js';
+import { gardePhotos } from './doubles/garde-photos.js';
+import { journalDeLOffre } from './journal-offre.js';
 
 /**
  * STOCK-JOURNAL-1 (B5.2) — THE SEAM, on REAL workerd through the combined
@@ -112,6 +114,7 @@ const mf = new Miniflare({
   modules: true,
   scriptPath: SCRIPT,
   durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
+  serviceBindings: { MEDIA_PHOTO: gardePhotos },
   durableObjectsPersist: persist,
   bindings: {
     OFFER_WRITE_SECRET: WRITE_SECRET,
@@ -144,14 +147,10 @@ interface Row {
   enAttente?: number;
 }
 
-async function journal(auth: string | null = `Bearer ${OPS_SECRET}`) {
-  const res = await mf.dispatchFetch(`http://o/offers/journal?offerId=${OFFER}`, {
-    headers: auth === null ? {} : { Authorization: auth },
-  });
-  return {
-    status: res.status,
-    json: (await res.json().catch(() => ({}))) as { available?: number; stockConfirmedAt?: string | null; rows?: Row[] },
-  };
+/** ASK THE LEDGER: the offer object's own journal (no door reads it — NOTES-VRAIES). */
+async function journal() {
+  const r = await journalDeLOffre(mf, OFFER);
+  return { status: r.status, json: r.json as { available?: number; stockConfirmedAt?: string | null; rows?: Row[] } };
 }
 
 async function confirmer(commandId: string, available: unknown, auth: string | null = `Bearer ${OPS_SECRET}`) {
@@ -329,10 +328,9 @@ describe('STOCK-JOURNAL — every movement is a row, on the real worker', () => 
     expect(noId.status).toBe(400);
   });
 
-  it('THE DOORS ARE HIS — the write key, the supplier code and no key all answer 401 on both routes, and nothing moves', async () => {
+  it('THE DOOR IS HIS — the write key, the supplier code and no key all answer 401, and nothing moves', async () => {
     for (const auth of [`Bearer ${WRITE_SECRET}`, `Bearer ${FULFILL_SECRET}`, `Bearer ${supplierCode}`, 'Bearer wrong', null]) {
       expect((await confirmer('act-intrus', 1, auth)).status, `confirm with ${auth}`).toBe(401);
-      expect((await journal(auth)).status, `journal with ${auth}`).toBe(401);
     }
     // X-Write-Key (the bundled key's own header) opens neither.
     const viaWriteKey = await mf.dispatchFetch('http://o/offers/stock', {
@@ -342,6 +340,16 @@ describe('STOCK-JOURNAL — every movement is a row, on the real worker', () => 
     });
     expect(viaWriteKey.status).toBe(401);
     expect((await journal()).json.available).toBe(5);
+    expect((await journal()).json.rows).toHaveLength(4);
+  });
+
+  it('NOTES-VRAIES — no door reads the journal: even his own key gets the answer of a door that does not exist', async () => {
+    const ops = { headers: { Authorization: `Bearer ${OPS_SECRET}` } };
+    const res = await mf.dispatchFetch(`http://o/offers/journal?offerId=${OFFER}`, ops);
+    const inconnue = await mf.dispatchFetch(`http://o/offers/porte-inconnue?offerId=${OFFER}`, ops);
+    expect(res.status, 'the journal door still answers').toBe(inconnue.status);
+    expect(await res.text()).toBe(await inconnue.text());
+    // …and the ledger itself still holds every row.
     expect((await journal()).json.rows).toHaveLength(4);
   });
 });

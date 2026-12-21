@@ -7,6 +7,7 @@ import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
 import { portePret } from './sera-pret.js';
+import { gardePhotos } from './doubles/garde-photos.js';
 
 /**
  * ═══ READINESS-REGLE — « Produit prêt » ON THE OFFER WORKER THAT RUNS ═══
@@ -107,6 +108,7 @@ async function ouvrir(tag: string, shortTtl: boolean): Promise<Livre> {
     modules: true,
     scriptPath: SCRIPT,
     durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
+    serviceBindings: { MEDIA_PHOTO: gardePhotos },
     durableObjectsPersist: persist,
     bindings: {
       FULFILLMENT_WRITE_SECRET: FULFILL_SECRET,

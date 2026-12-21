@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { runInNewContext } from 'node:vm';
@@ -32,6 +32,21 @@ import { runInNewContext } from 'node:vm';
  *     once the network is gone;
  *   · an HTML page sent back under a hashed script name is never kept.
  *
+ * COQUILLE-DEUX-VERSIONS — and it runs one release's worker after another
+ * against ONE cache store, as a phone meets them:
+ *   · release 1 → 2 keeps both shells, and a page left open on release 1
+ *     still gets a later part only release 1 had — from its shell, while the
+ *     host now sends the new page for that name;
+ *   · offline after release 1 → 2, a navigation opens release 2's page, never
+ *     release 1's shell kept beside it (the store, like a browser's, searches
+ *     every cache in the order they were made, and release 1's came first);
+ *   · → 3 lets the oldest go and keeps the two newest;
+ *   · a device with no registry yet (its shell came from a worker before this
+ *     change) keeps the one older shell it holds;
+ *   · a rewind to a release from before this change runs that release's own
+ *     activation (kept verbatim below): it keeps its own shell only, and the
+ *     registry outlives it; the next release keeps the rewound shell.
+ *
  * What it does NOT claim: how a real browser runs the worker. That was walked
  * in a real Chromium behind a Pages-style redirect (online → offline →
  * reload → deep path → redeploy) and is journalled, not re-run here — this
@@ -54,9 +69,13 @@ const copy = (name) => {
   return d;
 };
 const run = (dist, extra = []) => spawnSync('node', [shell, dist, ...extra], { encoding: 'utf8' });
-async function runTheWorker(sw, failures) {
-  const ORIGIN = 'https://boutik.example';
-  const listeners = {};
+const ORIGIN = 'https://boutik.example';
+/** The browser's cache store, in memory. Like a browser's, every match hands
+ *  back its own copy of the answer, so it can be read again later; and like
+ *  CacheStorage.match, it searches only the cache `cacheName` names when one
+ *  is named (nothing when there is no such cache), else every cache in the
+ *  order they were made (a Map keeps that order). */
+function magasin() {
   const store = new Map();
   const keyOf = (k) => (typeof k === 'string' ? k : k.url);
   const caches = {
@@ -65,17 +84,23 @@ async function runTheWorker(sw, failures) {
       const m = store.get(n);
       return {
         put: async (k, v) => void m.set(keyOf(k), v),
-        match: async (k) => m.get(keyOf(k)),
+        match: async (k) => m.get(keyOf(k))?.clone(),
         keys: async () => [...m.keys()].map((url) => ({ url })),
       };
     },
-    match: async (k) => {
-      for (const m of store.values()) if (m.has(keyOf(k))) return m.get(keyOf(k));
+    match: async (k, options) => {
+      const noms = options?.cacheName !== undefined ? [options.cacheName] : [...store.keys()];
+      for (const n of noms) if (store.get(n)?.has(keyOf(k))) return store.get(n).get(keyOf(k)).clone();
       return undefined;
     },
     keys: async () => [...store.keys()],
     delete: async (n) => store.delete(n),
   };
+  return { store, caches };
+}
+async function runTheWorker(sw, failures) {
+  const listeners = {};
+  const { caches } = magasin();
   const asked = [];
   let network = async (url) => {
     asked.push(url);
@@ -158,6 +183,141 @@ else {
   else ok('one changed byte gives a new version');
 }
 
+/** The activation every release before COQUILLE-DEUX-VERSIONS shipped
+ *  (sw.template.js, identical in every version until then): a rewind to one
+ *  of those releases runs exactly this. */
+const ACTIVATION_AVANT = `async function activer() {
+  const noms = await caches.keys();
+  const anciens = noms.filter((nom) => nom.startsWith('coquille-boutik-plus-') && nom !== CACHE);
+  await Promise.all(anciens.map((nom) => caches.delete(nom)));
+  await self.clients.claim();
+}`;
+const PREFIXE = 'coquille-boutik-plus-';
+
+/** A release of the page: the fixture plus a later part only this release
+ *  has, and a page of its own (one line names the release), so an answer
+ *  says which release's shell it came from. */
+function sortie(nom) {
+  const dir = join(work, nom);
+  cpSync(FIXTURE, dir, { recursive: true });
+  writeFileSync(join(dir, `_expo/static/js/web/partie-${nom}.js`), `globalThis.partie = '${nom}';\n`);
+  appendFileSync(join(dir, 'index.html'), `<!-- sortie ${nom} -->\n`);
+  const r = run(dir);
+  if (r.status !== 0) failures.push(`release ${nom} was refused: ${r.stderr}`);
+  return { nom, dir, ...read(dir), cache: '' };
+}
+
+/** The host: it serves the LIVE release only, and like Pages answers a name
+ *  it does not have with the page itself, 200, as HTML. `horsLigne`: the
+ *  phone has no network, every request fails as fetch fails. */
+function hote() {
+  const h = { live: null, horsLigne: false };
+  h.reseau = async (url) => {
+    if (h.horsLigne) throw new TypeError('offline');
+    const chemin = new URL(url).pathname.slice(1) || 'index.html';
+    const fichier = join(h.live.dir, chemin);
+    if (existsSync(fichier) && statSync(fichier).isFile()) {
+      return new Response(readFileSync(fichier), { headers: { 'content-type': chemin.endsWith('.html') ? 'text/html' : 'text/javascript' } });
+    }
+    return new Response('<html>la page</html>', { status: 200, headers: { 'content-type': 'text/html' } });
+  };
+  return h;
+}
+
+/** One release's worker, installed then activated; hands back its fetch answer. */
+async function lancer(sw, caches, reseau, etapes = ['install', 'activate']) {
+  const listeners = {};
+  const self = {
+    location: { href: `${ORIGIN}/sw.js` },
+    addEventListener: (type, fn) => void (listeners[type] = fn),
+    skipWaiting: async () => undefined,
+    clients: { claim: async () => undefined },
+  };
+  runInNewContext(sw, { self, caches, fetch: (u) => reseau(typeof u === 'string' ? u : u.url), Response, Headers, Blob, URL, Promise, JSON, Set, Error });
+  for (const type of etapes) {
+    let fini;
+    listeners[type]({ waitUntil: (p) => void (fini = p) });
+    await fini;
+  }
+  return async (request) => {
+    let p;
+    listeners.fetch({ request, respondWith: (x) => void (p = x) });
+    return p;
+  };
+}
+
+async function deuxVersions() {
+  const v = Object.fromEntries(['r1', 'r2', 'r3', 'r4'].map((n) => [n, sortie(n)]));
+  for (const r of Object.values(v)) r.cache = `${PREFIXE}${r.version}`;
+  const egal = (x, y) => JSON.stringify([...x].sort()) === JSON.stringify([...y].sort());
+  const coquilles = (store) => [...store.keys()].filter((n) => n.startsWith(PREFIXE));
+  /** The registry: the one cache whose name is not a shell's, and the order it holds. */
+  const registre = async (store) => {
+    const noms = [...store.keys()].filter((n) => !n.startsWith(PREFIXE));
+    if (noms.length !== 1) return { noms, ordre: null };
+    const entrees = [...store.get(noms[0]).values()];
+    return { noms, ordre: entrees.length === 1 ? JSON.parse(await entrees[0].clone().text()) : null };
+  };
+
+  const { store, caches } = magasin();
+  const h = hote();
+  h.live = v.r1;
+  await lancer(v.r1.sw, caches, h.reseau);
+  // Release 2: release 1's files are gone from the host.
+  h.live = v.r2;
+  const w2 = await lancer(v.r2.sw, caches, h.reseau);
+  if (!egal(coquilles(store), [v.r1.cache, v.r2.cache])) failures.push(`after release 1 → 2 the device holds ${JSON.stringify(coquilles(store))}, want both shells`);
+  else ok('release 1 → 2 keeps the previous shell beside the new one');
+  const partie = await w2({ method: 'GET', url: `${ORIGIN}/_expo/static/js/web/partie-r1.js`, mode: 'no-cors' });
+  const lu = partie === undefined ? '(no answer)' : await partie.clone().text();
+  if (lu !== "globalThis.partie = 'r1';\n") failures.push(`a page left open on release 1 asked for its later part and got « ${lu.slice(0, 40)} »`);
+  else ok('a page left open on release 1 still gets its later part, from the previous shell, while the host sends the new page');
+  h.horsLigne = true;
+  const hors = await w2({ method: 'GET', url: `${ORIGIN}/une/page`, mode: 'navigate' }).catch(() => undefined);
+  h.horsLigne = false;
+  const page = hors === undefined ? '(no answer)' : await hors.clone().text();
+  if (page !== readFileSync(join(v.r2.dir, 'index.html'), 'utf8')) failures.push(`offline after release 1 → 2, a navigation got a page ending « ${page.trim().slice(-24)} », not release 2's`);
+  else ok('offline after release 1 → 2, a navigation opens release 2\'s page — never release 1\'s shell kept beside it');
+  const apres2 = await registre(store);
+  if (apres2.noms.some((n) => n.startsWith(PREFIXE)) || !egal(apres2.ordre ?? [], [v.r1.cache, v.r2.cache]) || apres2.ordre?.[1] !== v.r2.cache) {
+    failures.push(`the registry after release 2 is ${JSON.stringify(apres2)}, want [release 1, release 2] in a cache not named as a shell`);
+  } else ok('the registry, in a cache not named as a shell, holds [release 1, release 2]');
+
+  h.live = v.r3;
+  await lancer(v.r3.sw, caches, h.reseau);
+  if (!egal(coquilles(store), [v.r2.cache, v.r3.cache])) failures.push(`after release 3 the device holds ${JSON.stringify(coquilles(store))}, want releases 2 and 3`);
+  else ok('a third release lets the oldest shell go and keeps the two newest');
+  const apres3 = await registre(store);
+  if (JSON.stringify(apres3.ordre) !== JSON.stringify([v.r2.cache, v.r3.cache])) failures.push(`the registry after release 3 is ${JSON.stringify(apres3.ordre)}`);
+  else ok('the registry follows: [release 2, release 3]');
+
+  // A rewind to a release from before this change: its worker installs its
+  // own shell, then activates with the rule it shipped with.
+  const avant = `${PREFIXE}0123456789abcdef`;
+  await (await caches.open(avant)).put(`${ORIGIN}/`, new Response('<html>avant</html>', { headers: { 'content-type': 'text/html' } }));
+  await runInNewContext(`${ACTIVATION_AVANT}\nactiver();`, { caches, self: { clients: { claim: async () => undefined } }, CACHE: avant, Promise });
+  const rembobine = await registre(store);
+  if (!egal(coquilles(store), [avant]) || JSON.stringify(rembobine.ordre) !== JSON.stringify([v.r2.cache, v.r3.cache])) {
+    failures.push(`a rewind's old worker left ${JSON.stringify(coquilles(store))} and the registry ${JSON.stringify(rembobine)}`);
+  } else ok('a rewind\'s old worker keeps only its own shell, and leaves the registry alone');
+  h.live = v.r4;
+  await lancer(v.r4.sw, caches, h.reseau);
+  if (!egal(coquilles(store), [avant, v.r4.cache]) || JSON.stringify((await registre(store)).ordre) !== JSON.stringify([avant, v.r4.cache])) {
+    failures.push(`the release after a rewind left ${JSON.stringify(coquilles(store))}, registry ${JSON.stringify((await registre(store)).ordre)}`);
+  } else ok('the release after a rewind keeps the rewound shell as the previous one');
+
+  // A device whose shell came from a worker before this change: no registry.
+  const neuf = magasin();
+  h.live = v.r1;
+  await lancer(v.r1.sw, neuf.caches, h.reseau, ['install']);
+  h.live = v.r2;
+  await lancer(v.r2.sw, neuf.caches, h.reseau);
+  if (!egal(coquilles(neuf.store), [v.r1.cache, v.r2.cache]) || JSON.stringify((await registre(neuf.store)).ordre) !== JSON.stringify([v.r1.cache, v.r2.cache])) {
+    failures.push(`with no registry the device kept ${JSON.stringify(coquilles(neuf.store))}, want the one older shell kept`);
+  } else ok('with no registry yet, the one older shell the device holds is kept as the previous one');
+}
+await deuxVersions();
+
 const badTemplate = join(work, 'twice.template.js');
 writeFileSync(badTemplate, `${readFileSync(TEMPLATE, 'utf8')}\n// __VERSION__ named twice\n`);
 const d = copy('d');
@@ -177,4 +337,4 @@ if (failures.length > 0) {
   for (const f of failures) console.error(`  - ${f}`);
   process.exit(1);
 }
-console.log('web-offline-shell-proof OK — the shell precaches exactly the page, versions by its bytes, and refuses what it cannot build');
+console.log('web-offline-shell-proof OK — the shell precaches exactly the page, versions by its bytes, keeps the release it replaces, and refuses what it cannot build');

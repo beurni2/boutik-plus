@@ -3,13 +3,13 @@ import { isOpaqueMediaKey } from './media-key.js';
 import type { MediaStore } from './media-store.js';
 
 /**
- * CORBEILLE-PHOTO-1 — the hidden bin: what waits in it, the daily sweep, and
+ * CORBEILLE-PHOTO-1 — the hidden bin: what waits in it, the hourly sweep, and
  * the way back.
  *
  * A product photograph taken down or replaced is copied to `corbeille/` + its
  * key before it is removed (see `ProductMediaService.revoke`). Nothing here is
  * reachable from a route but the founder's door (`POST /ops/restauration`,
- * behind a key made for one run) and the daily cron. It moves bytes and
+ * behind a key made for one run) and the hourly cron. It moves bytes and
  * nothing else: no offer, stock, money or readiness fact, no event.
  *
  * EVERY BUCKET OR CACHE CALL COUNTS. On the Free plan one invocation may make
@@ -45,7 +45,7 @@ function genre(key: string): { vive: string; photo: boolean } | null {
   return isOpaqueMediaKey(parent) && thumbKeyFor(parent) === vive ? { vive, photo: false } : null;
 }
 
-/** The daily sweep: every copy written more than 30 days before `scheduledTime` is erased, the rest counted. */
+/** The hourly sweep: every copy written more than 30 days before `scheduledTime` is erased, the rest counted. */
 export async function effacerLaCorbeille(
   store: MediaStore,
   scheduledTime: number,

@@ -8,6 +8,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
 import { portePret } from './sera-pret.js';
 import { FulfillmentProgressPayloadSchema, PlatformEventSchema } from '@platform/contracts';
+import { gardePhotos } from './doubles/garde-photos.js';
+import { journalDeLOffre } from './journal-offre.js';
 
 /**
  * ═══ RETRAIT-PAYE-1 — « Retirer cette commande » keeps a paid order on its way ═══
@@ -94,6 +96,7 @@ beforeAll(async () => {
       SERA_INTAKE_SECRET: SERA_SECRET,
     },
     serviceBindings: {
+      MEDIA_PHOTO: gardePhotos,
       STOREFRONT: async (request: Request) => {
         if (shopInjoignable) return Response.json({ ok: false }, { status: 503 });
         if (request.headers.get('Authorization') !== `Bearer ${PROGRESS_SECRET}`) {
@@ -276,9 +279,9 @@ const refusEvent = (orderId: string, payload: Record<string, unknown>) => ({
   },
   payload: { order_id: orderId, task_id: `task-${orderId}`, ...payload },
 });
-/** The product's counter, read the founder's way (`retour-rayon.e2e.test.ts`). */
+/** The product's counter, asked of the offer itself (`retour-rayon.e2e.test.ts`). */
 async function disponible(): Promise<number> {
-  const j = await get('/offers/journal?offerId=offer-retrait-pagne');
+  const j = await journalDeLOffre(mf, 'offer-retrait-pagne');
   expect(j.status, j.text).toBe(200);
   expect(typeof j.json['available'], j.text).toBe('number');
   return j.json['available'] as number;

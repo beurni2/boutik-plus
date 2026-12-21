@@ -174,6 +174,9 @@ describe.skipIf(SHOP.raisonSaut !== null)(SHOP.titre('BOUTIK-R2 phase 4b — the
     expect((await livre(awa.accountId))['accessCodePending'], 'the book holds a code waiting for her').toBe(true);
     await screen.press("C'est noté");
     expect(screen.shows(code)).toBe(false);
+    // Her row says a code waits at once, without waiting for the roster's read.
+    expect(screen.canPress('Donner son code'), 'a tap here would kill the code she was given').toBe(false);
+    expect(screen.canPress('Voir le code')).toBe(true);
 
     // « Voir le code » — read back from the book, not from memory.
     await screen.press('Voir le code');

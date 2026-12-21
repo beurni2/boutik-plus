@@ -7,6 +7,7 @@ import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
 import { portePret, refusPret } from './sera-pret.js';
+import { gardePhotos } from './doubles/garde-photos.js';
 
 /**
  * ═══ SE-LIVE-2b — THE READINESS FACT REACHES SÉRA'S DOOR ═══
@@ -104,6 +105,7 @@ function makeMf(persistDir: string, wired: boolean): Miniflare {
       ...(wired ? { SERA_INTAKE_BASE: seraBase, SERA_INTAKE_SECRET: SERA_SECRET } : {}),
     },
     serviceBindings: {
+      MEDIA_PHOTO: gardePhotos,
       STOREFRONT: async (request: Request) => {
         storefrontPosts.push({ path: new URL(request.url).pathname, body: await request.text() });
         return Response.json({ ok: true, status: 'recorded' });

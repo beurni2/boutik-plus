@@ -118,6 +118,10 @@ export interface ExclusionRow {
 
 export interface CoursiersServicePort {
   liste(): Promise<CoursierAnswer<readonly CoursierRow[]>>;
+  /** REPONSE-PERDUE — the roster as Séra answered it, read again after a
+   *  removal whose answer was lost: `liste` reads an unreadable answer as an
+   *  empty roster, and « he has left » must never rest on that. */
+  registre(): Promise<CoursierAnswer<unknown>>;
   /** Founder choice 10 — the pairs as Séra holds them now; a malformed row is dropped. */
   exclusions(): Promise<CoursierAnswer<readonly ExclusionRow[]>>;
   /** Add (`exclu`) or take away one pair. Séra answers a repeat as done. */
@@ -455,6 +459,7 @@ export function httpCoursiersService(
       if (codes.kind !== 'ok') return codes;
       return { kind: 'ok', value: coursierRows(roster.value, codes.value) };
     },
+    registre: () => call('/ops/riders', { method: 'GET' }, (b) => b),
     exclusions: () => call('/ops/riders/exclusions', { method: 'GET' }, exclusionRows),
     exclure: (riderId, supplierId, exclu) =>
       call('/ops/riders/exclusions', { method: 'POST', body: JSON.stringify({ riderId, supplierId, exclu }) }, () => null),

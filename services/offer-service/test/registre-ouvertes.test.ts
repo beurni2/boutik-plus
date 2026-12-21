@@ -91,3 +91,87 @@ describe('the supplier list read', () => {
     expect(apresVente.find((l) => l.supplierId === s1.supplierId)?.commandesOuvertes, 'a new paid order not counted').toBe(1);
   });
 });
+
+/**
+ * OUVERTES-COURANTES — the founder: « keep a running count. » The book keeps,
+ * in memory, its open orders and their supplier, built once in the object's
+ * life. After that, a write that names orders or a mark ending one re-reads
+ * THOSE orders by key, so a list read after any act never lists the book again.
+ */
+describe('OUVERTES-COURANTES — after the first count, an act re-reads only the orders it names', () => {
+  it('across accept, refuse, the founder’s cancel, delivery, return, pickup refusal, loss, facts told twice and an order retired: the numbers stay right, and no list read after the first lists an order or an end mark', async () => {
+    const storage = new StockageCompteur();
+    const lus: (string | undefined)[] = [];
+    const lister = storage.list.bind(storage);
+    storage.list = (async (opts?: { prefix?: string }) => {
+      lus.push(opts?.prefix);
+      return lister(opts);
+    }) as typeof storage.list;
+    const book = new FulfillmentDO({ storage } as unknown as DurableObjectState, {
+      SERA_INTAKE_BASE: 'https://sera.test', SERA_INTAKE_SECRET: 'test-sera-ouvertes-secret',
+    });
+    // Séra's return check, at the network edge: « confirmé » for the code he says.
+    const vrai = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url === 'https://sera.test/intake/retour/verify') return Response.json({ ok: true, verdict: 'confirme' });
+      throw new Error(`unexpected fetch ${url}`);
+    }) as typeof fetch;
+    try {
+      const a = await admettreAuCarnet(book, 'Awa Ouédraogo');
+      const b = await admettreAuCarnet(book, 'Fatou Sawadogo');
+      const acte = async (chemin: string, corps: Record<string, unknown>): Promise<void> => {
+        const r = await book.fetch(new Request(`https://do${chemin}`, { method: 'POST', body: JSON.stringify(corps) }));
+        expect(r.status, `${chemin} ${JSON.stringify(corps)}: ${await r.clone().text()}`).toBe(200);
+      };
+      const payee = (orderId: string, supplierId: string) => acte('/register', {
+        orderId, productVersionId: 'pv', offerVersion: 'v', paymentMode: 'FULL_PREPAY', paidAt: '2026-12-01T00:00:00.000Z',
+        zoneTo: 'z', sellerBasePrice: 5_000, productName: 'p', supplierId, supplierResolved: true, correlationId: 'c', registeredAt: 'r',
+      });
+      for (let i = 1; i <= 7; i += 1) await payee(`ord-a${i}`, a.supplierId);
+      for (let i = 1; i <= 2; i += 1) await payee(`ord-b${i}`, b.supplierId);
+
+      const FERMANTS = ['order:', 'refus:', 'livraison:', 'retour:', 'ramassagerefus:', 'perdu:'];
+      const compte = async (): Promise<[number, number, (string | undefined)[]]> => {
+        lus.length = 0;
+        const lignes = await registre(book);
+        const n = (s: string) => lignes.find((l) => l.supplierId === s)?.commandesOuvertes;
+        return [n(a.supplierId)!, n(b.supplierId)!, lus.filter((p) => p !== undefined && FERMANTS.some((f) => p.startsWith(f)))];
+      };
+
+      const [a0, b0, premiere] = await compte();
+      expect([a0, b0]).toEqual([7, 2]);
+      expect(premiere, 'the first count builds the set: it lists the orders once').toContain('order:');
+
+      const etapes: [string, () => Promise<void>, number, number][] = [
+        ['accept', () => acte('/accept', { code: a.code, orderId: 'ord-a1' }), 7, 2],
+        ['his refusal', () => acte('/refuse', { code: a.code, orderId: 'ord-a2' }), 6, 2],
+        ['the founder’s cancel', () => acte('/order/annuler', { orderId: 'ord-a3' }), 5, 2],
+        ['delivery', () => acte('/delivered', { orderId: 'ord-a4', deliveredAt: '2026-12-02T00:00:00.000Z' }), 4, 2],
+        ['return', () => acte('/retour/verify', { code: a.code, orderId: 'ord-a5', codeRetour: 'R3T-0UR' }), 3, 2],
+        ['pickup refusal', () => acte('/pickup-refused', { orderId: 'ord-a6', at: '2026-12-02T00:00:00.000Z' }), 2, 2],
+        ['loss', () => acte('/perdu', { orderId: 'ord-a7', lostAt: '2026-12-02T00:00:00.000Z' }), 1, 2],
+        ['a new paid order', () => payee('ord-b3', b.supplierId), 1, 3],
+        ['her refusal', () => acte('/refuse', { code: b.code, orderId: 'ord-b1' }), 1, 2],
+        // Told twice: Shop+ delivers at least once, Séra's facts come again, a tap is repeated.
+        ['a payment told again', () => payee('ord-b2', b.supplierId), 1, 2],
+        ['a delivery told again', () => acte('/delivered', { orderId: 'ord-a4', deliveredAt: '2026-12-02T00:00:00.000Z' }), 1, 2],
+        ['her refusal pressed again', () => acte('/refuse', { code: b.code, orderId: 'ord-b1' }), 1, 2],
+        ['a loss told again', () => acte('/perdu', { orderId: 'ord-a7', lostAt: '2026-12-02T00:00:00.000Z' }), 1, 2],
+        // Erased: an ended order leaves the book; the same order paid again is open again.
+        ['an ended order retired', () => acte('/order/retirer', { orderId: 'ord-a4' }), 1, 2],
+        ['the retired order paid again', () => payee('ord-a4', a.supplierId), 2, 2],
+      ];
+      for (const [nom, faire, attenduA, attenduB] of etapes) {
+        await faire();
+        storage.rowsRead = 0;
+        const [na, nb, listes] = await compte();
+        expect([na, nb], `after ${nom}`).toEqual([attenduA, attenduB]);
+        expect(listes, `after ${nom}, the count listed the book again`).toEqual([]);
+        expect(storage.rowsRead, `after ${nom}: ${storage.rowsRead} rows read`).toBeLessThanOrEqual(2 + 6 * 2);
+      }
+    } finally {
+      globalThis.fetch = vrai;
+    }
+  });
+});

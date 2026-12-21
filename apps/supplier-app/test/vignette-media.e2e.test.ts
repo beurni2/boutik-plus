@@ -1,10 +1,12 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { HttpMediaService } from '../src/supply/media';
+import { deuxServices } from './deux-services';
+import { storage } from './rendu';
 
 /**
  * ═══ THUMB-PRODUIT-1 · THE SEAM: this app's OWN media port against the REAL
@@ -14,9 +16,9 @@ import { HttpMediaService } from '../src/supply/media';
  * paints 54 px squares and each one pulled the whole `heroSquare`.
  *
  * WHY THIS IS A SEAM TEST AND NOT A UNIT: the fix is only real if the READ ROUTE
- * hands back the small object — and that crosses the app's port, the Worker's
- * write gate, the vignette door, the derived key, R2, and the read route's
- * variant branch. A fake at any one of those hops proves nothing about the
+ * hands back the small object — and that crosses the app's port, the order
+ * service's gate and relay, the photo service's private vignette door
+ * (PHOTO-PORTE-2), the derived key, R2, and the read route's variant branch. A fake at any one of those hops proves nothing about the
  * bytes his phone actually downloads. So it runs on real workerd and it ASKS THE
  * READ ROUTE for the outcome rather than believing the write's own answer.
  *
@@ -39,24 +41,7 @@ import { HttpMediaService } from '../src/supply/media';
  */
 const MEDIA_BUNDLE = fileURLToPath(new URL('../../../services/media-service/dist/worker/worker.mjs', import.meta.url));
 const WRITE = 'test-media-write-vignette';
-/**
- * ⚠ THE DEPLOY'S OWN COMPATIBILITY DATE, read from `services/media-service/
- * wrangler.toml` — not a default. Running the bundle under a NEWER date than
- * production uses would be testing a Worker the founder does not have, and it
- * fails loudly for a real reason: this entry module exports route-path constants
- * and handler functions beside its default handler, and workerd's newer
- * entrypoint validation refuses a named export that is not a handler
- * («Incorrect type for map entry 'AUDIO_UPLOAD_PATH'»). Under 2025-07-05 — what
- * is deployed — it starts. NAMED FOR THE FOUNDER rather than papered over: the
- * day this service's compatibility_date is bumped, those exports have to move
- * out of the entry module first, or the deploy breaks.
- */
-const MEDIA_COMPAT = ((): string => {
-  const toml = readFileSync(fileURLToPath(new URL('../../../services/media-service/wrangler.toml', import.meta.url)), 'utf8');
-  const found = /^compatibility_date\s*=\s*"([^"]+)"/m.exec(toml);
-  if (found === null) throw new Error('media-service wrangler.toml has no compatibility_date');
-  return found[1]!;
-})();
+const OPS = 'seam-ops-secret-vignette-kkkkkkk';
 
 type MiniflareCtor = new (opts: Record<string, unknown>) => {
   dispatchFetch(url: string, init?: unknown): Promise<Response>;
@@ -113,21 +98,24 @@ describe('VIGNETTE-MEDIA — the 54 px row stops pulling the whole photograph', 
     it('uploads a photograph and its vignette through THIS app’s port, and the READ ROUTE hands back the small one', async () => {
       const dir = mkdtempSync(join(tmpdir(), 'vignette-seam-'));
       dirs.push(dir);
-      const mf = new Miniflare!({
-        modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(MEDIA_BUNDLE, 'utf8') }],
-        compatibilityDate: MEDIA_COMPAT,
-        r2Buckets: { BUCKET: 'vignette-seam-bucket' },
-        r2Persist: dir,
-        bindings: { MEDIA_WRITE_SECRET: WRITE },
+      // PHOTO-PORTE-2 — his uploads go through the order service on his
+      // operator key; `mf` is the photo service itself, for its own doors.
+      const deux = deuxServices({
+        durableObjectsPersist: join(dir, 'offre'),
+        r2Persist: join(dir, 'media'),
+        offre: { bindings: { FULFILLMENT_OPS_SECRET: OPS } },
+        media: { r2Buckets: { BUCKET: 'vignette-seam-bucket' }, bindings: { MEDIA_WRITE_SECRET: WRITE } },
       });
+      const mf = deux.media;
+      storage({ 'boutik.operateur.cle': OPS });
       const previous = globalThis.fetch;
-      // NOT A FAKE — every call is ROUTED to the real Worker. The app's port
-      // reaches for the global `fetch` by design, so this is how its own code
-      // path (headers, query string, raw body) is exercised verbatim.
+      // NOT A FAKE — every call is ROUTED to the real Worker its host names.
+      // The app's port reaches for the global `fetch` by design, so this is how
+      // its own code path (headers, query string, raw body) is exercised verbatim.
       globalThis.fetch = ((url: string | URL | Request, init?: RequestInit) =>
-        mf.dispatchFetch(String(url), init as never)) as unknown as typeof globalThis.fetch;
+        (new URL(String(url)).host === 'media' ? deux.media : deux).dispatchFetch(String(url), init as never)) as unknown as typeof globalThis.fetch;
       try {
-        const port = new HttpMediaService('http://media', WRITE);
+        const port = new HttpMediaService('http://offer', 'http://media');
 
         // ── the photograph, through the app's own uploadImage ────────────────
         const up = await port.uploadImage(PHOTO);
@@ -140,13 +128,24 @@ describe('VIGNETTE-MEDIA — the 54 px row stops pulling the whole photograph', 
 
         // ── F-41 THE STRANGER, on real workerd with real R2 metadata: the
         //    bundled key and this very ref, seconds after the upload — the
-        //    window is wide open, and the slot must still refuse him ────────
-        const etranger = await mf.dispatchFetch(`http://media/media/thumb?for=${encodeURIComponent(ref)}`, {
+        //    window is wide open. The bundled key opens no vignette road at
+        //    all (PHOTO-PORTE-2): the public URL answers it as a road it does
+        //    not have. And at the door his console's uploads reach, a vignette
+        //    without this photograph's own token is still refused ──────────
+        const clePubliee = await mf.dispatchFetch(`http://media/media/thumb?for=${encodeURIComponent(ref)}`, {
           method: 'POST',
           headers: { 'X-Write-Key': WRITE },
+        });
+        expect([clePubliee.status, await clePubliee.json()], 'the bundled key opens no vignette road').toEqual([
+          404,
+          { service: 'media-service', status: 'not_found' },
+        ]);
+        const etranger = await deux.dispatchFetch(`http://offer/offers/media/thumb?for=${encodeURIComponent(ref)}`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${OPS}` },
           body: AUTRE_VIGNETTE,
         });
-        expect(etranger.status, 'the bundled key alone opens no vignette slot').toBe(403);
+        expect(etranger.status, 'without its token, no vignette slot').toBe(403);
         expect(await etranger.json()).toEqual({ error: 'rejected', reason: 'wrong_token' });
 
         // BEFORE THE VIGNETTE EXISTS: `?v=thumb` must ALREADY answer — with the
@@ -207,22 +206,26 @@ describe('VIGNETTE-MEDIA — the 54 px row stops pulling the whole photograph', 
         expect(orphelin.ok).toBe(false);
         expect(!orphelin.ok && orphelin.reason).toContain('404');
 
-        // ── the door is BEHIND THE WRITE GATE, like every other write ────────
-        const sansCle = await mf.dispatchFetch(`http://media/media/thumb?for=${encodeURIComponent(ref)}`, {
-          method: 'POST',
-          body: VIGNETTE,
-        });
+        // These two refusals need no body, so they send none: a body a door
+        // never reads only races its answer on the test's local socket (seen
+        // once under a full board as a write ECONNRESET). What the vignette
+        // would have done is asked of the bucket instead.
+        const cles = async (): Promise<string[]> => (await (await deux.seau()).list()).objects.map((x) => x.key).sort();
+        const avantRefus = await cles();
+
+        // ── his door is BEHIND HIS KEY, like every other write ───────────────
+        const sansCle = await deux.dispatchFetch(`http://offer/offers/media/thumb?for=${encodeURIComponent(ref)}`, { method: 'POST' });
         expect(sansCle.status, 'no key, no vignette').toBe(401);
 
         // ── a key outside the minted namespace never addresses anything ──────
         for (const mauvais of ['media/../secret', 'media/hero', '', 'private/device/abc']) {
-          const res = await mf.dispatchFetch(`http://media/media/thumb?for=${encodeURIComponent(mauvais)}`, {
+          const res = await deux.dispatchFetch(`http://offer/offers/media/thumb?for=${encodeURIComponent(mauvais)}`, {
             method: 'POST',
-            headers: { 'X-Write-Key': WRITE },
-            body: VIGNETTE,
+            headers: { Authorization: `Bearer ${OPS}` },
           });
-          expect(res.status, mauvais).toBe(400);
+          expect([res.status, await res.json()], mauvais).toEqual([400, { error: 'malformed', param: 'for' }]);
         }
+        expect(await cles(), 'ASK THE BUCKET: neither refusal wrote anything').toEqual(avantRefus);
 
         // ── the BOUNDS are the service's, not the caller's claim ────────────
         // ⚠ SMALL BYTES, OVERSIZED DIMENSIONS (verifier MINOR): the first
@@ -234,7 +237,7 @@ describe('VIGNETTE-MEDIA — the 54 px row stops pulling the whole photograph', 
         expect(!tropGrand.ok && tropGrand.reason).toContain('bad_dimensions');
       } finally {
         globalThis.fetch = previous;
-        await mf.dispose();
+        await deux.dispose();
       }
     });
 
@@ -242,21 +245,28 @@ describe('VIGNETTE-MEDIA — the 54 px row stops pulling the whole photograph', 
       const dir = mkdtempSync(join(tmpdir(), 'vignette-revoke-'));
       dirs.push(dir);
       const REVOKE = 'test-media-revoke-vignette-kkkkk';
-      const mf = new Miniflare!({
-        modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(MEDIA_BUNDLE, 'utf8') }],
-        compatibilityDate: MEDIA_COMPAT,
-        r2Buckets: { BUCKET: 'vignette-revoke-bucket' },
-        r2Persist: dir,
-        bindings: { MEDIA_WRITE_SECRET: WRITE, MEDIA_REVOKE_SECRET: REVOKE },
+      // PHOTO-PORTE-2 — the photograph and its vignette go up the way his
+      // console sends them, through the order service to the photo service's
+      // private door; what this case proves is the takedown, on the app's own
+      // revoke at the photo service.
+      const deux = deuxServices({
+        durableObjectsPersist: join(dir, 'offre'),
+        r2Persist: join(dir, 'media'),
+        offre: { bindings: { FULFILLMENT_OPS_SECRET: OPS } },
+        media: { r2Buckets: { BUCKET: 'vignette-revoke-bucket' }, bindings: { MEDIA_WRITE_SECRET: WRITE, MEDIA_REVOKE_SECRET: REVOKE } },
       });
+      const mf = deux.media;
+      storage({ 'boutik.operateur.cle': OPS });
       const previous = globalThis.fetch;
       globalThis.fetch = ((url: string | URL | Request, init?: RequestInit) =>
-        mf.dispatchFetch(String(url), init as never)) as unknown as typeof globalThis.fetch;
+        (new URL(String(url)).host === 'media' ? deux.media : deux).dispatchFetch(String(url), init as never)) as unknown as typeof globalThis.fetch;
       try {
-        const port = new HttpMediaService('http://media', WRITE, REVOKE);
-        const up = await port.uploadImage(PHOTO);
-        const ref = up.ok ? up.value.media.ref : '';
-        expect((await port.uploadThumb(ref, up.ok ? up.value.thumbToken : null, VIGNETTE)).ok).toBe(true);
+        const port = new HttpMediaService('http://offer', 'http://media', REVOKE);
+        const pose = await port.uploadImage(PHOTO);
+        expect(pose.ok, pose.ok ? '' : pose.reason).toBe(true);
+        const ref = pose.ok ? pose.value.media.ref : '';
+        const vignette = await port.uploadThumb(ref, pose.ok ? pose.value.thumbToken : null, VIGNETTE);
+        expect(vignette.ok, vignette.ok ? '' : vignette.reason).toBe(true);
         expect(
           new Uint8Array(await (await mf.dispatchFetch(`http://media/${ref}?v=thumb`)).arrayBuffer()).byteLength,
         ).toBe(VIGNETTE.byteLength);
@@ -268,9 +278,11 @@ describe('VIGNETTE-MEDIA — the 54 px row stops pulling the whole photograph', 
         // photograph would be a recognisable copy of an image he took down.
         expect((await mf.dispatchFetch(`http://media/${ref}`)).status).toBe(404);
         expect((await mf.dispatchFetch(`http://media/${ref}?v=thumb`)).status).toBe(404);
+        const seau = await deux.seau();
+        expect([await seau.head(ref), await seau.head(`${ref}~t`)], 'ASK THE BUCKET: neither live key is left').toEqual([null, null]);
       } finally {
         globalThis.fetch = previous;
-        await mf.dispose();
+        await deux.dispose();
       }
     });
 });

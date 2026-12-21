@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import worker, { THUMB_UPLOAD_PATH, THUMB_TOKEN_HEADER, handleThumbUpload, FALLBACK_CACHE_CONTROL, CACHE_CONTROL } from '../worker/index.js';
+import worker, { THUMB_UPLOAD_PATH, THUMB_TOKEN_HEADER, handlePhotoDepot, handleThumbUpload, FALLBACK_CACHE_CONTROL, CACHE_CONTROL } from '../worker/index.js';
 import { InMemoryMediaStore, type R2BucketLike, type R2ObjectBodyLike } from '../src/media-store.js';
 import { ProductMediaService, THUMB_MAX_BYTES, THUMB_MAX_DIM, THUMB_MIN_DIM, thumbKeyFor } from '../src/media.js';
 import { isOpaqueMediaKey } from '../src/media-key.js';
@@ -9,8 +9,8 @@ import { isOpaqueMediaKey } from '../src/media-key.js';
  *
  * The END-TO-END proof lives elsewhere and deliberately so:
  * `apps/supplier-app/test/vignette-media.e2e.test.ts` drives the APP's own port
- * against this Worker on real workerd with a real R2 binding, and asks the READ
- * ROUTE for the outcome. What is here is what a unit is good at — the bounds,
+ * through offer-service to this Worker's `PhotoDepot` (PHOTO-PORTE-2) on real
+ * workerd with a real R2 binding, and asks the READ ROUTE for the outcome. What is here is what a unit is good at — the bounds,
  * the refusal shapes, and the two key properties that a seam test would pass
  * over without noticing.
  */
@@ -214,12 +214,21 @@ describe('THUMB-PRODUIT-1 — the route', () => {
     expect(bad.status).toBe(400);
   });
 
-  it('is BEHIND THE WRITE GATE at the deployed entry — no key, no vignette', async () => {
-    const res = await worker.fetch(
-      new Request(url(PARENT), { method: 'POST', body: png(320, 320) }),
-      { BUCKET: stubBucket().bucket, MEDIA_WRITE_SECRET: SECRET },
+  it('PHOTO-PORTE-2 — the deployed entry takes no vignette: no key 401, the write key and the token the unknown road’s 404, nothing written; PhotoDepot takes the same', async () => {
+    const bucket = stubBucket();
+    await bucket.store.put(PARENT, png(1280, 1280), { httpMetadata: { contentType: 'image/png' }, customMetadata: { thumbToken: JETON } });
+    const env = { BUCKET: bucket.bucket, MEDIA_WRITE_SECRET: SECRET };
+    const sansCle = await worker.fetch(new Request(url(PARENT), { method: 'POST', body: png(320, 320), headers: { [THUMB_TOKEN_HEADER]: JETON } }), env);
+    expect(sansCle.status).toBe(401);
+    const avecCle = await worker.fetch(
+      new Request(url(PARENT), { method: 'POST', body: png(320, 320), headers: { 'X-Write-Key': SECRET, [THUMB_TOKEN_HEADER]: JETON } }),
+      env,
     );
-    expect(res.status).toBe(401);
+    expect([avecCle.status, await avecCle.json()]).toEqual([404, { service: 'media-service', status: 'not_found' }]);
+    expect(await bucket.store.head(thumbKeyFor(PARENT)), 'nothing written').toBeNull();
+    const prive = await handlePhotoDepot(new Request(url(PARENT), { method: 'POST', body: png(320, 320), headers: { [THUMB_TOKEN_HEADER]: JETON } }), env);
+    expect(prive.status).toBe(201);
+    expect(await bucket.store.head(thumbKeyFor(PARENT)), 'the private door stored it').not.toBeNull();
   });
 });
 
@@ -260,6 +269,35 @@ describe('THUMB-PRODUIT-1 — the read route’s variant', () => {
     await frais.store.put(`${PARENT}~t`, png(320, 320, 8_000), { httpMetadata: { contentType: 'image/png' } });
     const hit = await worker.fetch(new Request(`https://media.test/${PARENT}?v=thumb`), { BUCKET: frais.bucket, MEDIA_WRITE_SECRET: SECRET });
     expect(hit.headers.get('Cache-Control'), 'a real vignette is as cacheable as any object').toBe(CACHE_CONTROL);
+  });
+
+  it('PHOTO-PORTE-2 — the fallback while a vignette could still arrive is NEVER stored at the edge; an old one is, as always', async () => {
+    // The vignette now arrives through `PhotoDepot`, whose request carries no
+    // serving origin, so a purge aimed from it finds nothing. With no stored
+    // fallback there is nothing to purge, on any colo.
+    const puts: string[] = [];
+    const cache = {
+      match: async () => undefined,
+      put: async (r: Request) => { puts.push(r.url); },
+    } as unknown as Cache;
+    const globals = globalThis as { caches?: unknown };
+    const saved = globals.caches;
+    globals.caches = { default: cache };
+    try {
+      const frais = stubBucket(new Date());
+      await frais.store.put(PARENT, png(1280, 1280, 300_000), { httpMetadata: { contentType: 'image/png' } });
+      const fell = await worker.fetch(new Request(`https://media.test/${PARENT}?v=thumb`), { BUCKET: frais.bucket, MEDIA_WRITE_SECRET: SECRET });
+      expect((await fell.arrayBuffer()).byteLength, 'still the photograph, never a 404').toBe(300_000);
+      expect(puts, 'the fallback was stored under the vignette\u2019s address').toEqual([]);
+
+      const vieux = stubBucket(new Date(Date.now() - 30 * 24 * 3600 * 1000));
+      await vieux.store.put(PARENT, png(1280, 1280, 300_000), { httpMetadata: { contentType: 'image/png' } });
+      await worker.fetch(new Request(`https://media.test/${PARENT}?v=thumb`), { BUCKET: vieux.bucket, MEDIA_WRITE_SECRET: SECRET });
+      expect(puts, 'no vignette can ever arrive: the edge spares the origin as before').toEqual([`https://media.test/${PARENT}?v=thumb`]);
+    } finally {
+      if (saved === undefined) delete globals.caches;
+      else globals.caches = saved;
+    }
   });
 });
 

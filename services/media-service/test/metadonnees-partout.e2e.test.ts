@@ -24,7 +24,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
  * The refusal is the vignette door's existing one, `metadata_present`.
  *
  * Driven against the REAL bundle (`dist/worker/worker.mjs`, built by
- * `pretest`) on workerd with its R2 bucket; every outcome is asked of the
+ * `pretest`) on workerd with its R2 bucket, the vignette through `PhotoDepot`
+ * — the only door it enters by (PHOTO-PORTE-2) — from a bound caller that
+ * only forwards, as offer-service does; every outcome is asked of the
  * BUCKET. Every segment and chunk is built by hand from the published
  * layouts; the GPS blocks hold zeros, never a real position.
  */
@@ -37,6 +39,15 @@ const COMPAT = ((): string => {
   return found[1]!;
 })();
 const WRITE = 'test-media-write-metadonnees-partout';
+/** The bound caller: forwards every request to `PhotoDepot`, as offer-service does. */
+const RELAIS = `
+export default {
+  async fetch(request, env) {
+    const u = new URL(request.url);
+    const body = request.method === 'GET' || request.method === 'HEAD' ? undefined : await request.arrayBuffer();
+    return env.MEDIA_PHOTO.fetch(new Request('https://media' + u.pathname + u.search, { method: request.method, headers: request.headers, body }));
+  },
+};`;
 
 /* ------------------------------------------------------------ JPEG forge -- */
 
@@ -148,11 +159,22 @@ let dir = '';
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'metadonnees-partout-'));
   mf = new Miniflare({
-    modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(BUNDLE, 'utf8') }],
-    compatibilityDate: COMPAT,
-    r2Buckets: { BUCKET: 'metadonnees-partout-bucket' },
     r2Persist: dir,
-    bindings: { MEDIA_WRITE_SECRET: WRITE },
+    workers: [
+      {
+        name: 'media-service',
+        modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(BUNDLE, 'utf8') }],
+        compatibilityDate: COMPAT,
+        r2Buckets: { BUCKET: 'metadonnees-partout-bucket' },
+        bindings: { MEDIA_WRITE_SECRET: WRITE },
+      },
+      {
+        name: 'relais',
+        modules: [{ type: 'ESModule', path: 'relais.mjs', contents: RELAIS }],
+        compatibilityDate: COMPAT,
+        serviceBindings: { MEDIA_PHOTO: { name: 'media-service', entrypoint: 'PhotoDepot' } },
+      },
+    ],
   });
   await mf.ready;
 });
@@ -166,12 +188,13 @@ const cles = async (): Promise<string[]> => (await (await mf.getR2Bucket('BUCKET
 
 const envoyerPhoto = (octets: Uint8Array): Promise<Response> =>
   mf.dispatchFetch('http://media/media', { method: 'POST', headers: { 'X-Write-Key': WRITE }, body: octets }) as unknown as Promise<Response>;
-const envoyerVignette = (ref: string, jeton: string, octets: Uint8Array): Promise<Response> =>
-  mf.dispatchFetch(`http://media/media/thumb?for=${encodeURIComponent(ref)}`, {
+/** A vignette through the private door: the bound caller forwards it with the photograph's token, no key. */
+const envoyerVignette = async (ref: string, jeton: string, octets: Uint8Array): Promise<Response> =>
+  (await mf.getWorker('relais')).fetch(`http://relais/media/thumb?for=${encodeURIComponent(ref)}`, {
     method: 'POST',
-    headers: { 'X-Write-Key': WRITE, 'X-Thumb-Token': jeton },
+    headers: { 'X-Thumb-Token': jeton },
     body: octets,
-  }) as unknown as Promise<Response>;
+  } as never) as unknown as Promise<Response>;
 
 let suivante = 0x20;
 /** A clean photograph through the real door: its ref and its one-time vignette token. */

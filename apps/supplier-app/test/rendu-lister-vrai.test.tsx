@@ -33,10 +33,12 @@ import type { SupplierOfferRow } from '../src/supply/service';
  *
  * ⚠ CONTRACT-CERTIFIED BY HAND. Boutik+'s own offer and media doors are not in
  * the recorded-answers package (it records Shop+ and Séra). So the fakes here
- * mirror the Workers' code as read for this slice: `POST /media` 201
+ * mirror the Workers' code as read for this slice: the photos go through the
+ * offer book's doors on the operator key (PHOTO-PORTE-2), which hand back the
+ * photo service's own answer — `POST /offers/media` 201
  * `{ref, contentType, width, height, byteLength, thumbToken}`
- * (media-service/worker/index.ts:394), `POST /media/thumb` 201
- * `{status:'stored', for, byteLength}` (:529), and the offer book's create and
+ * (media-service/worker/index.ts:394), `POST /offers/media/thumb` 201
+ * `{status:'stored', for, byteLength}` (:529) — and the offer book's create and
  * attach decisions (offer-service/src/offer-core.ts `decideCreateOffer` /
  * `decideAttachAssets`: `idempotent` carries the stored `entry`, attach on an
  * entry that already has photographs is refused `assets_already_present`).
@@ -51,7 +53,10 @@ import type { SupplierOfferRow } from '../src/supply/service';
 const OPS = 'cle-ops-fondateur';
 const OPS_SLOT = 'boutik.operateur.cle';
 const MOI = 'supplier-founder-001';
-const CLE_MEDIA = 'cle-media-upload';
+
+/** The operator key the order service accepts NOW — a new one can be saved
+ *  in another tab or on another device while this page is open. */
+const porte = { cle: OPS };
 
 /** A minimal baseline JPEG the app's REAL strip and EXIF check accept. */
 const seg = (marker: number, body: readonly number[]): number[] => [0xff, marker, (body.length + 2) >> 8, (body.length + 2) & 0xff, ...body];
@@ -86,7 +91,7 @@ function livre() {
   const entrees = new Map<string, Entree>();
   const route: Route = (path, body, _s, headers) => {
     if (path !== '/offers' && path !== '/offers/assets') return null;
-    if (headers['authorization'] !== `Bearer ${OPS}`) return { status: 401, json: { error: 'unauthorized' } };
+    if (headers['authorization'] !== `Bearer ${porte.cle}`) return { status: 401, json: { error: 'unauthorized' } };
     if (body === null) return null;
     const offerId = String(body['offerId']);
     const commandId = String(body['commandId']);
@@ -118,14 +123,14 @@ function livre() {
   return { entrees, route };
 }
 
-/** The media Worker's upload and vignette doors. `rater` = the upload
- *  numbers (1-based) this run answers 503 to. */
+/** The offer book's photo and vignette doors, on the operator key. `rater` =
+ *  the upload numbers (1-based) this run answers 503 to. */
 function media(rater: ReadonlySet<number> = new Set()) {
   let n = 0;
   const route: Route = (path, _b, _s, headers) => {
-    if (path !== '/media' && path !== '/media/thumb') return null;
-    if (headers['x-write-key'] !== CLE_MEDIA) return { status: 401, json: { error: 'unauthorized' } };
-    if (path === '/media/thumb') return { status: 201, json: { status: 'stored', for: 'media/x', byteLength: JPEG.length } };
+    if (path !== '/offers/media' && path !== '/offers/media/thumb') return null;
+    if (headers['authorization'] !== `Bearer ${porte.cle}`) return { status: 401, json: { error: 'unauthorized' } };
+    if (path === '/offers/media/thumb') return { status: 201, json: { status: 'stored', for: 'media/x', byteLength: JPEG.length } };
     n += 1;
     if (rater.has(n)) return { status: 503, json: { error: 'unavailable' } };
     const ref = `media/0f8fad5b-d9cb-469f-a165-${String(n).padStart(12, '0')}`;
@@ -136,7 +141,7 @@ function media(rater: ReadonlySet<number> = new Set()) {
 
 const roster: Route = (path, _b, _s, headers) =>
   path === '/fulfillment/supplier-codes'
-    ? headers['authorization'] === `Bearer ${OPS}`
+    ? headers['authorization'] === `Bearer ${porte.cle}`
       ? { status: 200, json: { ok: true, codes: [{ supplierId: MOI, mintedAt: '2026-08-01T08:00:00.000Z', revelable: true }] } }
       : { status: 401, json: { error: 'unauthorized' } }
     : null;
@@ -160,7 +165,7 @@ const etat: { st: S | null } = { st: null };
 
 /** AppV2's routing for view 'add' and view 'studio', its shell-held captures
  *  and listing session, over the REAL reduce. `depart` is where he stands. */
-function Coquille({ depart }: { depart: (s: S) => S }) {
+function Coquille({ depart, onKeySaved }: { depart: (s: S) => S; onKeySaved?: (cle: string) => void }) {
   const [st, setSt] = useState<S>(() => depart(reduce(reduce(initialState(), { t: 'BOOT_DONE' }).s, { t: 'OPEN_WIZ' }).s));
   etat.st = st;
   const d = useCallback((a: A) => setSt((prev) => reduce(prev, a).s), []);
@@ -170,7 +175,7 @@ function Coquille({ depart }: { depart: (s: S) => S }) {
   const v = st.view;
   useCouche(v === null ? null : v.s === 'add' ? `add:${st.wiz.step}` : 'studio', () => d({ t: 'BACK' }));
   if (st.view?.s === 'studio') return <S26StudioReal d={d} onApproved={(set) => { captures.current = set; }} />;
-  if (st.view?.s === 'add') return <SListerReal st={st} d={d} captures={captures} session={session} />;
+  if (st.view?.s === 'add') return <SListerReal st={st} d={d} captures={captures} session={session} {...(onKeySaved === undefined ? {} : { onKeySaved })} />;
   return null;
 }
 
@@ -207,8 +212,8 @@ async function photographier(screen: Screen, n: number): Promise<void> {
 }
 
 beforeEach(() => {
+  porte.cle = OPS;
   wiredEnv();
-  process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'] = CLE_MEDIA;
   storage({ [OPS_SLOT]: OPS });
   armerManipulateur({ base64: bytesToBase64(JPEG), width: 1280, height: 1280 });
   armerLectureDataUri();
@@ -592,6 +597,48 @@ describe('PUBLIER — a lost answer and lost photos are said as they are (F-45)'
     expect(screen.shows(t('publier.details_perdus_un')), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     const [entree] = [...book.entrees.values()];
     expect((entree?.assets?.['detail'] as unknown[] | undefined)?.length).toBe(1);
+    screen.unmount();
+  });
+
+  /**
+   * PHOTO-PORTE-2 — the photos go up on his operator key. A key refused at
+   * « Envoyer les photos » can only be refused again: the pane says it is the
+   * key, never « réseau », and takes it HERE — leaving for Opérations would
+   * lose the photos the product is still waiting for.
+   */
+  it('(d) a photo failed at publish, then his key changed elsewhere: « Envoyer les photos » says it is the key, takes it here, and joins the photos on it', async () => {
+    const NOUVELLE = 'cle-ops-nouvelle';
+    const book = livre();
+    const w = wire([roster, book.route, media(new Set([4])).route]); // the 4th upload (the proof) fails once
+    const cles: string[] = [];
+    const screen = await mountEcran(<Coquille depart={rempli} onKeySaved={(cle) => cles.push(cle)} />);
+    await screen.press('Ouvrir Boutik+ Studio');
+    await photographier(screen, 3);
+    await screen.press('Continuer');
+    await screen.press(CONFIRMATION);
+    await screen.press(PUBLIER);
+    await screen.settle();
+    expect(screen.shows(t('publier.photos_manquantes')), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+
+    porte.cle = NOUVELLE;
+    await screen.press(t('publier.photos_action'));
+    await screen.settle();
+    expect(screen.shows(t('publier.photos_cle_refusee')), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(t('publier.photos_encore')), 'his key, said as the network').toBe(false);
+    expect(screen.shows(t('publier.photos_action')), 'a button that can only be refused again, forever').toBe(false);
+
+    const avant = w.calls.length;
+    await screen.type(NOUVELLE);
+    await screen.press(t('publier.cle_enregistrer_envoyer'));
+    await screen.settle();
+    expect(screen.shows(t('publier.photos_jointes')), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    const [entree] = [...book.entrees.values()];
+    expect(entree?.assets, 'the LEDGER holds the photographs').toBeDefined();
+    const apres = w.calls.slice(avant).filter((c) => c.path === '/offers/media' || c.path === '/offers/assets');
+    expect(apres.map((c) => c.path)).toEqual(['/offers/media', '/offers/assets']);
+    for (const c of apres) expect(c.headers['authorization'], c.path).toBe(`Bearer ${NOUVELLE}`);
+    expect(globalThis.localStorage.getItem(OPS_SLOT)).toBe(NOUVELLE);
+    expect(cles, 'the shell never heard of the key he typed').toEqual([NOUVELLE]);
     screen.unmount();
   });
 });

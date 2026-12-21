@@ -1,14 +1,15 @@
 /**
- * ═══ PLAFONDS-PORTES-1 — ONE CEILING PER CALLER ADDRESS ON THE UPLOAD DOORS ═══
+ * ═══ PLAFONDS-PORTES-1 — ONE CEILING PER CALLER ADDRESS ON THE UPLOAD DOOR ═══
  *
- * WHY: the photograph, the clip and the vignette (POST /media, /media/video,
- * /media/thumb) each make this Worker read a body and store it in the bucket.
- * So the uploads one address may make in a minute are held to one count
- * shared by the three doors, asked HERE, before the write gate and before any
- * byte is read or stored. The founder's removal door has a count of its own
- * at the same ceiling (`admisFondateur`). Never counted: the voice note
- * (Shop+'s Worker sends it over a service binding, with no caller address),
- * the photo-bin door, and every read.
+ * WHY: the photograph (POST /media), the one upload the public door takes
+ * (PHOTO-PORTE-2), makes this Worker read a body and store it in the bucket.
+ * So the uploads one address may make in a minute are held to one count,
+ * asked HERE, before the write gate and before any byte is read or stored.
+ * The founder's removal door has a count of its own at the same ceiling
+ * (`admisFondateur`). Never counted: whatever comes over a service binding,
+ * with no caller address (the voice note from Shop+'s Worker; the clip, the
+ * vignette and the photographs offer-service forwards), the photo-bin door,
+ * and every read.
  *
  * WHAT: Cloudflare's Rate Limiting binding (`[[ratelimits]]` in wrangler.toml,
  * LIMITE_TELEVERSEMENTS) — a per-colo count, no storage of ours, keyed by the

@@ -220,7 +220,8 @@ describe('CONFIRMER LE STOCK — the frozen product comes back, on the fiche he 
 
   it('a FAILED send says so and leaves the way out: the act is pressable again, and the retry goes out', async () => {
     let refuse = true;
-    const svc = livre([gele()], () => (refuse ? { status: 500, json: { error: 'boom' } } : 'ok'));
+    // Refused BY NAME: a 5xx is a lost answer, read again (REPONSE-PERDUE).
+    const svc = livre([gele()], () => (refuse ? { status: 400, json: { error: 'invalid_qty', param: 'available' } } : 'ok'));
     const w = wire(svc.routes);
     const screen = await monter();
     await screen.press('Pagne tissé');
@@ -427,7 +428,8 @@ describe('STOCK-VRAI-1 (F-12) — the end of its year is said, and « Prolonger 
   it('a FAILED renewal says so and leaves the way out: the button is pressable again, and the retry goes out', async () => {
     let refuse = true;
     const fini: Rangee = { ...gele(), hiddenReason: 'offer_not_effective', effective: '2025-08-01T00:00:00.000Z', expiry: FIN_PASSEE };
-    const svc = livre([fini], () => 'ok', {}, () => (refuse ? { status: 500, json: { error: 'boom' } } : 'ok'));
+    // Refused BY NAME: a 5xx is a lost answer, read again (REPONSE-PERDUE).
+    const svc = livre([fini], () => 'ok', {}, () => (refuse ? { status: 404, json: { error: 'not_found' } } : 'ok'));
     const w = wire(svc.routes);
     const screen = await monter();
     await screen.press('Pagne tissé');
@@ -444,17 +446,22 @@ describe('STOCK-VRAI-1 (F-12) — the end of its year is said, and « Prolonger 
 
   // Verifier MAJOR (STOCK-VRAI-1): a renewal that is replayed ADDS another year,
   // unlike a replayed count — so the retry must be the same act, not a new one.
-  it('the renewal went through but its answer was lost: the retry is the SAME act, and the year is added once', async () => {
+  // REPONSE-PERDUE: a lost answer is read again; with that read failing too,
+  // nobody can say whether the year was added, and the retry stays possible.
+  it('the renewal went through but its answer was lost and the read again failed: the retry is the SAME act, and the year is added once', async () => {
     let perdu = true;
     const fini: Rangee = { ...gele(), hiddenReason: 'offer_not_effective', effective: '2025-08-01T00:00:00.000Z', expiry: FIN_PASSEE };
     const svc = livre([fini], () => 'ok', {}, () => (perdu ? 'perdu' : 'ok'));
     const w = wire(svc.routes);
     const screen = await monter();
     await screen.press('Pagne tissé');
+    svc.state.inventaireEnPanne = true;
     await prolonger(screen);
-    expect(screen.shows('La prolongation n’a pas abouti')).toBe(true);
-    expect(screen.canPress('Prolonger d’un an'), 'a failed act must leave a way out').toBe(true);
+    expect(screen.shows("Pas de réponse, et la console n'a pas pu relire. On ne sait pas si c'est passé : attendez la prochaine lecture avant de réessayer.")).toBe(true);
+    expect(screen.shows('La prolongation n’a pas abouti'), 'a lost answer is never called a failure').toBe(false);
+    expect(screen.canPress('Prolonger d’un an'), 'the act must leave a way out').toBe(true);
     perdu = false;
+    svc.state.inventaireEnPanne = false;
     await prolonger(screen);
     const posts = w.calls.filter((c) => c.path === '/offers/prolonger');
     expect(posts).toHaveLength(2);

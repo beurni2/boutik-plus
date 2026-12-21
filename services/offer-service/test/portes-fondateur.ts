@@ -3,18 +3,19 @@ import { fileURLToPath } from 'node:url';
 
 /**
  * Every door the founder's own key (FULFILLMENT_OPS_SECRET) opens on this
- * Worker, by method and path. The last four are the writes that meet his key
- * at the one gate every other write passes (publish, photos, delete), and his
- * product list.
+ * Worker, by method and path. The last seven are the writes that meet his key
+ * at the one gate every other write passes (his photo, clip and vignette
+ * uploads, publish, photos, delete), and his product list.
  */
 export const PORTES_FONDATEUR: readonly string[] = [
   'GET /fulfillment/limite-provisoire', 'POST /fulfillment/limite-provisoire',
-  'GET /fulfillment/orders', 'GET /fulfillment/order-evidence', 'GET /fulfillment/repere-audio',
+  'GET /fulfillment/orders', 'GET /fulfillment/retards', 'GET /fulfillment/order-evidence', 'GET /fulfillment/repere-audio',
   'POST /fulfillment/supplier-contact', 'GET /fulfillment/supplier-contacts', 'POST /fulfillment/relance',
   'POST /fulfillment/order/retirer', 'POST /fulfillment/order/annuler', 'POST /fulfillment/order/coursier-absent',
-  'GET /offers/inventaire', 'POST /offers/stock', 'GET /offers/stock/attente', 'POST /offers/prolonger', 'GET /offers/journal',
+  'GET /offers/inventaire', 'POST /offers/stock', 'GET /offers/stock/attente', 'POST /offers/prolonger',
   'GET /fulfillment/supplier-codes', 'POST /fulfillment/supplier-code', 'POST /fulfillment/supplier/effacer',
   'POST /fulfillment/supplier-code/revoke', 'POST /fulfillment/supplier-acces/suite', 'POST /fulfillment/supplier-code/reveal',
+  'POST /offers/media', 'POST /offers/media/video', 'POST /offers/media/thumb',
   'POST /offers', 'POST /offers/assets', 'POST /offers/delete',
   'GET /offers',
 ];

@@ -96,6 +96,10 @@ export const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
  *   3. WRITE-ONCE — a filled slot is refused, so nothing can be replaced even
  *      inside the window (two racing writers, the second loses).
  *
+ * PHOTO-PORTE-2 — and the bundled key no longer reaches this route at all: a
+ * vignette enters through `PhotoDepot` alone, behind offer-service's own gate,
+ * and the three gates above still stand behind it.
+ *
  * The cost is stated plainly and it is the right cost: a vignette that does not
  * land within the window NEVER lands. That row stays heavy, forever, until the
  * product is relisted. A heavy row is a performance regression; a stranger's

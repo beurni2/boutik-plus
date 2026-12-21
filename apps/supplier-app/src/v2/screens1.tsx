@@ -53,7 +53,7 @@ export const S01 = SkeletonBoot;
 /** Accent and case fold for the search — the NFD discipline `quartiers-ouagadougou.ts` uses. */
 const plier = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-export function S03Produits({ rows, mediaBase, d, header, onOpen, filtre, attribution, recherche }: {
+export function S03Produits({ rows, mediaBase, d, header, onOpen, filtre, attribution, recherche, montres, onVoirSuite }: {
   rows: readonly SupplierOfferRow[];
   mediaBase: string | null;
   d: D;
@@ -77,6 +77,13 @@ export function S03Produits({ rows, mediaBase, d, header, onOpen, filtre, attrib
    * not take them off sale.
    */
   recherche?: string;
+  /**
+   * CROISSANCE-2 — how many of the listed rows are drawn. His inventory can be
+   * 1 000 products, and drawing them all at once freezes a modest phone; the
+   * rest is one « Voir la suite » away.
+   */
+  montres: number;
+  onVoirSuite: () => void;
 }) {
   const { width } = useWindowDimensions();
   const large = width >= LAYOUT.breakpointDesktop;
@@ -86,7 +93,7 @@ export function S03Produits({ rows, mediaBase, d, header, onOpen, filtre, attrib
   const body = (
     <View style={{ gap: SP.x3 }}>
       {visibles.length === 0 && rows.length > 0 ? <Meta>{tr('produits.recherche_vide')}</Meta> : null}
-      {visibles.map(({ r, i }) => (
+      {visibles.slice(0, montres).map(({ r, i }) => (
         <RangeeProduit
           key={r.offerId}
           row={r}
@@ -95,6 +102,11 @@ export function S03Produits({ rows, mediaBase, d, header, onOpen, filtre, attrib
           {...(onOpen === undefined ? {} : { onPress: () => onOpen(r) })}
         />
       ))}
+      {visibles.length > montres && (
+        <View style={{ alignSelf: 'flex-start' }}>
+          <Btn label={tr('listes.voir_suite')} kind="secondary" onPress={onVoirSuite} />
+        </View>
+      )}
     </View>
   );
   if (header !== true) return body;
@@ -218,14 +230,23 @@ export interface StockConfirme {
   readonly enAttente: number | null;
 }
 
-export function SOffreFiche({ row, mediaBase, onBack, onDelete, suppressionSansClePhotos, onConfirmStock, onAttente, onProlonger, onAjouterPhotos }: {
+/** REPONSE-PERDUE — the act's answer was lost on the way back and the console
+ *  read the product again: done, unchanged, or that read failed too and
+ *  nobody can say. */
+export interface Relu {
+  readonly relu: 'passe' | 'rien' | 'inconnu';
+}
+
+export function SOffreFiche({ row, mediaBase, onBack, onDelete, suppressionSansClePhotos, onConfirmStock, onAttente, onProlonger, onAjouterPhotos, relit }: {
   row: SupplierOfferRow;
   mediaBase: string | null;
   onBack: () => void;
   /** OFFER-DELETE-1 (founder 2026-07-27). Resolves true when the offer is gone
    * (the parent closes this fiche); false surfaces the designed failure here.
-   * Absent (service unconfigured) ⇒ no delete UI at all. */
-  onDelete?: (() => Promise<boolean | 'reservee' | 'ouverte'>) | undefined;
+   * Absent (service unconfigured) ⇒ no delete UI at all. A lost answer is read
+   * again (REPONSE-PERDUE): gone closes the fiche like an answer; otherwise
+   * `relu` says what that read found. */
+  onDelete?: (() => Promise<boolean | 'reservee' | 'ouverte' | { readonly relu: 'rien' | 'inconnu' }>) | undefined;
   /** CLE-FONDATEUR-1 — the delete is not offered because this product has photos
    * and the photo key is not on this device: the fiche SAYS so where the
    * delete would be, instead of a silently missing action. */
@@ -235,7 +256,7 @@ export function SOffreFiche({ row, mediaBase, onBack, onDelete, suppressionSansC
    * fiche's row refreshes); false surfaces the designed failure here, with the
    * act still reachable. Absent (no ops key on this device) ⇒ the state line
    * only — the act is the founder's, never a supplier's (LISTER-POUR). */
-  onConfirmStock?: ((available: number) => Promise<StockConfirme | false>) | undefined;
+  onConfirmStock?: ((available: number) => Promise<StockConfirme | false | Relu>) | undefined;
   /** STOCK-VRAI-1 (F-03) — the sold parcels still waiting for the rider, read
    *  when he opens the count so the question can name them; `null` when the
    *  read failed (the count still subtracts them on the server). */
@@ -243,15 +264,18 @@ export function SOffreFiche({ row, mediaBase, onBack, onDelete, suppressionSansC
   /** STOCK-VRAI-1 (F-12) — « Prolonger d'un an ». Resolves to the server's new
    *  end date when it extended (the parent also re-reads); false shows the
    *  designed failure with the act still reachable. HIS act alone. */
-  onProlonger?: (() => Promise<string | false>) | undefined;
+  onProlonger?: (() => Promise<string | false | Relu>) | undefined;
   /** A product with NO photo is not on sale: this opens the Studio for it.
    *  Absent (offer or media service not wired) ⇒ no button, like the delete. */
   onAjouterPhotos?: (() => void) | undefined;
+  /** REPONSE-PERDUE — the act whose answer was lost, while the console reads
+   *  this product again: said in place of the act until that read lands. */
+  relit?: 'suppression' | 'stock' | 'prolongation' | null | undefined;
 }) {
   const [viewing, setViewing] = useState<GalleryPhoto | null>(null);
   // The delete walk: idle → confirm (the warning states what happens, in
   // words) → pending → failed (retryable). NEVER a one-tap destruction.
-  const [del, setDel] = useState<'idle' | 'confirm' | 'pending' | 'failed' | 'reservee' | 'ouverte'>('idle');
+  const [del, setDel] = useState<'idle' | 'confirm' | 'pending' | 'failed' | 'reservee' | 'ouverte' | 'rien' | 'inconnu'>('idle');
   // ONE TAP, ONE SEND (pack C15 « double tap submits once »): each state guard
   // below reads the last render, so two taps in one frame would both pass it;
   // these are set at once, and each button is disabled while its send runs.
@@ -264,13 +288,14 @@ export function SOffreFiche({ row, mediaBase, onBack, onDelete, suppressionSansC
     const gone = await onDelete().finally(() => { enVol.current.del = false; });
     if (gone === 'reservee') setDel('reservee');
     else if (gone === 'ouverte') setDel('ouverte');
+    else if (typeof gone === 'object') setDel(gone.relu);
     else if (!gone) setDel('failed');
     // on success the parent unmounts this fiche — no state to set here.
   };
   // The confirm walk: idle → saisie (he TYPES the count — the challenge
   // capture, never a one-tap « c'est bon ») → pending → failed (retryable) or
   // back to idle on success, where the refreshed row says the new date.
-  const [stock, setStock] = useState<'idle' | 'saisie' | 'pending' | 'failed'>('idle');
+  const [stock, setStock] = useState<'idle' | 'saisie' | 'pending' | 'failed' | 'passe' | 'rien' | 'inconnu'>('idle');
   const [saisie, setSaisie] = useState('');
   const [saisieInvalide, setSaisieInvalide] = useState(false);
   /** STOCK-VRAI-1 (F-03) — the parcels waiting for the rider, as read when he opened the count. */
@@ -299,6 +324,12 @@ export function SOffreFiche({ row, mediaBase, onBack, onDelete, suppressionSansC
       setStock('failed');
       return;
     }
+    if ('relu' in res) {
+      // Done: his count is written, the field is spent. Otherwise it stays typed.
+      if (res.relu === 'passe') setSaisie('');
+      setStock(res.relu);
+      return;
+    }
     setStock('idle');
     setSaisie('');
     setResultat(res);
@@ -306,7 +337,7 @@ export function SOffreFiche({ row, mediaBase, onBack, onDelete, suppressionSansC
   // STOCK-VRAI-1 (F-12) — « Prolonger d'un an »: idle → pending → failed (retryable)
   // or back to idle, saying the end the SERVER answered (verifier MAJOR: a row
   // not yet re-read still said « finie » and invited a second year).
-  const [prolonger, setProlonger] = useState<'idle' | 'pending' | 'failed'>('idle');
+  const [prolonger, setProlonger] = useState<'idle' | 'pending' | 'failed' | 'passe' | 'rien' | 'inconnu'>('idle');
   const [prolongeJusqu, setProlongeJusqu] = useState<string | null>(null);
   // AUDIT A1 (F-17) — a year is added for real: the first tap asks, the second sends.
   const [questionProlonger, setQuestionProlonger] = useState(false);
@@ -320,6 +351,10 @@ export function SOffreFiche({ row, mediaBase, onBack, onDelete, suppressionSansC
     const fin = await onProlonger().finally(() => { enVol.current.prolonger = false; });
     if (fin === false) {
       setProlonger('failed');
+      return;
+    }
+    if (typeof fin === 'object') {
+      setProlonger(fin.relu);
       return;
     }
     setProlongeJusqu(fin);
@@ -404,6 +439,8 @@ export function SOffreFiche({ row, mediaBase, onBack, onDelete, suppressionSansC
             <Text style={ty(TY.dense, R.ink)}>{tr('produits.stock_gele_action')}</Text>
           )}
           {stock === 'failed' && <Notice tone="warning">{tr('produits.stock_echec')}</Notice>}
+          {stock === 'passe' && <Notice tone="success" check>{tr('reponse.passe')}</Notice>}
+          {(stock === 'rien' || stock === 'inconnu') && <Notice tone="warning">{tr(stock === 'rien' ? 'reponse.rien' : 'reponse.inconnu')}</Notice>}
           {/* STOCK-VRAI-1 (F-03) — what the count did with the parcels waiting
               for the rider, said once after it, in his numbers. */}
           {stock === 'idle' && resultat !== null && resultat.compte !== null && resultat.enAttente !== null && resultat.enAttente > 0 && (
@@ -424,10 +461,12 @@ export function SOffreFiche({ row, mediaBase, onBack, onDelete, suppressionSansC
                 : tr('produits.stock_manque_n').replace('{m}', String(resultat.enAttente - resultat.compte))}
             </Notice>
           )}
-          {stock === 'idle' || stock === 'failed' ? (
+          {stock === 'idle' || stock === 'failed' || stock === 'passe' || stock === 'rien' || stock === 'inconnu' ? (
             <View style={{ alignSelf: 'flex-start' }}>
               <Btn label={tr('produits.stock_confirmer')} kind={studioIci ? 'secondary' : 'primary'} onPress={ouvrirSaisie} />
             </View>
+          ) : relit === 'stock' ? (
+            <Notice tone="info">{tr('reponse.relecture')}</Notice>
           ) : (
             <Panel style={{ gap: SP.x3 }}>
               {/* STOCK-VRAI-1 (F-03) — the parcels already sold are on his
@@ -470,6 +509,8 @@ export function SOffreFiche({ row, mediaBase, onBack, onDelete, suppressionSansC
             <Notice tone="success" check>{tr('produits.prolonger_fait').replace('{date}', dateCourte(prolongeJusqu))}</Notice>
           )}
           {prolonger === 'failed' && <Notice tone="warning">{tr('produits.prolonger_echec')}</Notice>}
+          {prolonger === 'passe' && <Notice tone="success" check>{tr('reponse.passe')}</Notice>}
+          {(prolonger === 'rien' || prolonger === 'inconnu') && <Notice tone="warning">{tr(prolonger === 'rien' ? 'reponse.rien' : 'reponse.inconnu')}</Notice>}
           {questionProlonger && prolonger !== 'pending' ? (
             <Panel style={{ gap: SP.x3 }}>
               <Text style={ty(TY.denseStrong, R.ink)}>{tr('produits.prolonger_question')}</Text>
@@ -488,6 +529,8 @@ export function SOffreFiche({ row, mediaBase, onBack, onDelete, suppressionSansC
                 <Btn label={tr('produits.prolonger_non')} kind="quiet" onPress={() => setQuestionProlonger(false)} />
               </View>
             </Panel>
+          ) : relit === 'prolongation' ? (
+            <Notice tone="info">{tr('reponse.relecture')}</Notice>
           ) : (
             <View style={{ alignSelf: 'flex-start' }}>
               <Btn
@@ -508,8 +551,11 @@ export function SOffreFiche({ row, mediaBase, onBack, onDelete, suppressionSansC
           {del === 'failed' && <Notice tone="warning">{tr('produits.supprimer_echec')}</Notice>}
           {del === 'reservee' && <Notice tone="info">{tr('produits.supprimer_reservee')}</Notice>}
           {del === 'ouverte' && <Notice tone="info">{tr('produits.supprimer_commande_ouverte')}</Notice>}
-          {del === 'idle' || del === 'failed' || del === 'reservee' || del === 'ouverte' ? (
+          {(del === 'rien' || del === 'inconnu') && <Notice tone="warning">{tr(del === 'rien' ? 'reponse.rien' : 'reponse.inconnu')}</Notice>}
+          {del === 'idle' || del === 'failed' || del === 'reservee' || del === 'ouverte' || del === 'rien' || del === 'inconnu' ? (
             <Btn label={tr('produits.supprimer')} kind="quiet" onPress={() => setDel('confirm')} />
+          ) : relit === 'suppression' ? (
+            <Notice tone="info">{tr('reponse.relecture')}</Notice>
           ) : (
             <Panel style={{ gap: SP.x3 }}>
               <Notice tone="warning">{tr('produits.supprimer_avert')}</Notice>

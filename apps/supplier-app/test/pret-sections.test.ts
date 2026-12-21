@@ -106,7 +106,9 @@ describe('PRET-SECTIONS — the buyer’s words reach their sections, read-only,
     // The verifier mutated this exact prop to `buyer={null}` and 840 tests
     // stayed green while the founder's defect returned in full. The law this
     // file quotes — assert CALL SITES — applied to the one input that matters.
-    expect(screen).toMatch(/<ConfierCoursier\s+row=\{row\}\s+buyer=\{typeof buyer === 'object' \? buyer : null\}/);
+    // CONFIER-PLUS-TARD — the fold now comes in the riders desk's later file
+    // (`m`); the call site and its prop are the same.
+    expect(screen).toMatch(/<m\.ConfierCoursier\s+row=\{row\}\s+buyer=\{typeof buyer === 'object' \? buyer : null\}/);
   });
 
   it('the cliente phone renders THROUGH the pair formatter (call site, not the function’s existence)', () => {

@@ -10,7 +10,10 @@ import { afterAll, describe, expect, it } from 'vitest';
  * (Execution Contract §11, « overlapping windows »).
  *
  * The media Worker checks two keys, both presented as `X-Write-Key`:
- *   · MEDIA_WRITE_SECRET   — the uploads (photo, video, voice note, vignette);
+ *   · MEDIA_WRITE_SECRET   — the photograph upload, the one upload the public
+ *                            door takes, and the gate before every other write
+ *                            road (a voice note, a clip and a vignette enter
+ *                            through a binding only: here they are a 404);
  *   · MEDIA_REVOKE_SECRET  — the founder's byte cleanup, `/media/revoke`.
  * Each also accepts `X_NEXT` while it is set: set X_NEXT beside X · move the
  * sender · put the new value in X · delete X_NEXT — nothing refused between.

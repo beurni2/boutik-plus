@@ -8,6 +8,7 @@ import { act } from 'react-test-renderer';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wiredEnv, type Screen } from './rendu';
 import { avecLigneDAvant } from './admettre';
+import { deuxServices, type DeuxServices } from './deux-services';
 import { armerManipulateur, armerManipulateurMesure, journalManipulateur, jpegDeTaille, octetsBornes } from './doubles/expo-image-manipulator';
 import { armerLectureDataUri, desarmerLecture } from './doubles/expo-file-system';
 import { armerSelecteur, desarmerSelecteur } from './doubles/expo-image-picker';
@@ -52,12 +53,6 @@ import { t } from '../src/i18n';
 
 const OFFER_BUNDLE = fileURLToPath(new URL('../../../services/offer-service/dist/worker/worker.mjs', import.meta.url));
 const MEDIA_BUNDLE = fileURLToPath(new URL('../../../services/media-service/dist/worker/worker.mjs', import.meta.url));
-const compat = (svc: string): string => {
-  const toml = readFileSync(fileURLToPath(new URL(`../../../services/${svc}/wrangler.toml`, import.meta.url)), 'utf8');
-  const found = /^compatibility_date\s*=\s*"([^"]+)"/m.exec(toml);
-  if (found === null) throw new Error(`${svc} wrangler.toml has no compatibility_date`);
-  return found[1]!;
-};
 
 type MiniflareCtor = new (opts: Record<string, unknown>) => {
   dispatchFetch(url: string, init?: unknown): Promise<Response>;
@@ -97,8 +92,9 @@ const PHOTO_URI = `data:image/jpeg;base64,${bytesToBase64(JPEG)}`;
 const choix = (n: number) =>
   Array.from({ length: n }, (_, i) => ({ uri: PHOTO_URI, mimeType: 'image/jpeg', fileName: `photo-${i + 1}.jpg` }));
 
-let offre!: InstanceType<MiniflareCtor>;
-let media!: InstanceType<MiniflareCtor>;
+let deux!: DeuxServices;
+let offre!: DeuxServices;
+let media!: DeuxServices['media'];
 const dirs: string[] = [];
 const previous = globalThis.fetch;
 /** Every call the app made, in order — what went on the wire, not what it meant to send. */
@@ -111,32 +107,24 @@ beforeAll(async () => {
   dirs.push(d1, d2);
   // The app's own founder id was in the book before numbers were given: his
   // row as the previous release left it, so « mintCode » below re-codes him.
-  offre = await avecLigneDAvant(() => new Miniflare!({
-    modules: [{ type: 'ESModule', path: 'offer.mjs', contents: readFileSync(OFFER_BUNDLE, 'utf8') }],
-    compatibilityDate: compat('offer-service'),
-    durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
+  deux = await avecLigneDAvant(() => deuxServices({
     durableObjectsPersist: d1,
-    bindings: { FULFILLMENT_OPS_SECRET: OPS },
-  }), d1, 'http://offer', OPS, SUPPLIER_ID);
-  media = new Miniflare({
-    modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(MEDIA_BUNDLE, 'utf8') }],
-    compatibilityDate: compat('media-service'),
-    r2Buckets: { BUCKET: 'lister-seam-bucket' },
     r2Persist: d2,
-    bindings: { MEDIA_WRITE_SECRET: MEDIA_WRITE, MEDIA_REVOKE_SECRET: REVOKE },
-  });
+    offre: { bindings: { FULFILLMENT_OPS_SECRET: OPS } },
+    media: { r2Buckets: { BUCKET: 'lister-seam-bucket' }, bindings: { MEDIA_WRITE_SECRET: MEDIA_WRITE, MEDIA_REVOKE_SECRET: REVOKE } },
+  }), d1, 'http://offer', OPS, SUPPLIER_ID);
+  offre = deux;
+  media = deux.media;
 });
 
 afterAll(async () => {
   globalThis.fetch = previous;
-  await offre?.dispose();
-  await media?.dispose();
+  await deux?.dispose();
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 });
 
 beforeEach(() => {
   wiredEnv(); // offer at http://offer.test, media at http://media.test
-  process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'] = MEDIA_WRITE;
   storage({ [OPS_SLOT]: OPS });
   appels.length = 0;
   // NOT A FAKE: every call is ROUTED to the real Worker its host names.
@@ -313,10 +301,9 @@ const CLIP_LOCALISE = coller(
 );
 const SECONDES_MESUREES = 4; // what the browser's own decoder reads off this clip
 
-type Seau = { list(o?: unknown): Promise<{ objects: { httpMetadata?: { contentType?: string } }[] }> };
 /** ASK THE MEDIA WORKER'S BUCKET: how many clips it holds. */
 async function clipsStockes(): Promise<number> {
-  const seau = await (media as unknown as { getR2Bucket(n: string): Promise<Seau> }).getR2Bucket('BUCKET');
+  const seau = await deux.seau();
   const { objects } = await seau.list({ include: ['httpMetadata'] });
   return objects.filter((o) => o.httpMetadata?.contentType === 'video/mp4').length;
 }
@@ -347,7 +334,7 @@ describe('a clip that still says where it was filmed — refused by the real med
     const port = resolveMediaService();
     expect(port, 'the media port is configured').not.toBeNull();
     const up = await port!.uploadVideo(CLIP_LOCALISE);
-    expect(appels.filter((a) => a.method === 'POST' && a.path === '/media/video'), 'the port really called the door').toHaveLength(1);
+    expect(appels.filter((a) => a.method === 'POST' && a.path === '/offers/media/video'), 'the port really called the door').toHaveLength(1);
     expect(up.ok).toBe(false);
     if (up.ok) throw new Error('the refusal was asserted above');
     expect(up.cause).toBe('http');
@@ -375,7 +362,7 @@ describe('a clip that still says where it was filmed — refused by the real med
     await screen.press(PUBLIER);
     await attendre(screen, () => screen.shows(t('publier.publie')), '« C\u2019est publié »');
 
-    expect(appels.filter((a) => a.method === 'POST' && a.path === '/media/video'), 'the clip went to the door').toHaveLength(1);
+    expect(appels.filter((a) => a.method === 'POST' && a.path === '/offers/media/video'), 'the clip went to the door').toHaveLength(1);
     expect(screen.shows(t('publier.video_lieu')), 'he reads why the clip did not ride').toBe(true);
     expect(screen.shows(t('publier.video_echec_envoi')), 'never the generic « n\u2019est pas partie »').toBe(false);
     const ligne = (await inventaire()).find((r) => r.name === nom) as { videoRef?: string; assetRefs: string[] } | undefined;
@@ -405,7 +392,7 @@ describe('a clip that still says where it was filmed — refused by the real med
     await screen.press(PUBLIER);
     await attendre(screen, () => screen.shows(t('publier.publie')), '« C\u2019est publié »');
 
-    expect(appels.filter((a) => a.path === '/media/video'), 'no clip was sent').toHaveLength(0);
+    expect(appels.filter((a) => a.path === '/offers/media/video'), 'no clip was sent').toHaveLength(0);
     expect(screen.shows(t('publier.video_lieu'))).toBe(false);
     expect((await inventaire()).some((r) => r.name === nom), 'ASK THE LEDGER: the product is published').toBe(true);
     screen.unmount();
@@ -466,7 +453,7 @@ describe('photos légères — every photograph « Publier » sends fits its bud
     let tenue = false;
     const routee = globalThis.fetch;
     globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
-      if (!tenue && init?.method === 'POST' && new URL(String(url)).pathname === '/media') {
+      if (!tenue && init?.method === 'POST' && new URL(String(url)).pathname === '/offers/media') {
         tenue = true;
         await porte;
       }

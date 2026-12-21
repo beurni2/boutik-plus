@@ -39,32 +39,39 @@ bucket_name = "beurni-boutik-product-media"
 # set, two values open the same doors (the deploy names any X_NEXT still set).
 # RESTAURATION_CLE (the photo bin's door) has no _NEXT: it lives for one run of restauration-photo.yml.
 
-# THE DAILY SWEEP (CORBEILLE-PHOTO-1). A photo taken down or replaced waits in
-# the bin 30 days; at 03:17 UTC each day (after midnight in Ouagadougou, off the
-# round hour) the Worker erases every copy older than that (worker/index.ts).
+# THE HOURLY SWEEP (CORBEILLE-PHOTO-1, PHOTO-PROVISOIRE-1). A photo taken down
+# or replaced waits in the bin 30 days; at 17 minutes past every hour (off the
+# round hour) the Worker erases every copy older than that, then takes down
+# the uploads nothing claimed in 30 days (worker/index.ts). Every run keeps its
+# own bounds; hourly, because one run takes down at most two unclaimed uploads,
+# and once a day that could never catch up with more than two a day.
 [triggers]
-crons = ["17 3 * * *"]
+crons = ["17 * * * *"]
 
-# ═══ PLAFONDS-PORTES-1 — ONE CEILING PER CALLER ADDRESS ON THE UPLOAD DOORS ═══
-# (worker/limite.ts has the why.) The photograph, the clip and the vignette
-# (POST /media, /media/video, /media/thumb) share one count per address,
+# ═══ PLAFONDS-PORTES-1 — ONE CEILING PER CALLER ADDRESS ON THE UPLOAD DOOR ═══
+# (worker/limite.ts has the why.) The photograph (POST /media), the one
+# upload the public door takes (PHOTO-PORTE-2), is counted per address,
 # asked before the write gate and before any byte is read or stored. The
 # founder's photo-removal door has a count of its own per address, on this
 # same binding and at this same ceiling, asked before any key is compared.
-# Never counted: the voice note (Shop+'s Worker sends it over a service
-# binding, with no caller address), the photo-bin door, and every read. An
-# IPv6 caller is counted by its /48, an IPv4 caller by its address.
+# Never counted: whatever comes over a service binding, with no caller
+# address (the voice note from Shop+'s Worker; the clip, the vignette and
+# the photographs offer-service forwards), the photo-bin door, and every
+# read. An IPv6 caller is counted by its /48, an IPv4 caller by its address.
 #
 # THE NUMBER IS FOR OUAGADOUGOU, NOT FOR A DATACENTRE: many phones sit behind
-# one carrier address. Counted from the apps: the founder's publish sends five
-# photographs (two hero crops, the proof, up to two details), a vignette for
-# each, and the clip — 11; a « compléter » retry sends the failed ones again —
-# 22 in his busiest minute. A supplier's « prêt » sends one photograph, one
-# more on a retry — about 3 in a busy minute. A Séra rider's custody act
-# sends one evidence photograph, one more on a retry — about 2. A busy area
-# behind one carrier address — the founder publishing, five suppliers busy,
-# five riders at their stalls — is about 22 + 15 + 10 ≈ 50. Twice a busy
-# area: 100 a minute.
+# one carrier address. It was counted when every app uploaded here, and is
+# kept as it was; since PHOTO-PORTE-2 the founder's console and the
+# suppliers' page upload through offer-service, so of the uploads below only
+# the riders' photographs still reach this door. Counted then: the founder's
+# publish sends five photographs (two hero crops, the proof, up to two
+# details), a vignette for each, and the clip — 11; a « compléter » retry
+# sends the failed ones again — 22 in his busiest minute. A supplier's
+# « prêt » sends one photograph, one more on a retry — about 3 in a busy
+# minute. A Séra rider's custody act sends one evidence photograph, one more
+# on a retry — about 2. A busy area behind one carrier address — the founder
+# publishing, five suppliers busy, five riders at their stalls — is about
+# 22 + 15 + 10 ≈ 50. Twice a busy area: 100 a minute.
 #
 # Past it the door answers 429 `too_many_requests` with Retry-After: 60. The
 # ceiling bounds the bytes one address can make us read and store. ABSENT

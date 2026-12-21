@@ -1,8 +1,18 @@
 import { CORRELATION_HEADER, createLogger, makeHealthFetch, type LogSink } from '@boutik/observability';
 import { isOpaqueMediaKey, MEDIA_KEY_PREFIX } from '../src/media-key.js';
 import { resolveMediaStore, type R2BucketLike, type R2RangeLike } from '../src/media-store.js';
-import { CORBEILLE_PREFIX, ProductMediaService, THUMB_WRITE_WINDOW_MS, thumbKeyFor } from '../src/media.js';
+import {
+  AUDIO_MAX_BYTES,
+  CORBEILLE_PREFIX,
+  IMAGE_MAX_BYTES,
+  ProductMediaService,
+  THUMB_MAX_BYTES,
+  THUMB_WRITE_WINDOW_MS,
+  thumbKeyFor,
+  VIDEO_MAX_BYTES,
+} from '../src/media.js';
 import { CORBEILLE_JOURS_MS, effacerLaCorbeille, lireBilan, noterBilan, ramenerDeLaCorbeille, regarderLaCorbeille } from '../src/corbeille.js';
+import { balayerLesProvisoires, garderLesProvisoires, marquerProvisoire } from '../src/provisoire.js';
 import { rejectUnauthorizedRestauration, rejectUnauthorizedRevoke, rejectUnauthorizedWrite, type MediaWriteAuthEnv } from './auth.js';
 import { admis, admisFondateur, refusLimite, type Limiteur } from './limite.js';
 
@@ -57,8 +67,9 @@ import { admis, admisFondateur, refusLimite, type Limiteur } from './limite.js';
 
 export interface MediaWorkerEnv {
   BUCKET?: R2BucketLike;
-  /** PLAFONDS-PORTES-1 — the ceiling on the upload doors, and, on a count of
-   *  its own, on the founder's removal door (wrangler.toml `[[ratelimits]]`).
+  /** PLAFONDS-PORTES-1 — the ceiling on the photograph upload, the one upload
+   *  the public door takes (PHOTO-PORTE-2), and, on a count of its own, on the
+   *  founder's removal door (wrangler.toml `[[ratelimits]]`).
    *  UNSET ⇒ the doors stay open (worker/limite.ts). */
   LIMITE_TELEVERSEMENTS?: Limiteur;
 }
@@ -88,9 +99,11 @@ export const CACHE_CONTROL = `public, max-age=${BROWSER_MAX_AGE_S}, s-maxage=${E
  * instead of every 300 s. An old photograph can never gain a vignette (the
  * window is shut), so it gets the full TTL and behaves exactly as it did.
  *
- * Together with `handleThumbUpload`'s colo-local purge, the poisoning window is
- * bounded at five minutes on every other colo and closed immediately on the one
- * that will serve the row.
+ * PHOTO-PORTE-2 — and that answer is never stored at the edge (the read route,
+ * step 4): the vignette now arrives through `PhotoDepot`, whose request names no
+ * serving origin, so a purge aimed from the vignette door would find nothing.
+ * With no stored fallback there is nothing to purge, on any colo; the browser
+ * keeps it at most `FALLBACK_BROWSER_MAX_AGE_S`.
  */
 export const FALLBACK_BROWSER_MAX_AGE_S = 60;
 export const FALLBACK_EDGE_MAX_AGE_S = 300;
@@ -172,6 +185,43 @@ const storageUnbound = (): Response =>
   Response.json({ service: 'media-service', status: 'unavailable', reason: 'storage_unbound' }, { status: 503 });
 
 /**
+ * CORPS-BORNE-PHOTO — every upload door reads its body BOUNDED AT ITS OWN
+ * FORMAT'S CAP, the rule offer-service's supplier acts keep (its `lireBorne`,
+ * copied rather than imported): a declared length over the cap is refused
+ * before a byte is read, an undeclared one (or one that lies) is counted as it
+ * streams and refused the byte it crosses. Before, each door read the whole
+ * body into memory and only then asked the validator whether it was too large.
+ */
+async function lireBorne(request: Request, max: number): Promise<Uint8Array | null> {
+  const declared = Number(request.headers.get('Content-Length') ?? Number.NaN);
+  if (Number.isFinite(declared) && declared > max) return null;
+  if (request.body === null) return new Uint8Array(0);
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
+
+/** The validator's own answer for a body past its cap, word for word, so the apps read it as they always have. */
+const tropGrand = (): Response => Response.json({ error: 'rejected', reason: 'too_large' }, { status: 400 });
+
+/**
  * ═══ PORTÉE-MEDIA — THE iPHONE'S PLAYER ASKS IN RANGES ═══
  *
  * iOS AVPlayer probes any media URL with `Range: bytes=0-1`, REFUSING the
@@ -229,18 +279,20 @@ async function serveRangedObject(
     object = await bucket.get(key, { range });
   } catch {
     // R2 throws on an out-of-bounds range rather than answering — the 416
-    // still owes the caller the TOTAL, so the plain object is read for it.
+    // still owes the caller the TOTAL.
     unsatisfiable = true;
   }
   if (unsatisfiable || object === null) {
-    const whole = await bucket.get(key);
-    if (whole === null) return null; // no object here at all — the caller's road
+    // PORTEE-TAILLE — the total and the type from R2's metadata probe: the
+    // object itself is never read to learn its size (a whole `get` did, once,
+    // for every ask past the end).
+    const meta = await bucket.head(key);
+    if (meta === null) return null; // no object here at all — the caller's road
     // (A ranged get answering null while the object exists lands here too —
     // treated as unsatisfiable rather than inventing a slice.)
-    const total = whole.size;
     return new Response(null, {
       status: 416,
-      headers: { ...rangedBaseHeaders(whole.httpMetadata?.contentType, cacheControl), 'Content-Range': `bytes */${total ?? 0}` },
+      headers: { ...rangedBaseHeaders(meta.httpMetadata?.contentType, cacheControl), 'Content-Range': `bytes */${meta.size ?? 0}` },
     });
   }
   const total = object.size ?? 0;
@@ -365,7 +417,10 @@ export async function handleMediaRead(
     },
   });
   // 4 — populate the edge for the next reader. `clone()` because the body streams once.
-  if (cache) {
+  //     Never the fallback while a vignette could still arrive (PHOTO-PORTE-2,
+  //     above `FALLBACK_BROWSER_MAX_AGE_S`): stored, it would hold the photograph
+  //     under the vignette's address with no purge able to reach it.
+  if (cache && !fellBack) {
     const store = cache.put(request, res.clone());
     if (ctx) ctx.waitUntil(store);
     else await store;
@@ -509,11 +564,17 @@ export const UPLOAD_PATH = '/media';
  * write), same tripwire — the moment a cookie or session enters this worker,
  * `*` stops being safe and this comment is the review flag.
  */
-export async function handleMediaUpload(request: Request, env: MediaWorkerEnv, now = new Date().toISOString()): Promise<Response> {
+export async function handleMediaUpload(
+  request: Request,
+  env: MediaWorkerEnv,
+  now = new Date().toISOString(),
+  provisoire = false,
+): Promise<Response> {
   const store = resolveMediaStore(env);
   if (store === null) return storageUnbound();
   const service = new ProductMediaService(store);
-  const bytes = new Uint8Array(await request.arrayBuffer());
+  const bytes = await lireBorne(request, IMAGE_MAX_BYTES);
+  if (bytes === null) return tropGrand();
   const outcome = await service.upload(bytes, now);
   if (!outcome.ok) {
     // The validator's TYPED reason, surfaced verbatim — the caller can read WHY
@@ -523,6 +584,9 @@ export async function handleMediaUpload(request: Request, env: MediaWorkerEnv, n
   // MEDIA-PORTE-1 — `thumbToken` goes to the uploader only: it is the one key to
   // this photograph's vignette slot, and no route ever serves it again.
   const { key, contentType, width, height, byteLength, thumbToken } = outcome.image;
+  // PHOTO-PROVISOIRE-1 — through `PhotoDepot` only, and after the photograph:
+  // a mark that fails fails the answer, so no ref ever leaves unmarked.
+  if (provisoire) await marquerProvisoire(store, key, now);
   return Response.json({ ref: key, contentType, width, height, byteLength, thumbToken }, { status: 201 });
 }
 
@@ -536,18 +600,24 @@ export const VIDEO_UPLOAD_PATH = '/media/video';
  * laws as `POST /media`, restated because each carries weight here too: the
  * body IS the video (raw bytes, no multipart, no filename); the declared
  * Content-Type is IGNORED (the `ftyp` sniff decides, the stored type derives
- * from the bytes); NO caller input reaches the key; and behind the SAME write
- * gate as the image upload — a video is exactly as sensitive as a photo, no
- * more (the revoke split's founder-only secret is about DELETION, not entry).
+ * from the bytes); NO caller input reaches the key. A clip enters through
+ * `PhotoDepot` alone (PHOTO-PORTE-2): the caller is offer-service, forwarding
+ * the founder's clip over its binding; the public URL takes no clip.
  * The response adds ONE fact images do not have: `durationSeconds`, MEASURED
  * from the container — the caller derives canon's integer `durationSec` from
  * it, never from its own clock.
  */
-export async function handleVideoUpload(request: Request, env: MediaWorkerEnv, now = new Date().toISOString()): Promise<Response> {
+export async function handleVideoUpload(
+  request: Request,
+  env: MediaWorkerEnv,
+  now = new Date().toISOString(),
+  provisoire = false,
+): Promise<Response> {
   const store = resolveMediaStore(env);
   if (store === null) return storageUnbound();
   const service = new ProductMediaService(store);
-  const bytes = new Uint8Array(await request.arrayBuffer());
+  const bytes = await lireBorne(request, VIDEO_MAX_BYTES);
+  if (bytes === null) return tropGrand();
   const outcome = await service.uploadVideo(bytes, now);
   if (!outcome.ok) {
     // The validator's TYPED reason, verbatim — empty · too_large ·
@@ -556,6 +626,7 @@ export async function handleVideoUpload(request: Request, env: MediaWorkerEnv, n
     return Response.json({ error: 'rejected', reason: outcome.reason }, { status: 400 });
   }
   const { key, contentType, durationSeconds, byteLength } = outcome.video;
+  if (provisoire) await marquerProvisoire(store, key, now); // PHOTO-PROVISOIRE-1, as the photograph
   return Response.json({ ref: key, contentType, durationSeconds, byteLength }, { status: 201 });
 }
 
@@ -576,7 +647,8 @@ export async function handleAudioUpload(request: Request, env: MediaWorkerEnv, n
   const store = resolveMediaStore(env);
   if (store === null) return storageUnbound();
   const service = new ProductMediaService(store);
-  const bytes = new Uint8Array(await request.arrayBuffer());
+  const bytes = await lireBorne(request, AUDIO_MAX_BYTES);
+  if (bytes === null) return tropGrand();
   const outcome = await service.uploadAudio(bytes, now);
   if (!outcome.ok) {
     // The validator's TYPED reason, verbatim — empty · too_large ·
@@ -611,7 +683,9 @@ export const THUMB_TOKEN_HEADER = 'X-Thumb-Token';
  * `POST /media/thumb?for=media/{token}` — the 320 px vignette of an existing
  * photograph. Same laws as every other door: the body IS the image (raw bytes,
  * no multipart, no filename), the declared Content-Type is IGNORED (the magic
- * sniff decides), and it sits behind the same write gate as the photo upload.
+ * sniff decides). It enters through `PhotoDepot` alone (PHOTO-PORTE-2): the
+ * caller is offer-service, forwarding a vignette over its binding; the public
+ * URL takes no vignette.
  *
  * ONE THING IS DIFFERENT, AND IT IS THE POINT: this is the only route in the
  * service that writes at a key it did not mint. What makes that safe is stated
@@ -637,7 +711,8 @@ export async function handleThumbUpload(request: Request, env: MediaWorkerEnv, n
   const store = resolveMediaStore(env);
   if (store === null) return storageUnbound();
   const service = new ProductMediaService(store);
-  const bytes = new Uint8Array(await request.arrayBuffer());
+  const bytes = await lireBorne(request, THUMB_MAX_BYTES);
+  if (bytes === null) return tropGrand();
   const token = request.headers.get(THUMB_TOKEN_HEADER) ?? '';
   // THE ROUTE MAKES ITS OWN DOC TRUE (verifier MINOR): `putThumb` derives the
   // key and THROWS a MediaKeyError on a non-opaque parent. That is unreachable
@@ -663,14 +738,85 @@ export async function handleThumbUpload(request: Request, env: MediaWorkerEnv, n
     // wrong_token · window_closed · already_set.
     return Response.json({ error: 'rejected', reason: outcome.reason }, { status });
   }
-  // THE FALLBACK'S CACHE ENTRY DIES HERE. A read that arrived between the
-  // photograph's upload and this call was answered with the photograph and
-  // cached under the vignette's URL; without this, the row it was meant to
-  // make cheap would keep paying full price until that entry expired. Same
-  // property as revoke's purge — colo-local and best-effort, which is why
-  // `FALLBACK_CACHE_CONTROL` bounds the rest.
-  await makeEdgeCachePurge(new URL(request.url).origin)(`${parent}?v=thumb`);
+  // No edge entry to purge: a read before this call was answered with the
+  // photograph and never stored at the edge (the read route, PHOTO-PORTE-2).
   return Response.json({ status: 'stored', for: parent, byteLength: outcome.byteLength }, { status: 201 });
+}
+
+/** PHOTO-PORTE-2 — the claim path, on `PhotoDepot` only. */
+export const GARDER_PATH = '/media/garder';
+
+/** Refs one claim may name: an offer carries at most a few photographs and one clip. */
+const GARDER_MAX = 20;
+
+/**
+ * `POST /media/garder`, body exactly `{ "refs": [...] }` with 1 to 20 refs of
+ * the opaque minted shape, else 400 `malformed` before the bucket is touched
+ * (a vignette slot, a bin copy or a mark can never be named). Each named ref
+ * loses its provisional mark and so is never swept. Idempotent: a ref with no
+ * mark (claimed already, or not provisional) is simply kept.
+ */
+async function handleGarder(request: Request, env: MediaWorkerEnv): Promise<Response> {
+  const corps = (await request.json().catch(() => null)) as unknown;
+  const champs = typeof corps === 'object' && corps !== null && !Array.isArray(corps) ? (corps as Record<string, unknown>) : null;
+  const refs = champs?.['refs'];
+  if (
+    champs === null ||
+    Object.keys(champs).length !== 1 ||
+    !Array.isArray(refs) ||
+    refs.length < 1 ||
+    refs.length > GARDER_MAX ||
+    !refs.every((r) => typeof r === 'string' && isOpaqueMediaKey(r))
+  ) {
+    return Response.json({ error: 'malformed' }, { status: 400 });
+  }
+  const store = resolveMediaStore(env);
+  if (store === null) return storageUnbound();
+  await garderLesProvisoires(store, refs as string[]);
+  return Response.json({ ok: true });
+}
+
+/**
+ * PHOTO-PORTE-2 — THE PRIVATE PHOTO DOOR, `PhotoDepot` (`photo-depot.ts`), a
+ * named entrypoint with no URL and no key: who may drop here is who binds it
+ * (offer-service, which answers to the founder's key or a supplier's code).
+ * The photograph is answered exactly as on the public door; the clip and the
+ * vignette enter here alone, never by the public URL. The photograph and the
+ * clip are PROVISIONAL until claimed (PHOTO-PROVISOIRE-1); a vignette is never
+ * marked, it goes where its photograph goes; `garder` claims. Every other road
+ * is AudioRead's own 404.
+ * The ceiling per caller address does not apply: a binding has no address,
+ * and offer-service counts its supplier door itself.
+ *
+ * A vignette that arrives here purges nothing at the edge: a binding has no
+ * serving origin, so a fallback cached before it is bounded by
+ * `FALLBACK_CACHE_CONTROL` alone — the bound every other colo already had.
+ */
+export async function handlePhotoDepot(request: Request, env: MediaWorkerEnv): Promise<Response> {
+  const { pathname } = new URL(request.url);
+  if (request.method === 'POST') {
+    if (pathname === UPLOAD_PATH) return handleMediaUpload(request, env, undefined, true);
+    if (pathname === VIDEO_UPLOAD_PATH) return handleVideoUpload(request, env, undefined, true);
+    if (pathname === THUMB_UPLOAD_PATH) return handleThumbUpload(request, env);
+    if (pathname === GARDER_PATH) return handleGarder(request, env);
+  }
+  return audioIntrouvable();
+}
+
+/**
+ * PREUVE-COURSIER — THE RIDER'S PHOTO DOOR, `PreuveCoursier`
+ * (`preuve-coursier.ts`), a named entrypoint with no URL and no key: who may
+ * drop here is who binds it (Séra's delivery service, which answers to the
+ * rider's own code; the rider app holds no upload key). It takes `POST /media`,
+ * a photograph and nothing else, answered exactly as the public door answers
+ * it. A rider's photograph is proof, so it is NEVER provisional: the hourly
+ * sweep never touches it. Every other road is AudioRead's own 404. The ceiling
+ * per caller address does not apply: a binding has no address, and Séra's door
+ * stands behind the rider's own code.
+ */
+export async function handlePreuveCoursier(request: Request, env: MediaWorkerEnv): Promise<Response> {
+  if (request.method !== 'POST' || new URL(request.url).pathname !== UPLOAD_PATH) return audioIntrouvable();
+  return handleMediaUpload(request, env);
 }
 
 /** The revoke route's path. Not a key read: `revoke` can never match the opaque
@@ -804,7 +950,9 @@ async function handleRestauration(request: Request, env: MediaWorkerEnv & MediaW
 const CORS_HEADERS: Readonly<Record<string, string>> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': `Content-Type, X-Write-Key, ${THUMB_TOKEN_HEADER}`,
+  // PHOTO-PORTE-2 — no vignette token header: a vignette enters through
+  // `PhotoDepot` alone, so no page ever sends that header to this door.
+  'Access-Control-Allow-Headers': 'Content-Type, X-Write-Key',
   'Access-Control-Max-Age': '86400',
 };
 
@@ -867,11 +1015,16 @@ export default {
   },
 
   /**
-   * CORBEILLE-PHOTO-1 — the daily sweep (wrangler.toml `[triggers]`): one line of counts, never a key.
+   * CORBEILLE-PHOTO-1 — the hourly sweep (wrangler.toml `[triggers]`): one line of counts, never a key.
    * Each run also leaves its outcome where `/health` reads it, so a run that
    * throws or stops at its page bound reaches the founder's live check. A run
    * that throws is still thrown, so the platform's own record of the run says
    * so too. A run that never happens leaves the last outcome as it was.
+   *
+   * PHOTO-PROVISOIRE-1 — the same run then takes down what came through
+   * `PhotoDepot` and nothing claimed in 30 days (src/provisoire.ts): its count
+   * rides the same line, and a run it leaves short or that it fails reaches
+   * the same outcome. Both parts together stay at 37 bucket calls.
    */
   async scheduled(controller: { readonly scheduledTime: number }, env: MediaWorkerEnv): Promise<void> {
     const logger = createLogger({ service: SERVICE_NAME, correlationId: crypto.randomUUID() });
@@ -882,16 +1035,19 @@ export default {
     }
     const balayage = new Date(controller.scheduledTime).toISOString();
     let compte: Awaited<ReturnType<typeof effacerLaCorbeille>>;
+    let provisoires: Awaited<ReturnType<typeof balayerLesProvisoires>>;
     try {
       compte = await effacerLaCorbeille(store, controller.scheduledTime);
+      provisoires = await balayerLesProvisoires(store, controller.scheduledTime);
     } catch (erreur) {
       logger.error('corbeille', { issue: 'echec', error: erreur instanceof Error ? erreur.name : 'error' });
       // The bucket may be what failed; the thrown run stays the louder signal.
       await noterBilan(store, { issue: 'echec', balayage }).catch(() => undefined);
       throw erreur;
     }
-    logger.info('corbeille', { ...compte });
-    await noterBilan(store, { issue: compte.complet ? 'complet' : 'coupe', balayage });
+    const complet = compte.complet && provisoires.complet;
+    logger.info('corbeille', { effacees: compte.effacees, gardees: compte.gardees, provisoires: provisoires.provisoires, complet });
+    await noterBilan(store, { issue: complet ? 'complet' : 'coupe', balayage });
   },
 };
 
@@ -916,14 +1072,11 @@ async function handle(request: Request, env: MediaWorkerEnv & MediaWriteAuthEnv,
       return handleMediaRevoke(request, env);
     }
 
-    // PLAFONDS-PORTES-1 — the photograph, the clip and the vignette meet one
-    // ceiling per caller address BEFORE the write gate and before any byte is
-    // read or stored (worker/limite.ts). The voice note is not counted.
-    if (
-      request.method === 'POST' &&
-      (pathname === UPLOAD_PATH || pathname === VIDEO_UPLOAD_PATH || pathname === THUMB_UPLOAD_PATH) &&
-      !(await admis(env.LIMITE_TELEVERSEMENTS, request))
-    ) {
+    // PLAFONDS-PORTES-1 — the photograph, the one upload this door takes,
+    // meets one ceiling per caller address BEFORE the write gate and before
+    // any byte is read or stored (worker/limite.ts). The voice note, the clip
+    // and the vignette enter through a binding only, and are not counted.
+    if (request.method === 'POST' && pathname === UPLOAD_PATH && !(await admis(env.LIMITE_TELEVERSEMENTS, request))) {
       return refusLimite();
     }
 
@@ -935,16 +1088,10 @@ async function handle(request: Request, env: MediaWorkerEnv & MediaWriteAuthEnv,
     const denied = await rejectUnauthorizedWrite(request, env);
     if (denied) return denied;
 
+    // PHOTO-PORTE-2 — the photograph is the one upload this door takes: a clip
+    // or a vignette sent here is answered as any road it does not have.
     if (request.method === 'POST' && pathname === UPLOAD_PATH) {
       return handleMediaUpload(request, env);
-    }
-    // VIDEO-PRODUIT-1b — behind the same write gate above; dispatch only.
-    if (request.method === 'POST' && pathname === VIDEO_UPLOAD_PATH) {
-      return handleVideoUpload(request, env);
-    }
-    // THUMB-PRODUIT-1 — behind the same write gate above; dispatch only.
-    if (request.method === 'POST' && pathname === THUMB_UPLOAD_PATH) {
-      return handleThumbUpload(request, env);
     }
     if (request.method === 'GET' && pathname.startsWith(`/${MEDIA_KEY_PREFIX}`)) {
       // strip the leading slash — the key is `media/{token}`, the path is `/media/{token}`.

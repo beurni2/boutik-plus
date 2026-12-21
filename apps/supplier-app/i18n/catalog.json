@@ -37,8 +37,8 @@
   },
   {
     "key": "accueil.tagline",
-    "fr": "Vendez depuis votre boutique. Séra livre, vous êtes payé.",
-    "register": "selling",
+    "fr": "Tout Boutik+ en un coup d'œil : produits, commandes et livraisons.",
+    "register": "neutral",
     "screenClass": "general"
   },
   {
@@ -1676,12 +1676,6 @@
   {
     "key": "operations.code_coupure_encours",
     "fr": "Coupure en cours…",
-    "register": "neutral",
-    "screenClass": "status"
-  },
-  {
-    "key": "operations.code_coupure_echec",
-    "fr": "La coupure n'est pas passée. Réessayez.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -3936,12 +3930,6 @@
     "screenClass": "label"
   },
   {
-    "key": "commandes.relance_echec",
-    "fr": "L'appel n'a pas été noté. Réessayez.",
-    "register": "neutral",
-    "screenClass": "status"
-  },
-  {
     "key": "commandes.relance_inconnue",
     "fr": "Cette commande n'est plus dans le livre. La liste se met à jour.",
     "register": "neutral",
@@ -4251,12 +4239,6 @@
     "key": "commandes.annuler_encours",
     "fr": "Annulation en cours…",
     "register": "neutral",
-    "screenClass": "status"
-  },
-  {
-    "key": "commandes.annuler_echec",
-    "fr": "L'annulation n'a pas abouti. Réessayez.",
-    "register": "money",
     "screenClass": "status"
   },
   {
@@ -4770,6 +4752,12 @@
     "screenClass": "status"
   },
   {
+    "key": "comptes.code_incertain",
+    "fr": "Pas de réponse. Touchez « Voir le code » : la console vous montrera le code qui marche.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
     "key": "ramassage.titre",
     "fr": "Code de ramassage",
     "register": "neutral",
@@ -4845,12 +4833,6 @@
     "key": "operations.retrait_encours",
     "fr": "Retrait en cours…",
     "register": "neutral",
-    "screenClass": "status"
-  },
-  {
-    "key": "operations.retrait_echec",
-    "fr": "Cette commande n'a pas été retirée. Réessayez.",
-    "register": "money",
     "screenClass": "status"
   },
   {
@@ -5798,6 +5780,24 @@
   {
     "key": "publier.cle_enregistrer_publier",
     "fr": "Enregistrer la clé et publier",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "publier.photos_cle_refusee",
+    "fr": "Votre clé d'opérateur n'a pas été acceptée : les photos ne sont pas encore sur le produit. Entrez la bonne clé ici : vos photos sont gardées.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "publier.photos_sans_cle",
+    "fr": "Votre clé d'opérateur n'est plus sur cet appareil : les photos ne sont pas encore sur le produit. Entrez-la ici : vos photos sont gardées.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "publier.cle_enregistrer_envoyer",
+    "fr": "Enregistrer la clé et envoyer les photos",
     "register": "neutral",
     "screenClass": "label"
   },
@@ -8558,6 +8558,240 @@
   {
     "key": "produits.prolonger_nouvelle",
     "fr": "Avec un an de plus : jusqu'au {date}.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "date.premier",
+    "fr": "1er",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "date.janv",
+    "fr": "janv.",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "date.fevr",
+    "fr": "févr.",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "date.mars",
+    "fr": "mars",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "date.avr",
+    "fr": "avr.",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "date.mai",
+    "fr": "mai",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "date.juin",
+    "fr": "juin",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "date.juil",
+    "fr": "juil.",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "date.aout",
+    "fr": "août",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "date.sept",
+    "fr": "sept.",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "date.oct",
+    "fr": "oct.",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "date.nov",
+    "fr": "nov.",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "date.dec",
+    "fr": "déc.",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "commandes.annuler_incertain",
+    "fr": "Séra n'a pas pu dire si le coursier a déjà pris le colis. Rien n'est annulé : regardez la course dans Livraisons, puis réessayez.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "partie.absente",
+    "fr": "Cette partie n'a pas pu s'ouvrir. Une nouvelle version est peut-être arrivée : rechargez la page.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "partie.recharger",
+    "fr": "Recharger la page",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "commandes.livree_non_verifiee",
+    "fr": "Livrée. Les incidents n'ont pas été vérifiés sur cet appareil.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reponse.relecture",
+    "fr": "Pas de réponse. La console relit pour voir si c'est passé…",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reponse.passe",
+    "fr": "Pas de réponse, mais c'est bien passé.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reponse.rien",
+    "fr": "Pas de réponse, et rien n'a changé. Vous pouvez réessayer.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "reponse.inconnu",
+    "fr": "Pas de réponse, et la console n'a pas pu relire. On ne sait pas si c'est passé : attendez la prochaine lecture avant de réessayer.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "fournisseur.reponse_relecture",
+    "fr": "Pas de réponse. On relit vos commandes pour voir si c'est passé…",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "fournisseur.reponse_inconnu",
+    "fr": "Pas de réponse, et vos commandes n'ont pas pu être relues. On ne sait pas si c'est passé : attendez un moment avant de réessayer.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "confier.photo_attente",
+    "fr": "La photo « prêt » du fournisseur se charge. La course partira avec elle.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "confier.photo_illisible",
+    "fr": "La photo « prêt » n'a pas pu être lue. Le coursier s'en sert pour vérifier le colis chez le fournisseur.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "confier.photo_relire",
+    "fr": "Relire la photo",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "confier.creer_sans_photo",
+    "fr": "Créer sans la photo",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "listes.illisibles_une",
+    "fr": "Une ligne n'a pas pu être lue : elle n'est pas dans cette liste.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "listes.illisibles_n",
+    "fr": "{n} lignes n'ont pas pu être lues : elles ne sont pas dans cette liste.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "incidents.retards_titre",
+    "fr": "Messages en retard",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "incidents.retards_sous",
+    "fr": "Ce que Shop+ ou Séra n’a pas encore reçu après une heure. Boutik+ réessaie tout seul.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "incidents.retards_lecture",
+    "fr": "Lecture des messages en retard…",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "incidents.retards_vide",
+    "fr": "Aucun message en retard.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "incidents.retards_echec",
+    "fr": "Les messages en retard n’ont pas pu être lus. Réessayez.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "incidents.retards_plus",
+    "fr": "Et {n} autres, plus récents.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "incidents.ligne_retard_un",
+    "fr": "Un message n’est pas encore arrivé chez Shop+ ou Séra.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "incidents.ligne_retards_n",
+    "fr": "{n} messages ne sont pas encore arrivés chez Shop+ ou Séra.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "listes.voir_suite",
+    "fr": "Voir la suite",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.deconnecte_ailleurs",
+    "fr": "Vous avez quitté votre espace dans un autre onglet. Entrez votre code pour revenir.",
     "register": "neutral",
     "screenClass": "status"
   }

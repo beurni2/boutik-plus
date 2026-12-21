@@ -129,6 +129,30 @@ describe('uploadRole — the photograph is the outcome, always', () => {
     expect(p.calls).toEqual(['image']);
   });
 
+  it('PHOTO-PORTE-2 — a photograph refused on his operator key says the KEY is why: a retry on it can only fail again', async () => {
+    const p = port({ uploadImage: async () => ({ ok: false, cause: 'http', reason: 'HTTP 401: {"error":"unauthorized"}' }) });
+    const out = await uploadRole(p, SOURCE, vignette);
+    expect(out.upload).toStrictEqual({ ok: false, cle: 'refusee' });
+    expect(out.vignette).toBeNull();
+  });
+
+  it('PHOTO-PORTE-2 — no operator key on this device: nothing left the phone, and the role says the key is gone', async () => {
+    const p = port({ uploadImage: async () => ({ ok: false, cause: 'device', reason: 'sans_cle' }) });
+    const out = await uploadRole(p, SOURCE, vignette);
+    expect(out.upload).toStrictEqual({ ok: false, cle: 'absente' });
+  });
+
+  it('every other refusal stays a plain missing role: a typed 400 or an unreachable photo service is not his key', async () => {
+    for (const echec of [
+      { ok: false, cause: 'http', reason: 'HTTP 400: {"reason":"too_large"}' },
+      { ok: false, cause: 'network', reason: 'HTTP 502: {"error":"media_indisponible"}' },
+      { ok: false, cause: 'unreadable', reason: 'réponse illisible: <html>' },
+    ] as const) {
+      const out = await uploadRole(port({ uploadImage: async () => echec }), SOURCE, vignette);
+      expect(out.upload, echec.reason).toStrictEqual({ ok: false });
+    }
+  });
+
   it('the vignette is rendered from the role’s OWN uri and dimensions, never re-derived', async () => {
     const seen: unknown[] = [];
     await uploadRole(port(), SOURCE, async (uri, w, h) => {

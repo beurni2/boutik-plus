@@ -296,7 +296,7 @@ export interface CodesUi {
   readonly nouveau: { readonly supplierId: string; readonly code: string; readonly revele?: boolean } | null;
   /** Which act failed — namespaced like `busy`, so a supplier literally
    *  named « mint » can never light the wrong sentence (verifier note). */
-  readonly echec: 'mint' | 'numero' | `revoke:${string}` | `reveal:${string}` | `anterieur:${string}` | null;
+  readonly echec: 'mint' | 'numero' | `reveal:${string}` | `anterieur:${string}` | null;
 }
 
 /** The supplier number travels to Séra: it must have the canon's shape. A
@@ -347,12 +347,12 @@ export function mintSettled(result: MintResult): CodesSettlement {
   return { ui: { busy: null, nouveau: null, echec: 'mint' }, then: 'none' };
 }
 
-export function revokeSettled(supplierId: string, result: RevokeResult): CodesSettlement {
+/** A lost answer is not settled here: the screen reads his row again first (REPONSE-PERDUE). */
+export function revokeSettled(result: Exclude<RevokeResult, { readonly reason: 'unreachable' }>): CodesSettlement {
   // `no_code` re-reads too: the list claimed a code the book no longer holds —
   // the row must leave the screen, and the stored truth is how.
   if (result.ok) return { ui: CODES_IDLE, then: 'refresh' };
-  if (result.reason === 'bad_key') return { ui: CODES_IDLE, then: 'bad_key' };
-  return { ui: { busy: null, nouveau: null, echec: `revoke:${supplierId}` }, then: 'none' };
+  return { ui: CODES_IDLE, then: 'bad_key' };
 }
 
 /**
@@ -442,6 +442,29 @@ export interface ComptesUi {
   /** The one-time admission code, until he says he has written it down. */
   readonly nouveau: { readonly accountId: string; readonly code: string; readonly revele?: boolean } | null;
   readonly echec: EchecCompte | null;
+  /** REPONSE-PERDUE — an act whose answer was lost, and what her row read again says of it. */
+  readonly perdue?: { readonly acte: ActeCompte; readonly etat: 'relecture' | IssueRelue } | null;
+}
+
+/** `incertain`: a new code over one the book can show back leaves her row as
+ *  it was whether it was made or not. The book keeps only its latest code,
+ *  so « Voir le code » shows the one that works either way. */
+export type IssueRelue = 'passe' | 'rien' | 'inconnu' | 'incertain';
+
+/** REPONSE-PERDUE — her row, read again after an act whose answer was lost:
+ *  `passe` when it shows the act done, `rien` when it does not, `inconnu`
+ *  when the read itself failed. `avant` is her row as he saw it when he acted. */
+export function issueRelue(acte: ActeCompte, avant: CompteRow | undefined, lu: ComptesRead | null): IssueRelue {
+  if (lu === null || lu.kind !== 'ok') return 'inconnu';
+  const id = acte.slice(acte.indexOf(':') + 1);
+  const c = lu.comptes.find((r) => r.accountId === id);
+  if (acte.startsWith('pause:')) return c?.state === 'paused' ? 'passe' : 'rien';
+  if (acte.startsWith('resume:')) return c?.state === 'active' ? 'passe' : 'rien';
+  if (c?.state !== 'pending_access' || !c.accessCodePending) return 'rien';
+  // Only a code made since the book could show codes back is revelable: over
+  // none, or over an older one, a revelable code waiting is the new one.
+  if (avant?.accessCodePending !== true || !avant.accessCodeRevelable) return c.accessCodeRevelable ? 'passe' : 'rien';
+  return 'incertain';
 }
 
 export const COMPTES_IDLE: ComptesUi = { busy: null, nouveau: null, echec: null };
@@ -504,6 +527,18 @@ export function acteSettled(acte: ActeCompte, result: CompteActeResult): Comptes
 export function comptesReadOf(result: ComptesResult): ComptesRead {
   if (result.ok) return { kind: 'ok', comptes: result.comptes };
   return { kind: result.reason === 'bad_key' ? 'bad_key' : 'failed' };
+}
+
+/** CODE-ATTENTE-1 — the book just gave her a code: her row says a code waits
+ *  at once. Until the roster is read again, the row from before still offered
+ *  « Donner son code », and one tap there made a second code without the
+ *  question and killed the first, maybe already in her hands. */
+export function codeDonne(read: ComptesRead, accountId: string): ComptesRead {
+  if (read.kind !== 'ok') return read;
+  return {
+    kind: 'ok',
+    comptes: read.comptes.map((c) => (c.accountId === accountId ? { ...c, accessCodePending: true, accessCodeRevelable: true } : c)),
+  };
 }
 
 /* le suivi — a read-only board; its only decision is the honest shell */

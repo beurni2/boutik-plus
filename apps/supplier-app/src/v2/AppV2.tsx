@@ -225,12 +225,14 @@ export function AppV2({ startTab, startView }: { startTab?: Tab; startView?: Mac
           ) : st.tab === 'produits' ? (
             // PRODUITS-READ-1 — REAL offers, read from the service. Since
             // RB-4 the seed store has NO route into this shell at all.
-            <SProduitsReal st={st} d={dPages} supplierId={SUPPLIER_ID} cache={produits} />
+            <SProduitsReal st={st} d={dPages} supplierId={SUPPLIER_ID} cache={produits} onKeySaved={setOpsKey} />
           ) : st.tab === 'commandes' ? (
             // RB-1 (founder direction 2026-08-08) — the REAL paid-order book,
             // not the demo store: the console's board and Livraisons flows
             // live here now, and the console zones are retired.
-            <SCommandesReel ouvrir={commandeDemandee} />
+            // CLE-UNE-SEULE — the operator key it reads with is this frame's,
+            // and a key it saves or keeps after a refusal comes back here.
+            <SCommandesReel ouvrir={commandeDemandee} opsKey={opsKey} onOpsKey={setOpsKey} />
           ) : st.tab === 'operations' ? (
             <SOperations
               zone={zoneOps}

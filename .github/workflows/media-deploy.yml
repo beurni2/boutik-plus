@@ -7,20 +7,19 @@ name: media-deploy
 # MANUAL ONLY (workflow_dispatch): a deploy is a deliberate act. Gated on the
 # CLOUDFLARE_API_TOKEN repo secret.
 #
-# UNPROVEN UNTIL THIS ACTUALLY RUNS — media-service has NEVER been deployed, so
-# nothing below is validated by any local run or by green CI: the R2 binding and
-# the bucket name in wrangler.toml, whether the bucket exists on the account, and
-# the first-deploy behaviour generally. Miniflare binds R2 by its OWN test config,
-# never this file. (There is no Durable Object here, so unlike offer-service there
-# is no [[migrations]] block to get wrong — the one first-deploy hazard that does
-# NOT apply to this service.)
+# Correction: this header once said media-service had never been deployed. It
+# has been released through this workflow many times since, each run checking
+# the live Worker's provenance. What still holds: Miniflare binds R2 by its OWN
+# test config, never this file, so a change to the binding or the bucket name
+# in wrangler.toml is proven only by a real release.
 #
 # SECRETS (correction 2026-08-02 — this header once said "no write route yet",
 # true when written, long since false): the Worker now gates TWO capabilities
 # behind TWO wrangler secrets, both set with `wrangler secret put` (value
 # PIPED, never an argument) — NEVER the dashboard, never [vars] (public repo):
-#   · MEDIA_WRITE_SECRET  — uploads (POST /media); its value also lives in the
-#     app bundles as EXPO_PUBLIC_MEDIA_WRITE_KEY.
+#   · MEDIA_WRITE_SECRET  — uploads on the keyed door (POST /media). Since
+#     PHOTO-PORTE-2 its value rides no Boutik+ page: Boutik+ photographs reach
+#     this Worker through the order service's service binding instead.
 #   · MEDIA_REVOKE_SECRET — MEDIA-KEY-SPLIT (2026-08-02): destruction
 #     (POST /media/revoke) answers ONLY to this one. Since CLE-FONDATEUR-1 its
 #     value rides NO bundle: the founder types it once in his console

@@ -27,7 +27,7 @@ beforeAll(async () => {
  * meant to go, on his real screen: choose the photo → « Envoyer la preuve » →
  * the card says « Prêt, preuve reçue ». And it asks the four questions: the
  * tree survives both taps · the send is WIRED, in the order the law needs
- * (a fresh challenge, then the photo under the upload key, then « prêt »
+ * (a fresh challenge, then the photo on his own code, then « prêt »
  * naming THAT photo and THAT challenge) · a parcel sends ONE photo and one
  * « prêt » per article · he reaches the next step.
  *
@@ -40,7 +40,6 @@ beforeAll(async () => {
  */
 
 const CODE = 'FOURN-PREUVE-1';
-const CLE_MEDIA = 'test-walk-media-write-key';
 const T = '2026-09-29T08:00:00.000Z';
 
 /** A small clean JPEG the app's own privacy strip accepts. */
@@ -122,8 +121,8 @@ function livre(
       return { status: 200, json: { ok: true, challenge, expiresAt: '2026-09-29T08:10:00.000Z' } };
     },
     (path, _b, _s, headers) => {
-      if (path !== '/media') return null;
-      if (headers['x-write-key'] !== CLE_MEDIA) return { status: 401, json: { error: 'unauthorized' } };
+      if (path !== '/fulfillment/media') return null;
+      if (headers['authorization'] !== `Bearer ${CODE}`) return { status: 401, json: { ok: false, reason: 'unauthorized' } };
       const ref = `media/0f8fad5b-d9cb-469f-a165-${String(photos.length + 1).padStart(12, '0')}`;
       photos.push(ref);
       return { status: 201, json: { ref, contentType: 'image/jpeg', width: 16, height: 16, byteLength: JPEG.length } };
@@ -167,7 +166,6 @@ async function empreinte(uri: string): Promise<string> {
 
 beforeEach(() => {
   wiredEnv();
-  process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'] = CLE_MEDIA;
   storage({ 'boutik.fournisseur.code': CODE });
   armerSelecteur([{ uri: 'file:///DCIM/colis.jpg', mimeType: 'image/jpeg', fileName: 'colis.jpg' }]);
   armerManipulateur({ base64: bytesToBase64(JPEG), width: 16, height: 16 });
@@ -178,7 +176,6 @@ afterEach(() => {
   desarmerSelecteur();
   armerManipulateur(null);
   desarmerLecture();
-  delete process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'];
   delete (globalThis as { fetch?: unknown }).fetch;
 });
 
@@ -201,13 +198,13 @@ describe('F-57 (LISTER-VRAI-1) — the phone\'s Back puts a picked photo down, a
     expect(screen.shows('Envoyer la preuve'), 'Back put the photo down').toBe(false);
     expect(screen.canPress('Choisir la photo du colis')).toBe(true);
     expect(nav.sorties, 'and the page is still here').toBe(0);
-    expect(w.calls.some((c) => c.path === '/media'), 'nothing was sent').toBe(false);
+    expect(w.calls.some((c) => c.path === '/fulfillment/media'), 'nothing was sent').toBe(false);
     screen.unmount();
   });
 });
 
 describe('F-16 — « Envoyer la preuve » pressed for real: the proof goes, in order, and the card says « Prêt, preuve reçue »', () => {
-  it('one order: choose the photo → send → a fresh challenge, THEN the photo under the upload key, THEN « prêt » naming that photo and that challenge → « Prêt, preuve reçue »', async () => {
+  it('one order: choose the photo → send → a fresh challenge, THEN the photo on his code, THEN « prêt » naming that photo and that challenge → « Prêt, preuve reçue »', async () => {
     const articles: Article[] = [{ orderId: 'ord-p1', productName: 'Bazin', productVersionId: 'pv-bazin', fulfillment: { acceptedAt: T } }];
     const b = livre(articles);
     const w = wire(b.routes);
@@ -228,14 +225,16 @@ describe('F-16 — « Envoyer la preuve » pressed for real: the proof goes, in 
 
     // WIRED, and in the order the law needs
     const defi = rang(w, '/fulfillment/ready/challenge', 'ord-p1');
-    const photo = rang(w, '/media');
+    const photo = rang(w, '/fulfillment/media');
     const pret = rang(w, '/fulfillment/ready', 'ord-p1');
     expect(defi, 'no challenge was asked').toBeGreaterThanOrEqual(0);
     expect(photo, 'the photo was never uploaded — a dead « Envoyer »').toBeGreaterThan(defi);
     expect(pret, '« prêt » was never sent').toBeGreaterThan(photo);
     const envoi = w.calls[photo]!;
     expect(envoi.method).toBe('POST');
-    expect(envoi.headers['x-write-key'], 'the photo went without the upload key').toBe(CLE_MEDIA);
+    // PHOTO-PORTE-2: the photo goes on his own code, like every act — no build key
+    expect(envoi.headers['authorization'], 'the photo went without his code').toBe(`Bearer ${CODE}`);
+    expect(envoi.headers['x-write-key'], 'a photo-service key rode along').toBeUndefined();
     const confirmation = w.calls[pret]!;
     expect(confirmation.headers['authorization']).toBe(`Bearer ${CODE}`);
     expect(confirmation.body).toMatchObject({
@@ -250,7 +249,7 @@ describe('F-16 — « Envoyer la preuve » pressed for real: the proof goes, in 
     // he reaches the next step
     expect(screen.shows('Prêt, preuve reçue'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.canPress('Envoyer la preuve'), 'the proof is in: nothing left to send').toBe(false);
-    expect(w.calls.filter((c) => c.path === '/media'), 'one tap, one upload').toHaveLength(1);
+    expect(w.calls.filter((c) => c.path === '/fulfillment/media'), 'one tap, one upload').toHaveLength(1);
     screen.unmount();
   });
 
@@ -271,8 +270,8 @@ describe('F-16 — « Envoyer la preuve » pressed for real: the proof goes, in 
     await screen.press('Envoyer la preuve');
     await screen.settle();
 
-    expect(w.calls.filter((c) => c.path === '/media'), 'a colis sends its photo once').toHaveLength(1);
-    const photo = rang(w, '/media');
+    expect(w.calls.filter((c) => c.path === '/fulfillment/media'), 'a colis sends its photo once').toHaveLength(1);
+    const photo = rang(w, '/fulfillment/media');
     const defis = w.calls.filter((c) => c.path === '/fulfillment/ready/challenge');
     expect(defis, 'one code for the parcel, not one per article').toHaveLength(1);
     const defi = rang(w, '/fulfillment/ready/challenge');
@@ -317,7 +316,7 @@ describe('F-16 — « Envoyer la preuve » pressed for real: the proof goes, in 
     const retry = w.calls.slice(avant).filter((c) => c.path !== '/fulfillment/mine' && c.path !== '/offers/mine')
       .map((c) => `${c.path}${c.body?.['orderId'] !== undefined ? `:${String(c.body['orderId'])}` : ''}`);
     // the ready pagne is named, refused by name, and sent no second « prêt »; the code comes before the photo
-    expect(retry).toEqual(['/fulfillment/ready/challenge:ord-q1', '/fulfillment/ready/challenge:ord-q2', '/media', '/fulfillment/ready:ord-q2']);
+    expect(retry).toEqual(['/fulfillment/ready/challenge:ord-q1', '/fulfillment/ready/challenge:ord-q2', '/fulfillment/media', '/fulfillment/ready:ord-q2']);
     expect(articles.every((a) => a.fulfillment.readyAt !== undefined), 'the bag was left half ready').toBe(true);
     expect(screen.shows('Prêt, preuve reçue'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     screen.unmount();

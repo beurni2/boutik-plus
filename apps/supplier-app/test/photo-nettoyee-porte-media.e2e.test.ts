@@ -1,9 +1,9 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { miniflareDuDepot } from './bundle-voisin';
+import { deuxServices, MEDIA_BUNDLE, OFFER_BUNDLE, type DeuxServices } from './deux-services';
+import { storage } from './rendu';
 import { HttpMediaService } from '../src/supply/media';
 import { jpegCarriesExif, stripJpegMetadata } from '../src/studio/normalization';
 
@@ -18,21 +18,15 @@ import { jpegCarriesExif, stripJpegMetadata } from '../src/studio/normalization'
  *
  * Two JPEGs as a phone hands them back, each with Exif and a GPS position:
  * a baseline one, and a progressive one carrying metadata again between its
- * two scans. Sent as they are, through the app's own media port, the door
+ * two scans. Sent as they are, through the app's own media port (which goes
+ * through the order service on his operator key, PHOTO-PORTE-2), the door
  * refuses them (`metadata_present`). Cleaned by the app's own function, the
  * door stores them, and the media Worker's own bucket holds exactly the
  * cleaned bytes. The bytes are built here; nothing else is doubled.
  */
 
-const MEDIA_BUNDLE = fileURLToPath(new URL('../../../services/media-service/dist/worker/worker.mjs', import.meta.url));
 const WRITE = 'test-media-write-photo-nettoyee';
-const compat = (): string => {
-  const toml = readFileSync(fileURLToPath(new URL('../../../services/media-service/wrangler.toml', import.meta.url)), 'utf8');
-  const found = /^compatibility_date\s*=\s*"([^"]+)"/m.exec(toml);
-  if (found === null) throw new Error('media-service wrangler.toml has no compatibility_date');
-  return found[1]!;
-};
-const Miniflare = miniflareDuDepot();
+const OPS = 'seam-ops-secret-nettoyee-kkkkkkk';
 
 /* ------------------------------------------------------------ JPEG forge -- */
 
@@ -84,35 +78,33 @@ const PROGRESSIVE = new Uint8Array([
   ...APP1_EXIF_GPS, ...DHT, ...SOS, ...scan(0x32), 0xff, 0xd9,
 ]);
 
-type Porte = InstanceType<typeof Miniflare>;
-let media!: Porte;
+let deux!: DeuxServices;
 let dir = '';
 const previous = globalThis.fetch;
 
 beforeAll(async () => {
-  if (!existsSync(MEDIA_BUNDLE)) throw new Error(`no bundle at ${MEDIA_BUNDLE} — pretest builds it`);
+  for (const b of [OFFER_BUNDLE, MEDIA_BUNDLE]) if (!existsSync(b)) throw new Error(`no bundle at ${b} — pretest builds it`);
   dir = mkdtempSync(join(tmpdir(), 'photo-nettoyee-'));
-  media = new Miniflare({
-    modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(MEDIA_BUNDLE, 'utf8') }],
-    compatibilityDate: compat(),
-    r2Buckets: { BUCKET: 'photo-nettoyee-bucket' },
-    r2Persist: dir,
-    bindings: { MEDIA_WRITE_SECRET: WRITE },
+  deux = deuxServices({
+    durableObjectsPersist: join(dir, 'offre'),
+    r2Persist: join(dir, 'media'),
+    offre: { bindings: { FULFILLMENT_OPS_SECRET: OPS } },
+    media: { r2Buckets: { BUCKET: 'photo-nettoyee-bucket' }, bindings: { MEDIA_WRITE_SECRET: WRITE } },
   });
-  // NOT A FAKE: every call the app's port makes goes to the real Worker.
+  storage({ 'boutik.operateur.cle': OPS });
+  // NOT A FAKE: every call the app's port makes goes to the real Worker its host names.
   globalThis.fetch = ((url: string | URL | Request, init?: RequestInit) =>
-    media.dispatchFetch(String(url), init as never)) as unknown as typeof globalThis.fetch;
+    (new URL(String(url)).host === 'media' ? deux.media : deux).dispatchFetch(String(url), init as never)) as unknown as typeof globalThis.fetch;
 }, 60_000);
 afterAll(async () => {
   globalThis.fetch = previous;
-  await media?.dispose();
+  await deux?.dispose();
   if (dir !== '') rmSync(dir, { recursive: true, force: true });
 });
 
-type Seau = { get(k: string): Promise<{ arrayBuffer(): Promise<ArrayBuffer> } | null> };
 /** THE STORE: the bytes the media Worker's bucket holds under this ref. */
 async function stockee(ref: string): Promise<Uint8Array | null> {
-  const seau = await (media as unknown as { getR2Bucket(n: string): Promise<Seau> }).getR2Bucket('BUCKET');
+  const seau = await deux.seau();
   const objet = await seau.get(ref);
   return objet === null ? null : new Uint8Array(await objet.arrayBuffer());
 }
@@ -120,7 +112,7 @@ async function stockee(ref: string): Promise<Uint8Array | null> {
 describe('the app\'s own photo cleaning, at the real photo door', () => {
   for (const [quoi, brute] of [['a baseline JPEG', BASELINE], ['a progressive JPEG', PROGRESSIVE]] as const) {
     it(`${quoi} with Exif and GPS: refused as it is; cleaned by the app, stored byte for byte`, async () => {
-      const port = new HttpMediaService('http://media', WRITE);
+      const port = new HttpMediaService('http://offer', 'http://media');
       expect(jpegCarriesExif(brute), 'the fixture carries Exif').toBe(true);
 
       const avant = await port.uploadImage(brute);

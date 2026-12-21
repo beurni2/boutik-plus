@@ -16,6 +16,15 @@
  *
  * This lowers how often a page reads; it does not bound what one read costs —
  * that is the order book's own work (CROISSANCE-1, `fulfillment-do.ts`).
+ *
+ * CROISSANCE-2 — A READ STILL ON ITS WAY HOLDS THE MINUTE. On a slow line a
+ * read can outlast the minute, and each minute used to start another one on
+ * top of it: the reads piled up, slowed each other and spent the account's
+ * allowance for nothing. A read handed over as a promise now holds the
+ * refresh until it ends; a minute, or the tab coming back, that finds it on
+ * its way starts none and is not made up later. Every read through
+ * `fetchBorne` ends within its ceiling, so the hold always lets go. A read
+ * that returns nothing keeps the old rhythm.
  */
 type DocumentVisible = {
   readonly visibilityState?: string;
@@ -24,12 +33,24 @@ type DocumentVisible = {
 };
 
 /** Start the refresh; the returned function stops it (an effect's cleanup). */
-export function rafraichirQuandVisible(charger: () => void, chaqueMs: number): () => void {
+export function rafraichirQuandVisible(charger: () => void | Promise<unknown>, chaqueMs: number): () => void {
   const doc = (globalThis as { document?: DocumentVisible }).document;
   const cachee = (): boolean => doc?.visibilityState === 'hidden';
   let h: ReturnType<typeof setInterval> | null = null;
+  let enCours = false;
+  const lire = (): void => {
+    if (enCours) return;
+    const lecture = charger();
+    if (lecture instanceof Promise) {
+      enCours = true;
+      const fin = (): void => {
+        enCours = false;
+      };
+      lecture.then(fin, fin);
+    }
+  };
   const demarrer = (): void => {
-    if (h === null) h = setInterval(charger, chaqueMs);
+    if (h === null) h = setInterval(lire, chaqueMs);
   };
   const arreter = (): void => {
     if (h !== null) {
@@ -41,7 +62,7 @@ export function rafraichirQuandVisible(charger: () => void, chaqueMs: number): (
     if (cachee()) {
       arreter();
     } else if (h === null) {
-      charger();
+      lire();
       demarrer();
     }
   };

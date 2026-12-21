@@ -98,24 +98,22 @@ afterEach(() => {
   desarmerSelecteur();
   armerManipulateur(null);
   desarmerLecture();
-  delete process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'];
   delete (globalThis as { fetch?: unknown }).fetch;
 });
 
 describe('F-27 — his page: every wait ends, on a sentence and a button that tries again', () => {
   it('the photo upload never answers: « Envoyer la preuve » gives up with « La photo n’a pas pu partir. Réessayez. », keeps his photo, and the button sends again', async () => {
     storage({ 'boutik.fournisseur.code': CODE });
-    process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'] = 'test-walk-media-write-key';
     armerSelecteur([{ uri: 'file:///DCIM/colis.jpg', mimeType: 'image/jpeg', fileName: 'colis.jpg' }]);
     armerManipulateur({ base64: bytesToBase64(JPEG), width: 16, height: 16 });
     armerLectureDataUri();
     wire(sonLivre([commande('ord-d1', { acceptedAt: T })]));
-    const { bloques } = bloquer(new Set(['/media']));
+    const { bloques } = bloquer(new Set(['/fulfillment/media']));
     const screen = await mountEcran(<FournisseurApp />);
     await screen.press('Commandes');
     await screen.press('Choisir la photo du colis');
     await screen.press('Envoyer la preuve');
-    expect(bloques, 'the photo never left').toEqual(['/media']);
+    expect(bloques, 'the photo never left').toEqual(['/fulfillment/media']);
     expect(screen.canPress('Envoyer la preuve'), 'a send in flight must not be pressable twice').toBe(false);
 
     // an honest slow upload is not cut at the read ceiling…
@@ -127,7 +125,7 @@ describe('F-27 — his page: every wait ends, on a sentence and a button that tr
     expect(screen.images().some((u) => u.startsWith('data:image/jpeg;base64,')), 'his photo was thrown away').toBe(true);
     expect(screen.canPress('Envoyer la preuve')).toBe(true);
     await screen.press('Envoyer la preuve');
-    expect(bloques, 'the retry sent nothing').toEqual(['/media', '/media']);
+    expect(bloques, 'the retry sent nothing').toEqual(['/fulfillment/media', '/fulfillment/media']);
     screen.unmount();
   });
 
@@ -154,7 +152,7 @@ describe('F-27 — his page: every wait ends, on a sentence and a button that tr
     screen.unmount();
   });
 
-  it('his « Accepter » never answers (verifier NIT 6): « Acceptation… » gives up with its sentence, and the button accepts again', async () => {
+  it('his « Accepter » never answers (verifier NIT 6): « Acceptation… » gives up, his list is read again and says nothing changed, and the button accepts again', async () => {
     storage({ 'boutik.fournisseur.code': CODE });
     wire(sonLivre([commande('ord-d4', {})]));
     const { bloques } = bloquer(new Set(['/fulfillment/accept']));
@@ -163,8 +161,10 @@ describe('F-27 — his page: every wait ends, on a sentence and a button that tr
     await screen.press(ACCEPTER);
     expect(screen.shows('Acceptation…'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     await attendre(screen, 12_000);
+    await screen.settle();
     expect(screen.shows('Acceptation…'), 'still « Acceptation… » after the ceiling').toBe(false);
-    expect(screen.shows("L'acceptation n'a pas marché. Réessayez.")).toBe(true);
+    // REPONSE-PERDUE — a cut answer is no answer: never « n'a pas marché », the book says what it kept.
+    expect(screen.shows("Pas de réponse, et rien n'a changé. Vous pouvez réessayer."), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.canPress(ACCEPTER)).toBe(true);
     await screen.press(ACCEPTER);
     expect(bloques, 'the retry sent nothing').toEqual(['/fulfillment/accept', '/fulfillment/accept']);

@@ -38,14 +38,66 @@ describe('the media Worker’s deployed entry module', () => {
   const src = readFileSync(new URL('../worker/entry.ts', import.meta.url), 'utf8');
   const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
 
-  it('exports the handler, AudioRead, AudioEffacement and AudioDepot, by name, and NOTHING ELSE', () => {
+  it('exports the handler, AudioRead, AudioEffacement, AudioDepot, PhotoDepot and PreuveCoursier, by name, and NOTHING ELSE', () => {
     const exports = [...code.matchAll(/^\s*export\s+(.*)$/gm)].map((m) => m[1]!.trim()).sort();
     expect(exports).toEqual([
       'default handler;',
       "{ AudioDepot } from './audio-depot.js';",
       "{ AudioEffacement } from './audio-effacement.js';",
       "{ AudioRead } from './audio-read.js';",
+      "{ PhotoDepot } from './photo-depot.js';",
+      "{ PreuveCoursier } from './preuve-coursier.js';",
     ]);
+  });
+
+  it('PHOTO-PORTE-2 — the private photo door and its claim are reached ONLY through the PhotoDepot entrypoint', () => {
+    // No key guards it: being out of the public fetch's reach is its whole protection.
+    const dir = new URL('../worker/', import.meta.url);
+    const sansCommentaires = (t: string): string => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+    const lieux: Record<string, number> = {};
+    const garder: Record<string, number> = {};
+    const classe: Record<string, number> = {};
+    for (const f of readdirSync(dir).filter((n) => n.endsWith('.ts')).sort()) {
+      const t = sansCommentaires(readFileSync(new URL(f, dir), 'utf8'));
+      const n = (t.match(/\bhandlePhotoDepot\b/g) ?? []).length;
+      if (n > 0) lieux[f] = n;
+      const g = (t.match(/\bhandleGarder\b/g) ?? []).length;
+      if (g > 0) garder[f] = g;
+      const c = (t.match(/\bPhotoDepot\b/g) ?? []).length;
+      if (c > 0) classe[f] = c;
+    }
+    // index.ts: its definition only. photo-depot.ts: the import and the one call.
+    expect(lieux).toEqual({ 'index.ts': 1, 'photo-depot.ts': 2 });
+    // The claim: its definition and the one call inside handlePhotoDepot.
+    expect(garder).toEqual({ 'index.ts': 2 });
+    const index = sansCommentaires(readFileSync(new URL('index.ts', dir), 'utf8'));
+    const porte = index.slice(index.indexOf('export async function handlePhotoDepot('));
+    expect(porte.slice(0, porte.indexOf('\n}\n')), 'the one call sits in the private door').toContain('handleGarder(request, env)');
+    expect(classe).toEqual({ 'entry.ts': 1, 'photo-depot.ts': 1 });
+  });
+
+  it('PREUVE-COURSIER — the rider’s photo door is reached ONLY through the PreuveCoursier entrypoint, and marks nothing provisional', () => {
+    // No key guards it: being out of the public fetch's reach is its whole protection.
+    const dir = new URL('../worker/', import.meta.url);
+    const sansCommentaires = (t: string): string => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+    const lieux: Record<string, number> = {};
+    const classe: Record<string, number> = {};
+    for (const f of readdirSync(dir).filter((n) => n.endsWith('.ts')).sort()) {
+      const t = sansCommentaires(readFileSync(new URL(f, dir), 'utf8'));
+      const n = (t.match(/\bhandlePreuveCoursier\b/g) ?? []).length;
+      if (n > 0) lieux[f] = n;
+      const c = (t.match(/\bPreuveCoursier\b/g) ?? []).length;
+      if (c > 0) classe[f] = c;
+    }
+    // index.ts: its definition only. preuve-coursier.ts: the import and the one call.
+    expect(lieux).toEqual({ 'index.ts': 1, 'preuve-coursier.ts': 2 });
+    expect(classe).toEqual({ 'entry.ts': 1, 'preuve-coursier.ts': 1 });
+    const index = sansCommentaires(readFileSync(new URL('index.ts', dir), 'utf8'));
+    const porte = index.slice(index.indexOf('export async function handlePreuveCoursier('));
+    const corps = porte.slice(0, porte.indexOf('\n}\n'));
+    // A rider's photograph is proof: the upload is called with no clock and no provisional flag.
+    expect(corps, 'the one upload call, never provisional').toContain('return handleMediaUpload(request, env);');
+    expect(corps).not.toMatch(/handleVideoUpload|handleThumbUpload|handleGarder|marquerProvisoire|true\)/);
   });
 
   it('the private voice drop is reached ONLY through the AudioDepot entrypoint: no route of the public handler names it', () => {

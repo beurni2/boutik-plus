@@ -164,11 +164,16 @@ export interface R2BucketLike {
     objects: { key: string; uploaded: Date }[];
     truncated: boolean;
   }>;
-  /** R2's metadata-only probe, carrying the object's `uploaded` time. OPTIONAL
-   *  in this structural type on purpose: it is what `stat` prefers (no body, no
-   *  egress), but a binding without it must still answer the question rather
-   *  than crash — see `R2MediaStore.stat`. */
-  head?(key: string): Promise<{ uploaded?: Date; customMetadata?: Record<string, string> } | null>;
+  /** R2's metadata-only probe: no body, no egress. It answers when the object
+   *  was written, its custom metadata, and — PORTEE-TAILLE — its size and
+   *  stored type, which is all a 416 needs. Every R2 binding has it, so every
+   *  question about an object that is not its bytes is asked here. */
+  head(key: string): Promise<{
+    uploaded?: Date;
+    customMetadata?: Record<string, string>;
+    size?: number;
+    httpMetadata?: { readonly contentType?: string };
+  } | null>;
 }
 
 /**
@@ -194,31 +199,18 @@ export class R2MediaStore implements MediaStore {
   }
 
   /**
-   * `head` when the binding has it (metadata only — no body, no egress), else
-   * `get`. The fallback is not a nicety: a metadata question answered by a crash
-   * would make the vignette door refuse every write on a binding that is
-   * otherwise perfectly good.
-   *
-   * THE FALLBACK CANCELS THE BODY IT DID NOT WANT (verifier MINOR): a `get`
-   * whose stream is simply abandoned keeps that egress open. It is cancelled
-   * explicitly so the fallback costs a request, not a photograph.
+   * `head` — metadata only, no body, no egress.
    *
    * NO `uploaded` ⇒ THE EPOCH, WHICH READS AS « OLD » EVERYWHERE THIS IS USED —
    * and that is the safe direction: an object whose age cannot be established
    * is past the vignette door's freshness window (the write is refused, never
    * silently allowed) and gets the full cache TTL (never a shortened one).
-   * The same fallback answers no metadata, which the vignette door reads as
-   * « no token » — refused again, the same safe direction.
+   * No metadata reads as « no token » at the vignette door — refused again,
+   * the same safe direction.
    */
   async stat(key: string): Promise<{ readonly uploadedAt: Date; readonly meta: Readonly<Record<string, string>> } | null> {
-    if (typeof this.bucket.head === 'function') {
-      const head = await this.bucket.head(key);
-      return head === null ? null : { uploadedAt: head.uploaded ?? new Date(0), meta: head.customMetadata ?? {} };
-    }
-    const object = await this.bucket.get(key);
-    if (object === null) return null;
-    await object.body?.cancel().catch(() => undefined); // never leave egress open
-    return { uploadedAt: new Date(0), meta: {} };
+    const head = await this.bucket.head(key);
+    return head === null ? null : { uploadedAt: head.uploaded ?? new Date(0), meta: head.customMetadata ?? {} };
   }
 
   /** The type falls back as the read route's does, so a copy keeps exactly what the route would have said. */

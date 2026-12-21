@@ -1,13 +1,12 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { act } from 'react-test-renderer';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wiredEnv, type Screen } from './rendu';
 import { avecLigneDAvant } from './admettre';
-import { miniflareDuDepot } from './bundle-voisin';
+import { deuxServices, MEDIA_BUNDLE, OFFER_BUNDLE, type DeuxServices } from './deux-services';
 import { armerManipulateur } from './doubles/expo-image-manipulator';
 import { armerLectureDataUri, desarmerLecture } from './doubles/expo-file-system';
 import { armerSelecteur, desarmerSelecteur } from './doubles/expo-image-picker';
@@ -43,16 +42,6 @@ import { t } from '../src/i18n';
  * ⚠ WHAT IT MAY NEVER CLAIM: appearance.
  */
 
-const OFFER_BUNDLE = fileURLToPath(new URL('../../../services/offer-service/dist/worker/worker.mjs', import.meta.url));
-const MEDIA_BUNDLE = fileURLToPath(new URL('../../../services/media-service/dist/worker/worker.mjs', import.meta.url));
-const compat = (svc: string): string => {
-  const toml = readFileSync(fileURLToPath(new URL(`../../../services/${svc}/wrangler.toml`, import.meta.url)), 'utf8');
-  const found = /^compatibility_date\s*=\s*"([^"]+)"/m.exec(toml);
-  if (found === null) throw new Error(`${svc} wrangler.toml has no compatibility_date`);
-  return found[1]!;
-};
-const Miniflare = miniflareDuDepot();
-type Porte = InstanceType<typeof Miniflare>;
 
 const OPS = 'seam-ops-secret-reponse-perdue-k';
 const OPS_SLOT = 'boutik.operateur.cle';
@@ -76,8 +65,9 @@ const PHOTO_URI = `data:image/jpeg;base64,${bytesToBase64(JPEG)}`;
 const choix = (n: number) =>
   Array.from({ length: n }, (_, i) => ({ uri: PHOTO_URI, mimeType: 'image/jpeg', fileName: `photo-${i + 1}.jpg` }));
 
-let offre!: Porte;
-let media!: Porte;
+let deux!: DeuxServices;
+let offre!: DeuxServices;
+let media!: DeuxServices['media'];
 const dirs: string[] = [];
 const previous = globalThis.fetch;
 const appels: { method: string; path: string }[] = [];
@@ -90,32 +80,24 @@ beforeAll(async () => {
   const d1 = mkdtempSync(join(tmpdir(), 'reponse-perdue-offre-'));
   const d2 = mkdtempSync(join(tmpdir(), 'reponse-perdue-media-'));
   dirs.push(d1, d2);
-  offre = await avecLigneDAvant(() => new Miniflare({
-    modules: [{ type: 'ESModule', path: 'offer.mjs', contents: readFileSync(OFFER_BUNDLE, 'utf8') }],
-    compatibilityDate: compat('offer-service'),
-    durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
+  deux = await avecLigneDAvant(() => deuxServices({
     durableObjectsPersist: d1,
-    bindings: { FULFILLMENT_OPS_SECRET: OPS },
-  }), d1, 'http://offer', OPS, SUPPLIER_ID);
-  media = new Miniflare({
-    modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(MEDIA_BUNDLE, 'utf8') }],
-    compatibilityDate: compat('media-service'),
-    r2Buckets: { BUCKET: 'reponse-perdue-bucket' },
     r2Persist: d2,
-    bindings: { MEDIA_WRITE_SECRET: MEDIA_WRITE, MEDIA_REVOKE_SECRET: REVOKE },
-  });
+    offre: { bindings: { FULFILLMENT_OPS_SECRET: OPS } },
+    media: { r2Buckets: { BUCKET: 'reponse-perdue-bucket' }, bindings: { MEDIA_WRITE_SECRET: MEDIA_WRITE, MEDIA_REVOKE_SECRET: REVOKE } },
+  }), d1, 'http://offer', OPS, SUPPLIER_ID);
+  offre = deux;
+  media = deux.media;
 }, 60_000);
 
 afterAll(async () => {
   globalThis.fetch = previous;
-  await offre?.dispose();
-  await media?.dispose();
+  await deux?.dispose();
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 });
 
 beforeEach(() => {
   wiredEnv();
-  process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'] = MEDIA_WRITE;
   appareil = storage({ [OPS_SLOT]: OPS, [PHOTOS_SLOT]: REVOKE });
   appels.length = 0;
   perte.armee = false;
@@ -215,10 +197,9 @@ async function inventaire(): Promise<{ name: string; assetRefs: string[] }[]> {
   return ((await res.json()) as { items: { name: string; assetRefs: string[] }[] }).items;
 }
 
-type Seau = { list(o?: unknown): Promise<{ objects: { key: string; httpMetadata?: { contentType?: string } }[] }> };
 /** THE BUCKET: every photograph anyone can read, that no live product shows and this device does not mean to destroy. */
 async function photosLisibles(): Promise<string[]> {
-  const seau = await (media as unknown as { getR2Bucket(n: string): Promise<Seau> }).getR2Bucket('BUCKET');
+  const seau = await deux.seau();
   const { objects } = await seau.list({ include: ['httpMetadata'] });
   return objects
     .filter((o) => /^media\/[^~/]+$/.test(o.key) && (o.httpMetadata?.contentType ?? '').startsWith('image/'))
@@ -244,7 +225,7 @@ describe('a lost answer to « Publier » — one product, and no photograph left
     await screen.press(PUBLIER);
     await attendre(screen, () => screen.canPress(t('publier.reessayer')), '« Réessayer » after the lost answer');
     expect(perte.faite, 'the create reached the Worker and its answer was lost').toBe(1);
-    const envois = (): number => appels.filter((a) => a.method === 'POST' && a.path === '/media').length;
+    const envois = (): number => appels.filter((a) => a.method === 'POST' && a.path === '/offers/media').length;
     const envoisAvant = envois();
 
     await screen.press(t('publier.reessayer'));

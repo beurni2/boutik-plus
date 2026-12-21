@@ -7,6 +7,7 @@ import { LAYOUT, R, SP, TY, ty } from '../ui/r2/tokens';
 import type { CodeRow, SupplierContact } from './service';
 import { codesView, type CodesRead, type CodesUi } from './view';
 import type { Inacheve } from './produits-inacheves';
+import { dateDite } from '../ui/dates';
 
 /**
  * BOUTIK-R2 phase 4a — « Fournisseurs » (pack F-35 to F-42, F-89), on the
@@ -30,6 +31,15 @@ export type PageFournisseurs = null | 'nouveau' | { readonly id: string };
 
 export type RaisonEffacer = 'commandes' | 'partiel' | 'inacheve' | 'paiement' | 'autre';
 
+/** REPONSE-PERDUE — a supplier act whose answer was lost: which act, on whom
+ *  (`null`: the admission, still on « Ajouter »), and what the list read again holds.
+ *  `carte` is said on his card, the others in the access panel or the erase's. */
+export interface Perdue {
+  readonly acte: 'admettre' | 'code' | 'effacer' | 'carte';
+  readonly pour: string | null;
+  readonly etat: 'relecture' | 'passe' | 'rien' | 'inconnu';
+}
+
 export interface ZoneFournisseursProps {
   page: PageFournisseurs;
   onPage: (p: PageFournisseurs) => void;
@@ -46,6 +56,8 @@ export interface ZoneFournisseursProps {
   /** Where the last code act was asked: `null` the add page, else that supplier's page.
    *  Its refusal (« La création n'est pas passée », « Ce numéro ne convient pas ») is said there only. */
   mintPour: string | null;
+  /** REPONSE-PERDUE — said where its act was asked, never as « n'est pas passée ». */
+  perdue: Perdue | null;
   /** The supplier whose erase is on its way (pages of products, then photographs), or null. */
   effacerEnCours: string | null;
   /** PURGE-FOURNISSEUR — which supplier is one tap from being erased (null = none). */
@@ -64,7 +76,7 @@ export interface ZoneFournisseursProps {
   carteEffacee: string | null;
   onEffacerCarte: (supplierId: string) => void;
   /** F-38 — his card for this supplier, through the port Commandes already uses. */
-  onEnregistrerCarte: (card: SupplierContact) => Promise<'ok' | 'echec' | 'malformee' | 'cle'>;
+  onEnregistrerCarte: (card: SupplierContact) => Promise<'ok' | 'echec' | 'malformee' | 'cle' | 'relue'>;
   photosRestantes: number;
   photosEnCours: boolean;
   onReessayerPhotos: () => void;
@@ -97,6 +109,13 @@ function ouvertes(c: CodeRow): string | null {
 
 const inacheveDe = (inacheves: readonly Inacheve[], supplierId: string): Inacheve | undefined =>
   inacheves.find((e) => e.supplierId === supplierId);
+
+/** REPONSE-PERDUE — after a lost answer: the list being read again, then what it holds. */
+function PerdueDite({ etat }: { etat: Perdue['etat'] }) {
+  if (etat === 'passe') return <Notice tone="success" check>{t('reponse.passe')}</Notice>;
+  if (etat === 'relecture') return <Meta>{t('reponse.relecture')}</Meta>;
+  return <Text style={ALERTE}>{t(etat === 'rien' ? 'reponse.rien' : 'reponse.inconnu')}</Text>;
+}
 
 export function ZoneFournisseurs(p: ZoneFournisseursProps) {
   // The live code sits above whichever page is open: it is never lost to a
@@ -166,6 +185,9 @@ function ListeFournisseurs(p: ZoneFournisseursProps) {
 
       <PhotosRestantes {...p} />
 
+      {/* A card's erase: said here when the card is gone, or when the list could not be read again. */}
+      {p.perdue?.acte === 'effacer' && (p.perdue.etat === 'passe' || p.perdue.etat === 'inconnu') && <PerdueDite etat={p.perdue.etat} />}
+
       {vue.kind === 'loading' && <Meta>{t(vue.message)}</Meta>}
       {vue.kind === 'failed' && (
         <View style={{ gap: SP.x2, maxWidth: LAYOUT.maxReading }}>
@@ -205,6 +227,7 @@ function ListeFournisseurs(p: ZoneFournisseursProps) {
                 </View>
               )}
               {p.echecEffacer?.id === c.supplierId && <Text style={ALERTE}>{t('operations.supprimer_def_echec')}</Text>}
+              {p.perdue?.acte === 'effacer' && p.perdue.pour === c.supplierId && (p.perdue.etat === 'relecture' || p.perdue.etat === 'rien') && <PerdueDite etat={p.perdue.etat} />}
             </Panel>
           ))}
         </View>
@@ -246,8 +269,8 @@ function RangeeFournisseur({ c, contacts, inacheve, onOuvrir }: { c: CodeRow; co
           <Chip tone={ouvert ? 'success' : 'neutral'} label={t(ouvert ? 'fournisseurs.acces_actif' : 'fournisseurs.acces_coupe')} />
           <Text style={CORPS}>
             {ouvert
-              ? t('operations.code_cree_le').replace('{d}', c.mintedAt.slice(0, 10))
-              : t('operations.code_coupe_le').replace('{d}', (c.revokedAt ?? '').slice(0, 10))}
+              ? t('operations.code_cree_le').replace('{d}', dateDite(c.mintedAt))
+              : t('operations.code_coupe_le').replace('{d}', dateDite(c.revokedAt ?? ''))}
           </Text>
           {attente !== null && <Text style={ALERTE}>{attente}</Text>}
           {inacheve !== undefined && (
@@ -270,7 +293,7 @@ function PageAjout(p: ZoneFournisseursProps) {
         {/* What the code he is about to give opens — said before the tap. */}
         <Text style={CORPS}>{t('fournisseurs.ajout_droits')}</Text>
         {p.ui.busy === 'mint' ? (
-          <Meta>{t('operations.code_creation_encours')}</Meta>
+          <Meta>{t(p.perdue?.pour === null && p.perdue.etat === 'relecture' ? 'reponse.relecture' : 'operations.code_creation_encours')}</Meta>
         ) : p.ui.nouveau !== null ? (
           <Meta>{t('operations.code_noter_dabord')}</Meta>
         ) : p.ui.busy !== null || p.effacerEnCours !== null ? (
@@ -290,6 +313,7 @@ function PageAjout(p: ZoneFournisseursProps) {
         )}
         {p.mintPour === null && p.ui.echec === 'mint' && <Text style={ALERTE}>{t('operations.code_creation_echec')}</Text>}
         {p.mintPour === null && p.ui.echec === 'numero' && <Text style={ALERTE}>{t('operations.code_numero_refuse')}</Text>}
+        {p.perdue?.pour === null && p.perdue.etat !== 'relecture' && <PerdueDite etat={p.perdue.etat} />}
       </Panel>
     </>
   );
@@ -326,6 +350,8 @@ function PageFournisseur(p: ZoneFournisseursProps & { id: string }) {
             </View>
           </View>
         ) : vue?.kind === 'loading' ? <Meta>{t(vue.message)}</Meta> : null}
+        {/* REPONSE-PERDUE — the read again failed: what that leaves unknown about his act. */}
+        {p.perdue?.pour === id && p.perdue.etat === 'inconnu' && <PerdueDite etat="inconnu" />}
       </>
     );
   }
@@ -347,7 +373,8 @@ function PageFournisseur(p: ZoneFournisseursProps & { id: string }) {
 
   /** What the acts area says while it cannot act — in words, never a dead tap. */
   let attendre: string | null = null;
-  if (ui.busy === `revoke:${id}`) attendre = t('operations.code_coupure_encours');
+  if (p.perdue?.pour === id && p.perdue.acte === 'code' && p.perdue.etat === 'relecture') attendre = t('reponse.relecture');
+  else if (ui.busy === `revoke:${id}`) attendre = t('operations.code_coupure_encours');
   else if (ui.busy === `reveal:${id}`) attendre = t('operations.code_voir_encours');
   else if (ui.busy === 'mint') attendre = t('operations.code_creation_encours');
   else if (codeEnMain) attendre = t('operations.code_noter_dabord');
@@ -407,18 +434,18 @@ function PageFournisseur(p: ZoneFournisseursProps & { id: string }) {
         <Chip tone={ouvert ? 'success' : 'neutral'} label={t(ouvert ? 'fournisseurs.acces_actif' : 'fournisseurs.acces_coupe')} />
         <Text style={CORPS}>
           {ouvert
-            ? t('operations.code_cree_le').replace('{d}', c.mintedAt.slice(0, 10))
-            : t('operations.code_coupe_le').replace('{d}', (c.revokedAt ?? '').slice(0, 10))}
+            ? t('operations.code_cree_le').replace('{d}', dateDite(c.mintedAt))
+            : t('operations.code_coupe_le').replace('{d}', dateDite(c.revokedAt ?? ''))}
         </Text>
         {/* CODE-REVU: a pre-ruling code SAYS why there is no « Voir le code ». */}
         {!c.revelable && ouvert && <Meta>{t('operations.code_anterieur')}</Meta>}
         {attente !== null && question !== 'couper' && <Text style={ALERTE}>{attente}</Text>}
         {actes}
-        {ui.echec === `revoke:${id}` && <Text style={ALERTE}>{t('operations.code_coupure_echec')}</Text>}
         {ui.echec === `reveal:${id}` && <Text style={ALERTE}>{t('operations.code_voir_echec')}</Text>}
         {ui.echec === `anterieur:${id}` && <Meta>{t('operations.code_anterieur')}</Meta>}
         {p.mintPour === id && ui.echec === 'mint' && <Text style={ALERTE}>{t('operations.code_creation_echec')}</Text>}
         {p.mintPour === id && ui.echec === 'numero' && <Text style={ALERTE}>{t('operations.code_numero_refuse')}</Text>}
+        {p.perdue?.pour === id && p.perdue.acte !== 'effacer' && p.perdue.acte !== 'carte' && p.perdue.etat !== 'relecture' && <PerdueDite etat={p.perdue.etat} />}
         {/* CATALOGUE-PAGES-1 — the door act stood, its product walk did not reach the end. */}
         {inacheve !== undefined && (
           <View style={{ gap: SP.x2 }}>
@@ -436,7 +463,7 @@ function PageFournisseur(p: ZoneFournisseursProps & { id: string }) {
 
       {!ouvert && <PhotosRestantes {...p} />}
 
-      <CarteContact id={id} contacts={p.contacts} onEnregistrer={p.onEnregistrerCarte} />
+      <CarteContact id={id} contacts={p.contacts} perdue={p.perdue?.acte === 'carte' && p.perdue.pour === id ? p.perdue.etat : null} onEnregistrer={p.onEnregistrerCarte} />
 
       {/* PURGE-FOURNISSEUR — THE ONE-WAY DOOR, only for a supplier already cut
           off, and it never fires on its first press: armed, it says what goes
@@ -444,7 +471,7 @@ function PageFournisseur(p: ZoneFournisseursProps & { id: string }) {
       {!ouvert && (
         <Panel style={{ gap: SP.x2, maxWidth: LAYOUT.maxReading }}>
           {p.effacerEnCours === id ? (
-            <Meta>{t('operations.produits_finir_encours')}</Meta>
+            <Meta>{t(p.perdue?.acte === 'effacer' && p.perdue.etat === 'relecture' ? 'reponse.relecture' : 'operations.produits_finir_encours')}</Meta>
           ) : !p.clePhotosPresente ? (
             <Meta>{t('operations.supprimer_def_cle_photos')}</Meta>
           ) : p.arme === id && !occupe && !codeEnMain ? (
@@ -476,6 +503,7 @@ function PageFournisseur(p: ZoneFournisseursProps & { id: string }) {
               )}
             </Text>
           )}
+          {p.perdue?.acte === 'effacer' && p.perdue.pour === id && (p.perdue.etat === 'rien' || p.perdue.etat === 'inconnu') && <PerdueDite etat={p.perdue.etat} />}
         </Panel>
       )}
     </>
@@ -487,7 +515,13 @@ function PageFournisseur(p: ZoneFournisseursProps & { id: string }) {
  * through the same port and in the same words as the card on an order's page.
  * What he typed stays in the boxes when the book refuses it.
  */
-function CarteContact({ id, contacts, onEnregistrer }: { id: string; contacts: readonly SupplierContact[]; onEnregistrer: ZoneFournisseursProps['onEnregistrerCarte'] }) {
+function CarteContact({ id, contacts, perdue, onEnregistrer }: {
+  id: string;
+  contacts: readonly SupplierContact[];
+  /** REPONSE-PERDUE — its last save got no answer: the cards being read again, then what they hold. */
+  perdue: Perdue['etat'] | null;
+  onEnregistrer: ZoneFournisseursProps['onEnregistrerCarte'];
+}) {
   const carte = contacts.find((c) => c.supplierId === id);
   const [nom, setNom] = useState(carte?.name ?? '');
   const [tel, setTel] = useState(carte?.phone ?? '');
@@ -498,7 +532,7 @@ function CarteContact({ id, contacts, onEnregistrer }: { id: string; contacts: r
       <Field label={t('commandes.carte_nom')} value={nom} onChangeText={(v) => { setNom(v); setEtat(null); }} />
       <Field label={t('commandes.carte_tel')} value={tel} onChangeText={(v) => { setTel(v); setEtat(null); }} />
       {etat === 'envoi' ? (
-        <Meta>{t('operations.produits_finir_encours')}</Meta>
+        <Meta>{t(perdue === 'relecture' ? 'reponse.relecture' : 'operations.produits_finir_encours')}</Meta>
       ) : (
         <View style={{ alignItems: 'flex-start' }}>
           <Btn
@@ -507,8 +541,8 @@ function CarteContact({ id, contacts, onEnregistrer }: { id: string; contacts: r
             onPress={() => {
               if (nom.trim() === '') return;
               setEtat('envoi');
-              // A refused key went to the key door: the card says nothing of its own.
-              void onEnregistrer({ supplierId: id, name: nom.trim(), phone: tel.trim() }).then((r) => setEtat(r === 'cle' ? null : r));
+              // A refused key went to the key door, a lost answer says what the read again found: nothing of its own.
+              void onEnregistrer({ supplierId: id, name: nom.trim(), phone: tel.trim() }).then((r) => setEtat(r === 'cle' || r === 'relue' ? null : r));
             }}
           />
         </View>
@@ -516,6 +550,7 @@ function CarteContact({ id, contacts, onEnregistrer }: { id: string; contacts: r
       {etat === 'ok' && <Notice tone="success" check>{t('fournisseurs.carte_ok')}</Notice>}
       {etat === 'echec' && <Text style={ALERTE}>{t('commandes.carte_echec')}</Text>}
       {etat === 'malformee' && <Text style={ALERTE}>{t('commandes.carte_malformee')}</Text>}
+      {perdue !== null && perdue !== 'relecture' && <PerdueDite etat={perdue} />}
     </Panel>
   );
 }

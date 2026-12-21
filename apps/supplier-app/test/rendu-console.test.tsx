@@ -67,9 +67,9 @@ const livre = (orders: readonly unknown[]): Route => (path) =>
 const contactsVides: Route = (path) =>
   path === '/fulfillment/supplier-contacts' ? { status: 200, json: { ok: true, contacts: [] } } : null;
 
-/** His products list — the accueil reads it too; an empty book is a real state. */
+/** Every supplier's products (ACCUEIL-TOUS) — the accueil reads them on his key; an empty book is a real state. */
 const offresVides: Route = (path) =>
-  path === '/offers' ? { status: 200, json: { items: [], asOf: '2026-08-10T09:00:00.000Z' } } : null;
+  path === '/offers/inventaire' ? { status: 200, json: { items: [], asOf: '2026-08-10T09:00:00.000Z' } } : null;
 
 beforeEach(() => {
   wiredEnv();
@@ -94,7 +94,7 @@ describe('ACCUEIL — « À faire maintenant », the head of his queue', () => {
     // ⚠ AND NOTHING ELSE WAS ASKED FOR (verifier MINOR). The harness 404s and
     // RECORDS an unrouted call, but a recording nobody reads is not a check —
     // a port added later would reach a dead url under a green walk.
-    expect([...new Set(w.calls.map((c) => c.path))].sort()).toEqual(['/fulfillment/orders', '/offers']);
+    expect([...new Set(w.calls.map((c) => c.path))].sort()).toEqual(['/fulfillment/orders', '/offers/inventaire']);
     screen.unmount();
   });
 
@@ -221,10 +221,10 @@ describe('ACCUEIL — the counts count what they say (STOCK-VRAI-1, F-53)', () =
   ];
   const offre = (offerId: string, over: Record<string, unknown> = {}) => ({
     offerId, productVersionId: `pv-${offerId}`, name: `Produit ${offerId}`, category: 'mode',
-    basePrice: 10_000, resellerCommission: 1_000, available: 5, assetRefs: [], ...over,
+    basePrice: 10_000, resellerCommission: 1_000, available: 5, assetRefs: [], supplierId: 'F-0001', ...over,
   });
   const offres: Route = (path) =>
-    path === '/offers'
+    path === '/offers/inventaire'
       ? { status: 200, json: { asOf: T, items: [offre('o1'), offre('o2', { hiddenReason: 'stock_unconfirmed' })] as never } }
       : null;
   /** Shop+'s dispatch rows — certified key set (see rendu-commandes-remboursement). */
@@ -494,11 +494,10 @@ describe('OPÉRATIONS — the supplier whose access was cut', () => {
   beforeEach(() => {
     wiredEnv();
     process.env['EXPO_PUBLIC_OFFER_BASE'] = 'http://offer.test';
-    // ⚠ THE MEDIA KEYS, because the erase destroys BYTES and the offer service
-    // cannot. The upload key rides the build; the REVOKE key is the one he
-    // typed on this device (CLE-FONDATEUR-1 — the erase does not even arm
-    // without it, see rendu-cle-fondateur.test.tsx).
-    process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'] = 'cle-media';
+    // ⚠ THE PHOTO KEY, because the erase destroys BYTES and the offer service
+    // cannot: the REVOKE key is the one he typed on this device
+    // (CLE-FONDATEUR-1 — the erase does not even arm without it, see
+    // rendu-cle-fondateur.test.tsx). No key rides the build (PHOTO-PORTE-2).
     storage({ 'boutik.operateur.cle': OPS, 'boutik.photos.cle': 'cle-revoke' });
   });
 
@@ -515,10 +514,10 @@ describe('OPÉRATIONS — the supplier whose access was cut', () => {
     // HIS SENTENCE: the supplier is still there to be found.
     expect(screen.shows(COUPE), 'a cut-off supplier must not vanish from Fournisseurs').toBe(true);
     // …and he is MARKED, with the consequence stated where the cause is read.
-    expect(screen.shows('Accès coupé le 2026-08-11. Ses produits ne sont plus en vente.')).toBe(true);
+    expect(screen.shows('Accès coupé le 11 août 2026. Ses produits ne sont plus en vente.')).toBe(true);
     // Phase 4a — his row opens his own page, where the acts are.
     await pageFournisseur(screen, COUPE);
-    expect(screen.shows('Accès coupé le 2026-08-11. Ses produits ne sont plus en vente.'), 'his page says it too').toBe(true);
+    expect(screen.shows('Accès coupé le 11 août 2026. Ses produits ne sont plus en vente.'), 'his page says it too').toBe(true);
 
     // THE WAY BACK IS PRESENT AND PRESSABLE — not merely rendered.
     expect(screen.canPress('Redonner un code'), 'and there must be one tap back').toBe(true);
@@ -547,7 +546,7 @@ describe('OPÉRATIONS — the supplier whose access was cut', () => {
     await pageFournisseur(screen, ACTIF);
     expect(screen.canPress("Couper l'accès"), 'the live door still cuts').toBe(true);
     expect(screen.canPress('Voir le code'), 'and still rereads').toBe(true);
-    expect(screen.shows('Créé le 2026-08-01'), 'and still reads as a live door').toBe(true);
+    expect(screen.shows('Créé le 1er août 2026'), 'and still reads as a live door').toBe(true);
     await screen.press('Retour');
     await pageFournisseur(screen, COUPE);
     expect(screen.shows("Couper l'accès"), 'a cut-off door is not offered a cut').toBe(false);
@@ -711,15 +710,15 @@ describe('OPÉRATIONS — the supplier whose access was cut', () => {
 describe('VUE D\'ENSEMBLE — one source failing costs only itself', () => {
   it('the product read fails: it is said, the queue stays, and « Réessayer » reads the products again', async () => {
     storage({ [OPS_KEY_SLOT]: 'cle-ops' });
-    const w = wire([livre([{ ...SANS_PHOTO, orderId: 'ord-1', productName: 'Bazin riche', paidAt: '2026-09-28T08:00:00.000Z' }]), (path) => (path === '/offers' ? { status: 503, json: { error: 'unavailable' } } : null)]);
+    const w = wire([livre([{ ...SANS_PHOTO, orderId: 'ord-1', productName: 'Bazin riche', paidAt: '2026-09-28T08:00:00.000Z' }]), (path) => (path === '/offers/inventaire' ? { status: 503, json: { error: 'unavailable' } } : null)]);
     const screen = await mountEcran(<SAccueilReel d={() => {}} opsKey="cle-ops" />);
     await screen.settle();
     expect(screen.shows("Vos produits ne s'affichent pas pour le moment."), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows('Bazin riche'), 'the order book, read well, stays whole').toBe(true);
-    const avant = w.calls.filter((c) => c.path === '/offers').length;
+    const avant = w.calls.filter((c) => c.path === '/offers/inventaire').length;
     const livreAvant = w.calls.filter((c) => c.path === '/fulfillment/orders').length;
     await screen.press('Réessayer');
-    expect(w.calls.filter((c) => c.path === '/offers').length, '« Réessayer » reads the products again').toBeGreaterThan(avant);
+    expect(w.calls.filter((c) => c.path === '/offers/inventaire').length, '« Réessayer » reads the products again').toBeGreaterThan(avant);
     // …and ONLY the products: the orders are neither asked again nor put back
     // to « loading » while the products are re-read.
     expect(w.calls.filter((c) => c.path === '/fulfillment/orders').length, 'the orders are not asked again').toBe(livreAvant);

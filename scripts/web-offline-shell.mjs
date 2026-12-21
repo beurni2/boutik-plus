@@ -13,8 +13,10 @@ import { Script } from 'node:vm';
  *   · PRECACHE = index.html + the scripts/styles index.html references +
  *     every other script of the page + the font files: what the page needs
  *     to open with no network. A section loaded later (`import()`) is its own
- *     script, named by no tag in index.html; activation deletes the previous
- *     release's cache, so a section not fetched here would not open offline.
+ *     script, named by no tag in index.html; this release's cache holds only
+ *     what is fetched here (activation keeps one older shell beside it for
+ *     pages left open, never more — COQUILLE-DEUX-VERSIONS), so a section not
+ *     fetched here would not open offline.
  *   · VERSION  = sha-256 over every file the worker may serve (path + bytes),
  *     so any changed byte is a new worker and a fresh cache.
  *

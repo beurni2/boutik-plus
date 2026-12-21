@@ -139,10 +139,24 @@ export async function reessayerPhotos(mediaService: MediaServicePort, pending: P
   return uploads;
 }
 
+/**
+ * PHOTO-PORTE-2 — his operator key, when it is why photographs are still
+ * missing: refused, or gone from this device. A refusal is said before an
+ * absence (the key he has is the one that failed). `null`: not the key.
+ */
+export function cleDesPhotos(uploads: AssemblyInput): 'refusee' | 'absente' | null {
+  const cles = [uploads.heroSquare, uploads.heroVertical, uploads.proof, ...uploads.detail].map((u) => (u.ok ? undefined : u.cle));
+  if (cles.includes('refusee')) return 'refusee';
+  if (cles.includes('absente')) return 'absente';
+  return null;
+}
+
 /** What an attach came to, read the same way on both screens. */
 export type IssueJointure =
   | { readonly kind: 'jointes' }
   | { readonly kind: 'reseau' }
+  /** His operator key refused at the attach: a retry on it can only be refused again. */
+  | { readonly kind: 'cle' }
   | { readonly kind: 'echec'; readonly detail: string };
 
 export async function joindrePhotos(offerService: SupplyServicePort, cmd: AttachAssetsInput): Promise<IssueJointure> {
@@ -154,6 +168,8 @@ export async function joindrePhotos(offerService: SupplyServicePort, cmd: Attach
   if (res.ok && (res.value.status === 'attached' || res.value.status === 'idempotent' || dejaLa)) return { kind: 'jointes' };
   // The answer did not arrive; the attach may have landed (F-45a).
   if (!res.ok && res.cause === 'network') return { kind: 'reseau' };
+  // CLE-FONDATEUR-1 — the attach rides the key he typed: a 401 means that key was refused.
+  if (!res.ok && res.cause === 'http' && /^HTTP 401\b/.test(res.reason)) return { kind: 'cle' };
   const detail = res.ok ? `${res.value.status}${res.value.reason ? `: ${res.value.reason}` : ''}` : res.reason;
   return { kind: 'echec', detail };
 }

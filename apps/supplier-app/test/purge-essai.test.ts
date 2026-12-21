@@ -177,7 +177,9 @@ describe('the console actually calls the port, and the strings come from the cat
     const keys = new Set(catalog.map((e) => e.key));
     for (const k of [
       'operations.retrait_action', 'operations.retrait_question', 'operations.retrait_oui',
-      'operations.retrait_annuler', 'operations.retrait_encours', 'operations.retrait_echec',
+      'operations.retrait_annuler', 'operations.retrait_encours',
+      // REPONSE-PERDUE — a lost answer is read again and said as the book holds it, never « pas été retirée ».
+      'reponse.relecture', 'reponse.passe', 'reponse.rien', 'reponse.inconnu',
       'operations.balayage_action', 'operations.balayage_question', 'operations.balayage_oui',
       'operations.balayage_encours', 'operations.balayage_fini', 'operations.balayage_reste',
     ]) {

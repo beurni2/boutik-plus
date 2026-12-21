@@ -6,6 +6,7 @@ import { deserialize, serialize } from 'node:v8';
 import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it } from 'vitest';
 import { portePret } from './sera-pret.js';
+import { gardePhotos } from './doubles/garde-photos.js';
 
 /**
  * ═══ BOUTIK+ GIVES THE SUPPLIER NUMBER; THE NAME STAYS WITH THE FOUNDER ═══
@@ -50,6 +51,7 @@ const demarrer = (): Miniflare =>
     modules: true,
     scriptPath: SCRIPT,
     durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
+    serviceBindings: { MEDIA_PHOTO: gardePhotos },
     durableObjectsPersist: persist,
     bindings: {
       FULFILLMENT_OPS_SECRET: OPS,

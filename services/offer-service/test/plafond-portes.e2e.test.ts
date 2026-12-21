@@ -20,7 +20,7 @@ import { portePret } from './sera-pret.js';
  * read from the file by wrangler itself, so a name the Worker does not read
  * fails here — at a small ceiling a walk can cross. What must be true:
  *
- *   · within the ceiling his eight doors answer as they always did; past it
+ *   · within the ceiling his nine doors answer as they always did; past it
  *     each answers `429 too_many_requests` with a `Retry-After` and the CORS
  *     a browser needs to read it;
  *   · past the ceiling NOTHING reaches the book: an accept and a refusal asked
@@ -263,11 +263,11 @@ async function fenetreFraiche(): Promise<number> {
 const vu = (r: Reponse) => ({ status: r.status, corps: r.json, retryAfter: r.retryAfter, cors: r.cors });
 const REFUS = { status: 429, corps: { ok: false, reason: 'too_many_requests' }, retryAfter: '60', cors: '*' };
 
-/** Her eight doors, by method and path: the only asks the ceiling may count. */
-const HUIT_PORTES = [
+/** Her nine doors, by method and path: the only asks the ceiling may count (PHOTO-PORTE-2 added her photo door). */
+const NEUF_PORTES = [
   'GET /fulfillment/mine', 'GET /offers/mine',
   'POST /fulfillment/accept', 'POST /fulfillment/refuse', 'POST /fulfillment/ready/challenge', 'POST /fulfillment/ready',
-  'POST /fulfillment/ramassage/verify', 'POST /fulfillment/retour/verify',
+  'POST /fulfillment/ramassage/verify', 'POST /fulfillment/retour/verify', 'POST /fulfillment/media',
 ];
 
 /**
@@ -300,7 +300,7 @@ describe('PLAFONDS-PORTES-1 — the supplier doors meet one ceiling per address,
     code = await semer(mf);
   }, LIMITE);
 
-  it('past the ceiling each of his eight doors answers 429 by name; the ledger and Séra hear none of them; another address is served in the same minute', async () => {
+  it('past the ceiling each of his nine doors answers 429 by name; the ledger and Séra hear none of them; another address is served in the same minute', async () => {
     const debut = await fenetreFraiche();
     const dans: number[] = [];
     for (let i = 0; i < PLAFOND; i += 1) dans.push((await appel(mf, ELLE, 'GET', '/fulfillment/mine', { bearer: code })).status);
@@ -315,6 +315,7 @@ describe('PLAFONDS-PORTES-1 — the supplier doors meet one ceiling per address,
       pret: vu(await appel(mf, ELLE, 'POST', '/fulfillment/ready', { bearer: code, body: { orderId: ORDER_RAM } })),
       ramassage: vu(await appel(mf, ELLE, 'POST', '/fulfillment/ramassage/verify', { bearer: code, body: { orderId: ORDER_RAM, codeRamassage: 'AAA-111' } })),
       retour: vu(await appel(mf, ELLE, 'POST', '/fulfillment/retour/verify', { bearer: code, body: { orderId: ORDER_RAM, codeRetour: 'BBB-222' } })),
+      photo: vu(await appel(mf, ELLE, 'POST', '/fulfillment/media', { bearer: code, body: { photo: 'octets' } })),
     };
     const seraEntendu = seraRecu.length - seraAvant;
     const acceptee = (await marques(ORDER_ACC))['acceptedAt'] !== undefined;
@@ -332,7 +333,7 @@ describe('PLAFONDS-PORTES-1 — the supplier doors meet one ceiling per address,
       dans: Array<number>(PLAFOND).fill(200),
       auDela: {
         commandes: REFUS, produits: REFUS, accepter: REFUS, refuser: REFUS,
-        defi: REFUS, pret: REFUS, ramassage: REFUS, retour: REFUS,
+        defi: REFUS, pret: REFUS, ramassage: REFUS, retour: REFUS, photo: REFUS,
       },
       seraEntendu: 0,
       acceptee: false,
@@ -398,10 +399,10 @@ describe('PLAFONDS-PORTES-1 — the supplier doors meet one ceiling per address,
     });
   }, LIMITE);
 
-  it('over EVERY route in the Worker’s own table, by GET and by POST, from an address past the ceiling: exactly her eight doors answer 429, and every other route answers as it does from a fresh address', async () => {
+  it('over EVERY route in the Worker’s own table, by GET and by POST, from an address past the ceiling: exactly her nine doors answer 429, and every other route answers as it does from a fresh address', async () => {
     const routes = routesDuWorker();
-    for (const porte of HUIT_PORTES) expect(routes, `${porte} is not in the route table read`).toContain(porte.split(' ')[1]);
-    expect(routes.length, 'the route table read is too short to be the table').toBeGreaterThan(HUIT_PORTES.length * 4);
+    for (const porte of NEUF_PORTES) expect(routes, `${porte} is not in the route table read`).toContain(porte.split(' ')[1]);
+    expect(routes.length, 'the route table read is too short to be the table').toBeGreaterThan(NEUF_PORTES.length * 4);
 
     const debut = await fenetreFraiche();
     for (let i = 0; i < PLAFOND; i += 1) await appel(mf, TOUT, 'GET', '/fulfillment/mine', { bearer: code });
@@ -428,16 +429,16 @@ describe('PLAFONDS-PORTES-1 — the supplier doors meet one ceiling per address,
     expect(fenetre(), 'the walk crossed a minute boundary').toBe(debut);
     expect(new Set(depensees), 'a spent-side address was not past her ceiling').toEqual(new Set([429]));
 
-    const horsHuit = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).filter(([k]) => !HUIT_PORTES.includes(k)));
-    expect(Object.values(horsHuit(depuisNeuve)), 'a fresh address was refused: the baseline would prove nothing').not.toContain(429);
+    const horsNeuf = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).filter(([k]) => !NEUF_PORTES.includes(k)));
+    expect(Object.values(horsNeuf(depuisNeuve)), 'a fresh address was refused: the baseline would prove nothing').not.toContain(429);
     expect({
       epuise,
       refusees: Object.keys(depuisEpuisee).filter((k) => depuisEpuisee[k] === 429).sort(),
-      autres: horsHuit(depuisEpuisee),
+      autres: horsNeuf(depuisEpuisee),
     }).toEqual({
       epuise: 429,
-      refusees: [...HUIT_PORTES].sort(),
-      autres: horsHuit(depuisNeuve),
+      refusees: [...NEUF_PORTES].sort(),
+      autres: horsNeuf(depuisNeuve),
     });
   }, LIMITE);
 

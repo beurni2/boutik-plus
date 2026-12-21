@@ -5,6 +5,8 @@ import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
+import { gardePhotos } from './doubles/garde-photos.js';
+import { journalDeLOffre } from './journal-offre.js';
 
 /**
  * STOCK-VRAI-1 (AUDIT-B+2 slice 6) — THE SEAM, on REAL workerd through the
@@ -66,6 +68,7 @@ const mf = new Miniflare({
   modules: true,
   scriptPath: SCRIPT,
   durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
+  serviceBindings: { MEDIA_PHOTO: gardePhotos },
   durableObjectsPersist: persist,
   bindings: {
     OFFER_WRITE_SECRET: WRITE_SECRET,
@@ -108,7 +111,7 @@ const payer = async (orderId: string, pv = PV_A) => {
 const compter = (commandId: string, available: number, extra: Record<string, unknown> = {}) =>
   post('/offers/stock', { offerId: OFFER_A, commandId, available, ...extra });
 const attente = async (offerId = OFFER_A) => get(`/offers/stock/attente?offerId=${offerId}`);
-const journal = async () => (await get(`/offers/journal?offerId=${OFFER_A}`)).json as { available: number; rows: Record<string, unknown>[] };
+const journal = async () => (await journalDeLOffre(mf, OFFER_A)).json as { available: number; rows: Record<string, unknown>[] };
 async function ligneDuCarnet(orderId: string): Promise<Record<string, unknown> | undefined> {
   const r = await get('/fulfillment/orders');
   return (r.json['orders'] as Record<string, unknown>[]).find((o) => o['orderId'] === orderId);

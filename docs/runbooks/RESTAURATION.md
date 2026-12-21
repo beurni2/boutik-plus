@@ -188,8 +188,8 @@ This section says how to look into the hidden photo bin, and how to bring produc
 
 - A product photo that is taken down or replaced is not erased at once. It goes to a hidden bin in the same private storage, with its small tile picture. Today two actions take photos down: « Supprimer ce produit » in Produits, and « Oui, tout effacer » when you erase a supplier. **Erasing a supplier sends every photo of that supplier to the bin too**, where it waits 30 days like any other.
 - **No screen, no link and no address can open the bin.** A photo taken down stops showing exactly as before. Only the workflow below can look into the bin.
-- A photo waits there **30 days**. Then the service's daily sweep (every day at 03:17 UTC) erases it for good.
-- The daily sweep reads at most 10,000 bin entries a day. Past that, older copies are erased on later days, and that day's « corbeille » line in the service's log says `"complet":false`.
+- A photo waits there **30 days**. Then the service's sweep (every hour, at 17 minutes past) erases it for good.
+- Each sweep reads at most 10,000 bin entries. Past that, older copies are erased by the next sweeps, and that sweep's « corbeille » line in the service's log says `"complet":false`.
 - **Voice notes and product videos are never kept.** A product video that is taken down is erased for good at once, as before.
 - A photo that comes back can never be given a new small tile picture. It keeps the one it had, if it had one.
 

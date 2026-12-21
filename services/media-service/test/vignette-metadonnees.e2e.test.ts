@@ -17,8 +17,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
  * `unsupported_type`, never accepted.
  *
  * Driven against the REAL bundle (`dist/worker/worker.mjs`, built by
- * `pretest`) on workerd with its R2 bucket, and the outcome is asked of the
- * BUCKET, never taken from the answer. The controls matter as much: the same
+ * `pretest`) on workerd with its R2 bucket, the vignette through `PhotoDepot`
+ * — the only door it enters by (PHOTO-PORTE-2) — from a bound caller that
+ * only forwards, as offer-service does; the outcome is asked of the BUCKET,
+ * never taken from the answer. The controls matter as much: the same
  * vignette without its metadata segment, one carrying only a JFIF APP0, and a
  * PNG are stored and read back byte-identical.
  *
@@ -34,6 +36,15 @@ const COMPAT = ((): string => {
   return found[1]!;
 })();
 const WRITE = 'test-media-write-vignette-metadonnees';
+/** The bound caller: forwards every request to `PhotoDepot`, as offer-service does. */
+const RELAIS = `
+export default {
+  async fetch(request, env) {
+    const u = new URL(request.url);
+    const body = request.method === 'GET' || request.method === 'HEAD' ? undefined : await request.arrayBuffer();
+    return env.MEDIA_PHOTO.fetch(new Request('https://media' + u.pathname + u.search, { method: request.method, headers: request.headers, body }));
+  },
+};`;
 
 /* ------------------------------------------------------------ JPEG forge -- */
 
@@ -111,11 +122,22 @@ let dir = '';
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'vignette-metadonnees-'));
   mf = new Miniflare({
-    modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(BUNDLE, 'utf8') }],
-    compatibilityDate: COMPAT,
-    r2Buckets: { BUCKET: 'vignette-metadonnees-bucket' },
     r2Persist: dir,
-    bindings: { MEDIA_WRITE_SECRET: WRITE },
+    workers: [
+      {
+        name: 'media-service',
+        modules: [{ type: 'ESModule', path: 'media.mjs', contents: readFileSync(BUNDLE, 'utf8') }],
+        compatibilityDate: COMPAT,
+        r2Buckets: { BUCKET: 'vignette-metadonnees-bucket' },
+        bindings: { MEDIA_WRITE_SECRET: WRITE },
+      },
+      {
+        name: 'relais',
+        modules: [{ type: 'ESModule', path: 'relais.mjs', contents: RELAIS }],
+        compatibilityDate: COMPAT,
+        serviceBindings: { MEDIA_PHOTO: { name: 'media-service', entrypoint: 'PhotoDepot' } },
+      },
+    ],
   });
   await mf.ready;
 });
@@ -136,12 +158,13 @@ async function photographie(): Promise<{ ref: string; jeton: string }> {
   const corps = (await res.json()) as { ref: string; thumbToken: string };
   return { ref: corps.ref, jeton: corps.thumbToken };
 }
-const envoyerVignette = (ref: string, jeton: string, octets: Uint8Array): Promise<Response> =>
-  mf.dispatchFetch(`http://media/media/thumb?for=${encodeURIComponent(ref)}`, {
+/** A vignette through the private door: the bound caller forwards it with the photograph's token, no key. */
+const envoyerVignette = async (ref: string, jeton: string, octets: Uint8Array): Promise<Response> =>
+  (await mf.getWorker('relais')).fetch(`http://relais/media/thumb?for=${encodeURIComponent(ref)}`, {
     method: 'POST',
-    headers: { 'X-Write-Key': WRITE, 'X-Thumb-Token': jeton },
+    headers: { 'X-Thumb-Token': jeton },
     body: octets,
-  }) as unknown as Promise<Response>;
+  } as never) as unknown as Promise<Response>;
 
 async function refusee(octets: Uint8Array, raison: string): Promise<{ ref: string; jeton: string }> {
   const p = await photographie();
@@ -202,8 +225,8 @@ describe('the vignette door refuses camera metadata in the header, before anythi
 
   it('the body is judged before the ref is looked up: a ref never uploaded, or a wrong token, still answers metadata_present', async () => {
     // Were the check placed after the storage questions, these would answer
-    // `no_parent` / `wrong_token`, and the door would tell a caller holding
-    // the write key whether a ref exists.
+    // `no_parent` / `wrong_token`, and the door would tell whoever reaches it
+    // whether a ref exists.
     const jamais = `media/${crypto.randomUUID()}`;
     const avant = await cles();
     const sansParent = await envoyerVignette(jamais, 'jeton-quelconque', vignette({ avant: [APP1_EXIF] }));
