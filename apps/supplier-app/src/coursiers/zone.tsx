@@ -51,6 +51,7 @@ import {
   motifRefusRetrait,
 } from './view';
 import { dateDite } from '../ui/dates';
+import { PartieAbsente } from '../ui/r2/partie-absente';
 
 // The send-home on a cancelled order's alert is one of this desk's acts, and it
 // rides in this file's lazy chunk: code shared by two lazy files is moved by the
@@ -815,12 +816,8 @@ function Restrictions({ cle, coursiers, onCleRefusee, visible }: {
       {!visible ? null : section === 'chargement' ? (
         <Meta>{t('coursiers.chargement')}</Meta>
       ) : section === 'echec' ? (
-        <>
-          <Notice tone="warning">{t('coursiers.acte_echoue')}</Notice>
-          <View style={{ alignSelf: 'flex-start' }}>
-            <Btn kind="secondary" icon="retry" label={t('coursiers.reessayer')} onPress={demander} />
-          </View>
-        </>
+        // RECHARGER-1 — after a release this file is gone for good: reloading helps, « Réessayer » stays for a blink.
+        <PartieAbsente onReessayer={demander} />
       ) : null}
       {typeof section === 'object' && <section.NePorteJamais cle={cle} coursiers={coursiers} onCleRefusee={onCleRefusee} visible={visible} />}
     </View>

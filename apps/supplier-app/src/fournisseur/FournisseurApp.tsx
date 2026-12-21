@@ -49,6 +49,7 @@ import { dateCourte, galleryPhotos, photoSlot, type GalleryPhoto } from '../supp
 import { FicheVideo } from '../v2/fiche-video';
 import { useWebFonts } from '../ui/web-fonts';
 import { useCouche } from '../ui/retour-web';
+import { PartieAbsente } from '../ui/r2/partie-absente';
 import type { ProduitVue } from './view';
 
 /**
@@ -77,6 +78,8 @@ import type { ProduitVue } from './view';
 const REFRESH_EVERY_MS = 60_000;
 /** What follows the photo choice loads when first needed, never at first load (see pret-flux.ts). */
 const fluxPret = (): Promise<typeof import('./pret-flux')> => import('./pret-flux');
+/** RECHARGER-1 — the card's refusal when that file did not come: the page's reload card, not a sentence. */
+const PARTIE_ABSENTE = 'partie.absente';
 /** How many good reads a confirmed code's verdict outlives its card by (F-20). */
 const TENU_LECTURES = 2;
 
@@ -963,9 +966,10 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
     try {
       flux = await fluxPret();
     } catch {
-      // The flow's own file did not arrive: the network, never the photo. Said
-      // on his card, and the button stays for the next tap.
-      ecrire((prev) => pretPhotoRefusee(prev, orderId, 'fournisseur.echec'));
+      // The flow's own file did not arrive: never the photo. After a release it
+      // is gone for good and only a reload helps, so his card offers that first;
+      // « Réessayer » stays for a network that only blinked (RECHARGER-1).
+      ecrire((prev) => pretPhotoRefusee(prev, orderId, PARTIE_ABSENTE));
       return;
     }
     let batch: Awaited<ReturnType<typeof flux.shotsFromAssets>>;
@@ -1504,6 +1508,7 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
     u.etat !== 'repos' && u.orderId === commande.orderId;
   const enEnvoi = pret.etat === 'envoi' && pret.orderId === commande.orderId;
   const enMain = mine(pret) ? pretPhotoEnMain(pret) : null;
+  const partieAbsente = mine(pret) && pret.etat === 'refus' && pret.messageKey === PARTIE_ABSENTE;
   /** « Oui, refuser » is on its way: the card's other acts wait for its answer. */
   const [refusEnCours, setRefusEnCours] = useState(false);
   const refuser = async (): Promise<'fait' | 'trop_tard' | 'echec'> => {
@@ -1680,11 +1685,13 @@ function CarteCommande({ commande, pret, accepting, acceptEchec, assetRefs, medi
                   never trap him in « Réessayez »: another photo is always one tap. */}
               <Btn kind="quiet" label={t('fournisseur.pret_autre_photo')} onPress={onChoisirPhoto} />
             </>
+          ) : partieAbsente ? (
+            <PartieAbsente onReessayer={onChoisirPhoto} />
           ) : (
             // S-14 — with no photo in his hand, choosing it is the card's one primary action.
             <Btn label={t('fournisseur.pret_photo')} icon="camera" onPress={onChoisirPhoto} />
           )}
-          {mine(pret) && pret.etat === 'refus' && (
+          {mine(pret) && pret.etat === 'refus' && !partieAbsente && (
             <View style={{ marginTop: SP.x2 }}>
               <Text role="alert" aria-live="assertive" style={ty(TY.metaStrong, R.warningText)}>{t(pret.messageKey)}</Text>
             </View>
@@ -1728,6 +1735,7 @@ function CarteColis({ carte, pret, accepting, acceptEchec, photos, mediaBase, on
     : t('operations.mode_paye');
   const mine = pret.etat !== 'repos' && pret.orderId === carte.packageId;
   const enEnvoi = pret.etat === 'envoi' && pret.orderId === carte.packageId;
+  const partieAbsente = mine && pret.etat === 'refus' && pret.messageKey === PARTIE_ABSENTE;
   const enMain = mine ? pretPhotoEnMain(pret) : null;
   const aFaire = carte.etape === 'a_accepter' || carte.etape === 'a_preparer';
   const partiel = acceptesDuColis(carte.articles);
@@ -1834,11 +1842,13 @@ function CarteColis({ carte, pret, accepting, acceptEchec, photos, mediaBase, on
                   never trap him in « Réessayez »: another photo is always one tap. */}
               <Btn kind="quiet" label={t('fournisseur.pret_autre_photo')} onPress={onChoisirPhoto} />
             </>
+          ) : partieAbsente ? (
+            <PartieAbsente onReessayer={onChoisirPhoto} />
           ) : (
             // S-14 — with no photo in his hand, choosing it is the card's one primary action.
             <Btn label={t('fournisseur.colis_photo')} icon="camera" onPress={onChoisirPhoto} />
           )}
-          {mine && pret.etat === 'refus' && (
+          {mine && pret.etat === 'refus' && !partieAbsente && (
             <View style={{ marginTop: SP.x2 }}>
               <Text role="alert" aria-live="assertive" style={ty(TY.metaStrong, R.warningText)}>{t(pret.messageKey)}</Text>
             </View>

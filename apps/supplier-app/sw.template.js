@@ -25,6 +25,14 @@
  *     implicated. What the person sees offline is the app's own honest
  *     « pas de réseau » states, now reachable instead of an error page.
  *
+ * TWO SHELLS, NEVER MORE (COQUILLE-DEUX-VERSIONS). A page left open across a
+ * release still asks for ITS later parts, by their old names — and the host
+ * no longer has them (it answers the new page instead). So activation keeps
+ * the release it replaces beside its own, and lets the older ones go. Which
+ * shell is which is kept in a small registry: its cache name does NOT start
+ * with the shells' prefix, because a worker from before this rule deletes
+ * every such cache but its own — on a rewind to one, the registry survives.
+ *
  * This file is a TEMPLATE: scripts/web-offline-shell.mjs fills the two
  * placeholders below — the version (a hash over the served bytes) and the
  * precache list (index.html, what it references, every other script of the
@@ -37,8 +45,13 @@
 
 const VERSION = '__VERSION__';
 const PRECACHE = __PRECACHE__;
-const CACHE = `coquille-boutik-plus-${VERSION}`;
+const PREFIXE = 'coquille-boutik-plus-';
+const CACHE = `${PREFIXE}${VERSION}`;
 const RACINE = new URL('./', self.location.href);
+/** The shells this device holds, oldest first — never a shell's name (see above). */
+const REGISTRE = 'boutik-plus-coquilles';
+/** Its one entry, under a name no page ever asks for. */
+const ORDRE = new URL('__coquilles__', RACINE).href;
 
 function contenuAdresse(chemin) {
   return chemin.startsWith('_expo/static/') || chemin.startsWith('assets/');
@@ -86,9 +99,17 @@ self.addEventListener('activate', (event) => {
 });
 
 async function activer() {
-  const noms = await caches.keys();
-  const anciens = noms.filter((nom) => nom.startsWith('coquille-boutik-plus-') && nom !== CACHE);
-  await Promise.all(anciens.map((nom) => caches.delete(nom)));
+  const registre = await caches.open(REGISTRE);
+  const lu = await registre.match(ORDRE);
+  const ordre = lu === undefined ? [] : await lu.json().catch(() => []);
+  const autres = (await caches.keys()).filter((nom) => nom.startsWith(PREFIXE) && nom !== CACHE);
+  // The shell this release replaces: the newest the registry names that is
+  // still here — or, with none named (a shell kept by a worker from before
+  // this rule), the one other shell here.
+  const precedent = (Array.isArray(ordre) ? ordre : []).reverse().find((nom) => autres.includes(nom))
+    ?? (autres.length === 1 ? autres[0] : undefined);
+  await Promise.all(autres.filter((nom) => nom !== precedent).map((nom) => caches.delete(nom)));
+  await registre.put(ORDRE, new Response(JSON.stringify(precedent === undefined ? [CACHE] : [precedent, CACHE])));
   await self.clients.claim();
 }
 

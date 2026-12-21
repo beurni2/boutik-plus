@@ -17,8 +17,10 @@ import { bytesToBase64 } from '../src/studio/normalization';
  *   · nothing stood in for the load: the real file loads cold (it is the first
  *     walk here and nothing in this file loads it first) and she reaches
  *     « Prêt, preuve reçue »;
- *   · the file does not arrive: her card says so, nothing is sent, and her
- *     next tap gets through to « Prêt, preuve reçue ».
+ *   · the file does not arrive: her card says the part could not open and
+ *     offers « Recharger la page » (RECHARGER-1: after a release the old file
+ *     is gone for good), nothing is sent, and « Réessayer » gets through to
+ *     « Prêt, preuve reçue ».
  *
  * ═══ BOUNDS OF THE ONE IMPORT DOUBLE (coordinator's ruling) ═══
  *
@@ -35,6 +37,8 @@ import { bytesToBase64 } from '../src/studio/normalization';
 const CODE = 'FOURN-FLUX-1';
 const T = '2026-12-08T08:00:00.000Z';
 const FLUX = '../src/fournisseur/pret-flux';
+/** RECHARGER-1 — what a part that did not come says (the shared « partie absente » card). */
+const PARTIE_ABSENTE = "Cette partie n'a pas pu s'ouvrir. Une nouvelle version est peut-être arrivée : rechargez la page.";
 
 const seg = (marker: number, payload: number[]): number[] => {
   const len = payload.length + 2;
@@ -118,6 +122,7 @@ afterEach(() => {
   armerManipulateur(null);
   desarmerLecture();
   delete (globalThis as { fetch?: unknown }).fetch;
+  delete (globalThis as { location?: unknown }).location;
 });
 
 describe('the « prêt » flow is its own file, loaded when first needed', () => {
@@ -141,7 +146,10 @@ describe('the « prêt » flow is its own file, loaded when first needed', () =>
     screen.unmount();
   });
 
-  it('the file does not arrive: the sheet still opened in her tap, her card says so, nothing is sent; her next tap loads it and she reaches « Prêt, preuve reçue »', async () => {
+  it('the file does not arrive: the sheet still opened in her tap, her card says the part could not open and offers « Recharger la page », nothing is sent; « Réessayer » loads it and she reaches « Prêt, preuve reçue »', async () => {
+    // RECHARGER-1 — the page's own reload, stood in where a browser has it.
+    const rechargements: number[] = [];
+    (globalThis as { location?: unknown }).location = { reload: () => rechargements.push(1) };
     vi.doMock(FLUX, () => {
       throw new TypeError('Failed to fetch dynamically imported module');
     });
@@ -150,17 +158,19 @@ describe('the « prêt » flow is its own file, loaded when first needed', () =>
     const screen = await mountEcran(<FournisseurApp />);
     await screen.press('Commandes');
     await screen.press('Choisir la photo du colis');
-    await attendre(screen, () => screen.shows('Impossible de joindre le service. Réessayez.'));
+    await attendre(screen, () => screen.shows(PARTIE_ABSENTE));
 
     expect(ouvertures, 'the sheet did not open inside the tap').toHaveLength(1);
-    expect(screen.shows('Impossible de joindre le service. Réessayez.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(PARTIE_ABSENTE), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.canPress('Envoyer la preuve'), 'a send was offered with no flow to send it').toBe(false);
     expect(w.calls.some((c) => c.path === '/fulfillment/media' || c.path === '/fulfillment/ready'), 'something was sent').toBe(false);
-    // The way out: the same button, still there and pressable.
-    expect(screen.canPress('Choisir la photo du colis')).toBe(true);
+    // After a release the old file is gone for good: reloading the page is what helps.
+    await screen.press('Recharger la page');
+    expect(rechargements, '« Recharger la page » did not reload the page').toHaveLength(1);
 
+    // The way out for a network that only blinked: « Réessayer », still there and pressable.
     vi.doUnmock(FLUX);
-    await screen.press('Choisir la photo du colis');
+    await screen.press('Réessayer');
     await attendre(screen, () => screen.canPress('Envoyer la preuve'));
     expect(ouvertures).toHaveLength(2);
     expect(screen.canPress('Envoyer la preuve'), `no photo in her hand after the second tap. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
