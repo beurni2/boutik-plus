@@ -91,13 +91,17 @@ describe('the delete flow cleans the bytes [source-text checks on produits-real.
   // satisfy (or break) these ordering checks by accident (verifier note).
   const deleteBlock = produits.slice(produits.indexOf('const deleteOpen'), produits.indexOf('if (openOffer !== null)'));
 
-  it('revoke fires STRICTLY AFTER the offer delete succeeded — never before, never on failure', () => {
+  it('revoke fires STRICTLY AFTER the offer is known gone — never before, never on failure', () => {
     const deleteCall = deleteBlock.indexOf('service.deleteOffer');
-    const failGuard = deleteBlock.indexOf('if (!res.ok) return false;');
+    const failGuard = deleteBlock.indexOf('if (!res.ok) {');
+    // REPONSE-PERDUE — a lost answer reaches the cleanup only once the read
+    // again found the product gone (walked in rendu-reponse-perdue-produits).
+    const goneGuard = deleteBlock.indexOf("if (relu !== 'absent') return");
     const revokeCall = deleteBlock.indexOf('effacerPhotos(');
     expect(deleteCall).toBeGreaterThan(-1);
     expect(failGuard).toBeGreaterThan(deleteCall); // the guard reads the delete's answer
-    expect(revokeCall).toBeGreaterThan(failGuard); // and only past it can a byte be destroyed
+    expect(goneGuard).toBeGreaterThan(failGuard);
+    expect(revokeCall).toBeGreaterThan(goneGuard); // and only past both can a byte be destroyed
   });
 
   it('a failed revoke cannot un-succeed the delete: no false exit follows the cleanup', () => {

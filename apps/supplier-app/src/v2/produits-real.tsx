@@ -3,7 +3,7 @@ import { ScrollView, View, useWindowDimensions } from 'react-native';
 import { LAYOUT, SP } from '../ui/r2/tokens';
 import { Btn, Field, Meta, Notice, PageHead } from '../ui/r2/kit';
 import { t } from '../i18n';
-import { S03Produits, SOffreFiche, type StockConfirme } from './screens1';
+import { S03Produits, SOffreFiche, type Relu, type StockConfirme } from './screens1';
 import { Choix, ChoixListe } from './formulaire-r2';
 import { offerBaseConfigured, resolveSupplyService, type SupplierOfferRow, type SupplyServicePort } from '../supply/service';
 import { mintCommandId } from '../offline/commandId';
@@ -81,6 +81,16 @@ export function SProduitsReal({ st, d, supplierId, cache }: {
   const [openOffer, setOpenOffer] = useState<SupplierOfferRow | null>(null);
   // F-57: a product's fiche is a layer — Back returns to his list.
   useCouche(openOffer === null ? null : `fiche:${openOffer.offerId}`, () => setOpenOffer(null));
+  /** REPONSE-PERDUE — the product read again after an act's answer was lost,
+   *  and which act; and a delete only that read could confirm, said on the
+   *  list the fiche closes onto. */
+  const [relit, setRelit] = useState<{ acte: 'suppression' | 'stock' | 'prolongation'; offerId: string } | null>(null);
+  const [supprimeSansReponse, setSupprimeSansReponse] = useState(false);
+  /** A product opened: a line about the one before would be read as about this one. */
+  const ouvrir = (row: SupplierOfferRow): void => {
+    setSupprimeSansReponse(false);
+    setOpenOffer(row);
+  };
   /** AJOUT-PHOTOS — the product whose photographs he is adding, a layer over its fiche.
    *  Uploading needs the media service as well as the offer service. */
   const [ajout, setAjout] = useState<SupplierOfferRow | null>(null);
@@ -348,8 +358,32 @@ export function SProduitsReal({ st, d, supplierId, cache }: {
   // a server echo, ON PURPOSE — on an idempotent replay (first answer lost in
   // transit) the entry is already gone but the row still names its photos, so
   // the retry still cleans them.
-  const deleteOpen = async (): Promise<boolean | 'reservee' | 'ouverte'> => {
+  /**
+   * REPONSE-PERDUE — an act whose answer never came back (no answer, a 5xx, a
+   * body that names nothing) may have happened all the same, so it is never
+   * called a failure. The product is read again from the inventory his list
+   * reads — there is no one-product read — and that read decides. `illisible`
+   * when it failed, or stopped before it saw every product: then nobody can say.
+   */
+  const relireProduit = async (
+    acte: 'suppression' | 'stock' | 'prolongation',
+    offerId: string,
+  ): Promise<SupplierOfferRow | 'absent' | 'illisible'> => {
+    const opsKey = readStoredOpsKey();
+    const ops = resolveOperationsService();
+    if (opsKey === null || ops === null) return 'illisible';
+    setRelit({ acte, offerId });
+    const inv = await ops.listInventaire(opsKey).finally(() => setRelit(null));
+    if (!inv.ok) return 'illisible';
+    const trouve = inv.rows.find((r) => r.offerId === offerId);
+    if (trouve === undefined) return inv.incomplet === true ? 'illisible' : 'absent';
+    const { supplierId: _proprietaire, ...row } = trouve;
+    return row as SupplierOfferRow;
+  };
+
+  const deleteOpen = async (): Promise<boolean | 'reservee' | 'ouverte' | { readonly relu: 'rien' | 'inconnu' }> => {
     if (service === null || openOffer === null) return false;
+    setSupprimeSansReponse(false);
     const res = await service.deleteOffer({
       commandId: mintCommandId(),
       offerId: openOffer.offerId,
@@ -366,7 +400,14 @@ export function SProduitsReal({ st, d, supplierId, cache }: {
     if (!res.ok && res.cause === 'http' && /^HTTP 409\b/.test(res.reason) && res.reason.includes('"commande_ouverte"')) {
       return 'ouverte';
     }
-    if (!res.ok) return false;
+    if (!res.ok) {
+      // A refusal by name keeps its sentence; a lost answer is read again.
+      if (!(res.cause === 'network' || res.cause === 'unreadable' || /^HTTP 5\d\d\b/.test(res.reason))) return false;
+      const relu = await relireProduit('suppression', openOffer.offerId);
+      if (relu !== 'absent') return { relu: relu === 'illisible' ? 'inconnu' : 'rien' };
+      // Gone from the inventory: the same end as an answered delete, photos included.
+      setSupprimeSansReponse(true);
+    }
     // F-68 — the photos that did not go are KEPT and SAID (see `photosRestantes`),
     // never silently orphaned. A failed revoke still never un-deletes the product.
     // MEDIA-PORTE-1 (F-42) — the clip with them: after the delete no record
@@ -387,12 +428,22 @@ export function SProduitsReal({ st, d, supplierId, cache }: {
    * older count. On success the cache is dropped and a fresh read paints the
    * new date and count into this very fiche (the sync effect below).
    */
-  const confirmOpen = async (available: number): Promise<StockConfirme | false> => {
+  const confirmOpen = async (available: number): Promise<StockConfirme | false | Relu> => {
     const opsKey = readStoredOpsKey();
     const ops = resolveOperationsService();
     if (opsKey === null || ops === null || openOffer === null) return false;
     const res = await ops.confirmStock(opsKey, { commandId: mintCommandId(), offerId: openOffer.offerId, available });
-    if (!res.ok) return false;
+    if (!res.ok) {
+      // `unreachable` is every answer that did not come back whole (REPONSE-PERDUE).
+      if (res.reason !== 'unreachable') return false;
+      const relu = await relireProduit('stock', openOffer.offerId);
+      if (typeof relu === 'string') return { relu: 'inconnu' };
+      // Every count restarts the date on the server: an unchanged date is no count.
+      if (relu.stockConfirmedAt === openOffer.stockConfirmedAt) return { relu: 'rien' };
+      cache.current = { rows: null, asOf: null };
+      void load();
+      return { relu: 'passe' };
+    }
     cache.current = { rows: null, asOf: null };
     void load();
     return { available: res.available, compte: res.compte, enAttente: res.enAttente };
@@ -414,7 +465,7 @@ export function SProduitsReal({ st, d, supplierId, cache }: {
    *  It is spent only on success. The server's own end date is handed back so
    *  the fiche can say it before (or without) the re-read. */
   const prolongeEnCours = useRef<{ offerId: string; commandId: string } | null>(null);
-  const prolongerOpen = async (): Promise<string | false> => {
+  const prolongerOpen = async (): Promise<string | false | Relu> => {
     const opsKey = readStoredOpsKey();
     const ops = resolveOperationsService();
     if (opsKey === null || ops === null || openOffer === null) return false;
@@ -422,7 +473,18 @@ export function SProduitsReal({ st, d, supplierId, cache }: {
     const enCours = prolongeEnCours.current?.offerId === offerId ? prolongeEnCours.current : { offerId, commandId: mintCommandId() };
     prolongeEnCours.current = enCours;
     const res = await ops.prolongerOffre(opsKey, { commandId: enCours.commandId, offerId });
-    if (!res.ok) return false;
+    if (!res.ok) {
+      if (res.reason !== 'unreachable') return false;
+      // REPONSE-PERDUE — unless the read shows the year moved, the command id
+      // is kept: a retry is the same act, and the server adds one year at most.
+      const relu = await relireProduit('prolongation', offerId);
+      if (typeof relu === 'string') return { relu: 'inconnu' };
+      if (relu.expiry === openOffer.expiry) return { relu: 'rien' };
+      prolongeEnCours.current = null;
+      cache.current = { rows: null, asOf: null };
+      void load();
+      return { relu: 'passe' };
+    }
     prolongeEnCours.current = null;
     cache.current = { rows: null, asOf: null };
     void load();
@@ -472,6 +534,7 @@ export function SProduitsReal({ st, d, supplierId, cache }: {
         {...(service !== null && clePhotosManquante ? { suppressionSansClePhotos: true } : {})}
         {...(opsIci ? { onConfirmStock: confirmOpen, onAttente: attenteOpen, onProlonger: prolongerOpen } : {})}
         {...(service !== null && mediaService !== null ? { onAjouterPhotos: () => setAjout(openOffer) } : {})}
+        relit={relit !== null && relit.offerId === openOffer.offerId ? relit.acte : null}
       />
     );
   }
@@ -518,6 +581,7 @@ export function SProduitsReal({ st, d, supplierId, cache }: {
    */
   const filtre = (
     <>
+      {supprimeSansReponse ? <Notice tone="success" check>{t('reponse.passe')}</Notice> : null}
       {photosBanniere}
       {inventaireRefuse ? <Notice tone="warning">{t('produits.inventaire_refuse')}</Notice> : null}
       {inventairePartiel ? <Notice tone="warning">{t('produits.inventaire_partiel')}</Notice> : null}
@@ -547,7 +611,7 @@ export function SProduitsReal({ st, d, supplierId, cache }: {
         mediaBase={mediaBase}
         d={d}
         header
-        onOpen={setOpenOffer}
+        onOpen={ouvrir}
         filtre={
           <>
             {filtre}
@@ -595,7 +659,7 @@ export function SProduitsReal({ st, d, supplierId, cache }: {
           // never as if it were current.
           <>
             <Notice tone="info">{t(view.staleMessage)}</Notice>
-            <S03Produits rows={view.staleRows} mediaBase={mediaBase} d={d} onOpen={setOpenOffer} montres={montres} onVoirSuite={voirSuite} />
+            <S03Produits rows={view.staleRows} mediaBase={mediaBase} d={d} onOpen={ouvrir} montres={montres} onVoirSuite={voirSuite} />
           </>
         )}
       </Shell>
