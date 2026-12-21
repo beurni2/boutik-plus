@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
 import { portePret } from './sera-pret.js';
 import { PHOTOS } from './photos.js';
+import { gardePhotos } from './doubles/garde-photos.js';
 
 /**
  * « PRÊT » PRESSED AGAIN WHILE THE READINESS MESSAGE IS OUT SENDS IT NOW.
@@ -138,7 +139,7 @@ beforeAll(async () => {
       FULFILLMENT_OPS_SECRET: OPS, FULFILLMENT_WRITE_SECRET: INTAKE, PROGRESS_WRITE_SECRET: PROGRESS,
       SERA_INTAKE_BASE: `http://127.0.0.1:${(seraServer.address() as AddressInfo).port}`, SERA_INTAKE_SECRET: SERA,
     },
-    serviceBindings: { STOREFRONT: async () => Response.json({ ok: true, status: 'recorded' }) },
+    serviceBindings: { MEDIA_PHOTO: gardePhotos, STOREFRONT: async () => Response.json({ ok: true, status: 'recorded' }) },
   });
   const admis = await admettre(mf, OPS, 'Awa Ouédraogo');
   code = admis.code;

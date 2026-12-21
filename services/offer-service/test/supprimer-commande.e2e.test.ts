@@ -5,6 +5,7 @@ import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
+import { gardePhotos } from './doubles/garde-photos.js';
 
 /**
  * NOT WHILE ONE OF ITS ORDERS IS STILL ON THE ROAD — on REAL workerd through
@@ -33,6 +34,7 @@ const mf = new Miniflare({
   modules: true,
   scriptPath: SCRIPT,
   durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
+  serviceBindings: { MEDIA_PHOTO: gardePhotos },
   durableObjectsPersist: persist,
   bindings: {
     OFFER_WRITE_SECRET: WRITE_SECRET,
@@ -159,12 +161,12 @@ describe('a book that does not answer refuses the delete — 503, nothing remove
     ((await appel(sur, '/offers/inventaire')).json['items'] as { productVersionId?: string }[]).some((i) => i.productVersionId === PV);
 
   beforeAll(async () => {
-    const vrai = new Miniflare({ modules: true, scriptPath: SCRIPT, durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' }, durableObjectsPersist: persistMuet, bindings });
+    const vrai = new Miniflare({ modules: true, scriptPath: SCRIPT, durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' }, serviceBindings: { MEDIA_PHOTO: gardePhotos }, durableObjectsPersist: persistMuet, bindings });
     expect((await admettre(vrai, OPS_SECRET, 'Awa Ouédraogo')).supplierId).toBe(SUPPLIER);
     const seeded = await appel(vrai, '/offers', offre(PV, '9'));
     expect(seeded.status, seeded.text).toBe(200);
     await vrai.dispose();
-    muet = new Miniflare({ modules: true, scriptPath: SCRIPT, durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'OfferDO' }, durableObjectsPersist: persistMuet, bindings });
+    muet = new Miniflare({ modules: true, scriptPath: SCRIPT, durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'OfferDO' }, serviceBindings: { MEDIA_PHOTO: gardePhotos }, durableObjectsPersist: persistMuet, bindings });
   });
   afterAll(async () => {
     await muet?.dispose();

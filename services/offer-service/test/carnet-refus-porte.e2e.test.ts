@@ -5,6 +5,7 @@ import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
+import { gardePhotos } from './doubles/garde-photos.js';
 
 /**
  * THE FOUNDER'S BOARD ROW CARRIES THE BUYER'S DOOR REFUSAL.
@@ -54,6 +55,7 @@ beforeAll(async () => {
     modules: true,
     scriptPath: SCRIPT,
     durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
+    serviceBindings: { MEDIA_PHOTO: gardePhotos },
     durableObjectsPersist: persist,
     bindings: { FULFILLMENT_WRITE_SECRET: INTAKE, FULFILLMENT_OPS_SECRET: OPS },
   });

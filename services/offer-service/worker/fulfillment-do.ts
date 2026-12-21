@@ -122,6 +122,14 @@ const PERDU_PREFIX = 'perdu:';
  */
 const PICKUP_REFUS_PREFIX = 'ramassagerefus:';
 /**
+ * RAMASSAGE-INCERTAIN-1 — a stall check whose answer never came back. Written
+ * on every article of the parcel BEFORE Séra is asked, so an answer lost on
+ * the way leaves it: the rider may have the parcel. Séra's answer settles it
+ * (a « oui » hands the parcel over, a « non » to THIS check lifts what it
+ * marked). While it stands, the founder's cancel asks Séra first.
+ */
+const INCERTAIN_PREFIX = 'ramassageincertain:';
+/**
  * RETOUR-RAYON-1 (AUDIT-B+2 F-36, founder ruling 2026-09-28: « back on sale
  * when supplier confirms it ») — the buyer REFUSED the colis at her door
  * (Séra's `delivery.refused.v1`, any rejection but one at pickup, relayed by
@@ -261,6 +269,8 @@ const pasSauve = (): Response => Response.json({ ok: false, reason: 'not_saved' 
  * « past 60min »).
  */
 const RETARD_VISIBLE_MS = 60 * 60 * 1000;
+/** MESSAGES-SHOP-ECHELLE — the founder's alerts list this many late messages at most, the oldest; their total is always given. */
+const RETARDS_MAX = 50;
 /**
  * CROISSANCE-1 (AUDIT-B+2 F-89 a) — ONE POINTER PER FACT STILL WAITING,
  * `progresspending:{orderId}:{fact}`, beside its outbox row. Every wake used to
@@ -425,6 +435,12 @@ const SERA_VERIFY_TIMEOUT_MS = 12_000;
  * answers before the phone's 25 s wait for the whole check runs out.
  */
 const SERA_RETOUR_TIMEOUT_MS = 20_000;
+/**
+ * RAMASSAGE-INCERTAIN-1 — the founder's cancel asking Séra whether the
+ * rider's code was accepted (the founder's figure: 10 s). Silent past it, the
+ * cancel is refused `ramassage_incertain` and nothing is written.
+ */
+const SERA_ETAT_TIMEOUT_MS = 10_000;
 
 /*
  * ═══════════════════════════════════════════════════════════════════════════
@@ -630,6 +646,12 @@ interface HandoverRecord {
   readonly handedOverAt: string;
 }
 
+/** RAMASSAGE-INCERTAIN-1 — the unsure mark: which article, and since when (this Worker's clock). */
+interface RamassageIncertainRecord {
+  readonly orderId: string;
+  readonly depuis: string;
+}
+
 /** RETOUR-RAYON-1 — the buyer's refusal at her door, one row per order. */
 interface PorteRefusRecord {
   readonly orderId: string;
@@ -725,6 +747,21 @@ function instantDuMessage(event: unknown): number | undefined {
 }
 
 /**
+ * A message another app has still not taken, past one hour: to whom, which,
+ * since its first failed try, and whether the walk still tries it — null when
+ * nothing is late. ONE builder for the board line and the founder's alerts
+ * (MESSAGES-SHOP-ECHELLE), so the two can never disagree.
+ */
+function ligneEnRetard<To extends string>(m: OutboxRow | undefined, to: To, fact: string, now: number) {
+  if (m === undefined || m.status === 'delivered') return null;
+  const depuis = m.firstAttemptAt ?? instantDuMessage(m.event);
+  if (depuis === undefined || now - depuis <= RETARD_VISIBLE_MS) return null;
+  // Never set aside for good, so still tried: a readiness message to Séra, and
+  // a message Shop+ refused — one an older build parked is re-filed by the next wake.
+  return { to, fact, since: new Date(depuis).toISOString(), retrying: m.status === 'pending' || to === 'sera' || m.reason === 'refused_by_consumer' };
+}
+
+/**
  * One row of the founder's board — ONE builder for the whole-book read and a
  * page of it, so the two can never disagree. Merged at READ: the stored record
  * stays exactly the bytes the intake wrote (see RelanceMark). The fulfillment
@@ -756,16 +793,10 @@ function ligneDuCarnet(r: PaidOrderRecord, marques: ReadonlyMap<string, unknown>
     ...(porte !== undefined ? { refuseePorteAt: porte.refuseePorteAt } : {}),
   };
   const fulfillment = Object.keys(f).length === 0 ? undefined : f;
-  // A message another app has still not taken, past one hour: to whom, which,
-  // since its first failed try, and whether the walk still tries it. Only
-  // when there is one, so a line with nothing late is the line it was.
+  // Only when there is a late message, so a line with nothing late is the line it was.
   const undelivered = MESSAGES_DU_CARNET.flatMap(([fait, to, nom]) => {
-    const m = marques.get(`${PROGRESS_OUTBOX_PREFIX}${r.orderId}:${fait}`) as OutboxRow | undefined;
-    if (m === undefined || m.status === 'delivered') return [];
-    const depuis = m.firstAttemptAt ?? instantDuMessage(m.event);
-    if (depuis === undefined || now - depuis <= RETARD_VISIBLE_MS) return [];
-    // A readiness message to Séra is never set aside: one an older build parked is re-filed by the next wake.
-    return [{ to, fact: nom, since: new Date(depuis).toISOString(), retrying: m.status === 'pending' || to === 'sera' }];
+    const ligne = ligneEnRetard(marques.get(`${PROGRESS_OUTBOX_PREFIX}${r.orderId}:${fait}`) as OutboxRow | undefined, to, nom, now);
+    return ligne === null ? [] : [ligne];
   });
   return {
     ...r,
@@ -780,14 +811,20 @@ const FINS_DE_ROUTE = [REFUS_PREFIX, LIVRAISON_PREFIX, RETOUR_PREFIX, PICKUP_REF
 const OUVRE_OU_FERME = [ORDER_PREFIX, ...FINS_DE_ROUTE] as const;
 
 /**
- * The same object state, whose storage calls `change` before any write that
- * names an order or a mark ending one: every write site, present and future,
- * passes through here, so the open count kept in memory is dropped at each.
+ * The same object state, whose storage tells `change` which orders a write
+ * names (an order row or a mark ending one) before the write goes, and `null`
+ * before a write that may touch anything (deleteAll, a transaction). Every
+ * write site, present and future, passes through here, so the open orders
+ * kept in memory are read again exactly where a write may have moved them.
  */
-function surveillerLesCommandes(state: DurableObjectState, change: () => void): DurableObjectState {
-  const touche = (cles: unknown): boolean => {
+function surveillerLesCommandes(state: DurableObjectState, change: (commandes: readonly string[] | null) => void): DurableObjectState {
+  // Every key under these prefixes is the prefix and the order id, nothing after it.
+  const nommees = (cles: unknown): string[] => {
     const liste = typeof cles === 'string' ? [cles] : Array.isArray(cles) ? cles : typeof cles === 'object' && cles !== null ? Object.keys(cles) : [];
-    return liste.some((k) => typeof k === 'string' && OUVRE_OU_FERME.some((p) => k.startsWith(p)));
+    return liste.flatMap((k) => {
+      const p = typeof k === 'string' ? OUVRE_OU_FERME.find((q) => k.startsWith(q)) : undefined;
+      return p === undefined ? [] : [(k as string).slice(p.length)];
+    });
   };
   const storage = new Proxy(state.storage, {
     get(cible, nom) {
@@ -795,13 +832,14 @@ function surveillerLesCommandes(state: DurableObjectState, change: () => void): 
       if (typeof v !== 'function') return v;
       if (nom === 'put' || nom === 'delete') {
         return (...args: unknown[]) => {
-          if (touche(args[0])) change();
+          const commandes = nommees(args[0]);
+          if (commandes.length > 0) change(commandes);
           return (v as (...a: unknown[]) => unknown).apply(cible, args);
         };
       }
       if (nom === 'deleteAll' || nom === 'transaction') {
         return (...args: unknown[]) => {
-          change();
+          change(null);
           return (v as (...a: unknown[]) => unknown).apply(cible, args);
         };
       }
@@ -821,13 +859,17 @@ export class FulfillmentDO {
   /** ETIQUETTE-FOURNISSEUR-1 — the labels were rebuilt since this object started. */
   private etiquettesVerifiees = false;
   /**
-   * Each supplier's open orders, as the supplier list counts them. Built at a
-   * list read and dropped at any write to an order or to a mark ending one
-   * (see `surveillerLesCommandes`), so a later read with no such write between
-   * costs the supplier rows only, whatever the book holds. In memory: a
-   * restarted object builds it again at its first read.
+   * OUVERTES-COURANTES — the open orders and their supplier, as the supplier
+   * list counts them. Built ONCE in the object's life, at the first list read
+   * (the one full read). After that, a write naming orders or a mark ending
+   * one files those orders in `aRelire` (see `surveillerLesCommandes`), and
+   * the next list read reads exactly them again, by key: a list read costs
+   * the supplier rows and the orders written since, whatever the book holds.
+   * Dropped only before a write that may touch anything (deleteAll, a
+   * transaction). In memory: a restarted object builds it again at its first read.
    */
-  private ouvertes: ReadonlyMap<string, number> | null = null;
+  private ouvertes: Map<string, string> | null = null;
+  private readonly aRelire = new Set<string>();
   private readonly state: DurableObjectState;
   /**
    * Batch 21 choice 3 — the articles whose stall check is waiting on Séra's
@@ -868,10 +910,17 @@ export class FulfillmentDO {
        * to sale stays pending and the ladder retries; never a fabricated one.
        */
       readonly OFFER?: DurableObjectNamespace;
+      /**
+       * PHOTO-PROVISOIRE-1 — media-service's `PhotoDepot` (service binding),
+       * where « prêt » claims its photo before it stores it. Absent ⇒ no claim
+       * can be made, and the act keeps nothing (`not_saved`).
+       */
+      readonly MEDIA_PHOTO?: MediaPhoto;
     },
   ) {
-    this.state = surveillerLesCommandes(state, () => {
-      this.ouvertes = null;
+    this.state = surveillerLesCommandes(state, (commandes) => {
+      if (commandes === null) this.ouvertes = null;
+      else for (const id of commandes) this.aRelire.add(id);
     });
   }
 
@@ -879,20 +928,36 @@ export class FulfillmentDO {
    * Open = not refused or cancelled, not delivered, not returned, not refused
    * at pickup, not lost. Storage reads only: the object's input gate holds
    * every other call while they are out, so no write lands inside the count.
+   * The orders to read again are taken BEFORE the reads: a write that could
+   * still land would file its orders for the next count, never be lost.
    */
   private async compterOuvertes(): Promise<ReadonlyMap<string, number>> {
-    const orders = await this.state.storage.list<PaidOrderRecord>({ prefix: ORDER_PREFIX });
-    const fermes = new Set<string>();
-    for (const prefix of FINS_DE_ROUTE) {
-      for (const key of (await this.state.storage.list({ prefix })).keys()) fermes.add(key.slice(prefix.length));
+    let ouvertes = this.ouvertes;
+    if (ouvertes === null) {
+      this.aRelire.clear();
+      const orders = await this.state.storage.list<PaidOrderRecord>({ prefix: ORDER_PREFIX });
+      const fermes = new Set<string>();
+      for (const prefix of FINS_DE_ROUTE) {
+        for (const key of (await this.state.storage.list({ prefix })).keys()) fermes.add(key.slice(prefix.length));
+      }
+      ouvertes = new Map<string, string>();
+      for (const o of orders.values()) {
+        if (o.supplierResolved && o.supplierId !== '' && !fermes.has(o.orderId)) ouvertes.set(o.orderId, o.supplierId);
+      }
+      this.ouvertes = ouvertes;
+    } else if (this.aRelire.size > 0) {
+      const ids = [...this.aRelire];
+      this.aRelire.clear();
+      const lus = await this.lireParCles(ids.flatMap((id) => [`${ORDER_PREFIX}${id}`, ...FINS_DE_ROUTE.map((p) => `${p}${id}`)]));
+      for (const id of ids) {
+        const o = lus.get(`${ORDER_PREFIX}${id}`) as PaidOrderRecord | undefined;
+        if (o === undefined || !o.supplierResolved || o.supplierId === '' || FINS_DE_ROUTE.some((p) => lus.has(`${p}${id}`))) ouvertes.delete(id);
+        else ouvertes.set(id, o.supplierId);
+      }
     }
-    const ouvertes = new Map<string, number>();
-    for (const o of orders.values()) {
-      if (!o.supplierResolved || o.supplierId === '' || fermes.has(o.orderId)) continue;
-      ouvertes.set(o.supplierId, (ouvertes.get(o.supplierId) ?? 0) + 1);
-    }
-    this.ouvertes = ouvertes;
-    return ouvertes;
+    const parFournisseur = new Map<string, number>();
+    for (const supplierId of ouvertes.values()) parFournisseur.set(supplierId, (parFournisseur.get(supplierId) ?? 0) + 1);
+    return parFournisseur;
   }
 
   /**
@@ -1093,7 +1158,10 @@ export class FulfillmentDO {
         // The readiness message to Séra is never set aside: one an older build
         // set aside waits again. Its pointer goes first, so a batch cut between
         // the two leaves a stale pointer, never a waiting row without one.
-        else if (r.status === 'unsendable' && r.target === 'sera') {
+        // MESSAGES-SHOP-ECHELLE — so does a Shop+ message an older build set
+        // aside on a refusal. One composed outside the canon at its birth
+        // stays aside: it holds nothing to send.
+        else if (r.status === 'unsendable' && (r.target === 'sera' || (r.target === undefined && r.reason === 'refused_by_consumer'))) {
           aEcrire.push([pointeurDe(k), 1], [k, { ...r, status: 'pending', nextAttemptAt: 0 }]);
         }
       }
@@ -1212,8 +1280,14 @@ export class FulfillmentDO {
          * would leave her unpaid for ever with nothing to revive it (a repeat
          * refusal finds the row and stops). The ladder keeps trying, hourly at
          * worst, until Shop+ takes it.
+         * MESSAGES-SHOP-ECHELLE — nor is « accepté » or « prêt »: they are what
+         * her order screen shows, and a Shop+ between two deploys answers them
+         * 400 or 404 the same way. Every Shop+ refusal is one failed try, its
+         * reason kept on the row, named on the founder's board and alerts once
+         * it is late. Only the counter's own leg still parks: its 409 says
+         * nothing will ever go back.
          */
-        if ((row.event as { name?: unknown }).name === 'fulfillment.rejected.v1') permanentRefusal = false;
+        if (!rayonRow) permanentRefusal = false;
       }
       if (delivered) {
         await this.state.storage.put(key, { ...row, status: 'delivered', attempts: row.attempts + 1 });
@@ -1368,6 +1442,53 @@ export class FulfillmentDO {
   }
 
   /**
+   * Séra confirmed the rider's code at the stall. COLIS-FOURNISSEUR-1 — ONE
+   * code for the whole colis: every article of HIS package that he made ready
+   * (and did not refuse) leaves his hands with it, first-wins.
+   * RAMASSAGE-INCERTAIN-1 — and the parcel's unsure marks go: the question
+   * they kept open is answered. The stall check and the founder's cancel
+   * (when Séra says the code was accepted) both write exactly this.
+   */
+  private async remisAuCoursier(order: PaidOrderRecord, supplierId: string): Promise<void> {
+    const handedOverAt = new Date().toISOString();
+    const membres = await this.membresDuColis(order, supplierId);
+    for (const id of membres) {
+      if (id !== order.orderId && (await this.state.storage.get(`${READY_PREFIX}${id}`)) === undefined) continue;
+      if ((await this.state.storage.get(`${REFUS_PREFIX}${id}`)) !== undefined) continue;
+      const key = `${HANDOVER_PREFIX}${id}`;
+      if ((await this.state.storage.get<HandoverRecord>(key)) === undefined) {
+        await this.state.storage.put(key, { orderId: id, handedOverAt } satisfies HandoverRecord);
+      }
+    }
+    await this.state.storage.delete(membres.map((id) => `${INCERTAIN_PREFIX}${id}`));
+  }
+
+  /**
+   * RAMASSAGE-INCERTAIN-1 — Séra's word on whether the rider's code was
+   * accepted for this order. Null when Séra cannot be asked or heard (no base
+   * or secret, a throw, 10 s of silence, any answer that is not the canon
+   * verdict): never a guess at one.
+   */
+  private async etatDuRamassage(orderId: string): Promise<'confirme' | 'non_confirme' | null> {
+    const base = (this.env?.SERA_INTAKE_BASE ?? '').replace(/\/+$/, '');
+    const secret = this.env?.SERA_INTAKE_SECRET ?? '';
+    if (base === '' || secret === '') return null;
+    try {
+      // The ask's canon shape is not in the shared rules yet: a plain object until it is.
+      const res = await fetch(`${base}/intake/ramassage/etat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${secret}` },
+        body: JSON.stringify({ orderId }),
+        signal: AbortSignal.timeout(SERA_ETAT_TIMEOUT_MS),
+      });
+      const lu = CodeCheckAnswerV1Schema.safeParse(res.status === 200 ? await res.json().catch(() => null) : null);
+      return lu.success ? lu.data.verdict : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * CROISSANCE-1 (AUDIT-B+2 F-89 c) — ONE PAGE OF THE FOUNDER'S BOARD. The
    * whole book used to leave in one answer every minute (1.1 MB at 2 000
    * orders, past the Free plan's CPU budget between 1 000 and 2 000). A page
@@ -1454,6 +1575,25 @@ export class FulfillmentDO {
     await this.etiquettesPretes();
     const prefixe = etiquettesDe(supplierId);
     return [...(await this.state.storage.list({ prefix: prefixe })).keys()].map((k) => k.slice(prefixe.length));
+  }
+
+  /**
+   * PHOTO-PROVISOIRE-1 — the photo a « prêt » would store, or null when the
+   * act cannot store one: a code that opens nothing, a confirmation that is
+   * not canon, an order not his or refused, one already ready (a replay was
+   * claimed when it was first stored) or a photo media never minted. Reads
+   * only, and each null is a refusal `/ready` gives on the same reads.
+   */
+  private async photoDuPret(envelope: Record<string, unknown> | null): Promise<string | null> {
+    const resolved = await this.resolveCode(envelope?.['code']);
+    const parsed = PackageReadinessConfirmationSchema.safeParse(envelope?.['confirmation']);
+    if (resolved === null || !parsed.success) return null;
+    const { orderId, photoRef } = parsed.data;
+    const owned = await this.state.storage.get<PaidOrderRecord>(`${ORDER_PREFIX}${orderId}`);
+    if (owned === undefined || !owned.supplierResolved || owned.supplierId !== resolved.supplierId) return null;
+    if ((await this.state.storage.get(`${REFUS_PREFIX}${orderId}`)) !== undefined) return null;
+    if ((await this.state.storage.get(`${READY_PREFIX}${orderId}`)) !== undefined) return null;
+    return OPAQUE_MEDIA_REF.test(photoRef.ref) && photoRef.mimeType.startsWith('image/') ? photoRef.ref : null;
   }
 
   private async resolveCode(presented: unknown): Promise<SupplierCodeRecord | null> {
@@ -1561,6 +1701,36 @@ export class FulfillmentDO {
       const fins = [REFUS_PREFIX, PICKUP_REFUS_PREFIX, LIVRAISON_PREFIX, RETOUR_PREFIX, PERDU_PREFIX];
       const marques = await this.lireParCles(siennes.flatMap((id) => fins.map((p) => `${p}${id}`).concat(rayonDe(id))));
       return Response.json({ ok: true, orderIds: siennes.filter((id) => !commandeFinie(marques, id)) });
+    }
+
+    /**
+     * MESSAGES-SHOP-ECHELLE — HIS ALERTS: every message still waiting past the
+     * hour, each entry exactly its order's board line plus the order, and the
+     * founder's own cancel named. Read from the waiting list (the pointers)
+     * and only the rows they name: the book keeps every delivered message for
+     * ever, and a read that walked it would grow with every sale. The router
+     * gates it behind his key, like the board read below.
+     */
+    if (request.method === 'GET' && pathname === '/retards') {
+      const now = Date.now();
+      const faits = new Map<string, { to: 'shop-plus' | 'sera'; nom: string }>(MESSAGES_DU_CARNET.map(([fait, to, nom]) => [fait, { to, nom }]));
+      const cles = [...(await this.state.storage.list({ prefix: PROGRESS_PENDING_PREFIX })).keys()]
+        .map((p) => PROGRESS_OUTBOX_PREFIX + p.slice(PROGRESS_PENDING_PREFIX.length))
+        .filter((k) => faits.has(k.slice(k.lastIndexOf(':') + 1)));
+      const retards: ({ orderId: string } & NonNullable<ReturnType<typeof ligneEnRetard>>)[] = [];
+      for (const [k, m] of await this.lireParCles(cles)) {
+        const { to, nom } = faits.get(k.slice(k.lastIndexOf(':') + 1))!;
+        const ligne = ligneEnRetard(m as OutboxRow, to, nom, now);
+        if (ligne !== null) retards.push({ orderId: commandeDeLaCle(k), ...ligne });
+      }
+      retards.sort((a, b) => (a.since === b.since ? (a.orderId < b.orderId ? -1 : 1) : a.since < b.since ? -1 : 1));
+      const listes = retards.slice(0, RETARDS_MAX);
+      const refus = await this.lireParCles(listes.map((e) => `${REFUS_PREFIX}${e.orderId}`));
+      return Response.json({
+        retards: listes.map((e) =>
+          (refus.get(`${REFUS_PREFIX}${e.orderId}`) as RefusRecord | undefined)?.par === 'fondateur' ? { ...e, refusPar: 'fondateur' as const } : e),
+        total: retards.length,
+      });
     }
 
     /** THE OPS READ — every paid order, supplier ids included. The ROUTER
@@ -1735,7 +1905,7 @@ export class FulfillmentDO {
        * or cancelled, not delivered, not returned, not refused at pickup. A
        * count only — never an order id, never a buyer detail.
        */
-      const ouvertes = this.ouvertes ?? (await this.compterOuvertes());
+      const ouvertes = await this.compterOuvertes();
       const codes = [...entries.entries()]
         .map(([key, v]) => ({
           supplierId: key.slice(SUPPLIERCODE_PREFIX.length),
@@ -2354,6 +2524,32 @@ export class FulfillmentDO {
       if ((this.verificationsEnCours.get(orderId) ?? 0) > 0) {
         return Response.json({ ok: false, reason: 'verification_en_cours' }, { status: 409 });
       }
+      // RAMASSAGE-INCERTAIN-1 (the founder's choice E) — a stall check on this
+      // order got no answer, so the rider may have the parcel: Séra is asked
+      // first. A « oui » or no answer refuses the cancel, nothing written.
+      if ((await this.state.storage.get(`${INCERTAIN_PREFIX}${orderId}`)) !== undefined) {
+        const verdict = await this.etatDuRamassage(orderId);
+        if (verdict === null) return Response.json({ ok: false, reason: 'ramassage_incertain' }, { status: 409 });
+        if (verdict === 'confirme') {
+          await this.remisAuCoursier(order, order.supplierId);
+          return Response.json({ ok: false, reason: 'remis_au_coursier' }, { status: 409 });
+        }
+        // « Non ». The book took other acts while Séra was asked (another
+        // cancel, a check that started or landed): decided again on what it
+        // holds now, before anything is written.
+        const entreTemps = await this.state.storage.get<RefusRecord>(key);
+        if (entreTemps !== undefined) {
+          if (!(await this.ecrireAvecMessages(orderId, 'storefront', {}, [['rejected', entreTemps.refusedAt]]))) return pasSauve();
+          return Response.json({ ok: true, status: 'already_refused', refusedAt: entreTemps.refusedAt });
+        }
+        if ((await this.lireParCles(route.map((p) => `${p}${orderId}`))).size > 0) {
+          return Response.json({ ok: false, reason: 'remis_au_coursier' }, { status: 409 });
+        }
+        if ((this.verificationsEnCours.get(orderId) ?? 0) > 0) {
+          return Response.json({ ok: false, reason: 'verification_en_cours' }, { status: 409 });
+        }
+        await this.state.storage.delete(`${INCERTAIN_PREFIX}${orderId}`);
+      }
       const refus: RefusRecord = { orderId, supplierId: order.supplierId, refusedAt: new Date().toISOString(), par: 'fondateur' };
       if (!(await this.ecrireAvecMessages(orderId, 'storefront', { [key]: refus }, [['rejected', refus.refusedAt]]))) return pasSauve();
       return Response.json({ ok: true, status: 'annulee', refusedAt: refus.refusedAt });
@@ -2482,6 +2678,16 @@ export class FulfillmentDO {
       }
       // While Séra is asked, the founder's cancel of this parcel waits (see `verificationsEnCours`).
       const enVol = await this.membresDuColis(order, resolved.supplierId);
+      // RAMASSAGE-INCERTAIN-1 — every article not already unsure is marked
+      // before the ask leaves: an answer lost on the way back leaves the mark.
+      const dejaIncertains = await this.lireParCles(enVol.map((id) => `${INCERTAIN_PREFIX}${id}`));
+      const marques = enVol.filter((id) => !dejaIncertains.has(`${INCERTAIN_PREFIX}${id}`));
+      if (marques.length > 0) {
+        const depuis = new Date().toISOString();
+        await this.state.storage.put(Object.fromEntries(
+          marques.map((id) => [`${INCERTAIN_PREFIX}${id}`, { orderId: id, depuis } satisfies RamassageIncertainRecord]),
+        ));
+      }
       for (const id of enVol) this.verificationsEnCours.set(id, (this.verificationsEnCours.get(id) ?? 0) + 1);
       try {
         let res: Response;
@@ -2507,18 +2713,14 @@ export class FulfillmentDO {
         // own verdict, first-wins (a second confirmation keeps the first clock —
         // the same law `/accept` follows), and never on `non_confirme`.
         if (verdict === 'confirme') {
-          // COLIS-FOURNISSEUR-1 — ONE code at the stall for the whole colis:
-          // every article of HIS package that he made ready (and did not
-          // refuse) leaves his hands with it.
-          const handedOverAt = new Date().toISOString();
-          for (const id of await this.membresDuColis(order, resolved.supplierId)) {
-            if (id !== orderId && (await this.state.storage.get(`${READY_PREFIX}${id}`)) === undefined) continue;
-            if ((await this.state.storage.get(`${REFUS_PREFIX}${id}`)) !== undefined) continue;
-            const key = `${HANDOVER_PREFIX}${id}`;
-            if ((await this.state.storage.get<HandoverRecord>(key)) === undefined) {
-              await this.state.storage.put(key, { orderId: id, handedOverAt } satisfies HandoverRecord);
-            }
-          }
+          await this.remisAuCoursier(order, resolved.supplierId);
+        } else {
+          // RAMASSAGE-INCERTAIN-1 — a « non » answers THIS typing only: it lifts
+          // the marks this check wrote, on articles no other check still waits
+          // on. A mark an earlier unanswered check left stays: its rider may
+          // have the parcel.
+          const leves = marques.filter((id) => this.verificationsEnCours.get(id) === 1);
+          if (leves.length > 0) await this.state.storage.delete(leves.map((id) => `${INCERTAIN_PREFIX}${id}`));
         }
         return Response.json({ ok: true, verdict });
       } finally {
@@ -2711,6 +2913,12 @@ export class FulfillmentDO {
      *  shape, strict-parsed on its own. */
     if (request.method === 'POST' && pathname === '/ready') {
       const envelope = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      // PHOTO-PROVISOIRE-1 — the photo is claimed (media forgets its
+      // provisional mark) before the write that stores its ref. The claim is a
+      // call out, which lets other acts on this book in while it runs: so it
+      // comes first, and every check below decides the act after it.
+      const aGarder = await this.photoDuPret(envelope);
+      if (aGarder !== null && !(await garderLesPhotos(this.env?.MEDIA_PHOTO, [aGarder]))) return pasSauve();
       const resolved = await this.resolveCode(envelope?.['code']);
       if (resolved === null) return Response.json({ ok: false, reason: 'unauthorized' }, { status: 401 });
       const raw: unknown = envelope?.['confirmation'];
@@ -3000,6 +3208,7 @@ export class FulfillmentDO {
         `${PICKUP_REFUS_PREFIX}${orderId}`,
         `${PORTE_REFUS_PREFIX}${orderId}`,
         `${PERDU_PREFIX}${orderId}`,
+        `${INCERTAIN_PREFIX}${orderId}`,
         ...outbox.keys(),
         // CROISSANCE-1 — a fact that dies with its order stops waiting too.
         ...[...outbox.keys()].map(pointeurDe),
@@ -3356,6 +3565,12 @@ export async function handleSupplierContactsList(env: FulfillmentEnv): Promise<R
   return stub.fetch(new Request('https://do/supplier-contacts'));
 }
 
+/** MESSAGES-SHOP-ECHELLE — forward HIS alerts read (ops-gated at the composition root). */
+export async function handleRetards(env: FulfillmentEnv): Promise<Response> {
+  const stub = env.FULFILLMENT.get(env.FULFILLMENT.idFromName(BOOK_NAME));
+  return stub.fetch(new Request('https://do/retards'));
+}
+
 /**
  * READINESS-WIRE-1b-i — forward a SUPPLIER act. The Bearer is the supplier's
  * personal code: extracted here, resolved INSIDE the object (hash lookup —
@@ -3377,7 +3592,7 @@ export async function handleSupplierContactsList(env: FulfillmentEnv): Promise<R
  */
 const CORPS_MAX = 64 * 1024;
 
-async function lireBorne(request: Request, max: number): Promise<Uint8Array | null> {
+export async function lireBorne(request: Request, max: number): Promise<Uint8Array | null> {
   const declared = Number(request.headers.get('Content-Length') ?? Number.NaN);
   if (Number.isFinite(declared) && declared > max) return null;
   if (request.body === null) return new Uint8Array(0);
@@ -3401,6 +3616,40 @@ async function lireBorne(request: Request, max: number): Promise<Uint8Array | nu
     offset += chunk.byteLength;
   }
   return bytes;
+}
+
+/** PHOTO-PORTE-2 — media-service's `PhotoDepot` entrypoint, as a service binding. */
+export interface MediaPhoto {
+  fetch(request: Request): Promise<Response>;
+}
+
+/** Refs one claim may name: media-service's own bound on `POST /media/garder`. */
+const GARDE_MAX = 20;
+
+/**
+ * PHOTO-PROVISOIRE-1 — claim every photo a write is about to store, so
+ * media's daily run never sends it to the bin. True only when media said so
+ * for every one: no binding, a throw or any other answer is false, and the
+ * caller then writes nothing. Nothing to claim needs no media at all.
+ */
+export async function garderLesPhotos(media: MediaPhoto | undefined, refs: readonly string[]): Promise<boolean> {
+  if (refs.length === 0) return true;
+  if (media === undefined) return false;
+  for (let i = 0; i < refs.length; i += GARDE_MAX) {
+    try {
+      // The host is a placeholder: a service binding routes by binding.
+      const res = await media.fetch(new Request('https://media/media/garder', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refs: refs.slice(i, i + GARDE_MAX) }),
+      }));
+      const corps = (await res.json().catch(() => null)) as { ok?: unknown } | null;
+      if (res.status !== 200 || corps?.ok !== true) return false;
+    } catch {
+      return false;
+    }
+  }
+  return true;
 }
 
 export async function forwardSupplierAct(

@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
 import { portePret } from './sera-pret.js';
+import { gardePhotos } from './doubles/garde-photos.js';
 
 /**
  * A RETURNED UNIT STILL ON ITS WAY BACK TO SALE IS NOT A FINISHED ORDER — on
@@ -55,6 +56,7 @@ function instance(avecOffre: boolean, sortie?: (ligne: string) => void): Minifla
     modules: true,
     scriptPath: SCRIPT,
     durableObjects: avecOffre ? { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' } : { FULFILLMENT: 'FulfillmentDO' },
+    serviceBindings: { MEDIA_PHOTO: gardePhotos },
     durableObjectsPersist: persist,
     bindings: {
       OFFER_WRITE_SECRET: WRITE_SECRET,

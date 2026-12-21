@@ -6,6 +6,7 @@ import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
+import { gardePhotos } from './doubles/garde-photos.js';
 
 /**
  * ═══ AN OFFER THAT LEAVES ITS SUPPLIER NO NET IS NOT ON SALE, AT ANY RATE ═══
@@ -70,6 +71,7 @@ function worker(contents: string): Miniflare {
   return new Miniflare({
     modules: [{ type: 'ESModule', path: 'worker.mjs', contents }],
     durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
+    serviceBindings: { MEDIA_PHOTO: gardePhotos },
     durableObjectsPersist: persist,
     bindings: { FULFILLMENT_OPS_SECRET: OPS, SUPPLY_READ_SECRET: READ, FULFILLMENT_WRITE_SECRET: 'test-fulfillment-write-secret-net-taux' },
   });

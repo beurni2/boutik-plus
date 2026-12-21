@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FulfillmentDO } from '../worker/fulfillment-do.js';
 import { StockageCompteur } from './doubles/stockage-compteur.js';
+import { gardePhotos } from './doubles/garde-photos.js';
 import { admettreAuCarnet } from './admettre.js';
 
 /**
@@ -80,7 +81,8 @@ afterEach(() => {
 
 /** The book over this storage, his code, and the paid order. */
 async function ouvrir(storage: StockageCompteur) {
-  const book = new FulfillmentDO({ storage } as unknown as DurableObjectState);
+  // PHOTO-PROVISOIRE-1 — « prêt » claims its photo at media first: the claim stand-in answers as the real door does.
+  const book = new FulfillmentDO({ storage } as unknown as DurableObjectState, { MEDIA_PHOTO: { fetch: gardePhotos } });
   const post = (path: string, body: unknown) =>
     book.fetch(new Request(`https://do${path}`, { method: 'POST', body: JSON.stringify(body) }));
   const admis = await admettreAuCarnet(book, 'Awa Ouédraogo');

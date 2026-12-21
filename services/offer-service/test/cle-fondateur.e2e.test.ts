@@ -5,6 +5,7 @@ import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
+import { gardePhotos } from './doubles/garde-photos.js';
 
 /**
  * CLE-FONDATEUR-1 (AUDIT-B+2 F-01, F-34, F-35, F-38) — THE PRODUCT DOORS OPEN
@@ -36,6 +37,7 @@ const mf = new Miniflare({
   modules: true,
   scriptPath: SCRIPT,
   durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
+  serviceBindings: { MEDIA_PHOTO: gardePhotos },
   durableObjectsPersist: persist,
   // The OLD write secret stays configured on purpose: a door that still read it
   // would open to the old key, and this suite would see it.

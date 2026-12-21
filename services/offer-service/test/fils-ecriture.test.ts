@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FulfillmentDO } from '../worker/fulfillment-do.js';
 import { StockageCompteur } from './doubles/stockage-compteur.js';
+import { gardePhotos } from './doubles/garde-photos.js';
 import { admettreAuCarnet } from './admettre.js';
 
 /**
@@ -63,7 +64,8 @@ const commandeId = (n: number): string => `ord-quote-5e471e11-0000-4000-8000-${S
 async function ouvrir(orderId: string) {
   const storage = new EcritureRefusee();
   storage.refuse = false;
-  const book = new FulfillmentDO({ storage } as unknown as DurableObjectState);
+  // PHOTO-PROVISOIRE-1 — « prêt » claims its photo at media first: the claim stand-in answers as the real door does.
+  const book = new FulfillmentDO({ storage } as unknown as DurableObjectState, { MEDIA_PHOTO: { fetch: gardePhotos } });
   const post = async (path: string, body: unknown) => {
     const r = await book.fetch(new Request(`https://do${path}`, { method: 'POST', body: JSON.stringify(body) }));
     return { status: r.status, json: (await r.json()) as Record<string, unknown> };

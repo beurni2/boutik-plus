@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
 import { portePret } from './sera-pret.js';
+import { gardePhotos } from './doubles/garde-photos.js';
 
 /**
  * ═══ RETOUR-RAYON-1 — back on sale when the SUPPLIER confirms the return ═══
@@ -100,6 +101,7 @@ beforeAll(async () => {
     modules: true,
     scriptPath: SCRIPT,
     durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
+    serviceBindings: { MEDIA_PHOTO: gardePhotos },
     durableObjectsPersist: persist,
     bindings: {
       OFFER_WRITE_SECRET: WRITE_SECRET,

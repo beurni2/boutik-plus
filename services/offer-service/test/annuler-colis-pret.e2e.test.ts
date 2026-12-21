@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
 import { portePret } from './sera-pret.js';
+import { gardePhotos } from './doubles/garde-photos.js';
 
 /**
  * ═══ « ANNULER ET REMBOURSER » AFTER « PRÊT »: ONE ARTICLE, OR A PARCEL OF SEVERAL ═══
@@ -146,6 +147,7 @@ beforeAll(async () => {
       SERA_INTAKE_BASE: seraBase, SERA_INTAKE_SECRET: SERA_SECRET,
     },
     serviceBindings: {
+      MEDIA_PHOTO: gardePhotos,
       STOREFRONT: async (request: Request) => {
         const corps = (await request.json().catch(() => null)) as { name?: string; payload?: { orderId?: string } } | null;
         versShop.push({ name: corps?.name ?? '', orderId: corps?.payload?.orderId ?? '' });

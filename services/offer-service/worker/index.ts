@@ -1,5 +1,5 @@
 import offerRouter, { OfferDO } from './offer-do.js';
-import { BOOK_NAME, FulfillmentDO, ORDER_ID_MINTED, champRefuse, nomDErreur, forwardOpsCodeAdmin, forwardSupplierAct, handleDeliveredIntake, handleOrderConfirmedIntake, handlePackageLostIntake, handleRefusedIntake, handleOrderAnnuler, handleOrderCoursierAbsent, handleOrderEvidence, handleOrderRetirer, handlePaidOrdersList, handleRelance, handleSupplierCodesList, handleSupplierContactSet, handleSupplierContactsList, resolveSupplierIdByCode, supplierHasActiveCode } from './fulfillment-do.js';
+import { BOOK_NAME, FulfillmentDO, ORDER_ID_MINTED, champRefuse, nomDErreur, forwardOpsCodeAdmin, forwardSupplierAct, handleDeliveredIntake, handleOrderConfirmedIntake, handlePackageLostIntake, handleRefusedIntake, handleOrderAnnuler, handleOrderCoursierAbsent, handleOrderEvidence, handleOrderRetirer, handlePaidOrdersList, handleRelance, handleRetards, handleSupplierCodesList, handleSupplierContactSet, handleSupplierContactsList, resolveSupplierIdByCode, supplierHasActiveCode, garderLesPhotos, lireBorne, type MediaPhoto } from './fulfillment-do.js';
 import { StockHoldMessageV1Schema, StockReleaseMessageV1Schema } from '@platform/contracts';
 import { CORRELATION_HEADER, createLogger, makeHealthFetch, type LogSink } from '@boutik/observability';
 import { makeSupplyFetch, OPAQUE_MEDIA_REF, SERVICE_NAME } from '../src/supply-endpoint.js';
@@ -455,6 +455,10 @@ interface Env extends SupplyReadAuthEnv, AttestedSuppliersEnv {
   /** AUDIO-READ — media-service's `AudioRead` entrypoint (service binding, no
    *  URL): the only road to a buyer's voice note. */
   MEDIA_AUDIO?: { fetch(request: Request): Promise<Response> };
+  /** PHOTO-PORTE-2 — media-service's `PhotoDepot` entrypoint (service binding,
+   *  no URL, no key): where the founder's and the suppliers' photos go in, and
+   *  where every write that stores one claims it first. */
+  MEDIA_PHOTO?: MediaPhoto;
   /** READINESS-WIRE-1a TEST KNOB, never a secret: overrides the 10-minute
    *  challenge TTL so the e2e can prove expiry without waiting. Production
    *  never sets it; unset or unparseable falls to the canon value. */
@@ -501,6 +505,9 @@ const isSupplyRoute = (pathname: string): boolean =>
  */
 const SUPPLY_GROUPING = '/supply-grouping';
 
+/** RELAIS-BORNE — how long the voice relay waits for media's answer (« a time limit on the relay »). */
+const REPERE_DELAI_MS = 10_000;
+
 /** AUDIO-READ — `GET /fulfillment/repere-audio?ref=media/<uuid>` behind his key. */
 async function handleRepereAudio(ref: string, env: Env): Promise<Response> {
   const introuvable = (): Response => Response.json({ error: 'not_found' }, { status: 404 });
@@ -510,7 +517,10 @@ async function handleRepereAudio(ref: string, env: Env): Promise<Response> {
   let res: Response;
   try {
     // The host is a placeholder: a service binding routes by binding.
-    res = await env.MEDIA_AUDIO.fetch(new Request(`https://media/${ref}`));
+    // RELAIS-BORNE — media has 10 s to answer; silent past that, his console
+    // hears the same 502 as a broken media. A note already answering streams
+    // on past the 10 s (repere-audio.e2e proves a slow one arrives whole).
+    res = await env.MEDIA_AUDIO.fetch(new Request(`https://media/${ref}`, { signal: AbortSignal.timeout(REPERE_DELAI_MS) }));
   } catch {
     return indisponible();
   }
@@ -523,6 +533,70 @@ async function handleRepereAudio(ref: string, env: Env): Promise<Response> {
       'Cache-Control': 'private, no-store',
     },
   });
+}
+
+/**
+ * ═══ PHOTO-PORTE-2 — PHOTOS GO IN THROUGH THIS WORKER ═══
+ *
+ * The console and the supplier's page no longer hold media's upload key: the
+ * founder uploads here behind his own key, a supplier behind his own code,
+ * and the bytes go on to media-service's `PhotoDepot` over the binding. Each
+ * door reads the body bounded at media's own cap for its format (copied from
+ * media-service's src/media.ts, which stays the authority), so a body past it
+ * never travels; media's answer comes back exactly, status and body. A media
+ * that is not bound, throws or stays silent past the door's time limit is
+ * `502 media_indisponible`.
+ */
+const PHOTO_MAX = 5 * 1024 * 1024;
+const CLIP_MAX = 12 * 1024 * 1024;
+const VIGNETTE_MAX = 15 * 1024;
+/** The founder's figures (« a time limit on the relay »): a photograph or a vignette 25 s, a clip 110 s. */
+const PHOTO_DELAI_MS = 25_000;
+const CLIP_DELAI_MS = 110_000;
+const VIGNETTE_HEADER = 'X-Thumb-Token';
+
+const mediaIndisponible = (): Response => Response.json({ error: 'media_indisponible' }, { status: 502 });
+
+async function relayerPhoto(request: Request, env: Env, chemin: string, max: number, delaiMs: number): Promise<Response> {
+  if (env.MEDIA_PHOTO === undefined) return mediaIndisponible();
+  const corps = await lireBorne(request, max);
+  if (corps === null) return Response.json({ error: 'rejected', reason: 'too_large' }, { status: 400 });
+  const jeton = request.headers.get(VIGNETTE_HEADER);
+  try {
+    // The host is a placeholder: a service binding routes by binding.
+    const res = await env.MEDIA_PHOTO.fetch(new Request(`https://media${chemin}`, {
+      method: 'POST',
+      body: corps,
+      headers: jeton === null ? {} : { [VIGNETTE_HEADER]: jeton },
+      signal: AbortSignal.timeout(delaiMs),
+    }));
+    // Read inside the limit too: a door that answers its head and stalls its body is still silent.
+    const texte = await res.text();
+    return new Response(texte, { status: res.status, headers: { 'Content-Type': res.headers.get('Content-Type') ?? 'application/json' } });
+  } catch {
+    return mediaIndisponible();
+  }
+}
+
+/** A body that is not JSON names no photo; the offer object's own validation owns it. */
+const lireJson = (raw: string): unknown => {
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return null;
+  }
+};
+
+/** PHOTO-PROVISOIRE-1 — every photo a write body names, wherever it stands in it: each is claimed before the write. */
+function photosNommees(valeur: unknown, refs: Set<string> = new Set()): string[] {
+  if (typeof valeur === 'string') {
+    if (OPAQUE_MEDIA_REF.test(valeur)) refs.add(valeur);
+  } else if (Array.isArray(valeur)) {
+    for (const v of valeur) photosNommees(v, refs);
+  } else if (typeof valeur === 'object' && valeur !== null) {
+    for (const v of Object.values(valeur)) photosNommees(v, refs);
+  }
+  return [...refs];
 }
 
 /**
@@ -555,7 +629,9 @@ const CORS_HEADERS: Readonly<Record<string, string>> = {
   // never load — not as a 401, as a browser-side wall. Granting the HEADER
   // grants nothing: the ops read still 401s anything but the founder's key.
   // CLE-FONDATEUR-1 — no `X-Write-Key` any more: no door here reads it.
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  // PHOTO-PORTE-2 — `X-Thumb-Token`: his console sends a vignette with the
+  // token its photograph's upload answered; media alone judges it.
+  'Access-Control-Allow-Headers': `Content-Type, Authorization, ${VIGNETTE_HEADER}`,
   'Access-Control-Max-Age': '86400',
 };
 
@@ -577,7 +653,7 @@ const ROUTES = new Set([
   '/supply-grouping', '/supply-projections',
   '/fulfillment/order-confirmed', '/fulfillment/delivered', '/fulfillment/delivery-refused', '/fulfillment/package-lost',
   '/fulfillment/stock-hold', '/fulfillment/stock-hold/release',
-  '/fulfillment/orders', '/fulfillment/order-evidence', '/fulfillment/repere-audio',
+  '/fulfillment/orders', '/fulfillment/retards', '/fulfillment/order-evidence', '/fulfillment/repere-audio',
   '/fulfillment/supplier-contact', '/fulfillment/supplier-contacts', '/fulfillment/relance',
   '/fulfillment/order/retirer', '/fulfillment/order/annuler', '/fulfillment/order/coursier-absent',
   '/offers/inventaire', '/offers/stock', '/offers/stock/attente', '/offers/prolonger', '/offers/journal',
@@ -585,8 +661,8 @@ const ROUTES = new Set([
   '/fulfillment/supplier-code/revoke', '/fulfillment/supplier-acces/suite', '/fulfillment/supplier-code/reveal',
   '/fulfillment/mine', '/offers/mine',
   '/fulfillment/accept', '/fulfillment/refuse', '/fulfillment/ready/challenge', '/fulfillment/ready',
-  '/fulfillment/ramassage/verify', '/fulfillment/retour/verify',
-  '/offers', '/offers/assets', '/offers/delete',
+  '/fulfillment/ramassage/verify', '/fulfillment/retour/verify', '/fulfillment/media',
+  '/offers', '/offers/assets', '/offers/delete', '/offers/media', '/offers/media/video', '/offers/media/thumb',
   '/ops/restauration',
   '/health',
 ]);
@@ -762,11 +838,11 @@ export default {
   },
 };
 
-/** PLAFONDS-PORTES-1 — the eight doors his personal code opens: the only ones the ceiling counts. */
+/** PLAFONDS-PORTES-1 — the nine doors his personal code opens: the only ones the ceiling counts. */
 const PORTES_FOURNISSEUR = new Set([
   'GET /fulfillment/mine', 'GET /offers/mine',
   'POST /fulfillment/accept', 'POST /fulfillment/refuse', 'POST /fulfillment/ready/challenge', 'POST /fulfillment/ready',
-  'POST /fulfillment/ramassage/verify', 'POST /fulfillment/retour/verify',
+  'POST /fulfillment/ramassage/verify', 'POST /fulfillment/retour/verify', 'POST /fulfillment/media',
 ]);
 
 /**
@@ -916,6 +992,13 @@ async function handle(request: Request, env: Env): Promise<Response> {
       // as the intake composes it (same binding, same router, one road).
       const store = resolveOfferStore({ OFFER_DO: { fetch: (req: Request): Promise<Response> => offerRouter.fetch(req, env) } });
       return handlePaidOrdersList(store, env, new URL(request.url).searchParams);
+    }
+    // MESSAGES-SHOP-ECHELLE — his alerts: every message still late past the
+    // hour, on the same credential as the board read whose lines they are.
+    if (request.method === 'GET' && fp === '/fulfillment/retards') {
+      const refused = await porteFondateur(request, env);
+      if (refused) return refused;
+      return handleRetards(env);
     }
     // RB-1 — three founder-only additions on the SAME credential as the board
     // read (the Commandes tab is that board's new home): the per-order
@@ -1179,6 +1262,17 @@ async function handle(request: Request, env: Env): Promise<Response> {
     if (request.method === 'POST' && fp === '/fulfillment/retour/verify') {
       return forwardSupplierAct(request, env, '/retour/verify');
     }
+    // PHOTO-PORTE-2 — his « prêt » photograph, through his own door: the book
+    // says whether his code is live BEFORE a byte is read or relayed, and
+    // what goes in stays provisional until his « prêt » claims it.
+    if (request.method === 'POST' && fp === '/fulfillment/media') {
+      const auth = request.headers.get('Authorization') ?? '';
+      const presented = auth.startsWith('Bearer ') ? auth.slice('Bearer '.length).trim() : '';
+      if ((await resolveSupplierIdByCode(env, presented)) === null) {
+        return Response.json({ ok: false, reason: 'unauthorized' }, { status: 401 });
+      }
+      return relayerPhoto(request, env, '/media', PHOTO_MAX, PHOTO_DELAI_MS);
+    }
 
     // CLE-FONDATEUR-1 (AUDIT-B+2 F-01) — EVERY WRITE below this line (publish,
     // attach photos, delete) opens to ONE credential: the founder's operations
@@ -1194,6 +1288,17 @@ async function handle(request: Request, env: Env): Promise<Response> {
     }
 
     const { pathname } = new URL(request.url);
+    // PHOTO-PORTE-2 — his photograph, clip and vignette, behind the gate above.
+    if (request.method === 'POST' && pathname === '/offers/media') {
+      return relayerPhoto(request, env, '/media', PHOTO_MAX, PHOTO_DELAI_MS);
+    }
+    if (request.method === 'POST' && pathname === '/offers/media/video') {
+      return relayerPhoto(request, env, '/media/video', CLIP_MAX, CLIP_DELAI_MS);
+    }
+    if (request.method === 'POST' && pathname === '/offers/media/thumb') {
+      const pour = new URL(request.url).searchParams.get('for') ?? '';
+      return relayerPhoto(request, env, `/media/thumb?for=${encodeURIComponent(pour)}`, VIGNETTE_MAX, PHOTO_DELAI_MS);
+    }
     // POST /offers (the founder-seed write path) → the offer DO router.
     //
     // LISTER-POUR-1a' (founder-approved 2026-08-02): a create may only name a
@@ -1219,13 +1324,21 @@ async function handle(request: Request, env: Env): Promise<Response> {
       if (named !== '' && !(await supplierHasActiveCode(env, named))) {
         return Response.json({ error: 'unknown_supplier', supplierId: named }, { status: 400 });
       }
+      // PHOTO-PROVISOIRE-1 — every photo it names is claimed before the offer
+      // object sees the write; no claim, no write.
+      if (!(await garderLesPhotos(env.MEDIA_PHOTO, photosNommees(lireJson(raw))))) return mediaIndisponible();
       return offerRouter.fetch(new Request(request.url, { method: 'POST', headers: request.headers, body: raw }), env);
     }
 
     // POST /offers/assets — THE COMPLETION PATH (attach photographs to an
     // existing offer). A WRITE, so the gate above has already run; same key,
-    // same 401, no separate credential.
-    if (request.method === 'POST' && pathname === '/offers/assets') return offerRouter.fetch(request, env);
+    // same 401, no separate credential. PHOTO-PROVISOIRE-1: its photos are
+    // claimed first, as a publish's are.
+    if (request.method === 'POST' && pathname === '/offers/assets') {
+      const raw = await request.text();
+      if (!(await garderLesPhotos(env.MEDIA_PHOTO, photosNommees(lireJson(raw))))) return mediaIndisponible();
+      return offerRouter.fetch(new Request(request.url, { method: 'POST', headers: request.headers, body: raw }), env);
+    }
 
     // POST /offers/delete — OFFER-DELETE-1 (founder feature 2026-07-27). A
     // WRITE like the two above: the gate has already run; same key, same 401.

@@ -5,6 +5,7 @@ import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it, beforeAll } from 'vitest';
 import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
+import { gardePhotos } from './doubles/garde-photos.js';
 
 /**
  * BOUTIK-OFFER-DURABLE-1 — the COMBINED Worker (OfferDO + the service routes) on
@@ -92,6 +93,7 @@ function mkWorker(persistDir: string, withSecret: boolean): Miniflare {
     // offer CREATE consults the book (known-supplier gate), so a world with
     // only OFFER bound is a world the production worker never is.
     durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
+    serviceBindings: { MEDIA_PHOTO: gardePhotos },
     durableObjectsPersist: persistDir,
     ...(withSecret ? { bindings: { OFFER_WRITE_SECRET: WRITE_SECRET, SUPPLY_READ_SECRET: READ_SECRET, FULFILLMENT_OPS_SECRET: OPS_SECRET } } : {}),
   });

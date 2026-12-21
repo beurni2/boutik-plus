@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
+import { gardePhotos } from './doubles/garde-photos.js';
 
 /**
  * ═══ PURGE-ESSAI — THE FOUNDER RETIRES A TEST ORDER, ON REAL WORKERD ═══
@@ -61,6 +62,7 @@ function makeMf(persistDir: string = persist): Miniflare {
     modules: true,
     scriptPath: SCRIPT,
     durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
+    serviceBindings: { MEDIA_PHOTO: gardePhotos },
     durableObjectsPersist: persistDir,
     bindings: {
       OFFER_WRITE_SECRET: WRITE_SECRET,

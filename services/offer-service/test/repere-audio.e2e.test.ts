@@ -216,6 +216,90 @@ describe('GET /fulfillment/repere-audio — his key, the media door, nothing cac
     }
   }, LIMITE);
 
+  it('RELAIS-BORNE — a media door that takes the ask and never answers → 502 by name on this side’s own 10 s, not after media’s silence', async () => {
+    const ref = 'media/00000000-0000-4000-8000-000000000000';
+    const sur = new Miniflare({
+      durableObjectsPersist: dossier(),
+      workers: [
+        {
+          name: 'offer-service',
+          modules: true,
+          scriptPath: OFFER,
+          compatibilityDate: '2025-07-05',
+          durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
+          bindings: { FULFILLMENT_OPS_SECRET: OPS },
+          serviceBindings: { MEDIA_AUDIO: 'media-muet' },
+        },
+        {
+          name: 'media-muet',
+          modules: true,
+          // A timer, not a bare never-settling promise: workerd cuts the latter as a hang.
+          script: 'export default { async fetch() { await new Promise((r) => setTimeout(r, 60000)); return new Response("trop tard"); } };',
+          compatibilityDate: '2025-07-05',
+        },
+      ],
+    });
+    try {
+      await sur.ready;
+      const debut = Date.now();
+      const res = await porte(ref, cle, sur);
+      const duree = Date.now() - debut;
+      expect(res.status).toBe(502);
+      expect(JSON.parse(await res.text())).toEqual({ error: 'media_indisponible' });
+      expect(duree, 'it waited its own 10 s').toBeGreaterThanOrEqual(9_500);
+      expect(duree, 'not media’s 60 s').toBeLessThan(20_000);
+    } finally {
+      await sur.dispose();
+    }
+  }, LIMITE);
+
+  it('RELAIS-BORNE — a note already answering streams on past the 10 s: one whose bytes take longer still reaches him whole', async () => {
+    const ref = 'media/00000000-0000-4000-8000-000000000000';
+    const sur = new Miniflare({
+      durableObjectsPersist: dossier(),
+      workers: [
+        {
+          name: 'offer-service',
+          modules: true,
+          scriptPath: OFFER,
+          compatibilityDate: '2025-07-05',
+          durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
+          bindings: { FULFILLMENT_OPS_SECRET: OPS },
+          serviceBindings: { MEDIA_AUDIO: 'media-lent' },
+        },
+        {
+          name: 'media-lent',
+          modules: true,
+          // Answers at once; the second half of the note follows 11 s later, as a slow line would carry it.
+          script: `export default { fetch() {
+            const { readable, writable } = new TransformStream();
+            const w = writable.getWriter();
+            (async () => {
+              await w.write(new Uint8Array(1024).fill(0x41));
+              await new Promise((r) => setTimeout(r, 11000));
+              await w.write(new Uint8Array(1024).fill(0x42));
+              await w.close();
+            })();
+            return new Response(readable, { headers: { 'Content-Type': 'audio/webm' } });
+          } };`,
+          compatibilityDate: '2025-07-05',
+        },
+      ],
+    });
+    try {
+      await sur.ready;
+      const debut = Date.now();
+      const res = await porte(ref, cle, sur);
+      expect(res.status).toBe(200);
+      const octets = new Uint8Array(await res.arrayBuffer());
+      expect(Date.now() - debut, 'the bytes took longer than the relay’s 10 s').toBeGreaterThanOrEqual(10_500);
+      expect(octets.length, 'the whole note').toBe(2048);
+      expect([octets[0], octets[2047]]).toEqual([0x41, 0x42]);
+    } finally {
+      await sur.dispose();
+    }
+  }, LIMITE);
+
   it('the preflight lets his console send its key header', async () => {
     const pre = (await mf.dispatchFetch('http://o/fulfillment/repere-audio', {
       method: 'OPTIONS',

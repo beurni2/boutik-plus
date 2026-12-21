@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
 import { ReadinessMessageV1Schema } from '@platform/contracts';
 import { portePret } from './sera-pret.js';
+import { gardePhotos } from './doubles/garde-photos.js';
 
 /**
  * ═══ REVEIL-2 — A WAKE ASKED FOR DURING THE OUTBOX WALK KEEPS ITS TURN ═══
@@ -110,6 +111,7 @@ beforeAll(async () => {
       SERA_INTAKE_SECRET: SERA_SECRET,
     },
     serviceBindings: {
+      MEDIA_PHOTO: gardePhotos,
       STOREFRONT: async () => Response.json({ ok: true, status: 'recorded' }),
     },
   });

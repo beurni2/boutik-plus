@@ -9,6 +9,7 @@ import { FulfillmentProgressPayloadSchema, PlatformEventSchema } from '@platform
 import { admettre } from './admettre.js';
 import { portePret } from './sera-pret.js';
 import { PHOTOS } from './photos.js';
+import { gardePhotos } from './doubles/garde-photos.js';
 
 /**
  * ═══ REMBOURSABLE-1 — every paid order has a road to its refund, on real workerd ═══
@@ -106,6 +107,7 @@ beforeAll(async () => {
       SERA_INTAKE_SECRET: SERA_SECRET,
     },
     serviceBindings: {
+      MEDIA_PHOTO: gardePhotos,
       STOREFRONT: async (request: Request) => {
         if (storefrontDown) return Response.json({ ok: false }, { status: 503 });
         delivered.push({ auth: request.headers.get('Authorization'), body: await request.text() });

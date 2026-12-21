@@ -21,6 +21,7 @@ import {
   type StockReleaseMessageV1,
 } from '@platform/contracts';
 import { PHOTOS } from './photos.js';
+import { gardePhotos } from './doubles/garde-photos.js';
 
 /**
  * ═══ MESSAGES-PARTAGES — the shared shapes, checked at both ends, on the offer Worker that runs ═══
@@ -138,6 +139,7 @@ function demarrer(dir: string, opts: { sera: boolean; lignes?: string[] }): Mini
     modules: true,
     scriptPath: SCRIPT,
     durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
+    serviceBindings: { MEDIA_PHOTO: gardePhotos },
     durableObjectsPersist: dir,
     bindings: {
       OFFER_WRITE_SECRET: WRITE_SECRET,

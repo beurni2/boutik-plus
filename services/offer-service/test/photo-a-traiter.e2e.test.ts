@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { admettre } from './admettre.js';
+import { gardePhotos } from './doubles/garde-photos.js';
 
 /**
  * ═══ PHOTO-À-TRAITER — THE SEAM, ON REAL WORKERD ═══
@@ -50,6 +51,7 @@ const mf = new Miniflare({
   modules: true,
   scriptPath: SCRIPT,
   durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
+  serviceBindings: { MEDIA_PHOTO: gardePhotos },
   durableObjectsPersist: persist,
   bindings: {
     OFFER_WRITE_SECRET: WRITE_SECRET,
@@ -242,6 +244,7 @@ describe('PHOTO-À-TRAITER — the product photograph reaches his board', () => 
       modules: true,
       scriptPath: SCRIPT,
       durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
+      serviceBindings: { MEDIA_PHOTO: gardePhotos },
       durableObjectsPersist: capPersist,
       bindings: {
         OFFER_WRITE_SECRET: WRITE_SECRET,
