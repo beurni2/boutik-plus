@@ -179,6 +179,26 @@ describe('CLE-UNE-SEULE — the supplier page: a refused code never wipes a newe
     screen.unmount();
   });
 
+  // The same button stands on his products and on his orders, each read on
+  // its own: each must leave a newer code another tab kept.
+  for (const [onglet, ou] of [['fournisseur.nav_produits', 'his products'], ['fournisseur.onglet_commandes', 'his orders']] as const) {
+    it(`on ${ou}: code A is refused, code B was kept in another tab meanwhile: « Entrer le code à nouveau » there leaves B kept`, async () => {
+      const appareil = storage({ [CODE_SLOT]: 'FOURN-A' });
+      wire(livre(new Set(['FOURN-B'])));
+      const screen = await mountEcran(<FournisseurApp />);
+      await screen.settle();
+      await screen.press(t(onglet));
+      await screen.settle();
+      expect(screen.shows(t('fournisseur.code_refuse')), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+
+      appareil.set(CODE_SLOT, 'FOURN-B');
+      await screen.press(t('fournisseur.code_ressaisir'));
+      expect(appareil.get(CODE_SLOT), 'the refusal of A wiped the newer code B').toBe('FOURN-B');
+      expect(screen.shows(t('fournisseur.porte_titre')), 'he is not at the code door').toBe(true);
+      screen.unmount();
+    });
+  }
+
   it('the code refused IS the kept one: « Entrer le code à nouveau » wipes it and opens the door', async () => {
     const appareil = storage({ [CODE_SLOT]: 'FOURN-A' });
     wire(livre(new Set()));
