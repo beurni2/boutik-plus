@@ -22,7 +22,9 @@ import { livreFondsSubstitut, reclamation } from './livre-fonds-substitut';
  * Only `fetch` and the browser storage are doubled. The Shop+ rows keep the
  * forms Shop+'s own suite recorded: the unreadable ones carry a date that is
  * not a date, which the real door's field types allow and this console's
- * strict reading refuses. Bound: nothing here claims how anything LOOKS.
+ * strict reading refuses. Shop+'s doors are matched by the end of their path
+ * (…/gains, …/dispatch, …/dlq); every answer is still checked against Shop+'s
+ * recordings on its full path. Bound: nothing here claims how anything LOOKS.
  */
 
 const OPS = 'cle-ops';
@@ -61,9 +63,9 @@ const ligneShop = (orderId: string, remboursement: unknown = null, createdAt = '
 });
 const PAS_UNE_DATE = 'pas une date';
 
-const gains = (rows: readonly unknown[]): Route => (p) => (p === '/checkout/gains' ? { status: 200, json: { ok: true, gains: rows as never } } : null);
-const dispatch = (rows: readonly unknown[]): Route => (p) => (p === '/checkout/dispatch' ? { status: 200, json: { ok: true, orders: rows as never } } : null);
-const dlqVide: Route = (p, _b, s) => (p === '/checkout/dlq' && s.toString() === 'compte=1' ? { status: 200, json: { ok: true, held: 0, dropped: 0, oversize: 0 } } : null);
+const gains = (rows: readonly unknown[]): Route => (p) => (p.endsWith('/gains') ? { status: 200, json: { ok: true, gains: rows as never } } : null);
+const dispatch = (rows: readonly unknown[]): Route => (p) => (p.endsWith('/dispatch') ? { status: 200, json: { ok: true, orders: rows as never } } : null);
+const dlqVide: Route = (p, _b, s) => (p.endsWith('/dlq') && s.toString() === 'compte=1' ? { status: 200, json: { ok: true, held: 0, dropped: 0, oversize: 0 } } : null);
 
 async function attendre(screen: Screen, fait: () => boolean, quoi: string): Promise<void> {
   for (let i = 0; i < 80 && !fait(); i += 1) {

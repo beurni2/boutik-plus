@@ -202,14 +202,23 @@ function ConfierAvecService({
   const pinDeLaCliente = buyer?.contact?.pin;
   const zone = zoneDeLaCliente !== '' ? zoneDeLaCliente : zoneSaisie;
 
+  /** CLE-UNE-SEULE — a refusal forgets the Séra key only while it is still the
+   *  stored one. A key typed in another room meanwhile is taken and the card
+   *  goes on with it: a read starts again on it, an act is offered again (true). */
+  const surCleRefusee = useCallback((refusee: string): boolean => {
+    if (readStoredCleCoursiers() === refusee) clearStoredCleCoursiers();
+    const k = readStoredCleCoursiers();
+    setCle(k);
+    if (k === null) setEtape({ kind: 'porte' });
+    return k !== null;
+  }, [setCle, setEtape]);
+
   const charger = useCallback(async (): Promise<void> => {
     if (cle === null) return;
     setEtape({ kind: 'chargement' });
     const answer = await service.board(cle);
     if (answer.kind === 'bad_key') {
-      clearStoredCleCoursiers();
-      setCle(null);
-      setEtape({ kind: 'porte' });
+      surCleRefusee(cle);
       return;
     }
     if (answer.kind !== 'ok') {
@@ -228,7 +237,7 @@ function ConfierAvecService({
     const tache = answer.value.queued.find((q) => q.orderId === row.orderId);
     if (tache !== undefined) setEtape({ kind: 'choisir', taskId: tache.taskId, board: answer.value });
     else setEtape({ kind: 'composer' });
-  }, [service, cle, row.orderId, setCle, setEtape]);
+  }, [service, cle, row.orderId, setEtape, surCleRefusee]);
 
   useEffect(() => {
     if (cle !== null && (etape.kind === 'porte' || etape.kind === 'chargement')) void charger();
@@ -309,9 +318,7 @@ function ConfierAvecService({
     );
     setBusy(false);
     if (answer.kind === 'bad_key') {
-      clearStoredCleCoursiers();
-      setCle(null);
-      setEtape({ kind: 'porte' });
+      surCleRefusee(cle);
       return;
     }
     if (answer.kind === 'unreachable') {
@@ -355,9 +362,7 @@ function ConfierAvecService({
     const answer = await service.confier(cle, taskId, riderId);
     setBusy(false);
     if (answer.kind === 'bad_key') {
-      clearStoredCleCoursiers();
-      setCle(null);
-      setEtape({ kind: 'porte' });
+      surCleRefusee(cle);
       return;
     }
     if (answer.kind === 'unreachable') {
@@ -412,10 +417,7 @@ function ConfierAvecService({
     const answer = await desk.retirerCourse(row.orderId, mintCommandId(), entier);
     setBusy(false);
     if (answer.kind === 'bad_key') {
-      clearStoredCleCoursiers();
-      setCle(null);
-      setRetrait({ kind: 'aucun' });
-      setEtape({ kind: 'porte' });
+      setRetrait({ kind: surCleRefusee(cle) ? 'propose' : 'aucun' });
       return;
     }
     if (answer.kind === 'unreachable') {
@@ -491,10 +493,7 @@ function ConfierAvecService({
               void charger();
             }}
             onCleRefusee={() => {
-              clearStoredCleCoursiers();
-              setCle(null);
-              setVerifiee(false);
-              setEtape({ kind: 'porte' });
+              if (!surCleRefusee(cle)) setVerifiee(false);
             }}
           />
         </View>

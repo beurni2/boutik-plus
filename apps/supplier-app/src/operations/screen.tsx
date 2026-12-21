@@ -12,6 +12,7 @@ import {
   clearStoredClePhotos,
   clearStoredOpsKey,
   readStoredClePhotos,
+  readStoredOpsKey,
   resolveOperationsService,
   storeClePhotos,
   storeOpsKey,
@@ -189,6 +190,15 @@ export function SOperations({ zone, opsKey, onKeySaved, onKeyCleared, onVoirComm
       opsKey={opsKey}
       onVoirCommande={onVoirCommande}
       onBadKeyReset={() => {
+        // CLE-UNE-SEULE — « Saisir la clé à nouveau » forgets the refused key
+        // only: a key typed in another room meanwhile opens the board again.
+        if (readStoredOpsKey() === opsKey) clearStoredOpsKey();
+        const k = readStoredOpsKey();
+        if (k === null) onKeyCleared();
+        else onKeySaved(k);
+      }}
+      // « Oublier » is his own act: the key on this device goes, whichever it is.
+      onOublier={() => {
         clearStoredOpsKey();
         onKeyCleared();
       }}
@@ -253,11 +263,12 @@ function PageBureau({ titre, outil, children }: { titre: string; outil?: ReactNo
 
 /* ─────────────────────────────── the board ───────────────────────────────── */
 
-function SBoard({ zone, service, opsKey, onBadKeyReset, onVoirCommande }: {
+function SBoard({ zone, service, opsKey, onBadKeyReset, onOublier, onVoirCommande }: {
   zone: ZoneConsole;
   service: OperationsServicePort | null;
   opsKey: string;
   onBadKeyReset: () => void;
+  onOublier: () => void;
   onVoirCommande: (orderId: string) => void;
 }) {
   const [read, setRead] = useState<OperationsRead>(() =>
@@ -265,6 +276,10 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onVoirCommande }: {
   );
   const [nowMs, setNowMs] = useState(() => Date.now());
   const inFlight = useRef(false);
+  /** CLE-UNE-SEULE — the key the board reads with. The minute's read was set
+   *  up at mount, so it takes the key from here, never from that first render;
+   *  and an answer to a key the board has left writes nothing. */
+  const cleLue = useRef(opsKey);
   // CONSOLE-3 — the code inventory: its own read (codes change on the
   // founder's acts, not by the minute) and its own one-at-a-time write state.
   const [codesRead, setCodesRead] = useState<CodesRead>({ kind: 'loading' });
@@ -287,7 +302,9 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onVoirCommande }: {
     if (service === null || (inFlight.current && !force)) return;
     inFlight.current = true;
     try {
-      const res = await service.listPaidOrders(opsKey);
+      const avec = cleLue.current;
+      const res = await service.listPaidOrders(avec);
+      if (avec !== cleLue.current) return;
       setNowMs(Date.now());
       if (res.ok) setRead({ kind: 'ok', rows: res.orders, ...(res.incomplet === true ? { incomplet: true } : {}) });
       else setRead({ kind: res.reason === 'bad_key' ? 'bad_key' : 'failed' });
@@ -571,6 +588,16 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onVoirCommande }: {
     return rafraichirQuandVisible(() => load(), REFRESH_EVERY_MS);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // CLE-UNE-SEULE — a newer key from the frame (typed in another room): the
+  // board stays mounted (a live code below must survive) and reads with it.
+  useEffect(() => {
+    if (cleLue.current === opsKey) return;
+    cleLue.current = opsKey;
+    setRead({ kind: 'loading' });
+    void load(true);
+    void loadCodes();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opsKey]);
 
   const view = operationsView(read, nowMs);
 
@@ -741,7 +768,7 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onVoirCommande }: {
             setClePhotos(k);
           }}
           onOpsRefusee={() => setRead({ kind: 'bad_key' })}
-          onOublierOps={onBadKeyReset}
+          onOublierOps={onOublier}
         />
 
         {/* F-70 — HIS OPERATOR KEY, SAID AND REMOVABLE, at the foot of every
@@ -752,7 +779,7 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onVoirCommande }: {
           <View style={{ marginTop: SP.x8, gap: SP.x2, alignItems: 'flex-start' }}>
             <SectionTitle>{t('operations.cle_libelle')}</SectionTitle>
             <Meta>{t('operations.cle_reste_ici')}</Meta>
-            <Btn kind="quiet" label={t('console.oublier_cle')} onPress={onBadKeyReset} />
+            <Btn kind="quiet" label={t('console.oublier_cle')} onPress={onOublier} />
           </View>
         )}
       </View>
@@ -932,6 +959,18 @@ function SLivraisons({ zone, service, opsKey, clePhotos, onClePhotos, onOpsRefus
     setCleC(null);
   };
 
+  /** CLE-UNE-SEULE — « Ressaisir la clé » after a refusal forgets key C only
+   *  while it is still the refused one: a key typed in another room meanwhile
+   *  is taken, and read with at once. « Oublier » stays his own act. */
+  const ressaisirCleC = (): void => {
+    const stockee = readStoredCleC();
+    if (stockee === null || stockee === cleC) return oublierCleC();
+    setCleRefusee(false);
+    setCleC(stockee);
+    void loadComptes(stockee);
+    void loadSuivi(stockee);
+  };
+
   const porteC = {
     cleC,
     cleRefusee,
@@ -946,6 +985,7 @@ function SLivraisons({ zone, service, opsKey, clePhotos, onClePhotos, onOpsRefus
       void loadSuivi(v);
     },
     onOublierCle: oublierCleC,
+    onRessaisirCle: ressaisirCleC,
   };
 
   // BOUTIK-R2 phase 4c — Paramètres. Its drawing comes with the room (the same

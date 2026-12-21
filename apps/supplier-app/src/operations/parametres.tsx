@@ -74,6 +74,8 @@ export interface ZoneParametresProps {
   onCleDraft: (v: string) => void;
   onCle: (cle: string) => void;
   onOublierCle: () => void;
+  /** After a refusal: forgets key C only if it is still the refused one. */
+  onRessaisirCle: () => void;
   comptesRead: ComptesRead;
   comptesUi: ComptesUi;
   onVu: () => void;

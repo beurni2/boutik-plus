@@ -134,11 +134,18 @@ const REFRESH_EVERY_MS = 60_000;
  *  a long book drawn whole made the tab slow to open on a small phone. */
 const PAS_LISTE = 50;
 
-export function SCommandesReel({ ouvrir = null }: {
+export function SCommandesReel({ ouvrir = null, opsKey, onOpsKey }: {
   /** BOUTIK-R2 phase 5a — an order Finances asked to see: its page opens first. */
   ouvrir?: string | null;
+  /** CLE-UNE-SEULE — in the console, the operator key lives in its frame, one
+   *  home for every room: the tab receives it and says which key it saved or
+   *  kept. Mounted alone, the tab holds its own. */
+  opsKey?: string | null;
+  onOpsKey?: (cle: string | null) => void;
 } = {}) {
-  const [cle, setCle] = useState<string | null>(() => readStoredOpsKey());
+  const [cleSeule, setCleSeule] = useState<string | null>(() => readStoredOpsKey());
+  const cle = opsKey !== undefined ? opsKey : cleSeule;
+  const poser = onOpsKey ?? setCleSeule;
   const service = useMemo(() => resolveOperationsService(), []);
 
   // UNSET ⇒ nothing, never demo — the standing law of this app's outbound
@@ -156,19 +163,24 @@ export function SCommandesReel({ ouvrir = null }: {
       <PorteCommandes
         onOuverte={(k) => {
           storeOpsKey(k);
-          setCle(k);
+          poser(k);
         }}
       />
     );
   }
   return (
     <LivreCommandes
+      // CLE-UNE-SEULE — another key starts the tab again: nothing begun with
+      // the refused one is left waiting on its answer.
+      key={cle}
       service={service}
       cle={cle}
       ouvrir={ouvrir}
       onCleRefusee={() => {
-        clearStoredOpsKey();
-        setCle(null);
+        // CLE-UNE-SEULE — only the refused key is forgotten. A key typed in
+        // another room meanwhile stays, and the tab reads again with it.
+        if (readStoredOpsKey() === cle) clearStoredOpsKey();
+        poser(readStoredOpsKey());
       }}
     />
   );
@@ -359,6 +371,12 @@ function LivreCommandes({
         setDlq(d.ok ? d.n : d.reason === 'bad_key' ? null : 'illisible');
       }
       else if (l.reason === 'bad_key') {
+        // CLE-UNE-SEULE — a key C typed in another room meanwhile was not the
+        // one refused: it stays, and the tab reads again with it.
+        if (readStoredCleC() !== cleC) {
+          void charger();
+          return;
+        }
         // A refused key C clears back to its door — the rotation moment, same
         // law as every stored key in this app.
         clearStoredCleC();
@@ -388,6 +406,11 @@ function LivreCommandes({
       if (perimee()) return;
       if (signalees.ok) setClaims(signalees.orderIds);
       else if (signalees.reason === 'bad_key') {
+        // CLE-UNE-SEULE — the same for a fund key typed meanwhile.
+        if (readStoredCleFonds() !== cleFonds) {
+          void charger();
+          return;
+        }
         clearStoredCleFonds();
         setClaims(null);
       } else setClaims('illisible');
@@ -517,7 +540,15 @@ function LivreCommandes({
           setLivraisons('chargement');
           void charger();
         }}
-        onCleCRefusee={() => {
+        onCleCRefusee={(refusee) => {
+          // CLE-UNE-SEULE — an act refused on a key C that is no longer the
+          // stored one: the newer key stays, and the page reads again with it,
+          // as when he types one here.
+          if (readStoredCleC() !== refusee) {
+            setLivraisons('chargement');
+            void charger();
+            return;
+          }
           clearStoredCleC();
           setCleCRefusee(true);
           setLivraisons('cle_c_absente');
@@ -944,7 +975,8 @@ function PageCommande({
   cleCRefusee: boolean;
   /** Key C typed at a card's door: kept, and the tab reads again. */
   onCleC: (cle: string) => void;
-  onCleCRefusee: () => void;
+  /** An act on key C was refused, for the key it was sent with. */
+  onCleCRefusee: (refusee: string) => void;
   onChanged: () => void;
   /** Threaded down for the retire control: a refused key escalates to the
    *  console's own surface instead of dying silently on this card. */

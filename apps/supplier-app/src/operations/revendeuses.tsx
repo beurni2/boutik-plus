@@ -62,6 +62,8 @@ export interface ZoneRevendeusesProps {
   onCle: (cle: string) => void;
   /** Forgets key C on this device and shows its door again. */
   onOublierCle: () => void;
+  /** After a refusal: forgets key C only if it is still the refused one. */
+  onRessaisirCle: () => void;
   page: PageRevendeuses;
   onPage: (p: PageRevendeuses) => void;
   comptesRead: ComptesRead;
@@ -110,8 +112,9 @@ function CodeAffiche({ titre, code, note, vu, onVu }: { titre: string; code: str
 /**
  * Key C's door, or its refusal — or null when the key is in and accepted.
  * One key, one sentence: a refused key silences everything behind it, on
- * either desk. « Ressaisir la clé » forgets it, so it waits, said, while a
- * code is on screen or an act on key C is on its way (phase 4c review).
+ * either desk. « Ressaisir la clé » forgets it (CLE-UNE-SEULE: unless a newer
+ * key was typed meanwhile, which it takes), so it waits, said, while a code is
+ * on screen or an act on key C is on its way (phase 4c review).
  */
 export function porteShop(p: {
   cleC: string | null;
@@ -120,6 +123,7 @@ export function porteShop(p: {
   onCleDraft: (v: string) => void;
   onCle: (cle: string) => void;
   onOublierCle: () => void;
+  onRessaisirCle: () => void;
   comptesUi: ComptesUi;
   recupUi: RecupUi;
 }): ReactNode | null {
@@ -131,7 +135,7 @@ export function porteShop(p: {
       <Notice tone="warning">{t('livraisons.cle_refusee')}</Notice>
       {attente !== null
         ? <Meta>{attente}</Meta>
-        : <Btn label={t('livraisons.cle_ressaisir')} icon="retry" onPress={p.onOublierCle} />}
+        : <Btn label={t('livraisons.cle_ressaisir')} icon="retry" onPress={p.onRessaisirCle} />}
     </View>
   );
 }

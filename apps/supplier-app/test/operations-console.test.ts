@@ -1330,7 +1330,8 @@ describe('CONSOLE-GT-1 — one column, one masthead, four zones', () => {
     expect(porte).toContain('if (p.cleC === null) return <PorteCleC');
     expect(porte).toContain('if (!p.cleRefusee) return null;');
     // « Ressaisir la clé » forgets key C: held, and said, under the same rule as every forget of it
-    expect(porte).toContain(': <Btn label={t(\'livraisons.cle_ressaisir\')} icon="retry" onPress={p.onOublierCle} />}');
+    // (CLE-UNE-SEULE: it forgets only the refused key — a newer one typed meanwhile is taken).
+    expect(porte).toContain(': <Btn label={t(\'livraisons.cle_ressaisir\')} icon="retry" onPress={p.onRessaisirCle} />}');
     expect(porte).toContain('const attente = attenteOubliC(p);');
     expect(desk).not.toContain('listLivraisons');
   });

@@ -26,8 +26,9 @@ export function RenvoyerSera({
 }: {
   orderId: string;
   cleC: string | null;
-  /** A refused key C goes back to its door, like every key on this console. */
-  onCleCRefusee: () => void;
+  /** A refused key C goes back to its door, like every key on this console —
+   *  named, so a key typed meanwhile is never the one forgotten. */
+  onCleCRefusee: (refusee: string) => void;
 }) {
   const [etat, setEtat] = useState<'repos' | 'envoi' | 'fait' | 'deja' | 'rien' | 'finie' | 'inconnue' | 'echec'>('repos');
   const service = useMemo(() => resolveRefusService(), []);
@@ -55,7 +56,9 @@ export function RenvoyerSera({
       }
       commandId.current = null;
       if (res.reason === 'bad_key') {
-        onCleCRefusee();
+        // Offered again: under a key typed meanwhile the card stays (CLE-UNE-SEULE).
+        setEtat('repos');
+        onCleCRefusee(cleC);
         return;
       }
       setEtat(
