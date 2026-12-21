@@ -23,12 +23,12 @@
   "dependencies": {
     "@boutik/observability": "workspace:*",
     "@boutik/service-auth": "workspace:*",
-    "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#6a69988a75260b9b4e7691b31fff52c514f3ad99&path:packages/contracts"
+    "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#bc1560e01b122967e7b5c00c35f0bd5f279c15ee&path:packages/contracts"
   },
   "devDependencies": {
     "typescript": "^5.9.2",
     "vitest": "^3.2.4",
-    "@platform/certification": "git+https://github.com/beurni2/platform-contracts.git#6a69988a75260b9b4e7691b31fff52c514f3ad99&path:packages/certification",
+    "@platform/certification": "git+https://github.com/beurni2/platform-contracts.git#bc1560e01b122967e7b5c00c35f0bd5f279c15ee&path:packages/certification",
     "@cloudflare/workers-types": "^4.20250705.0",
     "esbuild": "^0.25.5",
     "miniflare": "^4.20250705.0",

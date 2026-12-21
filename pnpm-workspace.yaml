@@ -131,12 +131,12 @@ onlyBuiltDependencies:
 # CANON 3.43.0 — one new shared question: Boutik+ asks Séra whether the rider's
 # pickup code was accepted for an order ({ orderId }, answered by the existing
 # pickup-check answer); the answers Séra recorded for its doors; Séra's own R4
-# tokens at their own entry (no Boutik+ page reads them). Every package from the
-# one commit 6a69988.
+# tokens at their own entry (no Boutik+ page reads them), and the answers Séra
+# recorded for its rider photo door. Every package from the one commit bc1560e.
 overrides:
-  "@platform/kernel-types": "git+https://github.com/beurni2/platform-contracts.git#6a69988a75260b9b4e7691b31fff52c514f3ad99&path:packages/kernel-types"
-  "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#6a69988a75260b9b4e7691b31fff52c514f3ad99&path:packages/contracts"
-  "@platform/ui-tokens": "git+https://github.com/beurni2/platform-contracts.git#6a69988a75260b9b4e7691b31fff52c514f3ad99&path:packages/ui-tokens"
+  "@platform/kernel-types": "git+https://github.com/beurni2/platform-contracts.git#bc1560e01b122967e7b5c00c35f0bd5f279c15ee&path:packages/kernel-types"
+  "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#bc1560e01b122967e7b5c00c35f0bd5f279c15ee&path:packages/contracts"
+  "@platform/ui-tokens": "git+https://github.com/beurni2/platform-contracts.git#bc1560e01b122967e7b5c00c35f0bd5f279c15ee&path:packages/ui-tokens"
 
 # AUDIT-B+1 F12 (2026-08-06) — @platform/i18n moved on its own wave to
 # 199bc2ab: the copy-lint's banned-register list gained administrative-process
