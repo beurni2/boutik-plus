@@ -68,7 +68,8 @@ Format per entry:
 - The first read of the alerts list in a release walks the waiting line once, the same walk the first wake does.
 - « 0 vente(s) » on the reseller list is not in this batch. The validation library in the console is room for later.
 - Off-switches for the three apps: planned before real money (C), not built. The package warnings wait for the next Expo update (D).
-- The rollback floors stay where they are until his answer (Contract §7.1); the notes list what waits below this release.
+
+**Floors (his card 2026-12-21 08:34 UTC « Go, and raise both floors », Contract §7.1).** The offer floor moves to the first release built from `7c27393` (the first that reads the « unsure » mark) and the media floor to the first built from `1b4d509` (both private photo doors and the « not claimed yet » mark); the console and supplier page floors stay at batch 22's. `docs/runbooks/rollback-floors.json`, its pin in `scripts/rollback/rollback-run.test.mjs` and ROLLBACK.md follow; the notes for an older page moved under « The console and the supplier page ». PR 50 merges with a merge commit, so both floor commits stay in `main`'s history.
 
 **Where it stands:** on `claude/project-thread-sh2ke9`, not merged, not deployed. **Release order:** the canon PR first; then media-service, offer-service, the console and the supplier page (his taps); Séra's release after media-service; then a small follow-up that shuts the old upload door once Séra's rider app no longer uses it, after which the repository secret `EXPO_PUBLIC_MEDIA_WRITE_KEY` is his to delete.
 
