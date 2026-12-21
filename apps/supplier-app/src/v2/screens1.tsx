@@ -53,7 +53,7 @@ export const S01 = SkeletonBoot;
 /** Accent and case fold for the search — the NFD discipline `quartiers-ouagadougou.ts` uses. */
 const plier = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-export function S03Produits({ rows, mediaBase, d, header, onOpen, filtre, attribution, recherche }: {
+export function S03Produits({ rows, mediaBase, d, header, onOpen, filtre, attribution, recherche, montres, onVoirSuite }: {
   rows: readonly SupplierOfferRow[];
   mediaBase: string | null;
   d: D;
@@ -77,6 +77,13 @@ export function S03Produits({ rows, mediaBase, d, header, onOpen, filtre, attrib
    * not take them off sale.
    */
   recherche?: string;
+  /**
+   * CROISSANCE-2 — how many of the listed rows are drawn. His inventory can be
+   * 1 000 products, and drawing them all at once freezes a modest phone; the
+   * rest is one « Voir la suite » away.
+   */
+  montres: number;
+  onVoirSuite: () => void;
 }) {
   const { width } = useWindowDimensions();
   const large = width >= LAYOUT.breakpointDesktop;
@@ -86,7 +93,7 @@ export function S03Produits({ rows, mediaBase, d, header, onOpen, filtre, attrib
   const body = (
     <View style={{ gap: SP.x3 }}>
       {visibles.length === 0 && rows.length > 0 ? <Meta>{tr('produits.recherche_vide')}</Meta> : null}
-      {visibles.map(({ r, i }) => (
+      {visibles.slice(0, montres).map(({ r, i }) => (
         <RangeeProduit
           key={r.offerId}
           row={r}
@@ -95,6 +102,11 @@ export function S03Produits({ rows, mediaBase, d, header, onOpen, filtre, attrib
           {...(onOpen === undefined ? {} : { onPress: () => onOpen(r) })}
         />
       ))}
+      {visibles.length > montres && (
+        <View style={{ alignSelf: 'flex-start' }}>
+          <Btn label={tr('listes.voir_suite')} kind="secondary" onPress={onVoirSuite} />
+        </View>
+      )}
     </View>
   );
   if (header !== true) return body;

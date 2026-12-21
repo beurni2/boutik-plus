@@ -16,6 +16,9 @@ import type { A, S } from './machine';
 import { useCouche } from '../ui/retour-web';
 import { SAjoutPhotos } from './ajout-photos';
 
+/** CROISSANCE-2 — the lines his products list draws at first, and adds with each « Voir la suite ». */
+const PAS_LISTE = 50;
+
 /**
  * PRODUITS-READ-1 — « Produits », REAL (founder rulings 2026-07-25).
  *
@@ -138,6 +141,11 @@ export function SProduitsReal({ st, d, supplierId, cache }: {
   /** AUDIT A1 (F-07) — the search text. Held here, so opening a product and
    *  coming back keeps it. */
   const [recherche, setRecherche] = useState('');
+  /** CROISSANCE-2 — the lines drawn. Held here with the search, so opening a
+   *  product and coming back keeps his place; a new search or a new supplier
+   *  choice starts at the first 50 again. */
+  const [montres, setMontres] = useState(PAS_LISTE);
+  const voirSuite = (): void => setMontres((n) => n + PAS_LISTE);
 
   /**
    * THE DOOR-HOLDERS HALF, RE-READ ON EVERY LOAD — not once at mount.
@@ -522,6 +530,7 @@ export function SProduitsReal({ st, d, supplierId, cache }: {
             actif={choix === c.id}
             onPress={() => {
               setChoix(c.id);
+              setMontres(PAS_LISTE);
               void load(c.id);
             }}
           />
@@ -542,15 +551,31 @@ export function SProduitsReal({ st, d, supplierId, cache }: {
         filtre={
           <>
             {filtre}
-            <Field label={t('produits.recherche')} value={recherche} onChangeText={setRecherche} />
+            <Field
+              label={t('produits.recherche')}
+              value={recherche}
+              onChangeText={(v) => {
+                setRecherche(v);
+                setMontres(PAS_LISTE);
+              }}
+            />
             {recherche !== '' && (
               <View style={{ alignSelf: 'flex-start' }}>
-                <Btn label={t('produits.recherche_effacer')} kind="quiet" onPress={() => setRecherche('')} />
+                <Btn
+                  label={t('produits.recherche_effacer')}
+                  kind="quiet"
+                  onPress={() => {
+                    setRecherche('');
+                    setMontres(PAS_LISTE);
+                  }}
+                />
               </View>
             )}
           </>
         }
         recherche={recherche}
+        montres={montres}
+        onVoirSuite={voirSuite}
         {...(montreAttribution(attribue.map((a) => a.supplierId))
           ? { attribution: attribue.map((a) => a.supplierId) }
           : {})}
@@ -570,7 +595,7 @@ export function SProduitsReal({ st, d, supplierId, cache }: {
           // never as if it were current.
           <>
             <Notice tone="info">{t(view.staleMessage)}</Notice>
-            <S03Produits rows={view.staleRows} mediaBase={mediaBase} d={d} onOpen={setOpenOffer} />
+            <S03Produits rows={view.staleRows} mediaBase={mediaBase} d={d} onOpen={setOpenOffer} montres={montres} onVoirSuite={voirSuite} />
           </>
         )}
       </Shell>
@@ -612,6 +637,7 @@ export function SProduitsReal({ st, d, supplierId, cache }: {
             kind="quiet"
             onPress={() => {
               setChoix(TOUS);
+              setMontres(PAS_LISTE);
               void load(TOUS);
             }}
           />
