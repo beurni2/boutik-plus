@@ -20,9 +20,9 @@
     "media-service": {
       "kind": "worker",
       "floor": {
-        "sha": "1b4d5091cb2136dce37a8123c99023c7679bbd5a",
-        "label": "media-deploy, the release of 21 December 2026",
-        "why": "The first media release with the private doors for the offer service's photos and for Séra's riders' photographs, and that reads the « not claimed yet » mark: below it, no new photo could be stored."
+        "sha": "e19640fbeb3341d47daca9627086f69ec6e200ef",
+        "label": "media-deploy, the release that closes the public address",
+        "why": "The first media release that takes no upload at its public address: photographs, clips and small tiles enter only through the private doors, as every app now sends them."
       },
       "known": []
     },

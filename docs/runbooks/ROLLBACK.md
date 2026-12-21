@@ -15,7 +15,7 @@ Every live part has a **floor**: the oldest release that reads everything the se
 | Live part | Floor | Why |
 | --- | --- | --- |
 | `offer-service` | offer-deploy, the release of 21 December 2026: the first release built from `7c27393` or later | The first offer release that reads the « unsure » mark a lost code check leaves on an order. |
-| `media-service` | media-deploy, the release of 21 December 2026: the first release built from `1b4d509` or later | The first media release with the private doors for the offer service's photos and for Séra's riders' photographs. |
+| `media-service` | media-deploy, the release that closes the public address: the first release built from `e19640f` or later | The first media release that takes no upload at its public address: photographs, clips and small tiles enter only through the private doors. |
 | `boutik-plus-web` (the founder console) | web-deploy 106 (`5f987ed`) | The console released with the services now live. |
 | `boutik-plus-fournisseur` (the supplier page) | fournisseur-web-deploy 34 (`5f987ed`) | The supplier page released with the services now live. |
 
@@ -27,7 +27,7 @@ A rollback to the floor never breaks anything: if something broke, the floor wou
 
 - **Voice notes from an older Shop+.** From batch 23 the media service takes voice notes only through the private door Shop+ uses since its batch 22 release. A Shop+ rolled back below its batch 22 release would send them to the old public door, which no longer answers: the sale still goes through, but the rider gets no spoken directions. So Shop+ is never rolled back below its batch 22 release while this media release is live.
 - **Riders' photographs from an older Séra.** From the media release that closes the public address, a rider's proof photograph reaches the media service only through Séra's delivery service, as Séra does since its release of 21 December 2026. A rider app older than that release, or a Séra delivery service rolled back below it, cannot store a proof photograph. So, once that media release is live, Séra's rider app and delivery service are never rolled back below their 21 December releases.
-- **Since the founder's card of 21 December 2026**, the media floor is that day's release (BOUTIK-REVUE-1): the first with the private door for the offer service's photos, the private door for Séra's riders' photographs, and the « not claimed yet » mark on a fresh upload. Below it no new photo could be stored. Nothing else pauses at this floor.
+- **Since the founder's card of 21 December 2026** (« Go, and raise the photo floor »), the media floor is the release that closes the public address (PORTE-PUBLIQUE-FERMEE), so that the rollback run can never open that address again. It reads everything the media service stores today, so nothing else pauses at this floor. **Until a later media release is out, the media service has no older release to go back to:** the rollback run refuses every one. If this release misbehaves before then, the way back is forward: correct it on `main` with a reviewed change that keeps the address closed, let the checks go green, and release again.
 
 ### The console and the supplier page
 
