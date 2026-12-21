@@ -110,9 +110,8 @@ export function SColisPerdu() {
     monte.current = true;
     if (!relie) return () => { monte.current = false; };
     void charger();
-    const arreter = rafraichirQuandVisible(() => {
-      if (lireActe() === null) void charger();
-    }, RELECTURE_MS);
+    // The read handed over: a minute that finds it on its way starts none (CROISSANCE-2).
+    const arreter = rafraichirQuandVisible(() => (lireActe() === null ? charger() : undefined), RELECTURE_MS);
     return () => {
       monte.current = false;
       arreter();
