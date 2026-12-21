@@ -30,11 +30,26 @@ const bytesOf = (s: string): Uint8Array => new TextEncoder().encode(s);
  */
 function fakeBucket(entries: Record<string, { body: string; contentType?: string }>) {
   const reads: string[] = [];
+  /** PORTEE-TAILLE — the gets that asked for the WHOLE object, and the metadata-only probes. */
+  const entiers: string[] = [];
+  const heads: string[] = [];
   const bucket: R2BucketLike = {
     put: async () => undefined,
     delete: async () => undefined,
+    list: async () => ({ objects: [], truncated: false }),
+    // R2's metadata probe: the size and the stored type, never a body.
+    head: async (key: string) => {
+      heads.push(key);
+      const hit = entries[key];
+      if (!hit) return null;
+      return {
+        size: bytesOf(hit.body).length,
+        ...(hit.contentType !== undefined ? { httpMetadata: { contentType: hit.contentType } } : {}),
+      };
+    },
     get: async (key: string, options?: { range?: R2RangeLike }): Promise<R2ObjectBodyLike | null> => {
       reads.push(key);
+      if (options?.range === undefined) entiers.push(key);
       const hit = entries[key];
       if (!hit) return null;
       const bytes = bytesOf(hit.body);
@@ -64,7 +79,7 @@ function fakeBucket(entries: Record<string, { body: string; contentType?: string
       };
     },
   };
-  return { bucket, reads };
+  return { bucket, reads, entiers, heads };
 }
 
 const req = (key: string): Request => new Request(`https://media.boutik.test/${key}`);
@@ -163,13 +178,24 @@ describe('PORTÉE-MEDIA — the AVPlayer probe road (ranged reads, R2-native)', 
 
   it('a range past the end answers 416 with the total, never a crash (R2 THROWS there)', async () => {
     const key = mintMediaKey();
-    const { bucket } = fakeBucket({ [key]: { body: BODY } });
+    const { bucket, entiers, heads } = fakeBucket({ [key]: { body: BODY } });
     for (const ask of ['bytes=999-', 'bytes=11-', 'bytes=999-1000']) {
       const beyond = await handleMediaRead(reqRange(key, ask), key, { BUCKET: bucket });
       expect(beyond.status, ask).toBe(416);
       expect(beyond.headers.get('Content-Range'), ask).toBe('bytes */11');
       expect(beyond.headers.get('Accept-Ranges'), ask).toBe('bytes');
     }
+    // PORTEE-TAILLE — the total comes from the metadata probe: the object is never read whole to learn its size.
+    expect(entiers, 'no whole get on the 416 road').toEqual([]);
+    expect(heads).toEqual([key, key, key]);
+  });
+
+  it('PORTEE-TAILLE — a range on a key that holds nothing is the honest 404, still with no whole get', async () => {
+    const key = mintMediaKey();
+    const { bucket, entiers } = fakeBucket({});
+    const res = await handleMediaRead(reqRange(key, 'bytes=999-'), key, { BUCKET: bucket });
+    expect(res.status).toBe(404);
+    expect(entiers).toEqual([]);
   });
 
   it('the full GET stays a 200 full body — and now SAYS ranges are welcome', async () => {
@@ -344,7 +370,7 @@ describe('AudioRead — the AVPlayer probe road on the voice-note door', () => {
   it('a range past the end answers 416 with the total, never a crash', async () => {
     const { handleAudioRead } = await porte();
     const key = mintMediaKey();
-    const { bucket } = fakeBucket({ [key]: { body: BODY, contentType: NOTE } });
+    const { bucket, entiers } = fakeBucket({ [key]: { body: BODY, contentType: NOTE } });
     for (const ask of ['bytes=999-', 'bytes=11-', 'bytes=999-1000']) {
       const beyond = await handleAudioRead(reqRange(key, ask), { BUCKET: bucket });
       expect(beyond.status, ask).toBe(416);
@@ -352,6 +378,7 @@ describe('AudioRead — the AVPlayer probe road on the voice-note door', () => {
       expect(beyond.headers.get('Accept-Ranges'), ask).toBe('bytes');
       expect(beyond.headers.get('Cache-Control'), ask).toBe(NO_STORE);
     }
+    expect(entiers, 'PORTEE-TAILLE — no whole get on the 416 road').toEqual([]);
   });
 
   it('the full GET is a 200 full body that SAYS ranges are welcome, and is never stored', async () => {
