@@ -92,7 +92,7 @@ describe('on the web, the ladder frees every save it refused and every image it 
     expect(liberes.map((l) => l.uri)).toEqual([s(2), s(3), s(4), s(5), s(7), s(8), s(9), r(6)]);
   });
 
-  it('a gallery photo (the console’s pick): two refused saves freed; the third, which ships, is not', async () => {
+  it('a gallery photo (the console’s pick): two refused saves freed; the third, which ships, only once its bytes are read', async () => {
     armerManipulateurMesure({ source: MASTER, densite: 2 }, 'web');
 
     const out = await shotFromAsset(nativeImageSource, { uri: 'blob:page/galerie-sac', mimeType: 'image/jpeg' });
@@ -100,7 +100,9 @@ describe('on the web, the ladder frees every save it refused and every image it 
     expect(out.kind).toBe('picked');
     // 1 the decode · 2 the 1280 render · 3 paper · 4, 5 refused · 6 fits
     expect(urlsWebDonnees()).toHaveLength(6);
-    expect(liberes.map((l) => l.uri)).toEqual([r(2), s(4), s(5)]);
+    // CARTE-PHOTO-2: the pick hands back bytes, so it frees every copy it made —
+    // the decode once the paper image exists, the paper image once the ladder is done.
+    expect(liberes.map((l) => l.uri)).toEqual([r(2), r(1), s(4), s(5), s(6), r(3)]);
   });
 
   it('a camera shot: two refused saves freed; the third, which ships, is not', async () => {

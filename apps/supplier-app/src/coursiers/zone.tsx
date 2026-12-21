@@ -22,6 +22,7 @@ import {
 } from '../operations/view';
 import {
   clearStoredCleCoursiers,
+  courseRows,
   readStoredCleCoursiers,
   resolveCoursiersService,
   storeCleCoursiers,
@@ -49,8 +50,12 @@ import {
   retraitCoursierDemande,
   retraitCoursierAnnule,
   motifRefusRetrait,
+  encoreInscrit,
+  rangeeRelue,
+  reponsePerdue,
 } from './view';
 import { dateDite } from '../ui/dates';
+import { PartieAbsente } from '../ui/r2/partie-absente';
 
 // The send-home on a cancelled order's alert is one of this desk's acts, and it
 // rides in this file's lazy chunk: code shared by two lazy files is moved by the
@@ -109,6 +114,18 @@ export function SZoneCoursiers() {
     <LivreCoursiers
       cle={cle}
       onCleRefusee={() => {
+        // CLE-UNE-SEULE — the key refused is the one this desk holds. Another
+        // tab may have kept a newer one since: that one is taken up and read
+        // with, never wiped along with the old.
+        const gardee = readStoredCleCoursiers();
+        if (gardee !== null && gardee !== cle) {
+          setCle(gardee);
+          return;
+        }
+        clearStoredCleCoursiers();
+        setCle(null);
+      }}
+      onOublier={() => {
         clearStoredCleCoursiers();
         setCle(null);
       }}
@@ -125,7 +142,7 @@ function PorteCoursiers({ onOuverte }: { onOuverte: (cle: string) => void }) {
     <Panel style={{ marginTop: SP.x4, gap: SP.x3, maxWidth: LAYOUT.maxReading }}>
       <SectionTitle>{t('coursiers.cle_titre')}</SectionTitle>
       <Text style={CORPS}>{t('coursiers.cle_aide')}</Text>
-      <Field label={t('coursiers.cle_placeholder')} value={draft} onChangeText={setDraft} />
+      <Field label={t('coursiers.cle_placeholder')} value={draft} onChangeText={setDraft} secret />
       <Btn
         label={t('coursiers.cle_entrer')}
         icon="check"
@@ -160,7 +177,12 @@ function TeteDePage({ titre, sous, onRetour }: { titre: string; sous?: string | 
   );
 }
 
-function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () => void }) {
+function LivreCoursiers({ cle, onCleRefusee, onOublier }: {
+  cle: string;
+  onCleRefusee: () => void;
+  /** He asks to forget the key: forgotten, whatever another tab kept. */
+  onOublier: () => void;
+}) {
   const [read, setRead] = useState<CoursiersRead>({ kind: 'chargement' });
   const [ui, setUi] = useState<CoursiersUi>(COURSIERS_IDLE);
   const [avis, setAvis] = useState<string | null>(null);
@@ -173,8 +195,12 @@ function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () =
   const leviers = useLeviers(cle, onCleRefusee);
   const [onglet, setOnglet] = useState<Onglet>('regler');
   const [page, setPage] = useState<Page | null>(null);
-  /** The page closed by itself because its course or rider left Séra's lists: said on the list. */
-  const [partie, setPartie] = useState<'course' | 'coursier' | null>(null);
+  /** The page closed by itself because its course or rider left Séra's lists: said on the list.
+   *  `passe`: his removal's answer was lost and the roster read again had him gone. */
+  const [partie, setPartie] = useState<'course' | 'coursier' | 'passe' | null>(null);
+  /** REPONSE-PERDUE — a removal whose answer never came, by rider: the roster
+   *  read again, then what it found. */
+  const [relu, setRelu] = useState<{ riderId: string; etape: 'relecture' | 'passe' | 'rien' | 'inconnu' } | null>(null);
   const [nCourses, setNCourses] = useState<number | undefined>(undefined);
   /** « Restrictions » reads only once he opens it, then stays as he left it. */
   const [restrictionsVues, setRestrictionsVues] = useState(false);
@@ -229,9 +255,9 @@ function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () =
   useEffect(() => {
     if (page?.kind === 'coursier' && read.kind === 'ok' && !read.coursiers.some((c) => c.riderId === page.id)) {
       fermerPage();
-      setPartie('coursier');
+      setPartie(relu?.riderId === page.id && relu.etape === 'passe' ? 'passe' : 'coursier');
     }
-  }, [page, read, fermerPage]);
+  }, [page, read, fermerPage, relu]);
 
   /** One act at a time — and nothing runs while a one-time code is on screen. */
   const lancer = useCallback(
@@ -255,6 +281,7 @@ function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () =
       setQuestionCode(null);
       setAvis(null);
       setMotifActe(null);
+      setRelu(null);
       const r = await appel(service);
       if (r.badKey === true) {
         setUi(COURSIERS_IDLE);
@@ -393,7 +420,7 @@ function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () =
         />
       )}
       {libre && page === null && partie !== null && (
-        <Notice tone="info">{t(partie === 'course' ? 'reprog.refus_no_active_course' : 'coursiers.retrait_inconnu')}</Notice>
+        <Notice tone="info">{t(partie === 'course' ? 'reprog.refus_no_active_course' : partie === 'passe' ? 'reponse.passe' : 'coursiers.retrait_inconnu')}</Notice>
       )}
 
       {/* Live rescue work first: a locked code or a parcel waiting for its next passage. */}
@@ -475,6 +502,8 @@ function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () =
               lancer={lancer}
               setAvis={setAvis}
               setUi={setUi}
+              relu={relu?.riderId === ligne.riderId ? relu.etape : null}
+              onRelu={(etape) => setRelu({ riderId: ligne.riderId, etape })}
             />
           )}
         </>
@@ -547,7 +576,7 @@ function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () =
           <SectionTitle>{t('coursiers.cle_titre')}</SectionTitle>
           <Meta>{t('coursiers.cle_aide')}</Meta>
           <View style={{ alignSelf: 'flex-start' }}>
-            <Btn kind="secondary" label={t('console.oublier_cle')} onPress={onCleRefusee} />
+            <Btn kind="secondary" label={t('console.oublier_cle')} onPress={onOublier} />
           </View>
         </View>
       )}
@@ -592,7 +621,7 @@ function RangeeCoursier({ c, courses, onOuvrir }: {
  * not certified → « Certifier » is the one primary; certified without a code →
  * « Donner un code »; a live code → every code act is secondary.
  */
-function PageCoursier({ c, ui, questionCode, setQuestionCode, finDeService, tient, lancer, setAvis, setUi }: {
+function PageCoursier({ c, ui, questionCode, setQuestionCode, finDeService, tient, lancer, setAvis, setUi, relu, onRelu }: {
   c: CoursierRow;
   ui: CoursiersUi;
   questionCode: boolean;
@@ -607,6 +636,9 @@ function PageCoursier({ c, ui, questionCode, setQuestionCode, finDeService, tien
   ) => Promise<boolean>;
   setAvis: (a: string | null) => void;
   setUi: (u: CoursiersUi) => void;
+  /** REPONSE-PERDUE — where his removal stands when its answer was lost: the roster read again, then what it found. */
+  relu: 'relecture' | 'passe' | 'rien' | 'inconnu' | null;
+  onRelu: (etape: 'relecture' | 'passe' | 'rien' | 'inconnu') => void;
 }) {
   const pill = codePillule(c);
   const etat = etatPillule(c);
@@ -719,7 +751,7 @@ function PageCoursier({ c, ui, questionCode, setQuestionCode, finDeService, tien
           /* IN FLIGHT, SAID OUT LOUD. The armed question is gone by now
              (`acteDemarre`), so there is no « Oui, le retirer » left to tap
              into silence. */
-          <Meta>{t('coursiers.retrait_encours')}</Meta>
+          <Meta>{t(relu === 'relecture' ? 'reponse.relecture' : 'coursiers.retrait_encours')}</Meta>
         ) : ui.demandeRetrait === c.riderId ? (
           <>
             <Text style={CORPS}>{t('coursiers.retrait_question')}</Text>
@@ -741,6 +773,16 @@ function PageCoursier({ c, ui, questionCode, setQuestionCode, finDeService, tien
                 onPress={() => {
                   void lancer(`retire:${c.riderId}`, c.riderId, async (s) => {
                     const a = await s.retirerCoursier(c.riderId);
+                    // REPONSE-PERDUE — no answer is not a failed removal: the
+                    // roster, read again, says whether he has left.
+                    if (reponsePerdue(a)) {
+                      onRelu('relecture');
+                      const lu = await s.registre();
+                      if (lu.kind === 'bad_key') return { ok: false, badKey: true };
+                      const inscrit = lu.kind === 'ok' ? encoreInscrit(lu.value, c.riderId) : null;
+                      onRelu(inscrit === null ? 'inconnu' : inscrit ? 'rien' : 'passe');
+                      return { ok: inscrit === false };
+                    }
                     return {
                       ok: a.kind === 'ok',
                       badKey: a.kind === 'bad_key',
@@ -767,7 +809,9 @@ function PageCoursier({ c, ui, questionCode, setQuestionCode, finDeService, tien
             }}
           />
         )}
-        {ui.echec === `retire:${c.riderId}` ? <Text style={CORPS}>{t(motifRefusRetrait(ui.motifRetrait ?? ''))}</Text> : null}
+        {ui.echec === `retire:${c.riderId}` ? (
+          <Text style={CORPS}>{t(relu === 'rien' ? 'reponse.rien' : relu === 'inconnu' ? 'reponse.inconnu' : motifRefusRetrait(ui.motifRetrait ?? ''))}</Text>
+        ) : null}
       </Panel>
     </>
   );
@@ -798,12 +842,8 @@ function Restrictions({ cle, coursiers, onCleRefusee, visible }: {
       {!visible ? null : section === 'chargement' ? (
         <Meta>{t('coursiers.chargement')}</Meta>
       ) : section === 'echec' ? (
-        <>
-          <Notice tone="warning">{t('coursiers.acte_echoue')}</Notice>
-          <View style={{ alignSelf: 'flex-start' }}>
-            <Btn kind="secondary" icon="retry" label={t('coursiers.reessayer')} onPress={demander} />
-          </View>
-        </>
+        // RECHARGER-1 — after a release this file is gone for good: reloading helps, « Réessayer » stays for a blink.
+        <PartieAbsente onReessayer={demander} />
       ) : null}
       {typeof section === 'object' && <section.NePorteJamais cle={cle} coursiers={coursiers} onCleRefusee={onCleRefusee} visible={visible} />}
     </View>
@@ -859,6 +899,10 @@ function CoursesDuTableau({ cle, onCleRefusee, visible, ouverte, onOuvrir, onFer
   /** « Le coursier ne revient pas » after Séra's yes: the orders whose book half
    *  this device still owes, read again with every board read. */
   const [livres, setLivres] = useState<readonly string[]>(() => livresEnAttente());
+  /** REPONSE-PERDUE — a retire or a take-back whose answer never came, by
+   *  course: the board read again, then what that read found. « It went
+   *  through » leaves the page and is said on the list. */
+  const [relu, setRelu] = useState<{ orderId: string; acte: 'retrait' | 'reprise'; etape: 'relecture' | 'rien' | 'inconnu' } | null>(null);
 
   const charger = useCallback(async (): Promise<void> => {
     setLivres(livresEnAttente());
@@ -911,13 +955,14 @@ function CoursesDuTableau({ cle, onCleRefusee, visible, ouverte, onOuvrir, onFer
   /** ONE named call, then the BOARD is asked again — never this screen's hope
    *  that a row is gone. A package a rider carries leaves only whole
    *  (`colisEntier`, COLIS-2); one article of it is refused by name. */
-  const retirer = async (orderId: string, colisEntier: boolean): Promise<'ok' | 'bad_key' | 'echec' | 'colis_en_course' | 'payee'> => {
+  const retirer = async (orderId: string, colisEntier: boolean): Promise<'ok' | 'bad_key' | 'echec' | 'colis_en_course' | 'payee' | 'perdue'> => {
     const service = resolveCoursiersService(cle);
     if (service === null) return 'echec';
     setEnMains(null);
     setPayee(null);
     setReprise(null);
     setAvisCarte(null);
+    setRelu(null);
     const answer = await service.retirerCourse(orderId, mintCommandId(), colisEntier);
     if (answer.kind === 'refused' && answer.reason === 'colis_en_course') {
       setUi(RETRAIT_IDLE);
@@ -930,6 +975,9 @@ function CoursesDuTableau({ cle, onCleRefusee, visible, ouverte, onOuvrir, onFer
       setUi(RETRAIT_IDLE);
       return 'payee';
     }
+    // REPONSE-PERDUE — no answer is not a failed retire: it stays in flight
+    // until the caller has read the board again.
+    if (reponsePerdue(answer)) return 'perdue';
     const settled = retraitSettled(orderId, retraitDepuisAnswer(answer));
     setUi(settled.ui);
     if (settled.then === 'refresh') return 'ok';
@@ -944,7 +992,9 @@ function CoursesDuTableau({ cle, onCleRefusee, visible, ouverte, onOuvrir, onFer
     const service = resolveCoursiersService(cle);
     if (service === null || repriseBusy) return;
     setRepriseBusy(true);
+    setRelu(null);
     const answer = await service.reprendreCourse(assignmentId, mintCommandId());
+    if (reponsePerdue(answer)) return relireReprise(service, orderId, articles);
     setRepriseBusy(false);
     if (answer.kind === 'bad_key') {
       onCleRefusee();
@@ -964,6 +1014,66 @@ function CoursesDuTableau({ cle, onCleRefusee, visible, ouverte, onOuvrir, onFer
       setReprise({ orderId, etape: raison === 'pickup_verified_not_sealed' ? 'verifie' : raison === 'custody_begun' ? 'chez_lui' : 'echec' });
     }
     if (answer.kind !== 'unreachable') void charger();
+  };
+
+  /**
+   * REPONSE-PERDUE — the retire's answer never came: it may have happened. The
+   * BOARD, read again, says so: gone, said on the list; still there, the
+   * button is his again; no board, nobody knows and the page says that.
+   */
+  const relireRetrait = async (orderId: string): Promise<void> => {
+    setRelu({ orderId, acte: 'retrait', etape: 'relecture' });
+    const service = resolveCoursiersService(cle);
+    const board = service === null ? null : await service.tableau();
+    setUi(RETRAIT_IDLE);
+    if (board !== null && board.kind === 'bad_key') {
+      setRelu(null);
+      onCleRefusee();
+      return;
+    }
+    const rangee = board !== null && board.kind === 'ok' ? rangeeRelue(board.value, orderId) : null;
+    if (board === null || board.kind !== 'ok' || rangee === null) {
+      setRelu({ orderId, acte: 'retrait', etape: 'inconnu' });
+      return;
+    }
+    setRead({ kind: 'ok', courses: courseRows(board.value) });
+    if (rangee !== undefined) {
+      setRelu({ orderId, acte: 'retrait', etape: 'rien' });
+      return;
+    }
+    setRelu(null);
+    setAvisCarte(t('reponse.passe'));
+  };
+
+  /**
+   * REPONSE-PERDUE — the take-back's answer never came. The question stays
+   * closed to a second send while the BOARD, read again, says whether the
+   * course left its rider: off him, said with what was done; still on him,
+   * « Reprendre » is his again; no board, nobody knows.
+   */
+  const relireReprise = async (service: CoursiersServicePort, orderId: string, articles: readonly string[]): Promise<void> => {
+    setRelu({ orderId, acte: 'reprise', etape: 'relecture' });
+    const board = await service.tableau();
+    setRepriseBusy(false);
+    setReprise(null);
+    if (board.kind === 'bad_key') {
+      setRelu(null);
+      onCleRefusee();
+      return;
+    }
+    const rangee = board.kind === 'ok' ? rangeeRelue(board.value, orderId) : null;
+    if (board.kind !== 'ok' || rangee === null) {
+      setRelu({ orderId, acte: 'reprise', etape: 'inconnu' });
+      return;
+    }
+    setRead({ kind: 'ok', courses: courseRows(board.value) });
+    if (rangee?.confiee === true) {
+      setRelu({ orderId, acte: 'reprise', etape: 'rien' });
+      return;
+    }
+    setRelu(null);
+    setPayee(null);
+    setAvisCarte(`${t('reponse.passe')} ${t('coursiers.course_reprise').replace('{id}', articles.join(' · '))}`);
   };
 
   /** An owed book half, named by its act and its order, with the act's own
@@ -1009,6 +1119,9 @@ function CoursesDuTableau({ cle, onCleRefusee, visible, ouverte, onOuvrir, onFer
   // ── One course on its own page (pack F-51): what it is, then its acts. ──
   if (ouverte !== null) {
     const c = read.kind === 'ok' ? read.courses.find((x) => x.orderId === ouverte) : undefined;
+    // REPONSE-PERDUE — what the board read again said about this course's own act.
+    const reluRetrait = relu !== null && relu.orderId === ouverte && relu.acte === 'retrait' ? relu.etape : null;
+    const reluReprise = relu !== null && relu.orderId === ouverte && relu.acte === 'reprise' ? relu.etape : null;
     return (
       <View style={{ gap: SP.x4 }}>
         <TeteDePage titre={ouverte} sous={c === undefined ? undefined : statut(c)} onRetour={onFermer} />
@@ -1032,7 +1145,7 @@ function CoursesDuTableau({ cle, onCleRefusee, visible, ouverte, onOuvrir, onFer
               </Meta>
             ) : null}
             {ui.busy === c.orderId ? (
-              <Meta>{t('coursiers.course_encours')}</Meta>
+              <Meta>{t(reluRetrait === 'relecture' ? 'reponse.relecture' : 'coursiers.course_encours')}</Meta>
             ) : ui.demande === c.orderId ? (
               <View style={{ gap: SP.x2 }}>
                 {enMainsEntier(c) && c.colis !== undefined ? (
@@ -1066,7 +1179,7 @@ function CoursesDuTableau({ cle, onCleRefusee, visible, ouverte, onOuvrir, onFer
                         else if (r === 'payee') {
                           setPayee(c.orderId);
                           void charger();
-                        }
+                        } else if (r === 'perdue') void relireRetrait(c.orderId);
                       });
                     }}
                   />
@@ -1082,12 +1195,15 @@ function CoursesDuTableau({ cle, onCleRefusee, visible, ouverte, onOuvrir, onFer
                     const asked = retraitDemande(ui, c.orderId);
                     if (asked === null) return void 0;
                     if (!repriseBusy) setReprise(null);
+                    setRelu(null);
                     setUi(asked);
                   }}
                 />
               </View>
             )}
-            {ui.echec === c.orderId ? (
+            {reluRetrait === 'rien' || reluRetrait === 'inconnu' ? (
+              <Text style={CORPS}>{t(reluRetrait === 'rien' ? 'reponse.rien' : 'reponse.inconnu')}</Text>
+            ) : ui.echec === c.orderId ? (
               <Text style={CORPS}>{t('coursiers.course_echec')}</Text>
             ) : enMains === c.orderId ? (
               <Text style={CORPS}>{t('coursiers.course_colis_en_mains')}</Text>
@@ -1109,10 +1225,11 @@ function CoursesDuTableau({ cle, onCleRefusee, visible, ouverte, onOuvrir, onFer
                       <CoursierAbsent
                         cle={cle}
                         orderId={c.orderId}
-                        onFait={(ids) => {
+                        onFait={(ids, sansReponse) => {
                           setPayee(null);
                           setReprise(null);
-                          setAvisCarte(phraseAbsentFait(ids));
+                          // REPONSE-PERDUE — Séra's answer was lost and its board said yes: that comes first.
+                          setAvisCarte(sansReponse === true ? `${t('reponse.passe')} ${phraseAbsentFait(ids)}` : phraseAbsentFait(ids));
                           void charger();
                         }}
                         onRien={() => setReprise({ orderId: c.orderId, etape: 'rien' })}
@@ -1131,7 +1248,7 @@ function CoursesDuTableau({ cle, onCleRefusee, visible, ouverte, onOuvrir, onFer
                     {/* The articles it carries are named at the top of the page. */}
                     <Text style={CORPS}>{t('coursiers.course_reprendre_question')}</Text>
                     {repriseBusy ? (
-                      <Meta>{t('coursiers.course_reprise_encours')}</Meta>
+                      <Meta>{t(reluReprise === 'relecture' ? 'reponse.relecture' : 'coursiers.course_reprise_encours')}</Meta>
                     ) : (
                       <View style={ACTES}>
                         <Btn
@@ -1147,7 +1264,9 @@ function CoursesDuTableau({ cle, onCleRefusee, visible, ouverte, onOuvrir, onFer
                   </>
                 ) : (
                   <>
-                    {reprise?.orderId === c.orderId && reprise.etape === 'echec' ? (
+                    {reluReprise === 'rien' || reluReprise === 'inconnu' ? (
+                      <Text style={CORPS}>{t(reluReprise === 'rien' ? 'reponse.rien' : 'reponse.inconnu')}</Text>
+                    ) : reprise?.orderId === c.orderId && reprise.etape === 'echec' ? (
                       <Text style={CORPS}>{t('coursiers.course_reprise_echec')}</Text>
                     ) : reprise?.orderId === c.orderId && reprise.etape === 'rien' ? (
                       <Text style={CORPS}>{t('coursiers.absent_rien')}</Text>

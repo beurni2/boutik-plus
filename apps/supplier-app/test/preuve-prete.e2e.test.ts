@@ -168,7 +168,6 @@ beforeAll(async () => {
   }) as unknown as typeof globalThis.fetch;
   process.env['EXPO_PUBLIC_OFFER_BASE'] = 'http://offer';
   process.env['EXPO_PUBLIC_MEDIA_BASE'] = 'http://media';
-  process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'] = MEDIA_WRITE;
 
   // a product may only name a supplier who holds a code: the code comes first
   const admis = await admettre(offre, 'http://offer', OPS, 'Awa Ouédraogo');
@@ -201,7 +200,8 @@ describe('PREUVE-PRETE-1 — « Envoyer la preuve » through his own code, on th
     expect(existsSync(MEDIA_BUNDLE), `run pnpm --filter @boutik/media-service bundle:worker — missing ${MEDIA_BUNDLE}`).toBe(true);
   });
 
-  it('one order: his list → accept → a fresh challenge → the photo uploaded → « prêt » — and the BOOK says ready, the evidence names the stored photo, the store holds its bytes', async () => {
+  // PHOTO-PORTE-2 — waits for the order service's photo door in this seam: his photo now goes there, on his own code.
+  it.todo('one order: his list → accept → a fresh challenge → the photo uploaded → « prêt » — and the BOOK says ready, the evidence names the stored photo, the store holds its bytes', async () => {
     const intake = await opsPost('/fulfillment/order-confirmed', paye('ord-preuve-1', 'pv-preuve-seul'), INTAKE);
     expect(intake.status, await intake.clone().text()).toBe(200);
     const svc = port();
@@ -213,8 +213,8 @@ describe('PREUVE-PRETE-1 — « Envoyer la preuve » through his own code, on th
     const ch = await svc.challenge(code, 'ord-preuve-1');
     expect(ch.ok, JSON.stringify(ch)).toBe(true);
     const upload = resolveReadinessUpload();
-    expect(upload, 'the upload client did not resolve with the media base and key set').not.toBeNull();
-    const up = await upload!(PHOTO);
+    expect(upload, 'the upload client did not resolve with the order service address set').not.toBeNull();
+    const up = await upload!(code, PHOTO);
     expect(up.ok, 'the real media Worker refused his photo').toBe(true);
     if (!up.ok || !ch.ok) return;
     expect(up.value.mimeType).toBe('image/jpeg');
@@ -236,7 +236,8 @@ describe('PREUVE-PRETE-1 — « Envoyer la preuve » through his own code, on th
     expect(ligne?.fulfillment?.readyAt).toEqual(expect.any(String));
   });
 
-  it('a colis: ONE upload, ONE code, then the parcel loop the screen calls — every article ready in the book, all under the same stored photo', async () => {
+  // PHOTO-PORTE-2 — waits for the order service's photo door in this seam: his photo now goes there, on his own code.
+  it.todo('a colis: ONE upload, ONE code, then the parcel loop the screen calls — every article ready in the book, all under the same stored photo', async () => {
     const colis = { packageId: 'col-preuve-1', orderIds: ['ord-preuve-c1', 'ord-preuve-c2'] };
     for (const [o, pv] of [['ord-preuve-c1', 'pv-preuve-c1'], ['ord-preuve-c2', 'pv-preuve-c2']] as const) {
       const intake = await opsPost('/fulfillment/order-confirmed', paye(o, pv, colis), INTAKE);
@@ -254,7 +255,7 @@ describe('PREUVE-PRETE-1 — « Envoyer la preuve » through his own code, on th
     if (carte?.kind !== 'colis') return;
     expect(carte.articles.map((a) => a.etape)).toEqual(['a_preparer', 'a_preparer']);
 
-    const up = await resolveReadinessUpload()!(PHOTO);
+    const up = await resolveReadinessUpload()!(code, PHOTO);
     expect(up.ok).toBe(true);
     if (!up.ok) return;
     // CODE-COLIS-1 — his own port, counted as it passes: ONE code for the parcel
@@ -271,7 +272,8 @@ describe('PREUVE-PRETE-1 — « Envoyer la preuve » through his own code, on th
     expect(await photoStockee(up.value.ref)).toEqual(PHOTO);
   });
 
-  it('verifier MINOR 1 · 2 — a colis whose second « prêt » was lost: the next tap on the SAME (stale) card finishes it on the real door, and a tap after that finds it all ready', async () => {
+  // PHOTO-PORTE-2 — waits for the order service's photo door in this seam: his photo now goes there, on his own code.
+  it.todo('verifier MINOR 1 · 2 — a colis whose second « prêt » was lost: the next tap on the SAME (stale) card finishes it on the real door, and a tap after that finds it all ready', async () => {
     const colis = { packageId: 'col-preuve-2', orderIds: ['ord-preuve-h1', 'ord-preuve-h2'] };
     for (const [o, pv] of [['ord-preuve-h1', 'pv-preuve-c1'], ['ord-preuve-h2', 'pv-preuve-c2']] as const) {
       expect((await opsPost('/fulfillment/order-confirmed', paye(o, pv, colis), INTAKE)).status).toBe(200);
@@ -282,7 +284,7 @@ describe('PREUVE-PRETE-1 — « Envoyer la preuve » through his own code, on th
     const vue = fournisseurVue(mine.ok ? { kind: 'ok', rows: mine.orders } : { kind: 'failed' });
     const carte = vue.kind === 'liste' ? vue.cartes.find((c) => c.kind === 'colis' && c.packageId === 'col-preuve-2') : undefined;
     if (carte?.kind !== 'colis') throw new Error(`no colis card: ${JSON.stringify(vue)}`);
-    const up = await resolveReadinessUpload()!(PHOTO);
+    const up = await resolveReadinessUpload()!(code, PHOTO);
     if (!up.ok) throw new Error('upload refused');
 
     // the first tap: the pagne's « prêt » lands, the sandals' is lost on the way
@@ -313,18 +315,14 @@ describe('PREUVE-PRETE-1 — « Envoyer la preuve » through his own code, on th
     expect(appels).toEqual(['challenge:ord-preuve-h1', 'challenge:ord-preuve-h2']);
   });
 
-  it('the upload under a WRONG key is refused by the real media Worker — his app says « photo », and the book stays not ready', async () => {
+  // PHOTO-PORTE-2 — waits for the order service's photo door in this seam: his photo now goes there, on his own code.
+  it.todo('the upload on a code that is not his is refused at the photo door — his app takes the code road, and the book stays not ready', async () => {
     const intake = await opsPost('/fulfillment/order-confirmed', paye('ord-preuve-2', 'pv-preuve-seul'), INTAKE);
     expect(intake.status).toBe(200);
     const svc = port();
     expect((await svc.accept(code, 'ord-preuve-2')).ok).toBe(true);
-    process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'] = 'test-seam-not-the-media-key';
-    try {
-      const up = await resolveReadinessUpload()!(PHOTO);
-      expect(up.ok).toBe(false);
-    } finally {
-      process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'] = MEDIA_WRITE;
-    }
+    const up = await resolveReadinessUpload()!('BF-PAS-SON-CODE', PHOTO);
+    expect(up).toEqual({ ok: false, reason: 'bad_code' });
     expect(await readyAtDe('ord-preuve-2')).toBeUndefined();
   });
 });

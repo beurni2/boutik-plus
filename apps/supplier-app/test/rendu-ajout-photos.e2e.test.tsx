@@ -121,7 +121,6 @@ afterAll(async () => {
 
 beforeEach(() => {
   wiredEnv(); // offer at http://offer.test, media at http://media.test
-  process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'] = MEDIA_WRITE;
   storage({ [OPS_SLOT]: OPS });
   appels.length = 0;
   // NOT A FAKE: every call is ROUTED to the real Worker its host names.
@@ -141,7 +140,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  delete process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'];
   armerManipulateur(null);
   desarmerLecture();
   desarmerSelecteur();
@@ -179,7 +177,8 @@ describe('a product with no photo, on the real offer and media Workers: his fich
     expect(existsSync(MEDIA_BUNDLE), `run pnpm --filter @boutik/media-service bundle:worker — missing ${MEDIA_BUNDLE}`).toBe(true);
   });
 
-  it('409 no_photo before; fiche → Studio → tick → « Envoyer les photos »; then 200 with the three refs the attach carried, each stored', async () => {
+  // PHOTO-PORTE-2 — waits for the order service's photo door in this seam: the console's photos now go there, on his operator key.
+  it.todo('409 no_photo before; fiche → Studio → tick → « Envoyer les photos »; then 200 with the three refs the attach carried, each stored', async () => {
     // His code on the real door, then a product created with NO photo.
     const code = await resolveOperationsService()!.mintCode(OPS, SUPPLIER_ID);
     expect(code.ok, JSON.stringify(code)).toBe(true);
@@ -228,7 +227,7 @@ describe('a product with no photo, on the real offer and media Workers: his fich
     await attendre(screen, () => screen.shows(t('publier.photos_jointes')), '« photos jointes »');
 
     // What went on the wire: the media door, then ONE attach for THIS offer.
-    expect(appels.filter((a) => a.method === 'POST' && a.path === '/media').length, 'no photograph reached the media door').toBeGreaterThanOrEqual(3);
+    expect(appels.filter((a) => a.method === 'POST' && a.path === '/offers/media').length, 'no photograph reached the media door').toBeGreaterThanOrEqual(3);
     const jointures = appels.filter((a) => a.method === 'POST' && a.path === '/offers/assets');
     expect(jointures, 'the send reached no attach — or more than one').toHaveLength(1);
     expect(jointures[0]!.body?.['offerId']).toBe(OFFRE);

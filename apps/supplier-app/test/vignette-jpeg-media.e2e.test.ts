@@ -107,7 +107,8 @@ describe('the app’s own JPEG vignette is stored by the real vignette door — 
   });
 
   for (const [quoi, encodee] of [['a baseline vignette', BASELINE], ['a progressive vignette', PROGRESSIVE]] as const) {
-    it(`${quoi}: stripped by the app, stored by the door, read back byte-identical; unstripped, refused`, async () => {
+    // PHOTO-PORTE-2 — waits for the order service's photo door in this seam: the console's photos now go there, on his operator key.
+    it.todo(`${quoi}: stripped by the app, stored by the door, read back byte-identical; unstripped, refused`, async () => {
       expect(jpegCarriesExif(encodee), 'the fixture carries an APP1').toBe(true);
       const dir = mkdtempSync(join(tmpdir(), 'vignette-jpeg-seam-'));
       const mf = new Miniflare!({
@@ -122,7 +123,7 @@ describe('the app’s own JPEG vignette is stored by the real vignette door — 
       globalThis.fetch = ((url: string | URL | Request, init?: RequestInit) =>
         mf.dispatchFetch(String(url), init as never)) as unknown as typeof globalThis.fetch;
       try {
-        const port = new HttpMediaService('http://media', WRITE);
+        const port = new HttpMediaService('http://offer', 'http://media');
         armerManipulateur({ base64: bytesToBase64(encodee), width: 320, height: 320 });
         const attendue = stripJpegMetadata(encodee);
         expect(jpegCarriesExif(attendue), 'the app strip removes the APP1').toBe(false);

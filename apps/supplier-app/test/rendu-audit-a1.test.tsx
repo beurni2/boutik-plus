@@ -37,7 +37,6 @@ const OPS = 'cle-ops-fondateur';
 const OPS_SLOT = 'boutik.operateur.cle';
 const MOI = 'supplier-founder-001';
 const AUTRE = 'supplier-aicha-002';
-const CLE_MEDIA = 'cle-media-upload';
 
 /* ──────────────────────── the listing shell (from rendu-lister-vrai) ──────────────────────── */
 
@@ -75,9 +74,9 @@ function livre() {
 function media() {
   let n = 0;
   const route: Route = (path, _b, _s, headers) => {
-    if (path !== '/media' && path !== '/media/thumb') return null;
-    if (headers['x-write-key'] !== CLE_MEDIA) return { status: 401, json: { error: 'unauthorized' } };
-    if (path === '/media/thumb') return { status: 201, json: { status: 'stored', for: 'media/x', byteLength: JPEG.length } };
+    if (path !== '/offers/media' && path !== '/offers/media/thumb') return null;
+    if (headers['authorization'] !== `Bearer ${OPS}`) return { status: 401, json: { error: 'unauthorized' } };
+    if (path === '/offers/media/thumb') return { status: 201, json: { status: 'stored', for: 'media/x', byteLength: JPEG.length } };
     n += 1;
     const ref = `media/0f8fad5b-d9cb-469f-a165-${String(n).padStart(12, '0')}`;
     return { status: 201, json: { ref, contentType: 'image/jpeg', width: 16, height: 16, byteLength: JPEG.length, thumbToken: `jeton-${n}` } };
@@ -148,7 +147,6 @@ const valeurs = (v: unknown): unknown[] =>
   v === null || typeof v !== 'object' ? [v] : Object.values(v as Record<string, unknown>).flatMap(valeurs);
 
 function armerPhotos(): void {
-  process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'] = CLE_MEDIA;
   armerManipulateur({ base64: bytesToBase64(JPEG), width: 1280, height: 1280 });
   armerLectureDataUri();
   armerPermissionCamera({ granted: true, canAskAgain: true, status: 'granted' });
@@ -162,7 +160,6 @@ beforeEach(() => {
 
 afterEach(() => {
   delete (globalThis as { fetch?: unknown }).fetch;
-  delete process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'];
   armerManipulateur(null);
   desarmerLecture();
   desarmerSelecteur();

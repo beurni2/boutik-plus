@@ -189,7 +189,13 @@ describe('the riders desk: « Ne porte jamais pour ce fournisseur » loads when 
     storage({ 'boutik.coursiers.cle': 'cle-ops-test', 'boutik.operateur.cle': 'cle-ops-boutik' });
   });
 
-  it('the section\'s file does not arrive: it says the act failed (not that a list did), and « Réessayer » opens the list Séra holds', async () => {
+  /** RECHARGER-1 — what a part that did not come says (the shared « partie absente » card). */
+  const PARTIE_ABSENTE = "Cette partie n'a pas pu s'ouvrir. Une nouvelle version est peut-être arrivée : rechargez la page.";
+
+  it('the section\'s file does not arrive: it says the part could not open (not that a list did) and offers « Recharger la page », and « Réessayer » opens the list Séra holds', async () => {
+    // the page's own reload, stood in where a browser has it
+    const rechargements: number[] = [];
+    (globalThis as { location?: unknown }).location = { reload: () => rechargements.push(1) };
     const lectures = { exclusions: 0 };
     wire([
       (path, body) => {
@@ -212,17 +218,21 @@ describe('the riders desk: « Ne porte jamais pour ce fournisseur » loads when 
     vi.doMock(EXCLUSIONS, PANNE);
     await screen.press('Restrictions'); // BOUTIK-R2 phase 3b: its own tab
     await attendre(screen, () => !screen.shows('Un instant…'), 'the section\'s load to end');
-    expect(screen.shows(ECHEC), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(PARTIE_ABSENTE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows(EXCLU_TITRE), 'the tab names its section over the failure').toBe(true);
     expect(screen.shows(LISTE_ARRIVEE), 'a load that failed said as a list that did not come').toBe(false);
     expect(lectures.exclusions, 'Séra was asked with no section to show it').toBe(0);
+    // after a release the old file is gone for good: reloading the page is what helps
+    await screen.press('Recharger la page');
+    expect(rechargements, '« Recharger la page » did not reload the page').toHaveLength(1);
     expect(screen.canPress(REESSAYER), 'no way to try the load again').toBe(true);
 
     vi.doUnmock(EXCLUSIONS);
     await screen.press(REESSAYER);
     await attendre(screen, () => screen.shows(EXCLU_VIDE), 'the list Séra holds, after « Réessayer »');
     expect(lectures.exclusions, 'the list was never asked of Séra').toBe(1);
-    expect(screen.shows(ECHEC), 'the failure line stayed after the section loaded').toBe(false);
+    expect(screen.shows(PARTIE_ABSENTE), 'the failure line stayed after the section loaded').toBe(false);
     screen.unmount();
+    delete (globalThis as { location?: unknown }).location;
   }, 20_000);
 });

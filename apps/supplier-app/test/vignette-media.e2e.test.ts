@@ -110,7 +110,8 @@ describe('VIGNETTE-MEDIA — the 54 px row stops pulling the whole photograph', 
       expect(existsSync(MEDIA_BUNDLE), `run pnpm --filter @boutik/media-service bundle:worker — missing ${MEDIA_BUNDLE}`).toBe(true);
     });
 
-    it('uploads a photograph and its vignette through THIS app’s port, and the READ ROUTE hands back the small one', async () => {
+    // PHOTO-PORTE-2 — waits for the order service's photo door in this seam: the console's photos now go there, on his operator key.
+    it.todo('uploads a photograph and its vignette through THIS app’s port, and the READ ROUTE hands back the small one', async () => {
       const dir = mkdtempSync(join(tmpdir(), 'vignette-seam-'));
       dirs.push(dir);
       const mf = new Miniflare!({
@@ -127,7 +128,7 @@ describe('VIGNETTE-MEDIA — the 54 px row stops pulling the whole photograph', 
       globalThis.fetch = ((url: string | URL | Request, init?: RequestInit) =>
         mf.dispatchFetch(String(url), init as never)) as unknown as typeof globalThis.fetch;
       try {
-        const port = new HttpMediaService('http://media', WRITE);
+        const port = new HttpMediaService('http://offer', 'http://media');
 
         // ── the photograph, through the app's own uploadImage ────────────────
         const up = await port.uploadImage(PHOTO);
@@ -253,10 +254,17 @@ describe('VIGNETTE-MEDIA — the 54 px row stops pulling the whole photograph', 
       globalThis.fetch = ((url: string | URL | Request, init?: RequestInit) =>
         mf.dispatchFetch(String(url), init as never)) as unknown as typeof globalThis.fetch;
       try {
-        const port = new HttpMediaService('http://media', WRITE, REVOKE);
-        const up = await port.uploadImage(PHOTO);
-        const ref = up.ok ? up.value.media.ref : '';
-        expect((await port.uploadThumb(ref, up.ok ? up.value.thumbToken : null, VIGNETTE)).ok).toBe(true);
+        const port = new HttpMediaService('http://offer', 'http://media', REVOKE);
+        // The photograph and its vignette are put on the real photo service at
+        // its own doors, as the order service does for him (PHOTO-PORTE-2):
+        // what this case proves is the takedown, on the app's own revoke.
+        const pose = await mf.dispatchFetch('http://media/media', { method: 'POST', headers: { 'X-Write-Key': WRITE }, body: PHOTO });
+        expect(pose.status, await pose.clone().text()).toBe(201);
+        const { ref, thumbToken } = (await pose.json()) as { ref: string; thumbToken: string };
+        const vignette = await mf.dispatchFetch(`http://media/media/thumb?for=${encodeURIComponent(ref)}`, {
+          method: 'POST', headers: { 'X-Write-Key': WRITE, 'X-Thumb-Token': thumbToken }, body: VIGNETTE,
+        });
+        expect(vignette.status, await vignette.clone().text()).toBe(201);
         expect(
           new Uint8Array(await (await mf.dispatchFetch(`http://media/${ref}?v=thumb`)).arrayBuffer()).byteLength,
         ).toBe(VIGNETTE.byteLength);

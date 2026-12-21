@@ -17,8 +17,10 @@ import { bytesToBase64 } from '../src/studio/normalization';
  *   · nothing stood in for the load: the real file loads cold (it is the first
  *     walk here and nothing in this file loads it first) and she reaches
  *     « Prêt, preuve reçue »;
- *   · the file does not arrive: her card says so, nothing is sent, and her
- *     next tap gets through to « Prêt, preuve reçue ».
+ *   · the file does not arrive: her card says the part could not open and
+ *     offers « Recharger la page » (RECHARGER-1: after a release the old file
+ *     is gone for good), nothing is sent, and « Réessayer » gets through to
+ *     « Prêt, preuve reçue ».
  *
  * ═══ BOUNDS OF THE ONE IMPORT DOUBLE (coordinator's ruling) ═══
  *
@@ -33,9 +35,10 @@ import { bytesToBase64 } from '../src/studio/normalization';
  */
 
 const CODE = 'FOURN-FLUX-1';
-const CLE_MEDIA = 'test-walk-media-write-key';
 const T = '2026-12-08T08:00:00.000Z';
 const FLUX = '../src/fournisseur/pret-flux';
+/** RECHARGER-1 — what a part that did not come says (the shared « partie absente » card). */
+const PARTIE_ABSENTE = "Cette partie n'a pas pu s'ouvrir. Une nouvelle version est peut-être arrivée : rechargez la page.";
 
 const seg = (marker: number, payload: number[]): number[] => {
   const len = payload.length + 2;
@@ -79,8 +82,8 @@ function livre(): { routes: Route[]; photos: string[] } {
       return { status: 200, json: { ok: true, challenge: defi, expiresAt: '2026-12-08T08:10:00.000Z' } };
     },
     (path, _b, _s, headers) => {
-      if (path !== '/media') return null;
-      if (headers['x-write-key'] !== CLE_MEDIA) return { status: 401, json: { error: 'unauthorized' } };
+      if (path !== '/fulfillment/media') return null;
+      if (headers['authorization'] !== `Bearer ${CODE}`) return { status: 401, json: { ok: false, reason: 'unauthorized' } };
       const ref = `media/0f8fad5b-d9cb-469f-a165-${String(photos.length + 1).padStart(12, '0')}`;
       photos.push(ref);
       return { status: 201, json: { ref, contentType: 'image/jpeg', width: 16, height: 16, byteLength: JPEG.length } };
@@ -107,7 +110,6 @@ async function attendre(screen: Screen, ok: () => boolean): Promise<void> {
 
 beforeEach(() => {
   wiredEnv();
-  process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'] = CLE_MEDIA;
   storage({ 'boutik.fournisseur.code': CODE });
   armerSelecteur([{ uri: 'file:///DCIM/colis.jpg', mimeType: 'image/jpeg', fileName: 'colis.jpg' }]);
   armerManipulateur({ base64: bytesToBase64(JPEG), width: 16, height: 16 });
@@ -119,8 +121,8 @@ afterEach(() => {
   desarmerSelecteur();
   armerManipulateur(null);
   desarmerLecture();
-  delete process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'];
   delete (globalThis as { fetch?: unknown }).fetch;
+  delete (globalThis as { location?: unknown }).location;
 });
 
 describe('the « prêt » flow is its own file, loaded when first needed', () => {
@@ -144,7 +146,10 @@ describe('the « prêt » flow is its own file, loaded when first needed', () =>
     screen.unmount();
   });
 
-  it('the file does not arrive: the sheet still opened in her tap, her card says so, nothing is sent; her next tap loads it and she reaches « Prêt, preuve reçue »', async () => {
+  it('the file does not arrive: the sheet still opened in her tap, her card says the part could not open and offers « Recharger la page », nothing is sent; « Réessayer » loads it and she reaches « Prêt, preuve reçue »', async () => {
+    // RECHARGER-1 — the page's own reload, stood in where a browser has it.
+    const rechargements: number[] = [];
+    (globalThis as { location?: unknown }).location = { reload: () => rechargements.push(1) };
     vi.doMock(FLUX, () => {
       throw new TypeError('Failed to fetch dynamically imported module');
     });
@@ -153,17 +158,19 @@ describe('the « prêt » flow is its own file, loaded when first needed', () =>
     const screen = await mountEcran(<FournisseurApp />);
     await screen.press('Commandes');
     await screen.press('Choisir la photo du colis');
-    await attendre(screen, () => screen.shows('Impossible de joindre le service. Réessayez.'));
+    await attendre(screen, () => screen.shows(PARTIE_ABSENTE));
 
     expect(ouvertures, 'the sheet did not open inside the tap').toHaveLength(1);
-    expect(screen.shows('Impossible de joindre le service. Réessayez.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(PARTIE_ABSENTE), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.canPress('Envoyer la preuve'), 'a send was offered with no flow to send it').toBe(false);
-    expect(w.calls.some((c) => c.path === '/media' || c.path === '/fulfillment/ready'), 'something was sent').toBe(false);
-    // The way out: the same button, still there and pressable.
-    expect(screen.canPress('Choisir la photo du colis')).toBe(true);
+    expect(w.calls.some((c) => c.path === '/fulfillment/media' || c.path === '/fulfillment/ready'), 'something was sent').toBe(false);
+    // After a release the old file is gone for good: reloading the page is what helps.
+    await screen.press('Recharger la page');
+    expect(rechargements, '« Recharger la page » did not reload the page').toHaveLength(1);
 
+    // The way out for a network that only blinked: « Réessayer », still there and pressable.
     vi.doUnmock(FLUX);
-    await screen.press('Choisir la photo du colis');
+    await screen.press('Réessayer');
     await attendre(screen, () => screen.canPress('Envoyer la preuve'));
     expect(ouvertures).toHaveLength(2);
     expect(screen.canPress('Envoyer la preuve'), `no photo in her hand after the second tap. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);

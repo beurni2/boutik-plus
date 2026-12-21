@@ -218,7 +218,7 @@ const READY_REFUSALS: readonly ReadyRefusal[] = [
 const PAGE_PRODUITS = 40;
 const PAGES_MAX_PRODUITS = 25;
 
-const enTete = (code: string): string => `Bearer ${code.replace(/[^\x20-\x7E]/g, '-')}`;
+export const enTete = (code: string): string => `Bearer ${code.replace(/[^\x20-\x7E]/g, '-')}`;
 
 export function resolveFournisseurService(): FournisseurServicePort | null {
   const base = process.env.EXPO_PUBLIC_OFFER_BASE;
@@ -543,4 +543,25 @@ export function clearStoredCode(): void {
   } catch {
     // nothing to clear
   }
+}
+
+type FenetreStockage = {
+  addEventListener?(type: 'storage', f: (e: { readonly key: string | null }) => void): void;
+  removeEventListener?(type: 'storage', f: (e: { readonly key: string | null }) => void): void;
+};
+
+/**
+ * DECONNEXION-PARTOUT — her page may be open in two tabs. When another tab of
+ * this browser changes the kept code (she signed out there, or someone came in
+ * with another code), the browser tells this tab with a `storage` event — a
+ * `null` key when that tab cleared the whole storage. A phone app has no such
+ * window, and hears nothing. Returns the cleanup of the effect that listens.
+ */
+export function ecouterCodeAilleurs(surChangement: () => void): () => void {
+  const w = (globalThis as { window?: FenetreStockage }).window;
+  const f = (e: { readonly key: string | null }): void => {
+    if (e.key === null || e.key === CODE_STORAGE) surChangement();
+  };
+  w?.addEventListener?.('storage', f);
+  return () => w?.removeEventListener?.('storage', f);
 }

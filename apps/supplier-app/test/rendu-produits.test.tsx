@@ -281,7 +281,9 @@ describe('PRODUITS — supprimer, his own and another supplier’s alike', () =>
   it('a REFUSED delete keeps the product and says so — never a silent disappearance', async () => {
     const book = { [MOI]: [row('offer-moi', 'pv-moi', 'Bazin du fondateur')] };
     const svc = livre(book);
-    wire([(path) => (path === '/offers/delete' ? { status: 500, json: { error: 'boom' } } : null), ...svc.routes]);
+    // REFUSED BY NAME, as the real door refuses: a 5xx is a LOST answer and is
+    // read again instead (REPONSE-PERDUE, walked in rendu-reponse-perdue-produits).
+    wire([(path) => (path === '/offers/delete' ? { status: 400, json: { error: 'malformed' } } : null), ...svc.routes]);
     const cache = { current: { rows: null, asOf: null } };
     const screen = await mountEcran(
       <SProduitsReal st={initialState()} d={() => {}} supplierId={MOI} cache={cache} />,

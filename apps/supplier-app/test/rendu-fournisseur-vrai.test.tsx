@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { mountEcran, storage, wire, wiredEnv, type Route, type Screen } from './rendu';
 import { armerSelecteur, desarmerSelecteur, ouvertures } from './doubles/expo-image-picker';
 import { armerManipulateur } from './doubles/expo-image-manipulator';
+import { armerLectureDataUri, desarmerLecture } from './doubles/expo-file-system';
 import { FournisseurApp } from '../src/fournisseur/FournisseurApp';
 import { formatF } from '../src/v2/money';
 import { bytesToBase64 } from '../src/studio/normalization';
@@ -152,6 +153,7 @@ afterEach(() => {
   vi.useRealTimers();
   desarmerSelecteur();
   armerManipulateur(null);
+  desarmerLecture();
   delete (globalThis as { fetch?: unknown }).fetch;
 });
 
@@ -727,7 +729,7 @@ describe('F-21 — a photo the phone cannot open is never a silent dead tap', ()
       `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     // nothing to send: no photo reached his hand, so the send is not offered
     expect(screen.canPress('Envoyer la preuve')).toBe(false);
-    expect(w.calls.some((c) => c.path === '/media')).toBe(false);
+    expect(w.calls.some((c) => c.path === '/fulfillment/media')).toBe(false);
     screen.unmount();
   });
 
@@ -748,15 +750,21 @@ describe('F-22 — a photo that cannot go always leaves a way out (verifier MAJO
   it('the parcel card: the upload fails, the photo stays with « Envoyer la preuve » — and « Choisir une autre photo » opens the sheet again and replaces it', async () => {
     storage({ 'boutik.fournisseur.code': CODE });
     const colis = { packageId: 'pkg-p', orderIds: ['ord-p1', 'ord-p2'] };
-    wire(lectures(monde({
-      commandes: [
-        commande('ord-p1', { productName: 'Bazin', colis, fulfillment: { acceptedAt: T } }),
-        commande('ord-p2', { productName: 'Pagne', colis, fulfillment: { acceptedAt: T } }),
-      ],
-    })));
-    // no media write key on this build: every upload is refused, as a
-    // service that refuses the photo for good would refuse it
-    delete process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'];
+    const w = wire([
+      ...lectures(monde({
+        commandes: [
+          commande('ord-p1', { productName: 'Bazin', colis, fulfillment: { acceptedAt: T } }),
+          commande('ord-p2', { productName: 'Pagne', colis, fulfillment: { acceptedAt: T } }),
+        ],
+      })),
+      (path) => (path === '/fulfillment/ready/challenge'
+        ? { status: 200, json: { ok: true, challenge: 'srch-00000000-0000-4000-8000-000000000001', expiresAt: '2026-12-31T00:00:00.000Z' } }
+        : null),
+      // PHOTO-PORTE-2: the order service's photo door cannot reach the photo
+      // service, every time — the photo never goes
+      (path) => (path === '/fulfillment/media' ? { status: 502, json: { error: 'media_indisponible' } } : null),
+    ]);
+    armerLectureDataUri();
     armerSelecteur([{ uri: 'file:///DCIM/colis.jpg', mimeType: 'image/jpeg', fileName: 'colis.jpg' }]);
     armerManipulateur({ base64: bytesToBase64(JPEG), width: 16, height: 16 });
     const screen = await mountEcran(<FournisseurApp />);
@@ -767,6 +775,8 @@ describe('F-22 — a photo that cannot go always leaves a way out (verifier MAJO
     expect(screen.images().some((u) => u.startsWith('data:image/jpeg;base64,')), 'the photo was thrown away').toBe(true);
     expect(screen.canPress('Envoyer la preuve')).toBe(true);
     expect(screen.canPress('Choisir une autre photo'), 'a photo that can never go leaves no way to pick another').toBe(true);
+    expect(w.calls.filter((c) => c.path === '/fulfillment/media'), 'the photo never tried its door').toHaveLength(1);
+    expect(w.calls.some((c) => c.path === '/fulfillment/ready'), 'a « prêt » went out with no photo').toBe(false);
 
     await screen.press('Choisir une autre photo');
     expect(ouvertures, 'the sheet did not open again').toHaveLength(2);
