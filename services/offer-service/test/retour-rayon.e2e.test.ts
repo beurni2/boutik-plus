@@ -9,6 +9,7 @@ import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
 import { portePret } from './sera-pret.js';
 import { gardePhotos } from './doubles/garde-photos.js';
+import { journalDeLOffre } from './journal-offre.js';
 
 /**
  * ═══ RETOUR-RAYON-1 — back on sale when the SUPPLIER confirms the return ═══
@@ -185,7 +186,7 @@ const confirmerRetour = (orderId: string, dit: string) =>
   post('/fulfillment/retour/verify', { orderId, codeRetour: dit }, `Bearer ${code}`);
 
 type Row = { seq: number; kind: string; from: number; to: number; orderId?: string };
-const journal = async () => (await get(`/offers/journal?offerId=${OFFER}`, `Bearer ${OPS_SECRET}`)).json as { available: number; rows: Row[] };
+const journal = async () => (await journalDeLOffre(mf, OFFER)).json as { available: number; rows: Row[] };
 const rendus = async (orderId: string) => (await journal()).rows.filter((r) => r.kind === 'rendu' && r.orderId === orderId);
 const projection = async () => ((await get(`/supply-projection/${PV}`, `Bearer ${READ_SECRET}`)).json as { value?: { available?: number } }).value?.available;
 const attente = async () => (await get(`/offers/stock/attente?offerId=${OFFER}`, `Bearer ${OPS_SECRET}`)).json['enAttente'];

@@ -656,7 +656,7 @@ const ROUTES = new Set([
   '/fulfillment/orders', '/fulfillment/retards', '/fulfillment/order-evidence', '/fulfillment/repere-audio',
   '/fulfillment/supplier-contact', '/fulfillment/supplier-contacts', '/fulfillment/relance',
   '/fulfillment/order/retirer', '/fulfillment/order/annuler', '/fulfillment/order/coursier-absent',
-  '/offers/inventaire', '/offers/stock', '/offers/stock/attente', '/offers/prolonger', '/offers/journal',
+  '/offers/inventaire', '/offers/stock', '/offers/stock/attente', '/offers/prolonger',
   '/fulfillment/supplier-codes', '/fulfillment/supplier-code', '/fulfillment/supplier/effacer', '/fulfillment/limite-provisoire',
   '/fulfillment/supplier-code/revoke', '/fulfillment/supplier-acces/suite', '/fulfillment/supplier-code/reveal',
   '/fulfillment/mine', '/offers/mine',
@@ -1098,12 +1098,11 @@ async function handle(request: Request, env: Env): Promise<Response> {
       // CATALOGUE-PAGES-1 — `limit`/`cursor` ride through; none = the whole list, as before.
       return offerRouter.fetch(new Request(`https://do/offers/inventaire${new URL(request.url).search}`), env);
     }
-    // STOCK-JOURNAL-1 (B5.2) — « Confirmer le stock » and the journal read,
-    // on HIS ops credential like the inventory above: the confirm act moves a
-    // counter Shop+ sells on, and the journal names every paid order that
-    // moved it. Neither the bundled write key nor a supplier's personal code
-    // opens them (the supplier's own confirm act is deferred — LISTER-POUR:
-    // he watches, he edits nothing). The body is forwarded as-is: the router
+    // STOCK-JOURNAL-1 (B5.2) — « Confirmer le stock », on HIS ops credential
+    // like the inventory above: the act moves a counter Shop+ sells on.
+    // Neither the bundled write key nor a supplier's personal code opens it
+    // (the supplier's own confirm act is deferred — LISTER-POUR: he watches,
+    // he edits nothing). No door reads the journal (NOTES-VRAIES). The body is forwarded as-is: the router
     // owns `offerId`, the object owns `commandId`/`available`, one home each.
     if (request.method === 'POST' && fp === '/offers/stock') {
       const refused = await porteFondateur(request, env);
@@ -1157,11 +1156,6 @@ async function handle(request: Request, env: Env): Promise<Response> {
         new Request('https://do/offers/prolonger', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: await request.text() }),
         env,
       );
-    }
-    if (request.method === 'GET' && fp === '/offers/journal') {
-      const refused = await porteFondateur(request, env);
-      if (refused) return refused;
-      return offerRouter.fetch(new Request(`https://do/offers/journal${new URL(request.url).search}`), env);
     }
     if (request.method === 'GET' && fp === '/fulfillment/supplier-codes') {
       const refused = await porteFondateur(request, env);

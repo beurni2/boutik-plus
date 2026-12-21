@@ -7,6 +7,7 @@ import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
 import { portePret } from './sera-pret.js';
+import { journalDeLOffre } from './journal-offre.js';
 
 /**
  * ═══ RETOUR-NOMMÉ-1 — what his return confirmation writes, read off the
@@ -193,7 +194,7 @@ async function ligne(orderId: string): Promise<Json> {
 const marques = async (orderId: string): Promise<Json> => ((await ligne(orderId))['fulfillment'] as Json | undefined) ?? {};
 /** THE OFFER JOURNAL: the rows that put a unit of this order back on sale. */
 const rendus = async (offerId: string, orderId: string): Promise<Row[]> =>
-  ((await get(`/offers/journal?offerId=${offerId}`, `Bearer ${OPS_SECRET}`)).json['rows'] as Row[]).filter((r) => r.kind === 'rendu' && r.orderId === orderId);
+  ((await journalDeLOffre(mf, offerId)).json['rows'] as Row[]).filter((r) => r.kind === 'rendu' && r.orderId === orderId);
 async function attendreRendu(offerId: string, orderId: string): Promise<Row[]> {
   for (let i = 0; i < 60; i += 1) {
     const r = await rendus(offerId, orderId);

@@ -82,7 +82,7 @@ describe('the founder’s key has a floor of 32 characters', () => {
   });
 
   it('every place in the Worker that opens a door on his key goes through the one founder gate', () => {
-    expect(gardesDuWorker()).toEqual({ parLaPorte: 24, enDirect: 1 });
+    expect(gardesDuWorker()).toEqual({ parLaPorte: 23, enDirect: 1 });
   });
 
   it('a key of 31 characters — as the key or as its next value — opens no door, even to the caller who presents exactly it: each door answers byte for byte as with no key set', async () => {

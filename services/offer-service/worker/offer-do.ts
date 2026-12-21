@@ -435,7 +435,8 @@ export class OfferDO {
     // STOCK-JOURNAL-1 — the journal READ: every row this offer ever wrote, in
     // sequence order (the zero-padded keys make the storage walk the order),
     // beside the live counter and the last confirmation. Read-only, append-only:
-    // there is no route that edits or removes a row.
+    // there is no route that edits or removes a row. No door reaches it
+    // (NOTES-VRAIES): the tests ask the object itself.
     if (request.method === 'GET' && pathname === '/entry/journal') {
       const entry = await this.state.storage.get<OfferEntry>(ENTRY_KEY);
       if (!entry) return Response.json({ error: 'not_found' }, { status: 404 });
@@ -1111,10 +1112,10 @@ export default {
     }
 
     /**
-     * STOCK-JOURNAL-1 — the founder's confirm act and the journal read, body-
-     * and query-addressed by `offerId` (the DO name IS the offerId, the create
-     * route's convention). Both are gated at the composition root on HIS ops
-     * credential; this router is never reachable from outside it.
+     * STOCK-JOURNAL-1 — the founder's confirm act, body-addressed by
+     * `offerId` (the DO name IS the offerId, the create route's convention).
+     * Gated at the composition root on HIS ops credential; this router is
+     * never reachable from outside it.
      */
     if (request.method === 'POST' && pathname === '/offers/stock') {
       const raw = await request.text();
@@ -1165,13 +1166,6 @@ export default {
           new Request(`https://do${route}`, { method: 'POST', body: raw, headers: { 'Content-Type': 'application/json' } }),
         ),
       );
-    }
-    if (request.method === 'GET' && pathname === '/offers/journal') {
-      const offerId = new URL(request.url).searchParams.get('offerId');
-      if (offerId === null || offerId.trim() === '') {
-        return Response.json({ error: 'malformed', param: 'offerId' }, { status: 400 });
-      }
-      return forward(await offerStub(env, offerId).fetch(new Request('https://do/entry/journal')));
     }
 
     // INVENTAIRE-COMPLET — EVERY offer, each tagged with its supplier. Auth is

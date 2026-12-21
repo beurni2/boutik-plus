@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
 import { gardePhotos } from './doubles/garde-photos.js';
+import { journalDeLOffre } from './journal-offre.js';
 
 /**
  * NOT WHILE ONE OF ITS ORDERS IS STILL ON THE ROAD — on REAL workerd through
@@ -66,7 +67,7 @@ async function get(path: string) {
 }
 const inventaire = async (pv: string) =>
   ((await get('/offers/inventaire'))['items'] as { productVersionId?: string }[]).some((i) => i.productVersionId === pv);
-const journal = async (offerId: string) => (await get(`/offers/journal?offerId=${offerId}`))['rows'];
+const journal = async (offerId: string) => (await journalDeLOffre(mf, offerId)).json['rows'];
 
 const offre = (pv: string, n: string) => ({
   commandId: `seed-supprimer-${n}`, offerId: `offer-${pv}`,

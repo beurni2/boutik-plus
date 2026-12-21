@@ -8,6 +8,7 @@ import { SERA, miniflareDuDepot, voisin } from './bundle-voisin';
 import { admettre } from './admettre';
 import { expirerALaPorte } from './porte-objet-custody';
 import { gardePhotos } from '../../../services/offer-service/test/doubles/garde-photos';
+import { journalDeLOffre, type AvecObjets } from '../../../services/offer-service/test/journal-offre';
 
 /**
  * ═══ RETOUR-NOMMÉ-1 — HIS RETURN CONFIRMATION MARKS THE ARTICLES SÉRA NAMES,
@@ -105,7 +106,7 @@ const Miniflare = miniflareDuDepot();
 const dirs: string[] = [];
 const vivants: Mf[] = [];
 const previous = globalThis.fetch;
-let offre!: Mf;
+let offre!: Mf & AvecObjets;
 let logistics!: Mf;
 let custody!: Mf;
 let code = '';
@@ -147,8 +148,8 @@ async function ligne(orderId: string): Promise<Json> {
 const marques = async (orderId: string): Promise<Json> => ((await ligne(orderId))['fulfillment'] as Json | undefined) ?? {};
 /** THE OFFER JOURNAL: the rows that put a unit of this order back on sale. */
 async function rendus(offerId: string, orderId: string): Promise<Row[]> {
-  const r = await fondateur(`/offers/journal?offerId=${offerId}`);
-  expect(r.status, JSON.stringify(r.json)).toBe(200);
+  const r = await journalDeLOffre(offre, offerId);
+  expect(r.status, r.text).toBe(200);
   return (r.json['rows'] as Row[]).filter((x) => x.kind === 'rendu' && x.orderId === orderId);
 }
 /** SÉRA'S BOOK: the founder's list of paid and ready orders with no course. */
@@ -375,7 +376,7 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
           versSera.push({ path: u.pathname, body, reponse: await res.clone().json().catch(() => null) });
           return res;
         },
-      }) as Mf;
+      }) as Mf & AvecObjets;
       vivants.push(offre, logistics, custody);
 
       // ONLY his app's calls are routed, each to the real offer Worker.

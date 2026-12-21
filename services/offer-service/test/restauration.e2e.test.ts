@@ -7,6 +7,7 @@ import { Miniflare } from 'miniflare';
 import { unstable_readConfig } from 'wrangler';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
+import { journalDeLOffre } from './journal-offre.js';
 
 /**
  * ═══ RESTAURATION-1 — the offer book can be brought back to an earlier
@@ -192,11 +193,11 @@ async function lectures(m: Miniflare): Promise<string[]> {
 
 let mf: Miniflare;
 const fondateur = { Authorization: `Bearer ${OPS}`, 'Content-Type': 'application/json' };
-/** The seeded offer and the supplier registry, as their own routes answer them. */
+/** The seeded offer (asked of the object itself) and the supplier registry, as its own route answers it. */
 let ficheAvant = '';
 let carnetAvant = '';
 const laFiche = async (): Promise<string> => {
-  const r = await appel(mf, 'GET', `/offers/journal?offerId=${OFFER_ID}`, fondateur);
+  const r = await journalDeLOffre(mf, OFFER_ID);
   expect(r.status, r.text).toBe(200);
   return r.text;
 };
@@ -486,7 +487,6 @@ describe('a path holding /__restauration/ anywhere is 404 before every key and r
       ['POST', '/fulfillment/supplier-code/__restauration/regarder', fondateur, {}],
       ['POST', '/fulfillment/order/annuler/__restauration/regarder', fondateur, {}],
       ['GET', '/offers/inventaire/__restauration/regarder', fondateur],
-      ['GET', '/offers/journal/__restauration/regarder', fondateur],
       ['POST', '/offers/stock/__restauration/regarder', fondateur, {}],
       ['GET', '/fulfillment/mine/__restauration/regarder', code],
       ['POST', '/fulfillment/accept/__restauration/regarder', code, {}],
@@ -516,7 +516,6 @@ describe('a path with a bad escape and no /__restauration/ keeps the answer it h
     const attendus: [string, string, Record<string, string>, string][] = [
       ['GET', '/supply-projection/%FF', lit, '404 {"service":"offer-service","status":"not_found","reason":"unknown_product_version"}'],
       ['GET', '/supply-projection/%FF/x', lit, '404 {"service":"offer-service","status":"not_found"}'],
-      ['GET', '/offers/journal?offerId=%FF', fondateur, '404 {"error":"not_found"}'],
       ['GET', '/%FF', {}, '404 {"service":"offer-service","status":"not_found"}'],
       ['POST', '/offers/%FF', fondateur, '404 {"service":"offer-service","status":"not_found"}'],
     ];
