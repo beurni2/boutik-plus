@@ -10,6 +10,7 @@ import { ouvrirFeuillePhoto } from './feuille-photo';
 import { QuestionDeconnexion } from './question-deconnexion';
 import {
   clearStoredCode,
+  ecouterCodeAilleurs,
   readStoredCode,
   resolveFournisseurService,
   storeCode,
@@ -116,6 +117,21 @@ export function FournisseurApp() {
     setOnglet('accueil');
     setZone('commandes');
   };
+  /** DECONNEXION-PARTOUT — she left in another tab: the door says so. */
+  const [partieAilleurs, setPartieAilleurs] = useState(false);
+  useEffect(() => {
+    if (code === null) return undefined;
+    return ecouterCodeAilleurs(() => {
+      // Her code is still the one kept: something else changed.
+      if (readStoredCode() === code) return;
+      // Signed out there, or someone else came in there: this tab drops what
+      // it was showing, as her own « Me déconnecter » does, and leaves the
+      // other tab's code where it is.
+      setQuestion(false);
+      oublier();
+      setPartieAilleurs(true);
+    });
+  }, [code]);
   const aller = (o: Onglet, z?: 'commandes' | 'en_route'): void => {
     if (z !== undefined) setZone(z);
     setOnglet(o);
@@ -123,7 +139,14 @@ export function FournisseurApp() {
   if (code === null) {
     return (
       <View style={{ flex: 1, backgroundColor: R.canvas }}>
-        <SPorteCode onCodeSaved={setCode} large={large} />
+        <SPorteCode
+          onCodeSaved={(c) => {
+            setPartieAilleurs(false);
+            setCode(c);
+          }}
+          large={large}
+          partieAilleurs={partieAilleurs}
+        />
       </View>
     );
   }
@@ -676,7 +699,7 @@ function CarteProduit({ produit, mediaBase }: { produit: ProduitVue; mediaBase: 
 
 /* ───────────────────────────── the code door ─────────────────────────────── */
 
-function SPorteCode({ onCodeSaved, large }: { onCodeSaved: (code: string) => void; large: boolean }) {
+function SPorteCode({ onCodeSaved, large, partieAilleurs }: { onCodeSaved: (code: string) => void; large: boolean; partieAilleurs: boolean }) {
   const [draft, setDraft] = useState('');
   /** « Ouvrir » was pressed with no code: said, never a silent tap. */
   const [vide, setVide] = useState(false);
@@ -687,6 +710,11 @@ function SPorteCode({ onCodeSaved, large }: { onCodeSaved: (code: string) => voi
           opens on « Accueil », so « Mes commandes » promised a screen he
           would not land on. */}
       <PageHead title={t('fournisseur.porte_titre')} wide={large} />
+      {partieAilleurs && (
+        <View style={{ marginTop: SP.x4 }}>
+          <Notice tone="info">{t('fournisseur.deconnecte_ailleurs')}</Notice>
+        </View>
+      )}
       <View style={{ marginTop: SP.x4 }}>
         <Notice tone="info">{t('fournisseur.code_explication')}</Notice>
         <Text style={[ty(TY.meta, R.muted), { marginTop: SP.x2 }]}>{t('fournisseur.gratuit')}</Text>
