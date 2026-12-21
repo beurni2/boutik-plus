@@ -12,7 +12,7 @@ name: restauration-photo
 #                stays in the bin and is counted.
 #
 # A photo taken down or replaced waits in the bin 30 days, then the Worker's
-# daily sweep erases it. Voice notes and product videos are never kept. To
+# hourly sweep erases it. Voice notes and product videos are never kept. To
 # undo a disaster, the offer book is rewound first (restauration.yml), then
 # this runs with ramener and the same moment as depuis. The page
 # docs/runbooks/RESTAURATION.md says all of it in plain words.

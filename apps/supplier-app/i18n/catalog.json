@@ -1680,12 +1680,6 @@
     "screenClass": "status"
   },
   {
-    "key": "operations.code_coupure_echec",
-    "fr": "La coupure n'est pas passée. Réessayez.",
-    "register": "neutral",
-    "screenClass": "status"
-  },
-  {
     "key": "operations.code_nouveau_pour",
     "fr": "Nouveau code pour {id}",
     "register": "neutral",
@@ -3934,12 +3928,6 @@
     "fr": "Appel noté",
     "register": "neutral",
     "screenClass": "label"
-  },
-  {
-    "key": "commandes.relance_echec",
-    "fr": "L'appel n'a pas été noté. Réessayez.",
-    "register": "neutral",
-    "screenClass": "status"
   },
   {
     "key": "commandes.relance_inconnue",
