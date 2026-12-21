@@ -8700,6 +8700,18 @@
     "screenClass": "status"
   },
   {
+    "key": "fournisseur.reponse_relecture",
+    "fr": "Pas de réponse. On relit vos commandes pour voir si c'est passé…",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "fournisseur.reponse_inconnu",
+    "fr": "Pas de réponse, et vos commandes n'ont pas pu être relues. On ne sait pas si c'est passé : attendez un moment avant de réessayer.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
     "key": "confier.photo_attente",
     "fr": "La photo « prêt » du fournisseur se charge. La course partira avec elle.",
     "register": "neutral",
