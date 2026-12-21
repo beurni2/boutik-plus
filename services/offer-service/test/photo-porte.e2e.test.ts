@@ -21,7 +21,7 @@ import { IMAGE_MAX_BYTES, THUMB_MAX_BYTES, VIDEO_MAX_BYTES } from '../../media-s
  * entrypoint over a service binding. What enters there is PROVISIONAL until a
  * write here claims it: a publish, a photo attach and a « prêt » each claim
  * every photo they name BEFORE they store it, and store nothing when no claim
- * can be made. Media's daily run sends what was never claimed to the hidden
+ * can be made. Media's hourly run sends what was never claimed to the hidden
  * bin after 30 days.
  *
  * Both Workers are the REAL bundles on workerd: this service's
@@ -435,7 +435,7 @@ describe('PHOTO-PROVISOIRE-1 — a write claims every photo it names before it s
   }, LIMITE);
 });
 
-describe('PHOTO-PROVISOIRE-1 — media’s daily run sends what no write claimed to the bin', () => {
+describe('PHOTO-PROVISOIRE-1 — media’s hourly run sends what no write claimed to the bin', () => {
   it('31 days on: the upload nothing claimed is in the bin with its vignette, the claimed ones and the public one are untouched', async () => {
     const mf = await ouvrir();
     const f = await admettre(mf, OPS, 'Awa Ouédraogo');

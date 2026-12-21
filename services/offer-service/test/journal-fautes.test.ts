@@ -216,7 +216,8 @@ describe('a fault the platform hands back gives one line, and the act is what it
     const source = readFileSync(new URL('../worker/fulfillment-do.ts', import.meta.url), 'utf8');
     const rearmes = source.split('\n').filter((l) => l.includes('.setAlarm('));
     // An act and its messages are one write now: its wake and its failure line live in that one place.
-    expect(rearmes, 'the one write of an act and its messages, alarm, door refusal, return check').toHaveLength(4);
+    // MESSAGES-SHOP-ECHELLE — and his alerts' first read of a release, which files old messages again and wakes the walk.
+    expect(rearmes, 'the one write of an act and its messages, alarm, door refusal, return check, the alerts’ first read').toHaveLength(5);
     for (const l of rearmes) expect(l).toContain('.catch(rearmEchoue(');
     expect(source.match(/journalFaute\('error', 'outbox_enqueue_failed', orderId, \{ outbox, error: nomDErreur\(err\) \}\)/g), 'one failure line, in the one write').toHaveLength(1);
     expect(source.match(/journalFaute\('error', 'outbox_enqueue_failed'/g), 'and no other').toHaveLength(1);

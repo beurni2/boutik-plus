@@ -99,7 +99,7 @@ describe('the supplier list read', () => {
  * THOSE orders by key, so a list read after any act never lists the book again.
  */
 describe('OUVERTES-COURANTES — after the first count, an act re-reads only the orders it names', () => {
-  it('across accept, refuse, the founder’s cancel, delivery, return, pickup refusal and loss: the numbers stay right, and no list read after the first lists an order or an end mark', async () => {
+  it('across accept, refuse, the founder’s cancel, delivery, return, pickup refusal, loss, facts told twice and an order retired: the numbers stay right, and no list read after the first lists an order or an end mark', async () => {
     const storage = new StockageCompteur();
     const lus: (string | undefined)[] = [];
     const lister = storage.list.bind(storage);
@@ -153,6 +153,14 @@ describe('OUVERTES-COURANTES — after the first count, an act re-reads only the
         ['loss', () => acte('/perdu', { orderId: 'ord-a7', lostAt: '2026-12-02T00:00:00.000Z' }), 1, 2],
         ['a new paid order', () => payee('ord-b3', b.supplierId), 1, 3],
         ['her refusal', () => acte('/refuse', { code: b.code, orderId: 'ord-b1' }), 1, 2],
+        // Told twice: Shop+ delivers at least once, Séra's facts come again, a tap is repeated.
+        ['a payment told again', () => payee('ord-b2', b.supplierId), 1, 2],
+        ['a delivery told again', () => acte('/delivered', { orderId: 'ord-a4', deliveredAt: '2026-12-02T00:00:00.000Z' }), 1, 2],
+        ['her refusal pressed again', () => acte('/refuse', { code: b.code, orderId: 'ord-b1' }), 1, 2],
+        ['a loss told again', () => acte('/perdu', { orderId: 'ord-a7', lostAt: '2026-12-02T00:00:00.000Z' }), 1, 2],
+        // Erased: an ended order leaves the book; the same order paid again is open again.
+        ['an ended order retired', () => acte('/order/retirer', { orderId: 'ord-a4' }), 1, 2],
+        ['the retired order paid again', () => payee('ord-a4', a.supplierId), 2, 2],
       ];
       for (const [nom, faire, attenduA, attenduB] of etapes) {
         await faire();

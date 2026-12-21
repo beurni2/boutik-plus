@@ -439,10 +439,14 @@ const SERA_VERIFY_TIMEOUT_MS = 12_000;
 const SERA_RETOUR_TIMEOUT_MS = 20_000;
 /**
  * RAMASSAGE-INCERTAIN-1 — the founder's cancel asking Séra whether the
- * rider's code was accepted (the founder's figure: 10 s). Silent past it, the
- * cancel is refused `ramassage_incertain` and nothing is written.
+ * rider's code was accepted. His console waits 12 s for the cancel's whole
+ * answer, and Séra's door waits up to about 4 s for its custody book before
+ * it says it cannot tell: 6 s leaves room for the network and still answers
+ * well inside the console's wait, so the console never says « nothing
+ * changed » about a cancel that went through. Silent past it, the cancel is
+ * refused `ramassage_incertain` and nothing is written.
  */
-const SERA_ETAT_TIMEOUT_MS = 10_000;
+const SERA_ETAT_TIMEOUT_MS = 6_000;
 
 /*
  * ═══════════════════════════════════════════════════════════════════════════
@@ -752,7 +756,9 @@ function instantDuMessage(event: unknown): number | undefined {
  * A message another app has still not taken, past one hour: to whom, which,
  * since its first failed try, and whether the walk still tries it — null when
  * nothing is late. ONE builder for the board line and the founder's alerts
- * (MESSAGES-SHOP-ECHELLE), so the two can never disagree.
+ * (MESSAGES-SHOP-ECHELLE), so the two name a message alike; the alerts read
+ * the waiting list, which a release's first walk completes (the alerts run
+ * that walk themselves when they come first).
  */
 function messageEnRetard<To extends string>(m: OutboxRow | undefined, to: To, fact: string, now: number) {
   if (m === undefined || m.status === 'delivered') return null;
@@ -881,6 +887,15 @@ export class FulfillmentDO {
    * longer than its own request.
    */
   private readonly verificationsEnCours = new Map<string, number>();
+  /**
+   * RAMASSAGE-INCERTAIN-1 — for each article, how many stall checks that
+   * could have handed it over lost their answer. A « non » answers only the
+   * question it was asked: one that arrives after another check on the same
+   * article lost its answer (a later typing, or Séra's word on a cancel asked
+   * before that check) never lifts the mark that lost answer needs. In memory
+   * on purpose, like the checks it counts: a restart ends every check.
+   */
+  private readonly reponsesPerdues = new Map<string, number>();
 
   constructor(
     state: DurableObjectState,
@@ -1143,35 +1158,43 @@ export class FulfillmentDO {
     return true;
   }
 
+  /**
+   * CROISSANCE-1 — rows written without a pointer (before this slice, or by
+   * a rolled-back build) are found ONCE per release, by the old full walk;
+   * the marker lands in the last write, so a wake that dies half-way sweeps
+   * again. MESSAGES-SHOP-ECHELLE — the first wake runs it, or his alerts read
+   * when it comes first; says whether it walked.
+   */
+  private async refilerUneFois(): Promise<boolean> {
+    const release = provenance().release;
+    if ((await this.state.storage.get(PROGRESS_PENDING_BUILT)) === release) return false;
+    const tout = await this.state.storage.list<OutboxRow>({ prefix: PROGRESS_OUTBOX_PREFIX });
+    const aEcrire: (readonly [string, unknown])[] = [];
+    for (const [k, r] of tout) {
+      if (r.status === 'pending') aEcrire.push([pointeurDe(k), 1]);
+      // The readiness message to Séra is never set aside: one an older build
+      // set aside waits again. Its pointer goes first, so a batch cut between
+      // the two leaves a stale pointer, never a waiting row without one.
+      // MESSAGES-SHOP-ECHELLE — so does a Shop+ message an older build set
+      // aside on a refusal. One composed outside the canon at its birth
+      // stays aside: it holds nothing to send.
+      else if (r.status === 'unsendable' && (r.target === 'sera' || (r.target === undefined && r.reason === 'refused_by_consumer'))) {
+        aEcrire.push([pointeurDe(k), 1], [k, { ...r, status: 'pending', nextAttemptAt: 0 }]);
+      }
+    }
+    for (let i = 0; i < aEcrire.length; i += STORAGE_BATCH_MAX - 1) {
+      await this.state.storage.put(Object.fromEntries(aEcrire.slice(i, i + STORAGE_BATCH_MAX - 1)));
+    }
+    await this.state.storage.put(PROGRESS_PENDING_BUILT, release);
+    return true;
+  }
+
   /** Drain every pending progress row. At-least-once with backoff, exactly
    *  like the Shop+ emitter — a non-2xx is UNDELIVERED and retried, so a
    *  producer bug shows up as a repeating refusal in both Workers' logs
    *  rather than a silent loss. */
   async alarm(): Promise<void> {
-    // CROISSANCE-1 — rows written without a pointer (before this slice, or by
-    // a rolled-back build) are found ONCE per release, by the old full walk;
-    // the marker lands in the last write, so a wake that dies half-way sweeps again.
-    const release = provenance().release;
-    if ((await this.state.storage.get(PROGRESS_PENDING_BUILT)) !== release) {
-      const tout = await this.state.storage.list<OutboxRow>({ prefix: PROGRESS_OUTBOX_PREFIX });
-      const aEcrire: (readonly [string, unknown])[] = [];
-      for (const [k, r] of tout) {
-        if (r.status === 'pending') aEcrire.push([pointeurDe(k), 1]);
-        // The readiness message to Séra is never set aside: one an older build
-        // set aside waits again. Its pointer goes first, so a batch cut between
-        // the two leaves a stale pointer, never a waiting row without one.
-        // MESSAGES-SHOP-ECHELLE — so does a Shop+ message an older build set
-        // aside on a refusal. One composed outside the canon at its birth
-        // stays aside: it holds nothing to send.
-        else if (r.status === 'unsendable' && (r.target === 'sera' || (r.target === undefined && r.reason === 'refused_by_consumer'))) {
-          aEcrire.push([pointeurDe(k), 1], [k, { ...r, status: 'pending', nextAttemptAt: 0 }]);
-        }
-      }
-      for (let i = 0; i < aEcrire.length; i += STORAGE_BATCH_MAX - 1) {
-        await this.state.storage.put(Object.fromEntries(aEcrire.slice(i, i + STORAGE_BATCH_MAX - 1)));
-      }
-      await this.state.storage.put(PROGRESS_PENDING_BUILT, release);
-    }
+    await this.refilerUneFois();
     const pointeurs = [...(await this.state.storage.list({ prefix: PROGRESS_PENDING_PREFIX })).keys()];
     const cles = pointeurs.map((p) => PROGRESS_OUTBOX_PREFIX + p.slice(PROGRESS_PENDING_PREFIX.length));
     const rows = new Map<string, OutboxRow>();
@@ -1444,6 +1467,23 @@ export class FulfillmentDO {
   }
 
   /**
+   * COLIS-FOURNISSEUR-1 — what Séra's « oui » for this order would take from
+   * his stall right now: the order itself and every other article of HIS
+   * package that he made ready, none he refused. RAMASSAGE-INCERTAIN-1 — the
+   * stall check marks exactly these as unsure when its answer may be lost: an
+   * article still being prepared stays on the stall whatever Séra says.
+   */
+  private async partiraientAvec(order: PaidOrderRecord, supplierId: string): Promise<string[]> {
+    const partent: string[] = [];
+    for (const id of await this.membresDuColis(order, supplierId)) {
+      if (id !== order.orderId && (await this.state.storage.get(`${READY_PREFIX}${id}`)) === undefined) continue;
+      if ((await this.state.storage.get(`${REFUS_PREFIX}${id}`)) !== undefined) continue;
+      partent.push(id);
+    }
+    return partent;
+  }
+
+  /**
    * Séra confirmed the rider's code at the stall. COLIS-FOURNISSEUR-1 — ONE
    * code for the whole colis: every article of HIS package that he made ready
    * (and did not refuse) leaves his hands with it, first-wins.
@@ -1454,9 +1494,7 @@ export class FulfillmentDO {
   private async remisAuCoursier(order: PaidOrderRecord, supplierId: string): Promise<void> {
     const handedOverAt = new Date().toISOString();
     const membres = await this.membresDuColis(order, supplierId);
-    for (const id of membres) {
-      if (id !== order.orderId && (await this.state.storage.get(`${READY_PREFIX}${id}`)) === undefined) continue;
-      if ((await this.state.storage.get(`${REFUS_PREFIX}${id}`)) !== undefined) continue;
+    for (const id of await this.partiraientAvec(order, supplierId)) {
       const key = `${HANDOVER_PREFIX}${id}`;
       if ((await this.state.storage.get<HandoverRecord>(key)) === undefined) {
         await this.state.storage.put(key, { orderId: id, handedOverAt } satisfies HandoverRecord);
@@ -1465,11 +1503,37 @@ export class FulfillmentDO {
     await this.state.storage.delete(membres.map((id) => `${INCERTAIN_PREFIX}${id}`));
   }
 
+  /** RAMASSAGE-INCERTAIN-1 — marks these articles unsure, save those already; says which it marked. */
+  private async marquerIncertains(ids: readonly string[]): Promise<string[]> {
+    const deja = await this.lireParCles(ids.map((id) => `${INCERTAIN_PREFIX}${id}`));
+    const marques = ids.filter((id) => !deja.has(`${INCERTAIN_PREFIX}${id}`));
+    if (marques.length > 0) {
+      const depuis = new Date().toISOString();
+      await this.state.storage.put(Object.fromEntries(
+        marques.map((id) => [`${INCERTAIN_PREFIX}${id}`, { orderId: id, depuis } satisfies RamassageIncertainRecord]),
+      ));
+    }
+    return marques;
+  }
+
+  /**
+   * RAMASSAGE-INCERTAIN-1 — a stall check's answer was lost: Séra may have
+   * accepted the code, so all a « oui » would take NOW is unsure — an article
+   * he made ready while the check was out included — and counted, so that no
+   * « non » given to another question lifts its mark.
+   */
+  private async reponsePerdue(order: PaidOrderRecord, supplierId: string): Promise<void> {
+    const partent = await this.partiraientAvec(order, supplierId);
+    for (const id of partent) this.reponsesPerdues.set(id, (this.reponsesPerdues.get(id) ?? 0) + 1);
+    await this.marquerIncertains(partent);
+  }
+
   /**
    * RAMASSAGE-INCERTAIN-1 — Séra's word on whether the rider's code was
    * accepted for this order. Null when Séra cannot be asked or heard (no base
-   * or secret, a throw, 10 s of silence, any answer that is not the canon
-   * verdict): never a guess at one. The ask is the canon's own (message 11,
+   * or secret, a throw, 6 s of silence, any answer that is not the canon
+   * verdict — its own « I hold nothing for it » 404 and « custody cannot be
+   * read » 503 included): never a guess at one. The ask is the canon's own (message 11,
    * checked before it leaves): one Séra would refuse is null, as Séra out of
    * reach is.
    */
@@ -1717,6 +1781,10 @@ export class FulfillmentDO {
      * gates it behind his key, like the board read below.
      */
     if (request.method === 'GET' && pathname === '/retards') {
+      // A message an older build set aside has no pointer until this
+      // release's walk files it again: read before the first wake, the list
+      // would miss what his board line already names. The walk then tries it.
+      if (await this.refilerUneFois()) await this.state.storage.setAlarm(Date.now()).catch(rearmEchoue(undefined));
       const now = Date.now();
       const faits = new Map<string, { to: 'shop-plus' | 'sera'; nom: string }>(MESSAGES_DU_CARNET.map(([fait, to, nom]) => [fait, { to, nom }]));
       const cles = [...(await this.state.storage.list({ prefix: PROGRESS_PENDING_PREFIX })).keys()]
@@ -2533,11 +2601,18 @@ export class FulfillmentDO {
       // order got no answer, so the rider may have the parcel: Séra is asked
       // first. A « oui » or no answer refuses the cancel, nothing written.
       if ((await this.state.storage.get(`${INCERTAIN_PREFIX}${orderId}`)) !== undefined) {
+        const perduesAvant = this.reponsesPerdues.get(orderId) ?? 0;
         const verdict = await this.etatDuRamassage(orderId);
         if (verdict === null) return Response.json({ ok: false, reason: 'ramassage_incertain' }, { status: 409 });
         if (verdict === 'confirme') {
           await this.remisAuCoursier(order, order.supplierId);
           return Response.json({ ok: false, reason: 'remis_au_coursier' }, { status: 409 });
+        }
+        // « Non », given before a check at the stall that lost its answer
+        // while Séra was asked: that check's code may have been accepted after
+        // it, so the « non » no longer says where the parcel is.
+        if ((this.reponsesPerdues.get(orderId) ?? 0) !== perduesAvant) {
+          return Response.json({ ok: false, reason: 'ramassage_incertain' }, { status: 409 });
         }
         // « Non ». The book took other acts while Séra was asked (another
         // cancel, a check that started or landed): decided again on what it
@@ -2683,16 +2758,10 @@ export class FulfillmentDO {
       }
       // While Séra is asked, the founder's cancel of this parcel waits (see `verificationsEnCours`).
       const enVol = await this.membresDuColis(order, resolved.supplierId);
-      // RAMASSAGE-INCERTAIN-1 — every article not already unsure is marked
+      // RAMASSAGE-INCERTAIN-1 — what a « oui » would take is marked unsure
       // before the ask leaves: an answer lost on the way back leaves the mark.
-      const dejaIncertains = await this.lireParCles(enVol.map((id) => `${INCERTAIN_PREFIX}${id}`));
-      const marques = enVol.filter((id) => !dejaIncertains.has(`${INCERTAIN_PREFIX}${id}`));
-      if (marques.length > 0) {
-        const depuis = new Date().toISOString();
-        await this.state.storage.put(Object.fromEntries(
-          marques.map((id) => [`${INCERTAIN_PREFIX}${id}`, { orderId: id, depuis } satisfies RamassageIncertainRecord]),
-        ));
-      }
+      const marques = await this.marquerIncertains(await this.partiraientAvec(order, resolved.supplierId));
+      const perduesAvant = new Map(marques.map((id) => [id, this.reponsesPerdues.get(id) ?? 0]));
       for (const id of enVol) this.verificationsEnCours.set(id, (this.verificationsEnCours.get(id) ?? 0) + 1);
       try {
         let res: Response;
@@ -2704,12 +2773,14 @@ export class FulfillmentDO {
             signal: AbortSignal.timeout(SERA_VERIFY_TIMEOUT_MS),
           });
         } catch {
+          await this.reponsePerdue(order, resolved.supplierId);
           return Response.json({ ok: false, reason: 'sera_unreachable' }, { status: 503 });
         }
         // An answer that does not fit the canon is no verdict at all, never a
         // guess at one: the supplier is told Séra could not be heard.
         const lu = CodeCheckAnswerV1Schema.safeParse(res.status === 200 ? await res.json().catch(() => null) : null);
         if (!lu.success) {
+          await this.reponsePerdue(order, resolved.supplierId);
           return Response.json({ ok: false, reason: 'sera_unreachable' }, { status: 503 });
         }
         const verdict = lu.data.verdict;
@@ -2722,9 +2793,10 @@ export class FulfillmentDO {
         } else {
           // RAMASSAGE-INCERTAIN-1 — a « non » answers THIS typing only: it lifts
           // the marks this check wrote, on articles no other check still waits
-          // on. A mark an earlier unanswered check left stays: its rider may
-          // have the parcel.
-          const leves = marques.filter((id) => this.verificationsEnCours.get(id) === 1);
+          // on and no other check lost its answer on since this one began. A
+          // mark an unanswered check needs stays: its rider may have the parcel.
+          const leves = marques.filter((id) =>
+            this.verificationsEnCours.get(id) === 1 && (this.reponsesPerdues.get(id) ?? 0) === perduesAvant.get(id));
           if (leves.length > 0) await this.state.storage.delete(leves.map((id) => `${INCERTAIN_PREFIX}${id}`));
         }
         return Response.json({ ok: true, verdict });
@@ -3633,7 +3705,7 @@ const GARDE_MAX = 20;
 
 /**
  * PHOTO-PROVISOIRE-1 — claim every photo a write is about to store, so
- * media's daily run never sends it to the bin. True only when media said so
+ * media's hourly run never sends it to the bin. True only when media said so
  * for every one: no binding, a throw or any other answer is false, and the
  * caller then writes nothing. Nothing to claim needs no media at all.
  */

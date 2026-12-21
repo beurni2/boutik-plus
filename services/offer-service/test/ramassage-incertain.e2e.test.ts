@@ -39,10 +39,14 @@ import { gardePhotos } from './doubles/garde-photos.js';
  * `PickupStateAskV1`, canon 3.43.0): the double parses the body with the
  * canon's schema, as Séra's door does, or 400 — Bearer the intake secret or
  * 401; the answer `{ok:true, verdict:'confirme'|'non_confirme'}`, the canon's
- * own answer shape. Séra's door and its recorded answers are not in a
- * released Séra yet: when they are, this double is certified against them.
- * Both doors can also answer 503, answer garbage, keep silent, or hold their
- * answer until the test releases it — the ways an answer gets lost or late.
+ * own answer shape. After its key and its parse, Séra's door also answers
+ * 404 `{ok:false, reason:'inconnue'}` for an order it holds nothing for and
+ * 503 `{ok:false, reason:'custody_unverifiable'}` when its custody book
+ * cannot be read in time; the double gives both on demand. Séra's door and
+ * its recorded answers are not in a released Séra yet: when they are, this
+ * double is certified against them. Both doors can also answer 503, answer
+ * garbage, keep silent, cut the connection, or hold their answer until the
+ * test releases it — the ways an answer gets lost or late.
  */
 
 const SCRIPT = 'dist/worker/worker.mjs';
@@ -65,14 +69,28 @@ const B1 = 'ord-ri-b1';
 const B2 = 'ord-ri-b2';
 const COLIS_B = { packageId: 'col-ri-b', orderIds: [B1, B2] };
 const [S2, S3, S4, S5, S6, S7, S8, S9] = [2, 3, 4, 5, 6, 7, 8, 9].map((n) => `ord-ri-s${n}`) as [string, string, string, string, string, string, string, string];
+// Parcels whose second article is accepted but NOT « prêt » when the walks start.
+const C1 = 'ord-ri-c1';
+const C2 = 'ord-ri-c2';
+const COLIS_C = { packageId: 'col-ri-c', orderIds: [C1, C2] };
+const D1 = 'ord-ri-d1';
+const D2 = 'ord-ri-d2';
+const COLIS_D = { packageId: 'col-ri-d', orderIds: [D1, D2] };
+const E1 = 'ord-ri-e1';
+const E2 = 'ord-ri-e2';
+const COLIS_E = { packageId: 'col-ri-e', orderIds: [E1, E2] };
+const S10 = 'ord-ri-s10';
+const S11 = 'ord-ri-s11';
 
-type Reponse = { status: number; body: unknown } | 'silence';
+type Reponse = { status: number; body: unknown } | 'silence' | 'coupure';
 interface Tenu { readonly orderId: string; repondre(r: Reponse): void }
 const NON: Reponse = { status: 200, body: { ok: true, verdict: 'non_confirme' } };
 const PERDUE: Reponse = { status: 503, body: { ok: false } };
 
 let verifyMode: 'ok' | 'down' | 'silent' | 'tenu' = 'ok';
-let etatMode: 'confirme' | 'non_confirme' | 'down' | 'garbage' | 'silent' | 'tenu' = 'non_confirme';
+let etatMode: 'confirme' | 'non_confirme' | 'down' | 'garbage' | 'silent' | 'tenu' | 'inconnue' | 'indisponible' = 'non_confirme';
+/** The challenge each half-ready parcel's second article still holds, for its « prêt » during a walk. */
+const challenges = new Map<string, string>();
 const verifyTenus: Tenu[] = [];
 const etatTenus: Tenu[] = [];
 /** Every état ask the double received, verbatim. */
@@ -85,6 +103,10 @@ let code = '';
 
 function envoyer(res: ServerResponse, r: Reponse): void {
   if (r === 'silence') return;
+  if (r === 'coupure') {
+    res.destroy();
+    return;
+  }
   try {
     res.writeHead(r.status, { 'Content-Type': 'application/json' });
     res.end(typeof r.body === 'string' ? r.body : JSON.stringify(r.body));
@@ -126,6 +148,11 @@ async function appel(path: string, body: unknown, cle: string) {
 
 const verifier = (orderId: string, dit: string) => appel('/fulfillment/ramassage/verify', { orderId, codeRamassage: dit }, code);
 const annuler = (orderId: string) => appel('/fulfillment/order/annuler', { orderId }, OPS);
+/** His « prêt » on one article, with the parcel's challenge. */
+const pret = (orderId: string, challenge: unknown) => appel('/fulfillment/ready', {
+  orderId, photoRef: { ref: 'media/0f8fad5b-d9cb-469f-a165-70867728950e', sha256: 'a'.repeat(64), mimeType: 'image/jpeg' },
+  readinessChallenge: challenge, qty: 1, variant: PV, availableConfirmed: true, at: T0,
+}, code);
 const etatsPour = (orderId: string): number => etatPosts.filter((p) => (JSON.parse(p.body) as { orderId?: string }).orderId === orderId).length;
 const rejetsPour = (orderId: string): number => versShop.filter((m) => m.name === 'fulfillment.rejected.v1' && m.orderId === orderId).length;
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -216,6 +243,8 @@ beforeAll(async () => {
         if (req.headers['authorization'] !== `Bearer ${SERA_SECRET}`) return envoyer(res, { status: 401, body: { error: 'unauthorized' } });
         const demande = PickupStateAskV1Schema.safeParse(parsed);
         if (!demande.success) return envoyer(res, { status: 400, body: { ok: false, reason: 'malformed' } });
+        if (etatMode === 'inconnue') return envoyer(res, { status: 404, body: { ok: false, reason: 'inconnue' } });
+        if (etatMode === 'indisponible') return envoyer(res, { status: 503, body: { ok: false, reason: 'custody_unverifiable' } });
         if (etatMode === 'tenu') {
           etatTenus.push({ orderId: demande.data.orderId, repondre: (r) => envoyer(res, r) });
           return;
@@ -251,26 +280,29 @@ beforeAll(async () => {
   }, OPS);
   expect(offre.status, offre.text).toBe(200);
 
+  const seuls = [S2, S3, S4, S5, S6, S7, S8, S9, S10, S11];
   const commandes: [string, typeof COLIS_A | undefined][] = [
     [A1, COLIS_A], [A2, COLIS_A], [B1, COLIS_B], [B2, COLIS_B],
-    ...[S2, S3, S4, S5, S6, S7, S8, S9].map((s) => [s, undefined] as [string, undefined]),
+    [C1, COLIS_C], [C2, COLIS_C], [D1, COLIS_D], [D2, COLIS_D], [E1, COLIS_E], [E2, COLIS_E],
+    ...seuls.map((s) => [s, undefined] as [string, undefined]),
   ];
   for (const [o, pkg] of commandes) {
     const r = await appel('/fulfillment/order-confirmed', paye(o, pkg), INTAKE);
     expect(r.status, r.text).toBe(200);
     expect((await appel('/fulfillment/accept', { orderId: o }, code)).json['ok'], o).toBe(true);
   }
-  // « Prêt »: one challenge per parcel, one per order on its own.
-  for (const groupe of [[A1, A2], [B1, B2], ...[S2, S3, S4, S5, S6, S7, S8, S9].map((s) => [s])]) {
+  // « Prêt »: one challenge per parcel, one per order on its own. Parcels C, D
+  // and E are made « prêt » on their first article only: the second keeps its
+  // copy of the challenge, accepted and still on the stall.
+  for (const groupe of [[A1, A2], [B1, B2], [C1], [D1], [E1], ...seuls.map((s) => [s])]) {
     const ch = await appel('/fulfillment/ready/challenge', { orderId: groupe[0] }, code);
     expect(ch.json['ok'], ch.text).toBe(true);
     for (const o of groupe) {
-      const r = await appel('/fulfillment/ready', {
-        orderId: o, photoRef: { ref: 'media/0f8fad5b-d9cb-469f-a165-70867728950e', sha256: 'a'.repeat(64), mimeType: 'image/jpeg' },
-        readinessChallenge: ch.json['challenge'], qty: 1, variant: PV, availableConfirmed: true, at: T0,
-      }, code);
+      const r = await pret(o, ch.json['challenge']);
       expect(r.json['status'], `${o}: ${r.text}`).toBe('ready');
     }
+    const second = new Map([[C1, C2], [D1, D2], [E1, E2]]).get(groupe[0]!);
+    if (second !== undefined) challenges.set(second, ch.json['challenge'] as string);
   }
 }, 90_000);
 
@@ -322,13 +354,13 @@ describe('RAMASSAGE-INCERTAIN-1 — a lost answer at the stall keeps the parcel 
     expect((await saLigne(S2))['refusedAt']).toEqual(expect.any(String));
   });
 
-  it('Séra cannot be heard — down, garbage, silent past 10 s: ramassage_incertain every time, nothing written, and the next try asks again', async () => {
+  it('Séra cannot say — down, garbage, an order it does not know, its custody book out of reach, silent past 6 s: ramassage_incertain every time, nothing written, and the next try asks again', async () => {
     verifyMode = 'down';
     expect((await verifier(S3, CODE_COURSE)).status).toBe(503);
     verifyMode = 'ok';
 
     let demandes = 0;
-    for (const mode of ['down', 'garbage'] as const) {
+    for (const mode of ['down', 'garbage', 'inconnue', 'indisponible'] as const) {
       etatMode = mode;
       const r = await annuler(S3);
       expect(r.status, `${mode}: ${r.text}`).toBe(409);
@@ -337,15 +369,18 @@ describe('RAMASSAGE-INCERTAIN-1 — a lost answer at the stall keeps the parcel 
       expect(etatsPour(S3), `${mode}: the mark stayed, so Séra is asked again`).toBe(demandes);
     }
 
+    // His console waits 12 s for the cancel's whole answer: the book must give
+    // up on Séra well before, or the console says « nothing changed » first.
     etatMode = 'silent';
     const debut = Date.now();
-    const r = await Promise.race([annuler(S3), pause(20_000).then(() => null)]);
+    const r = await Promise.race([annuler(S3), pause(12_000).then(() => null)]);
     const duree = Date.now() - debut;
     etatMode = 'non_confirme';
-    expect(r, 'no answer within 20 s: the founder would be left waiting').not.toBeNull();
+    expect(r, 'no answer within the console’s 12 s').not.toBeNull();
     expect(r!.status).toBe(409);
     expect(r!.json).toEqual({ ok: false, reason: 'ramassage_incertain' });
-    expect(duree, 'the book waited its 10 s before giving up').toBeGreaterThanOrEqual(9_500);
+    expect(duree, 'the book waited its 6 s before giving up').toBeGreaterThanOrEqual(5_500);
+    expect(duree, 'the book waited past 8 s: too close to the console’s 12 s').toBeLessThan(8_000);
     expect(etatsPour(S3)).toBe(demandes + 1);
 
     const f = await saLigne(S3);
@@ -474,6 +509,114 @@ describe('RAMASSAGE-INCERTAIN-1 — a lost answer at the stall keeps the parcel 
     for (const o of [B1, B2]) expect((await saLigne(o))['handedOverAt'], o).toEqual(expect.any(String));
   });
 
+  it('a lost check marks only what a « oui » would hand over: the article not yet « prêt » is cancelled without asking Séra, and never reads handed over', async () => {
+    verifyMode = 'down';
+    expect((await verifier(C1, CODE_COURSE)).json).toEqual({ ok: false, reason: 'sera_unreachable' });
+    verifyMode = 'ok';
+
+    // Séra would say « oui »: asked about C2, the book would hand over an article still on his stall.
+    etatMode = 'confirme';
+    const r2 = await annuler(C2);
+    expect(r2.status, r2.text).toBe(200);
+    expect(r2.json).toMatchObject({ ok: true, status: 'annulee' });
+    expect(etatsPour(C2), 'Séra was asked about an article that never left the stall').toBe(0);
+
+    // C1 was « prêt »: still unsure, so Séra's « oui » keeps it from the cancel.
+    const r1 = await annuler(C1);
+    etatMode = 'non_confirme';
+    expect(r1.status, r1.text).toBe(409);
+    expect(r1.json).toEqual({ ok: false, reason: 'remis_au_coursier' });
+    expect(etatsPour(C1)).toBe(1);
+
+    const f2 = await saLigne(C2);
+    expect(f2['refusedAt'], 'C2 was not cancelled').toEqual(expect.any(String));
+    expect(f2['handedOverAt'], 'an article still on the stall reads handed over').toBeUndefined();
+    expect((await saLigne(C1))['handedOverAt']).toEqual(expect.any(String));
+    for (let i = 0; i < 100 && rejetsPour(C2) === 0; i += 1) await pause(100);
+    expect(rejetsPour(C2), 'Shop+ never heard the refusal').toBe(1);
+  });
+
+  it('an article made « prêt » while a check is out, then that check’s answer is lost: it is unsure too, and its cancel asks Séra', async () => {
+    verifyMode = 'tenu';
+    const enCours = verifier(D1, CODE_COURSE);
+    await arrives(verifyTenus, 1);
+    const p = await pret(D2, challenges.get(D2));
+    expect(p.json['status'], p.text).toBe('ready');
+    verifyTenus.shift()!.repondre(PERDUE);
+    expect((await enCours).json).toEqual({ ok: false, reason: 'sera_unreachable' });
+    verifyMode = 'ok';
+
+    etatMode = 'non_confirme';
+    const r = await annuler(D2);
+    expect(etatsPour(D2), 'an article that would have left with a « oui » was cancelled without asking Séra').toBe(1);
+    expect(r.status, r.text).toBe(200);
+    expect(r.json).toMatchObject({ ok: true, status: 'annulee' });
+  });
+
+  it('a parcel’s second article made « prêt » between two checks: the first one’s connection is cut, the second says « non » — the article stays unsure', async () => {
+    verifyMode = 'tenu';
+    const premiere = verifier(E1, CODE_COURSE);
+    await arrives(verifyTenus, 1);
+    const p = await pret(E2, challenges.get(E2));
+    expect(p.json['status'], p.text).toBe('ready');
+    const seconde = verifier(E1, FAUX_CODE);
+    await arrives(verifyTenus, 2);
+    verifyTenus.shift()!.repondre('coupure');
+    expect((await premiere).json).toEqual({ ok: false, reason: 'sera_unreachable' });
+    verifyTenus.shift()!.repondre(NON);
+    expect((await seconde).json).toEqual({ ok: true, verdict: 'non_confirme' });
+    verifyMode = 'ok';
+
+    etatMode = 'confirme';
+    const r = await annuler(E2);
+    etatMode = 'non_confirme';
+    expect(etatsPour(E2), 'the second check’s « non » lifted a mark the lost first one needed').toBe(1);
+    expect(r.status, r.text).toBe(409);
+    expect(r.json).toEqual({ ok: false, reason: 'remis_au_coursier' });
+    for (const o of [E1, E2]) expect((await saLigne(o))['handedOverAt'], o).toEqual(expect.any(String));
+  });
+
+  it('two checks on one order: the later one’s answer is lost while the first is still out, then the first says « non » — the mark stays', async () => {
+    verifyMode = 'tenu';
+    const premiere = verifier(S10, FAUX_CODE);
+    await arrives(verifyTenus, 1);
+    const seconde = verifier(S10, CODE_COURSE);
+    await arrives(verifyTenus, 2);
+    const [tenuPremiere, tenuSeconde] = verifyTenus.splice(0, 2);
+    tenuSeconde!.repondre(PERDUE);
+    expect((await seconde).json).toEqual({ ok: false, reason: 'sera_unreachable' });
+    tenuPremiere!.repondre(NON);
+    expect((await premiere).json).toEqual({ ok: true, verdict: 'non_confirme' });
+    verifyMode = 'ok';
+
+    etatMode = 'confirme';
+    const r = await annuler(S10);
+    etatMode = 'non_confirme';
+    expect(etatsPour(S10), 'the first check’s « non » lifted the mark the lost later one left').toBe(1);
+    expect(r.status, r.text).toBe(409);
+    expect(r.json).toEqual({ ok: false, reason: 'remis_au_coursier' });
+    expect((await saLigne(S10))['handedOverAt']).toEqual(expect.any(String));
+  });
+
+  it('a check at the stall loses its answer while Séra is asked about the cancel: Séra’s « non » may be older than that check — the cancel is refused and the mark stays', async () => {
+    verifyMode = 'down';
+    expect((await verifier(S11, CODE_COURSE)).status).toBe(503);
+
+    etatMode = 'tenu';
+    const enCours = annuler(S11);
+    await arrives(etatTenus, 1);
+    // While Séra is asked: the rider's code typed again at the stall, its answer lost too.
+    expect((await verifier(S11, CODE_COURSE)).json).toEqual({ ok: false, reason: 'sera_unreachable' });
+    verifyMode = 'ok';
+    etatTenus.shift()!.repondre(NON);
+    const r = await enCours;
+    etatMode = 'non_confirme';
+    expect(r.status, r.text).toBe(409);
+    expect(r.json).toEqual({ ok: false, reason: 'ramassage_incertain' });
+    expect((await saLigne(S11))['refusedAt'], 'cancelled on a « non » older than a lost check').toBeUndefined();
+    expect(rejetsPour(S11), 'Shop+ was told of a refund').toBe(0);
+  });
+
   it('Séra’s address taken out of the settings after a lost check: the cancel is still refused, and nobody is asked', async () => {
     await mf!.dispose();
     mf = makeMf(false);
@@ -490,27 +633,30 @@ describe('RAMASSAGE-INCERTAIN-1 — a lost answer at the stall keeps the parcel 
     const lus = rangees(persist);
     const marque = (o: string) => lus.get(`ramassageincertain:${o}`);
 
-    // Still unsure: Séra could never say.
-    expect(marque(S3)).toEqual({ orderId: S3, depuis: expect.any(String) });
-    expect(lus.has(`refus:${S3}`)).toBe(false);
-    expect(lus.has(`progressoutbox:${S3}:rejected`), 'a refund message was filed').toBe(false);
-    expect(lus.has(`handover:${S3}`)).toBe(false);
+    // Still unsure: Séra could never say (S3), a check whose answer was lost
+    // and no cancel since (D1), a « non » older than a lost check (S11).
+    for (const o of [S3, D1, S11]) {
+      expect(marque(o), o).toEqual({ orderId: o, depuis: expect.any(String) });
+      expect(lus.has(`refus:${o}`), o).toBe(false);
+      expect(lus.has(`progressoutbox:${o}:rejected`), `${o}: a refund message was filed`).toBe(false);
+      expect(lus.has(`handover:${o}`), o).toBe(false);
+    }
 
-    // Settled: no mark left anywhere else.
-    for (const o of [A1, A2, B1, B2, S2, S4, S5, S6, S7, S8, S9]) expect(marque(o), o).toBeUndefined();
+    // Settled: no mark left anywhere else — and none ever on an article that never left the stall (C2).
+    for (const o of [A1, A2, B1, B2, C1, C2, D2, E1, E2, S2, S4, S5, S6, S7, S8, S9, S10]) expect(marque(o), o).toBeUndefined();
 
-    // Handed over on Séra's word — the whole parcel, never cancelled.
-    for (const o of [A1, A2, B1, B2, S4, S6, S7]) {
+    // Handed over on Séra's word — every article he had made « prêt », never cancelled.
+    for (const o of [A1, A2, B1, B2, C1, E1, E2, S4, S6, S7, S10]) {
       expect(lus.get(`handover:${o}`), o).toMatchObject({ orderId: o });
       expect(lus.has(`refus:${o}`), o).toBe(false);
       expect(lus.has(`progressoutbox:${o}:rejected`), o).toBe(false);
     }
-    // Cancelled on Séra's « non », or with nothing unsure: refunded, the message filed.
-    for (const o of [S2, S5, S8, S9]) {
+    // Cancelled on Séra's « non », or with nothing unsure: refunded, the message filed, never handed over.
+    for (const o of [C2, D2, S2, S5, S8, S9]) {
       expect(lus.get(`refus:${o}`), o).toMatchObject({ orderId: o, par: 'fondateur' });
       expect(lus.get(`progressoutbox:${o}:rejected`), o).toMatchObject({ event: { name: 'fulfillment.rejected.v1' } });
       expect(lus.has(`handover:${o}`), o).toBe(false);
     }
-    for (const o of [A1, A2, B1, B2, S3, S4, S6, S7]) expect(rejetsPour(o), `Shop+ was told ${o} was refunded`).toBe(0);
+    for (const o of [A1, A2, B1, B2, C1, D1, E1, E2, S3, S4, S6, S7, S10, S11]) expect(rejetsPour(o), `Shop+ was told ${o} was refunded`).toBe(0);
   });
 });

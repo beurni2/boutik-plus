@@ -42,6 +42,9 @@ function livre(livres: number): { storage: StockageCompteur; book: FulfillmentDO
   for (let i = 0; i < livres; i += 1) {
     storage.data.set(`progressoutbox:ord-d-${i}:accepted`, { status: 'delivered', event: {}, attempts: 1 });
   }
+  // The release's own wake already walked the book once (MESSAGES-SHOP-ECHELLE):
+  // what is measured here is every read after that one.
+  storage.data.set('progresspending-bati', 'dev');
   const listes: (string | undefined)[] = [];
   const lister = storage.list.bind(storage);
   storage.list = (async (opts?: { prefix?: string }) => {
@@ -77,7 +80,61 @@ describe('GET /retards — his alerts', () => {
     await plein.book.fetch(new Request('https://do/retards'));
     expect(plein.listes, 'what it listed').toEqual(['progresspending:']);
     expect(plein.storage.rowsRead, `${plein.storage.rowsRead} rows read over 3 000 delivered messages, ${vide.storage.rowsRead} over none`).toBe(vide.storage.rowsRead);
-    // 66 pointers listed, the 65 rows they name for the board's facts, the refusals of the 50 listed.
-    expect(plein.storage.rowsRead).toBeLessThanOrEqual(66 + 65 + 50);
+    // The release marker, 66 pointers listed, the 65 rows they name for the board's facts, the refusals of the 50 listed.
+    expect(plein.storage.rowsRead).toBeLessThanOrEqual(1 + 66 + 65 + 50);
+  });
+});
+
+/**
+ * MESSAGES-SHOP-ECHELLE — A MESSAGE AN OLDER BUILD SET ASIDE IS ON HIS ALERTS
+ * FROM THE FIRST READ OF A NEW RELEASE.
+ *
+ * Such a row has no pointer: the first wake of a new release walks the whole
+ * book once and files it again. His alerts read the pointers only, so a read
+ * before that wake missed what his board line already named « still tried ».
+ * Now the read does that once-per-release walk itself when no wake has, and
+ * wakes the walk so the row is tried at once.
+ */
+describe('GET /retards — the first read of a new release', () => {
+  function ancienne(): { storage: StockageCompteur; book: FulfillmentDO; listes: (string | undefined)[]; premier: number } {
+    const storage = new StockageCompteur();
+    const premier = Date.now() - 2 * HEURE;
+    storage.data.set('progresspending-bati', 'une-ancienne-release');
+    // Set aside by an older build after Shop+ refused it, two hours ago: no pointer.
+    storage.data.set('progressoutbox:ord-ancienne:accepted', {
+      status: 'unsendable', reason: 'refused_by_consumer', attempts: 3, nextAttemptAt: 0, firstAttemptAt: premier,
+      event: { name: 'fulfillment.accepted.v1', payload: { orderId: 'ord-ancienne' } },
+    });
+    const listes: (string | undefined)[] = [];
+    const lister = storage.list.bind(storage);
+    storage.list = (async (opts?: { prefix?: string }) => {
+      listes.push(opts?.prefix);
+      return lister(opts);
+    }) as typeof storage.list;
+    return { storage, book: new FulfillmentDO({ storage } as unknown as DurableObjectState), listes, premier };
+  }
+
+  it('before any wake: the message is listed, filed again with its pointer, and the walk is woken', async () => {
+    const { storage, book, premier } = ancienne();
+    const res = await book.fetch(new Request('https://do/retards'));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      retards: [{ orderId: 'ord-ancienne', to: 'shop-plus', fact: 'accepted', since: new Date(premier).toISOString(), retrying: true }],
+      total: 1,
+    });
+    expect(storage.data.get('progressoutbox:ord-ancienne:accepted'), 'not filed again').toMatchObject({ status: 'pending', nextAttemptAt: 0 });
+    expect(storage.data.get('progresspending:ord-ancienne:accepted'), 'no pointer').toBe(1);
+    expect(storage.data.get('progresspending-bati'), 'the marker still names the older release').toBe('dev');
+    expect(await storage.getAlarm(), 'the walk was not woken to try it').not.toBeNull();
+  });
+
+  it('once per release: the next read lists the waiting list only', async () => {
+    const { book, listes } = ancienne();
+    await book.fetch(new Request('https://do/retards'));
+    expect(listes, 'the first read walks the book once').toContain('progressoutbox:');
+    listes.length = 0;
+    const res = await book.fetch(new Request('https://do/retards'));
+    expect(((await res.json()) as { total: number }).total).toBe(1);
+    expect(listes, 'a later read walked the book again').toEqual(['progresspending:']);
   });
 });
