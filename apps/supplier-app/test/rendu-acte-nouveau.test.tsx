@@ -59,12 +59,12 @@ const avance = (de: string, vers: string): boolean => {
   return chaine.indexOf(vers) === chaine.indexOf(de) + 1;
 };
 
-function registre(claims: ReclamationStockee[] = []) {
+function registre(claims: ReclamationStockee[] = [], declarations: Record<string, unknown>[] = []) {
   let horloge = 0;
   const maintenant = (): string => `2026-12-01T08:${String(horloge++).padStart(2, '0')}:00.000Z`;
   const etat = {
     claims,
-    declarations: [] as Record<string, unknown>[],
+    declarations,
     consommes: new Set<string>(),
     /** The next answer of an act (`declarer`, `ouvrir`, `avancer`) is lost this way. */
     perdre: new Map<string, Perte>(),
@@ -246,6 +246,19 @@ describe('« Déclarer le solde » — a lost answer, and a changed form is a ne
     await attendre(s, () => s.shows(INCONNU), '« on ne sait pas »');
     expect(s.shows(PASSE) || s.shows(RIEN) || s.shows(INJOIGNABLE)).toBe(false);
     expect(s.canPress('Enregistrer le solde daté'), 'his form is still there').toBe(true);
+    s.unmount();
+  });
+
+  it('the same figure as the last declaration, lost and not recorded: « rien n’a changé » — the figure alone does not make it his', async () => {
+    const b = registre([], [{ seq: 1, balanceFcfa: 500_000, declaredAt: '2026-11-25T08:00:00.000Z', declaredBy: FONDS_ACTEUR }]);
+    wire([b.route]);
+    const s = await salle();
+    b.etat.perdre.set('declarer', { fait: false, comment: '503' });
+    await declarer(s, '500000');
+    await attendre(s, () => s.shows(RIEN), '« rien n’a changé »');
+    expect(s.shows(PASSE)).toBe(false);
+    expect(s.canPress('Enregistrer le solde daté')).toBe(true);
+    expect(b.etat.declarations).toHaveLength(1);
     s.unmount();
   });
 
