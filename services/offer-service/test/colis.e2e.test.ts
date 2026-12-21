@@ -7,6 +7,7 @@ import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
 import { portePret } from './sera-pret.js';
+import { gardePhotos } from './doubles/garde-photos.js';
 
 /**
  * ═══ COLIS-FOURNISSEUR-1 — BOUTIK+'S HALF, THROUGH THE REAL WORKER ═══
@@ -170,7 +171,7 @@ describe('COLIS-FOURNISSEUR-1 — Boutik+ groups a panier by supplier (never nam
         SERA_INTAKE_BASE: seraBase,
         SERA_INTAKE_SECRET: SERA_SECRET,
       },
-      serviceBindings: { STOREFRONT: async () => Response.json({ ok: true, status: 'recorded' }) },
+      serviceBindings: { MEDIA_PHOTO: gardePhotos, STOREFRONT: async () => Response.json({ ok: true, status: 'recorded' }) },
     });
     const admisA = await admettre(mf, OPS_SECRET, 'Awa Ouédraogo');
     expect(admisA.supplierId).toBe(SUPPLIER_A);

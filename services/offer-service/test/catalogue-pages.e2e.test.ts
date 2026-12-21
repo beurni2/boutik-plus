@@ -5,6 +5,7 @@ import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
+import { gardePhotos } from './doubles/garde-photos.js';
 
 /**
  * CATALOGUE-PAGES-1 · CROISSANCE-1 (AUDIT-B+2 slice 5: F-05, F-89 c) — THE SEAM,
@@ -35,6 +36,7 @@ const mf = new Miniflare({
   modules: true,
   scriptPath: SCRIPT,
   durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
+  serviceBindings: { MEDIA_PHOTO: gardePhotos },
   durableObjectsPersist: persist,
   bindings: { FULFILLMENT_OPS_SECRET: OPS, SUPPLY_READ_SECRET: READ, FULFILLMENT_WRITE_SECRET: FULFIL },
 });

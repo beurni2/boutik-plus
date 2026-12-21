@@ -670,6 +670,8 @@ describe('the daily sweep erases what waited more than 30 days, and only that', 
       msg: 'corbeille',
       effacees,
       gardees,
+      // PHOTO-PROVISOIRE-1 — the same run's count of unclaimed uploads taken down: none here.
+      provisoires: 0,
       complet: true,
     });
     expect(b.lignes().filter((l) => l['msg'] === 'corbeille')).toEqual([ligne(0, 2), ligne(2, 0)]);

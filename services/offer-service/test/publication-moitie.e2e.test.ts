@@ -7,6 +7,7 @@ import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
+import { gardePhotos } from './doubles/garde-photos.js';
 
 /**
  * ═══ A PUBLISH THAT STOPS HALFWAY LEAVES NOTHING THE ERASE CANNOT REACH ═══
@@ -56,6 +57,7 @@ let mf: Miniflare | undefined = new Miniflare({
     { type: 'ESModule', path: 'worker.mjs', contents: readFileSync(SCRIPT, 'utf8') },
   ],
   durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
+  serviceBindings: { MEDIA_PHOTO: gardePhotos },
   durableObjectsPersist: persist,
   bindings: { FULFILLMENT_OPS_SECRET: OPS },
 });

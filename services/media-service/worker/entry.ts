@@ -3,6 +3,7 @@ import handler from './index.js';
 export { AudioRead } from './audio-read.js';
 export { AudioEffacement } from './audio-effacement.js';
 export { AudioDepot } from './audio-depot.js';
+export { PhotoDepot } from './photo-depot.js';
 
 /**
  * ═══ THE DEPLOYED ENTRY MODULE — THE DEFAULT HANDLER, PLUS `AudioRead` AND `AudioEffacement` BY NAME ═══
@@ -30,7 +31,7 @@ export { AudioDepot } from './audio-depot.js';
  *
  * THE FIX IS A SHAPE, NOT A BEHAVIOUR. This module re-exports the same handler
  * and adds nothing; `bundle:worker` points here, so the deployed artifact
- * carries the default handler and, by name, only the `AudioRead`, `AudioEffacement` and `AudioDepot` entrypoints. `worker/index.ts` keeps its named exports for the
+ * carries the default handler and, by name, only the `AudioRead`, `AudioEffacement`, `AudioDepot` and `PhotoDepot` entrypoints. `worker/index.ts` keeps its named exports for the
  * unit suites, which is what they are for.
  *
  * ⚠ ANY FUTURE ENTRYPOINT — a Durable Object class, a WorkerEntrypoint — is
@@ -47,5 +48,8 @@ export { AudioDepot } from './audio-depot.js';
  *
  * The third: `AudioDepot`, which stores a buyer's voice note and nothing else
  * (`audio-depot.ts`), for the service that binds it — no key either.
+ *
+ * PHOTO-PORTE-2 — the fourth: `PhotoDepot`, which takes a photograph, a clip or
+ * a vignette and claims one (`photo-depot.ts`), for offer-service — no key.
  */
 export default handler;

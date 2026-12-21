@@ -6,6 +6,7 @@ import { Miniflare } from 'miniflare';
 import { unstable_readConfig } from 'wrangler';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
+import { gardePhotos } from './doubles/garde-photos.js';
 
 /**
  * ═══ THE OFFER SERVICE KEEPS A LOG — and never a person's data in it ═══
@@ -112,6 +113,7 @@ beforeAll(async () => {
       PROGRESS_WRITE_SECRET: PROGRESS,
     },
     serviceBindings: {
+      MEDIA_PHOTO: gardePhotos,
       STOREFRONT: async (request: Request) =>
         request.headers.get('Authorization') === `Bearer ${SHOP_ATTEND}`
           ? Response.json({ ok: true, status: 'recorded' })
@@ -137,6 +139,7 @@ beforeAll(async () => {
     durableObjectsPersist: persistParque,
     bindings: { FULFILLMENT_WRITE_SECRET: FULFILL, FULFILLMENT_OPS_SECRET: OPS, PROGRESS_WRITE_SECRET: PROGRESS },
     serviceBindings: {
+      MEDIA_PHOTO: gardePhotos,
       STOREFRONT: async (request: Request) => {
         if (request.headers.get('Authorization') !== `Bearer ${PROGRESS}`) return Response.json({ error: 'unauthorized' }, { status: 401 });
         if ((await request.text()).includes(ORDER_REPRISE)) return Response.json({ ok: false }, { status: 503 });
@@ -452,7 +455,7 @@ describe('a delivery the outbox could not make gives one line, at error for a re
     });
   }, LIMITE);
 
-  it('Shop+ refuses the event for good (400): the row is parked, and its one line says parked, at error', async () => {
+  it('MESSAGES-SHOP-ECHELLE — Shop+ refuses the event (400): one warn line per try, never parked — the row is tried again on the ladder', async () => {
     const admis = await admettre(mfParque, OPS, 'Fatou Sawadogo');
     expect(admis.supplierId).toBe(SUPPLIER_PARQUE);
     const codeParque = admis.code;
@@ -475,11 +478,12 @@ describe('a delivery the outbox could not make gives one line, at error for a re
     expect(confirme.status, confirme.texte).toBe(200);
     expect((await appel('POST', '/fulfillment/accept', { bearer: codeParque, body: { orderId: ORDER_PARQUE }, sur: mfParque })).status).toBe(200);
 
-    const parquees = (): Ligne[] => lignes(sortiesParque).filter((l) => l['msg'] === 'outbox_undelivered');
-    await attendre(() => parquees().length > 0, 8_000);
-    expect(parquees(), 'a parked row is never tried again').toEqual([{
+    const siennes = (): Ligne[] =>
+      lignes(sortiesParque).filter((l) => l['msg'] === 'outbox_undelivered' && l['orderId'] === ORDER_PARQUE);
+    await attendre(() => siennes().length > 0, 8_000);
+    expect(siennes()[0], 'a refused Shop+ message is one failed try').toEqual({
       ts: expect.any(String),
-      level: 'error',
+      level: 'warn',
       correlation_id: `corr-${ORDER_PARQUE}`,
       service: 'offer-service',
       msg: 'outbox_undelivered',
@@ -487,8 +491,11 @@ describe('a delivery the outbox could not make gives one line, at error for a re
       orderId: ORDER_PARQUE,
       attempts: 1,
       status: 400,
-      parked: true,
-    }]);
+    });
+    // Its next try comes after the first rung (1 s): refused again, one attempt more.
+    await attendre(() => siennes().length > 1, 8_000);
+    expect(siennes()[1]).toMatchObject({ level: 'warn', attempts: 2, status: 400 });
+    expect(siennes().some((l) => 'parked' in l), 'a Shop+ refusal is never parked').toBe(false);
     for (const m of sortiesParque) {
       for (const interdit of [OPS, FULFILL, PROGRESS, codeParque, SUPPLIER_PARQUE, PV]) expect(m).not.toContain(interdit);
     }
@@ -562,6 +569,7 @@ describe('no line ever carries a person’s data', () => {
       ['POST', '/fulfillment/stock-hold', FULFILL],
       ['POST', '/fulfillment/stock-hold/release', FULFILL],
       ['GET', '/fulfillment/orders', OPS],
+      ['GET', '/fulfillment/retards', OPS],
       ['GET', '/fulfillment/order-evidence', OPS],
       ['GET', '/fulfillment/repere-audio', OPS],
       ['POST', '/fulfillment/supplier-contact', OPS],

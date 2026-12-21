@@ -62,6 +62,7 @@ const PORTES: Record<NomCle, readonly Porte[]> = {
   ],
   fondateur: [
     { methode: 'GET', chemin: '/fulfillment/orders' },
+    { methode: 'GET', chemin: '/fulfillment/retards' },
     { methode: 'GET', chemin: '/fulfillment/order-evidence' },
     { methode: 'GET', chemin: '/fulfillment/repere-audio' },
     { methode: 'POST', chemin: '/fulfillment/supplier-contact' },

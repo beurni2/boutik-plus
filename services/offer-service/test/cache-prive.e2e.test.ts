@@ -90,6 +90,7 @@ describe('every answer of the offer Worker says « do not keep »', () => {
   it('the founder’s and the supplier’s private reads answer 200 with private, no-store', async () => {
     const lectures: [string, 'GET' | 'POST', string, string, unknown?][] = [
       ['founder board', 'GET', '/fulfillment/orders', OPS],
+      ['founder alerts', 'GET', '/fulfillment/retards', OPS],
       ['supplier contacts', 'GET', '/fulfillment/supplier-contacts', OPS],
       ['supplier codes', 'GET', '/fulfillment/supplier-codes', OPS],
       ['inventory', 'GET', '/offers/inventaire', OPS],

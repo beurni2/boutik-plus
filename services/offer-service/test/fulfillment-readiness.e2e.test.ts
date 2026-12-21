@@ -7,6 +7,7 @@ import { READINESS_CHALLENGE_TTL_MS } from '../worker/fulfillment-do.js';
 import { READINESS_CHALLENGE_TTL_MS as REFERENCE_TTL_MS } from '@boutik/fulfillment-service';
 import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
+import { gardePhotos } from './doubles/garde-photos.js';
 
 /**
  * READINESS-WIRE-1a/1b-i — B6.1/B6.2 on REAL workerd, through the PERSONAL
@@ -68,6 +69,7 @@ const mf = new Miniflare({
   modules: true,
   scriptPath: SCRIPT,
   durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
+  serviceBindings: { MEDIA_PHOTO: gardePhotos },
   durableObjectsPersist: persist,
   bindings: {
     OFFER_WRITE_SECRET: WRITE_SECRET,
@@ -520,6 +522,7 @@ describe('the record’s bytes and the TTL ceiling', () => {
     const hostile = new Miniflare({
       modules: true, scriptPath: SCRIPT,
       durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
+      serviceBindings: { MEDIA_PHOTO: gardePhotos },
       durableObjectsPersist: dir,
       bindings: {
         OFFER_WRITE_SECRET: WRITE_SECRET, FULFILLMENT_WRITE_SECRET: FULFILL_SECRET,

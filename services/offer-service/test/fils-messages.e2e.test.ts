@@ -16,6 +16,7 @@ import {
   PlatformEventSchema,
   ReadinessMessageV1Schema,
 } from '@platform/contracts';
+import { gardePhotos } from './doubles/garde-photos.js';
 
 /**
  * THE MESSAGES A SUPPLIER'S ACTS LEAVE FOR SHOP+ AND SÉRA, on the offer Worker that runs.
@@ -29,9 +30,13 @@ import {
  *   · the message that tells Séra a parcel is ready is never set aside: a
  *     refusal is tried again on the ladder, a « prêt » pressed again sends it
  *     at once, and one set aside by an older build waits again;
+ *   · MESSAGES-SHOP-ECHELLE — a Shop+ refusal of « accepté » or « prêt » is
+ *     never set aside either: one failed try on the ladder, its reason kept,
+ *     and one an older build set aside waits again;
  *   · a message still not delivered past one hour shows on the founder's
  *     board line for that order, and an order with nothing late keeps its
- *     line byte for byte.
+ *     line byte for byte; his alerts list every such line, each exactly as
+ *     its order's board line names it.
  *
  * WHAT RUNS: the bundled offer Worker (dist/worker/worker.mjs) on workerd, no
  * Worker code stubbed. Outcomes are read from the BOOK: the Worker's own
@@ -53,7 +58,9 @@ import {
  * the canon, 404 `unknown_order` for an order it does not know, else 200
  * `{ ok, status: 'recorded', at }`. A test may hold one message's answer: the
  * call is taken and never answered until the test lets it go, at its end, as
- * a 503, only so the stand-in can close.
+ * a 503, only so the stand-in can close. A test may also plan one message's
+ * answers in turn: the door's own 404 `unknown_order`, its 400
+ * `event_not_canonical` (a Shop+ whose shape refuses this message), or a hold.
  *
  * PLANTED ROWS: a row is changed only through SQLite with the Worker stopped,
  * re-encoded by node's own V8 serializer (workerd reads it back: the walk sends
@@ -141,6 +148,13 @@ const recusShop: { orderId: string; name: string; status: number | 'tenu'; at: n
 const shopInconnues = new Set<string>();
 /** `${orderId}:${name}` — taken and never answered while the test runs. */
 const shopTenues = new Set<string>();
+/**
+ * `${orderId}:${name}` — planned answers, taken in turn: 404 `unknown_order`,
+ * 400 `event_not_canonical` (a Shop+ whose shape refuses this message), or
+ * `tenu` (taken and never answered until the test lets it go). When none is
+ * left, the door answers as it would.
+ */
+const planShop = new Map<string, (404 | 400 | 'tenu')[]>();
 const lachers: (() => void)[] = [];
 const lacherTout = (): void => {
   for (const l of lachers.splice(0)) l();
@@ -158,7 +172,12 @@ async function porteShop(request: Request): Promise<Response> {
   if (!progres) return Response.json({ ok: false, reason: 'event_not_canonical' }, { status: 400 });
   const orderId = raw!.payload!.orderId!;
   const name = raw!.name!;
-  if (shopTenues.has(`${orderId}:${name}`)) {
+  const prevu = planShop.get(`${orderId}:${name}`)?.shift();
+  if (prevu === 404 || prevu === 400) {
+    recusShop.push({ orderId, name, status: prevu, at: Date.now() });
+    return Response.json({ ok: false, reason: prevu === 404 ? 'unknown_order' : 'event_not_canonical' }, { status: prevu });
+  }
+  if (prevu === 'tenu' || shopTenues.has(`${orderId}:${name}`)) {
     recusShop.push({ orderId, name, status: 'tenu', at: Date.now() });
     return new Promise<Response>((resolve) => lachers.push(() => resolve(Response.json({ ok: false }, { status: 503 }))));
   }
@@ -205,7 +224,7 @@ function allumer(dir: string, o: { sera: boolean; shop: boolean; lignes?: string
       ...(o.sera ? { SERA_INTAKE_BASE: seraBase, SERA_INTAKE_SECRET: SERA_SECRET } : {}),
       ...(o.shop ? { PROGRESS_WRITE_SECRET: PROGRESS_SECRET } : {}),
     },
-    ...(o.shop ? { serviceBindings: { STOREFRONT: porteShop } } : {}),
+    serviceBindings: { MEDIA_PHOTO: gardePhotos, ...(o.shop ? { STOREFRONT: porteShop } : {}) },
     ...(lignes !== undefined
       ? { handleStructuredLogs: ({ message }: { message: string }) => { lignes.push(message); } }
       : {}),
@@ -549,6 +568,127 @@ describe('the readiness message to Séra is never set aside', () => {
   }, 60_000);
 });
 
+/* ─────────────── a message to Shop+ is never set aside ─────────────── */
+
+describe('MESSAGES-SHOP-ECHELLE — « accepté » and « prêt » refused by Shop+ are never set aside', () => {
+  it('a Shop+ refusal (404, 400) is one failed try: each message waits with its reason and its pointer, no line says it was set aside, and the next try delivers it', async () => {
+    const dir = dossier('refus-shop');
+    const V = mintee(205);
+    const accepte = `${V}:fulfillment.accepted.v1`;
+    const prete = `${V}:fulfillment.ready.v1`;
+    // The second tries are held, so the book is read between the refusal and the delivery whatever the timing.
+    planShop.set(accepte, [404, 'tenu']);
+    planShop.set(prete, [400, 'tenu']);
+    const lignes: string[] = [];
+    let m = allumer(dir, { sera: true, shop: true, lignes });
+    const code = await fournisseur(m, SUP_A, PV_A, 5);
+    await commande(m, V, PV_A);
+    await accepter(m, code, V);
+    await pret(m, code, V, PV_A);
+    const siennes = (): Json[] => lignesDe(lignes).filter((l) => l['msg'] === 'outbox_undelivered' && l['orderId'] === V && l['outbox'] === 'storefront');
+    await attendreQue(() => siennes().length >= 2, 8_000);
+    await eteindre(m);
+    expect(chezShop(V, 'fulfillment.accepted.v1')[0]?.status, 'Shop+ refused the first « accepté »').toBe(404);
+    expect(chezShop(V, 'fulfillment.ready.v1')[0]?.status, 'Shop+ refused the first « prêt »').toBe(400);
+    expect(siennes().map((l) => [l['level'], l['attempts'], l['status']]).sort()).toEqual([['warn', 1, 400], ['warn', 1, 404]]);
+    for (const l of siennes()) expect(l, 'a line says the message was set aside').not.toHaveProperty('parked');
+    // THE BOOK, after the refusals and before the deliveries: waiting, the refusal written on it, its pointer kept.
+    for (const fait of ['accepted', 'ready']) {
+      expect(lireRangee(dir, `progressoutbox:${V}:${fait}`), `a refused « ${fait} » was set aside`).toMatchObject({
+        status: 'pending', reason: 'refused_by_consumer', attempts: 1, firstAttemptAt: expect.any(Number),
+      });
+      expect(lireRangee(dir, `progresspending:${V}:${fait}`), `the pointer of « ${fait} » is kept`).toBe(1);
+    }
+
+    planShop.delete(accepte);
+    planShop.delete(prete);
+    m = allumer(dir, { sera: true, shop: true });
+    try {
+      await attendreQue(() => chezShop(V).filter((r) => r.status === 200).length >= 2, 15_000);
+      await attendreLivree(dir, `progressoutbox:${V}:accepted`, 5_000);
+      await attendreLivree(dir, `progressoutbox:${V}:ready`, 5_000);
+    } finally {
+      await eteindre(m);
+    }
+    for (const fait of ['accepted', 'ready']) {
+      expect(lireRangee(dir, `progressoutbox:${V}:${fait}`), `the next try never delivered « ${fait} »`).toMatchObject({ status: 'delivered' });
+      expect(lireRangee(dir, `progresspending:${V}:${fait}`), 'delivered, it no longer waits').toBeUndefined();
+    }
+  }, 60_000);
+
+  it('a Shop+ message an older build set aside waits again on the next wake of a new release and reaches Shop+; one composed outside the canon stays aside', async () => {
+    const dir = dossier('ancien-shop');
+    const V = mintee(206);
+    const W = mintee(207);
+    const U = mintee(208);
+
+    // 1 · Composed by the Worker's own code while Shop+'s door is not wired: both wait.
+    let m = allumer(dir, { sera: true, shop: false });
+    const code = await fournisseur(m, SUP_A, PV_A, 5);
+    for (const o of [V, W]) {
+      await commande(m, o, PV_A);
+      await accepter(m, code, o);
+    }
+    // The release's first wake has run (its marker is written) before the stop, or step 2 has no marker to take away.
+    await attendreQue(() => lireEnMarche(dir, 'progresspending-bati') !== undefined, 10_000);
+    await eteindre(m);
+    expect(lireRangee(dir, `progressoutbox:${V}:accepted`)).toMatchObject({ status: 'pending', event: { payload: { orderId: V } } });
+
+    // 2 · As an older build left them: V set aside after a refusal; W composed
+    //     outside the canon at its birth (no event kept). Pointers gone, and the
+    //     release marker — in tests the release is always 'dev', so this is how
+    //     a NEW release's first wake is made to happen.
+    expect(planter(dir, `progressoutbox:${V}:accepted`, (r) => ({ ...r, status: 'unsendable', reason: 'refused_by_consumer', nextAttemptAt: 0 })), 'the anchor must match once').toBe(1);
+    expect(planter(dir, `progressoutbox:${W}:accepted`, ({ event: _sans, ...r }) => ({ ...r, status: 'unsendable', reason: 'not_canonical', attempts: 0, nextAttemptAt: 0 })), 'the anchor must match once').toBe(1);
+    for (const o of [V, W]) expect(effacer(dir, `progresspending:${o}:accepted`), `the pointer of ${o}, once`).toBe(1);
+    expect(effacer(dir, 'progresspending-bati'), 'the release marker, once').toBe(1);
+
+    // 3 · Shop+ wired; another order's « accepté » wakes the walk.
+    m = allumer(dir, { sera: true, shop: true });
+    try {
+      await commande(m, U, PV_A);
+      await accepter(m, code, U);
+      await attendreQue(() => chezShop(V).length >= 1 && chezShop(U).length >= 1, 10_000);
+      expect(chezShop(V).map((r) => r.status), 'the message set aside by an older build never reached Shop+').toEqual([200]);
+      await attendreLivree(dir, `progressoutbox:${V}:accepted`, 5_000);
+    } finally {
+      await eteindre(m);
+    }
+    expect(lireRangee(dir, `progressoutbox:${V}:accepted`)).toMatchObject({ status: 'delivered', reason: 'refused_by_consumer' });
+    expect(lireRangee(dir, `progressoutbox:${W}:accepted`), 'a message composed outside the canon was put back on the ladder').toMatchObject({ status: 'unsendable', reason: 'not_canonical' });
+    expect(lireRangee(dir, `progresspending:${W}:accepted`)).toBeUndefined();
+    expect(chezShop(W), 'a message composed outside the canon was sent').toEqual([]);
+  }, 60_000);
+
+  it('a Shop+ row an older build set aside, read before any wake: the board says it is still tried', async () => {
+    const dir = dossier('ancienne-garee-shop');
+    const V = mintee(209);
+    let m = allumer(dir, { sera: true, shop: false });
+    const code = await fournisseur(m, SUP_A, PV_A, 5);
+    await commande(m, V, PV_A);
+    await accepter(m, code, V);
+    // The release's first wake has run (its marker is written) before the stop: the next life sweeps nothing, so its board reads the row as planted.
+    await attendreQue(() => lireEnMarche(dir, 'progresspending-bati') !== undefined, 10_000);
+    await eteindre(m);
+
+    // As an older build left it: set aside after a refusal two hours ago, its pointer gone.
+    const premier = Date.now() - 2 * HEURE;
+    expect(planter(dir, `progressoutbox:${V}:accepted`, (r) => ({ ...r, status: 'unsendable', reason: 'refused_by_consumer', firstAttemptAt: premier })), 'the anchor must match once').toBe(1);
+    expect(effacer(dir, `progresspending:${V}:accepted`), 'its pointer, once').toBe(1);
+
+    m = allumer(dir, { sera: true, shop: true });
+    try {
+      const page = await carnet(m, true);
+      expect(page.get(V)!['undelivered'], 'a refused « accepté » is re-filed at the next wake: it is still tried').toEqual([
+        { to: 'shop-plus', fact: 'accepted', since: new Date(premier).toISOString(), retrying: true },
+      ]);
+    } finally {
+      await eteindre(m);
+    }
+    expect(lireRangee(dir, `progressoutbox:${V}:accepted`), 'read before any wake: the row is as the older build left it').toMatchObject({ status: 'unsendable' });
+  }, 60_000);
+});
+
 /* ─────────────── the founder sees a message that did not get through ─────────────── */
 
 describe("the founder's board line names a message still not delivered past one hour", () => {
@@ -586,8 +726,11 @@ describe("the founder's board line names a message still not delivered past one 
       );
       expect(chezSera(L).length).toBeGreaterThanOrEqual(2);
       expect(chezSera(D).map((r) => r.status)).toEqual([200]);
-      expect(chezShop(P).map((r) => r.status)).toEqual([404]);
-      expect(chezShop(Q).map((r) => r.status)).toEqual([404]);
+      // MESSAGES-SHOP-ECHELLE — a refused « accepté » is tried again on the ladder: every try so far was refused.
+      for (const o of [P, Q]) {
+        expect(chezShop(o).length, `${o} never reached Shop+`).toBeGreaterThanOrEqual(1);
+        expect(chezShop(o).map((r) => r.status).filter((s) => s !== 404), o).toEqual([]);
+      }
       await pause(500);
       const page = await carnet(m, true);
       for (const o of TOUS) avantArret.set(o, JSON.stringify(page.get(o)));
@@ -620,7 +763,7 @@ describe("the founder's board line names a message still not delivered past one 
       const ev = reste['event'] as { envelope: Json; payload: Json };
       return { ...reste, event: { ...ev, envelope: { ...ev.envelope, serverTime: vieux }, payload: { ...ev.payload, at: vieux } } };
     })).toBe(1);
-    expect(lireRangee(dir, `progressoutbox:${Q}:accepted`)).toMatchObject({ status: 'unsendable', event: { payload: { orderId: Q, at: vieux } } });
+    expect(lireRangee(dir, `progressoutbox:${Q}:accepted`)).toMatchObject({ status: 'pending', reason: 'refused_by_consumer', event: { payload: { orderId: Q, at: vieux } } });
     expect(lireRangee(dir, `progressoutbox:${Q}:accepted`)).not.toHaveProperty('firstAttemptAt');
 
     const m = allumer(dir, { sera: true, shop: true });
@@ -635,9 +778,9 @@ describe("the founder's board line names a message still not delivered past one 
       { to: 'sera', fact: 'ready', since: depuis(maintenant - 61 * MINUTE), retrying: true },
     ]);
     expect(page.get(P)!['undelivered']).toEqual([
-      { to: 'shop-plus', fact: 'accepted', since: depuis(maintenant - 90 * MINUTE), retrying: false },
+      { to: 'shop-plus', fact: 'accepted', since: depuis(maintenant - 90 * MINUTE), retrying: true },
     ]);
-    expect(page.get(Q)!['undelivered']).toEqual([{ to: 'shop-plus', fact: 'accepted', since: vieux, retrying: false }]);
+    expect(page.get(Q)!['undelivered']).toEqual([{ to: 'shop-plus', fact: 'accepted', since: vieux, retrying: true }]);
   }, 60_000);
 
   it('control: the same line on a page and on the whole book, and a line with nothing late past one hour unchanged byte for byte', () => {
@@ -650,6 +793,81 @@ describe("the founder's board line names a message still not delivered past one 
       expect(JSON.stringify(page.get(o)), `${o}: a line with nothing late must not change`).toBe(avantArret.get(o));
     }
   });
+});
+
+/* ─────────────── the founder's alerts: every late line, in one read ─────────────── */
+
+describe('MESSAGES-SHOP-ECHELLE — GET /fulfillment/retards lists every message late past the hour, exactly as the board names it', () => {
+  it('oldest first, each entry its order’s board line plus its order, the founder’s own cancel named; nothing early, nothing delivered; his key alone', async () => {
+    const dir = dossier('retards');
+    const LS = mintee(401); // « prêt » that Séra keeps refusing (503)
+    const PA = mintee(402); // « accepté » for an order Shop+ does not know
+    const RF = mintee(403); // cancelled by the founder, its refusal not yet taken by Shop+
+    const EA = mintee(404); // late by 59 minutes only
+    const DL = mintee(405); // delivered at once
+    seraToujours.set(LS, 503);
+    for (const o of [PA, RF, EA]) shopInconnues.add(o);
+    let m = allumer(dir, { sera: true, shop: true });
+    let code = '';
+    try {
+      code = await fournisseur(m, SUP_A, PV_A, 20);
+      for (const o of [LS, PA, RF, EA, DL]) await commande(m, o, PV_A);
+      for (const o of [LS, PA, EA, DL]) await accepter(m, code, o);
+      await pret(m, code, LS, PV_A);
+      const annule = await appel(m, 'POST', '/fulfillment/order/annuler', OPS_SECRET, { orderId: RF });
+      expect(annule.json, annule.text).toMatchObject({ ok: true, status: 'annulee' });
+      await attendreQue(
+        () => chezSera(LS).length >= 1 && chezShop(PA).length >= 1 && chezShop(RF).length >= 1 && chezShop(EA).length >= 1 &&
+          chezShop(DL).some((r) => r.status === 200),
+        15_000,
+      );
+      await attendreLivree(dir, `progressoutbox:${DL}:accepted`, 5_000);
+    } finally {
+      await eteindre(m);
+    }
+
+    const maintenant = Date.now();
+    const depuis = (ms: number): string => new Date(ms).toISOString();
+    for (const [cle, il] of [
+      [`progressoutbox:${LS}:sera_ready`, 61 * MINUTE],
+      [`progressoutbox:${PA}:accepted`, 90 * MINUTE],
+      [`progressoutbox:${RF}:rejected`, 150 * MINUTE],
+      [`progressoutbox:${EA}:accepted`, 59 * MINUTE],
+      [`progressoutbox:${DL}:accepted`, 300 * MINUTE],
+    ] as const) {
+      expect(planter(dir, cle, (r) => ({ ...r, firstAttemptAt: maintenant - il })), cle).toBe(1);
+    }
+
+    m = allumer(dir, { sera: true, shop: true });
+    try {
+      const page = await carnet(m, true);
+      const r = await appel(m, 'GET', '/fulfillment/retards', OPS_SECRET);
+      expect(r.status, r.text).toBe(200);
+      expect(r.json).toEqual({
+        retards: [
+          { orderId: RF, to: 'shop-plus', fact: 'rejected', since: depuis(maintenant - 150 * MINUTE), retrying: true, refusPar: 'fondateur' },
+          { orderId: PA, to: 'shop-plus', fact: 'accepted', since: depuis(maintenant - 90 * MINUTE), retrying: true },
+          { orderId: LS, to: 'sera', fact: 'ready', since: depuis(maintenant - 61 * MINUTE), retrying: true },
+        ],
+        total: 3,
+      });
+      // Each entry is its order's board line, word for word.
+      for (const e of r.json['retards'] as Json[]) {
+        const { orderId, refusPar, ...ligne } = e;
+        expect(page.get(orderId as string)!['undelivered'], String(orderId)).toContainEqual(ligne);
+        expect(refusPar, String(orderId)).toBe((page.get(orderId as string)!['fulfillment'] as Json | undefined)?.['refusPar']);
+      }
+      for (const o of [EA, DL]) expect(page.get(o), o).not.toHaveProperty('undelivered');
+
+      // His key alone: none, a wrong one, the supplier's code, the intake secret — the one uniform 401.
+      for (const cle of ['', 'mauvaise-cle', code, FULFILL_SECRET]) {
+        const refus = await appel(m, 'GET', '/fulfillment/retards', cle);
+        expect([refus.status, refus.json], cle === '' ? '(none)' : cle).toEqual([401, { error: 'unauthorized' }]);
+      }
+    } finally {
+      await eteindre(m);
+    }
+  }, 60_000);
 });
 
 /* ─────────────── a row an older build left ─────────────── */

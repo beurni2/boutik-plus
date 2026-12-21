@@ -5,6 +5,7 @@ import { Miniflare } from 'miniflare';
 import { afterAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
 import { PHOTOS } from './photos.js';
+import { gardePhotos } from './doubles/garde-photos.js';
 
 /**
  * STOCK-VENDU-1 — THE SEAM, ON REAL WORKERD through the combined bundle
@@ -69,6 +70,7 @@ function makeMf(persistDir: string = persist): Miniflare {
     modules: true,
     scriptPath: SCRIPT,
     durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
+    serviceBindings: { MEDIA_PHOTO: gardePhotos },
     durableObjectsPersist: persistDir,
     bindings: {
       OFFER_WRITE_SECRET: WRITE_SECRET,

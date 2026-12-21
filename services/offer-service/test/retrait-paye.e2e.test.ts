@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { admettre } from './admettre.js';
 import { portePret } from './sera-pret.js';
 import { FulfillmentProgressPayloadSchema, PlatformEventSchema } from '@platform/contracts';
+import { gardePhotos } from './doubles/garde-photos.js';
 
 /**
  * ═══ RETRAIT-PAYE-1 — « Retirer cette commande » keeps a paid order on its way ═══
@@ -94,6 +95,7 @@ beforeAll(async () => {
       SERA_INTAKE_SECRET: SERA_SECRET,
     },
     serviceBindings: {
+      MEDIA_PHOTO: gardePhotos,
       STOREFRONT: async (request: Request) => {
         if (shopInjoignable) return Response.json({ ok: false }, { status: 503 });
         if (request.headers.get('Authorization') !== `Bearer ${PROGRESS_SECRET}`) {
