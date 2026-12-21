@@ -362,9 +362,32 @@ function lireEnMarche(dir: string, cle: string): Json | undefined {
   }
   return undefined;
 }
-/** A delivery is done when the Worker has written it, not when the stand-in answered: wait on the book before stopping. The assertions after the stop decide. */
+/** One read of the book while the Worker runs: the message's row says delivered and its pointer is gone. False while the store is busy. */
+function livreeEnMarche(dir: string, cle: string): boolean {
+  const pointeur = cle.replace(/^progressoutbox:/, 'progresspending:');
+  try {
+    for (const f of magasins(dir)) {
+      const db = new DatabaseSync(f, { readOnly: true });
+      try {
+        const rows = db.prepare('select key, value from _cf_KV where key in (?, ?)').all(cle, pointeur) as unknown as RangeeKV[];
+        const row = rows.find((r) => r.key === cle);
+        if (row !== undefined) return (deserialize(Buffer.from(row.value)) as Json)['status'] === 'delivered' && rows.length === 1;
+      } finally {
+        db.close();
+      }
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+/**
+ * A delivery is done when the Worker has written it, not when the stand-in answered: wait on the book before stopping.
+ * The walk writes « delivered » first and drops the pointers at its end, in a write of their own, so a stop between
+ * the two would find a pointer the next wake clears. The assertions after the stop decide.
+ */
 async function attendreLivree(dir: string, cle: string, ms: number): Promise<void> {
-  await attendreQue(() => lireEnMarche(dir, cle)?.['status'] === 'delivered', ms);
+  await attendreQue(() => livreeEnMarche(dir, cle), ms);
 }
 
 /** Replace ONE stored row by `changer(row)`, with the Worker stopped. Returns how many rows had that key. */
