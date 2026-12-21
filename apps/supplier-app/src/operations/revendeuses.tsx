@@ -222,7 +222,7 @@ function PorteCleC({ draft, onDraft, onCle }: { draft: string; onDraft: (v: stri
     <Panel style={[COLONNE, { marginTop: SP.x4 }]}>
       <SectionTitle>{t('livraisons.titre')}</SectionTitle>
       <Text style={CORPS}>{t('livraisons.cle_explication')}</Text>
-      <Field label={t('livraisons.cle_saisie')} value={draft} onChangeText={onDraft} />
+      <Field label={t('livraisons.cle_saisie')} value={draft} onChangeText={onDraft} secret />
       <View style={{ alignItems: 'flex-start' }}>
         <Btn
           label={t('livraisons.cle_ouvrir')}

@@ -170,7 +170,7 @@ function FinancesAvecService({ service, vue, onVoirCommande }: {
       <PageFinances>
         <Panel style={{ gap: SP.x3 }}>
           <Text style={CORPS}>{t('gains.cle_requise')}</Text>
-          <Field label={t('commandes.cle_c_placeholder')} value={cleDraft} onChangeText={setCleDraft} />
+          <Field label={t('commandes.cle_c_placeholder')} value={cleDraft} onChangeText={setCleDraft} secret />
           <View style={{ alignSelf: 'flex-start' }}>
             <Btn
               label={t('commandes.cle_entrer')}

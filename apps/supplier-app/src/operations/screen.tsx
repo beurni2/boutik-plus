@@ -58,6 +58,7 @@ import {
 } from './view';
 import { effacerPhotosAppareilDabord, garderPhotosRestantes, photosRestantes as photosRestantesTenues, reessayerPhotosRestantes } from '../supply/media';
 import { mintCommandId } from '../offline/commandId';
+import { PartieAbsente } from '../ui/r2/partie-absente';
 
 /** Founder choice 17 — heavy sections load after the console opens, never in its first load. */
 const sectionFonds = (): Promise<typeof import('../fonds/zone')> => import('../fonds/zone');
@@ -72,9 +73,10 @@ const sectionBureauShop = (): Promise<typeof import('./bureau-shop')> => import(
 /**
  * A section whose file comes after the console opens. A file that does not
  * come (a page opened with no network after a release) costs that section
- * only: it says so, and « Réessayer » asks for the file again — the riders
- * desk's own pattern (`coursiers/zone.tsx`). `titre` names the section above
- * the failure line when its title lives in the file that did not come.
+ * only: it says so, and « Réessayer » asks for the file again. RECHARGER-1 —
+ * after a release the new version may no longer have that file, so it says
+ * that too and offers « Recharger la page » first. `titre` names the section
+ * above the line when its title lives in the file that did not come.
  */
 function SectionPlusTard<M>({ charger, attente, titre, children }: {
   charger: () => Promise<M>;
@@ -100,10 +102,8 @@ function SectionPlusTard<M>({ charger, attente, titre, children }: {
   if (section === 'chargement') return <>{attente}</>;
   if (section === 'echec') {
     return (
-      <View style={{ marginTop: SP.x4, gap: SP.x3, alignItems: 'flex-start' }}>
-        {titre !== undefined ? <SectionTitle>{titre}</SectionTitle> : null}
-        <Notice tone="warning">{t('coursiers.acte_echoue')}</Notice>
-        <Btn kind="secondary" icon="retry" label={t('coursiers.reessayer')} onPress={demander} />
+      <View style={{ marginTop: SP.x4 }}>
+        <PartieAbsente {...(titre !== undefined ? { titre } : {})} onReessayer={demander} />
       </View>
     );
   }
@@ -214,7 +214,7 @@ function SCleOperateur({ titre, onKeySaved }: { titre: string; onKeySaved: (key:
       <Panel style={{ gap: SP.x3, maxWidth: LAYOUT.maxReading }}>
         <SectionTitle>{t('operations.cle_libelle')}</SectionTitle>
         <Meta>{t('operations.cle_explication')}</Meta>
-        <Field label={t('operations.cle_libelle')} value={draft} onChangeText={setDraft} />
+        <Field label={t('operations.cle_libelle')} value={draft} onChangeText={setDraft} secret />
         <View style={{ alignItems: 'flex-start' }}>
           <Btn
             label={t('operations.cle_ouvrir')}

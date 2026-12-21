@@ -162,13 +162,16 @@ export type RetraitResult =
  * `deja_prete`: a ready parcel of several articles (its cancel completes in a
  * later release). `remis_au_coursier`: the supplier handed the parcel to a
  * rider. `verification_en_cours`: a rider's code is being checked at the stall
- * right now. `inconnue`: the book no longer holds this order (retired meanwhile).
+ * right now. `ramassage_incertain` (RAMASSAGE-INCERTAIN-1): after « prêt », Séra
+ * could not say whether a rider already took the parcel, so the book cancelled
+ * nothing. `inconnue`: the book no longer holds this order (retired meanwhile).
  */
 export type AnnulerResult =
   | { readonly ok: true; readonly status: 'annulee' | 'already_refused' }
   | {
       readonly ok: false;
-      readonly reason: 'bad_key' | 'deja_prete' | 'remis_au_coursier' | 'verification_en_cours' | 'inconnue' | 'unreachable';
+      readonly reason:
+        | 'bad_key' | 'deja_prete' | 'remis_au_coursier' | 'verification_en_cours' | 'ramassage_incertain' | 'inconnue' | 'unreachable';
     };
 
 /** Founder choice 1 (batch 21) — his switch « one order at a time » for suppliers not yet checked, as the book answers it. */
@@ -928,7 +931,10 @@ export function resolveOperationsService(): OperationsServicePort | null {
       if (res.status === 401) return { ok: false, reason: 'bad_key' };
       const body = (await res.json().catch(() => null)) as { ok?: unknown; status?: unknown; reason?: unknown } | null;
       if (res.status === 409 && body?.reason === 'already_ready') return { ok: false, reason: 'deja_prete' };
-      if (res.status === 409 && (body?.reason === 'remis_au_coursier' || body?.reason === 'verification_en_cours')) {
+      if (
+        res.status === 409 &&
+        (body?.reason === 'remis_au_coursier' || body?.reason === 'verification_en_cours' || body?.reason === 'ramassage_incertain')
+      ) {
         return { ok: false, reason: body.reason };
       }
       if (res.status === 404 && body?.reason === 'unknown_order') return { ok: false, reason: 'inconnue' };

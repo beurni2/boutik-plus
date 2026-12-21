@@ -4,6 +4,7 @@ import { t } from '../i18n';
 import { R, SP, TY, ty } from '../ui/r2/tokens';
 import { Btn, Chip, Meta, Notice, Panel, SectionTitle } from '../ui/r2/kit';
 import { TeteDePage } from '../operations/fournisseurs';
+import { PartieAbsente } from '../ui/r2/partie-absente';
 import { rafraichirQuandVisible } from '../ui/rafraichir';
 import { quandOuaga } from '../sos/view';
 import { clearStoredCleCoursiers, readStoredCleCoursiers } from '../coursiers/service';
@@ -296,18 +297,16 @@ function PageAlerte({ a, maintenant, envoi, sansCle, onRetour, onVu, onCleRefuse
 function RenvoiSurAlerte({ orderId, onCleRefusee }: { orderId: string; onCleRefusee: (cle: string) => void }) {
   const [m, setM] = useState<typeof import('../coursiers/zone') | null>(null);
   const [echec, setEchec] = useState(false);
+  const charger = (): void => {
+    setEchec(false);
+    actesRenvoi().then((mod) => setM(() => mod), () => setEchec(true));
+  };
   if (m !== null) return <m.RenvoiAnnulee orderId={orderId} onCleRefusee={onCleRefusee} />;
+  // RECHARGER-1 — its file did not come: after a release, reloading the page is what helps.
+  if (echec) return <PartieAbsente onReessayer={charger} />;
   return (
     <View style={{ gap: SP.x2, alignItems: 'flex-start' }}>
-      <Btn
-        kind="secondary"
-        label={t('reprog.renvoyer')}
-        onPress={() => {
-          setEchec(false);
-          actesRenvoi().then((mod) => setM(() => mod), () => setEchec(true));
-        }}
-      />
-      {echec && <Notice tone="warning">{t('coursiers.acte_echoue')}</Notice>}
+      <Btn kind="secondary" label={t('reprog.renvoyer')} onPress={charger} />
     </View>
   );
 }

@@ -196,7 +196,7 @@ function PorteCommandes({ onOuverte }: { onOuverte: (cle: string) => void }) {
       <Panel style={{ gap: SP.x3, maxWidth: LAYOUT.maxReading }}>
         <Text style={TITRE}>{t('commandes.cle_titre')}</Text>
         <Text style={CORPS}>{t('commandes.cle_aide')}</Text>
-        <Field label={t('commandes.cle_placeholder')} value={draft} onChangeText={setDraft} />
+        <Field label={t('commandes.cle_placeholder')} value={draft} onChangeText={setDraft} secret />
         <Btn
           label={t('commandes.cle_entrer')}
           icon="check"
@@ -512,7 +512,8 @@ function LivreCommandes({
         onCleRefusee={onCleRefusee}
         lectureEchouee={lectureEchouee}
         incomplet={read.incomplet === true}
-        incidentsInconnus={incidentsIllisibles ? 'illisibles' : incidentsPasLus ? 'pas_lus' : null}
+        // INCIDENTS-NON-LUS — no fund key on this device is not « read, none ».
+        incidentsInconnus={incidentsIllisibles ? 'illisibles' : incidentsPasLus ? 'pas_lus' : claims === null ? 'sans_cle' : null}
       />
     );
   }
@@ -923,9 +924,10 @@ function PageCommande({
   lectureEchouee: boolean;
   /** The book's read was cut short: this page may not be the whole story. */
   incomplet: boolean;
-  /** The incidents are not read yet, or could not be: a delivered order is
-   *  not told as complete before they are (BOUTIK-FLOW, incidents first). */
-  incidentsInconnus: 'illisibles' | 'pas_lus' | null;
+  /** The incidents are not read yet, could not be, or cannot be on this
+   *  device (no fund key): a delivered order is not told as complete before
+   *  they are (BOUTIK-FLOW, incidents first). */
+  incidentsInconnus: 'illisibles' | 'pas_lus' | 'sans_cle' | null;
 }) {
   const qui = nomFournisseur(row.supplierId, contacts);
   const pill = pilluleCommande(row, segment, remboursement);
@@ -1215,7 +1217,7 @@ function AnnulerRembourser({ row, resteDuColisPart, service, cle, onChanged, onC
   onChanged: () => void;
   onCleRefusee: () => void;
 }) {
-  const [etat, setEtat] = useState<'repos' | 'question' | 'envoi' | 'echec' | 'verification' | 'deja_prete' | 'remis' | 'inconnue'>('repos');
+  const [etat, setEtat] = useState<'repos' | 'question' | 'envoi' | 'echec' | 'verification' | 'incertain' | 'deja_prete' | 'remis' | 'inconnue'>('repos');
   if (etat === 'deja_prete' || etat === 'remis' || etat === 'inconnue') {
     return (
       <Notice tone="info">
@@ -1254,6 +1256,9 @@ function AnnulerRembourser({ row, resteDuColisPart, service, cle, onChanged, onC
                 else if (r.reason === 'remis_au_coursier') setEtat('remis');
                 // A rider's code is being checked right now: said, and the button stays.
                 else if (r.reason === 'verification_en_cours') setEtat('verification');
+                // RAMASSAGE-INCERTAIN-1 — Séra could not say whether the rider took
+                // the parcel: the book cancelled nothing, the order stays, the act too.
+                else if (r.reason === 'ramassage_incertain') setEtat('incertain');
                 else if (r.reason === 'inconnue') setEtat('inconnue');
                 else setEtat('echec');
               });
@@ -1265,6 +1270,7 @@ function AnnulerRembourser({ row, resteDuColisPart, service, cle, onChanged, onC
           <Btn kind="secondary" label={t('commandes.annuler_action')} onPress={() => setEtat('question')} />
           {etat === 'echec' ? <Text style={PETIT}>{t('commandes.annuler_echec')}</Text> : null}
           {etat === 'verification' ? <Text style={PETIT}>{t('commandes.annuler_verification')}</Text> : null}
+          {etat === 'incertain' ? <Text style={PETIT}>{t('commandes.annuler_incertain')}</Text> : null}
         </>
       )}
     </View>
@@ -1516,7 +1522,14 @@ function DetailTerminee({
           <Notice tone="success" check>
             {t('commandes.livree_banner')}
           </Notice>
-        ) : null
+        ) : (
+          // INCIDENTS-NON-LUS — delivered, but nothing on this device has read
+          // whether a claim stands on it: said, with where the claims open.
+          <>
+            <Notice tone="info">{t('commandes.livree_non_verifiee')}</Notice>
+            <Meta>{t('commandes.incidents_pas_relie')}</Meta>
+          </>
+        )
       ) : (
         /* RB-2 — the dispatch act itself, the fold this detail was built for.
            COURSE-BRIEF (founder order 2026-08-09): the readiness proof photo
@@ -1551,7 +1564,7 @@ function PorteCleC({ refusee, onCleC }: { refusee: boolean; onCleC: (cle: string
   return (
     <View style={{ gap: SP.x2 }}>
       <Notice tone={refusee ? 'warning' : 'info'}>{t(refusee ? 'livraisons.cle_refusee' : 'commandes.cle_c_requise')}</Notice>
-      <Field label={t('commandes.cle_c_placeholder')} value={draft} onChangeText={setDraft} />
+      <Field label={t('commandes.cle_c_placeholder')} value={draft} onChangeText={setDraft} secret />
       <Btn
         kind="secondary"
         label={t('commandes.cle_entrer')}

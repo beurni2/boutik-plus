@@ -385,7 +385,8 @@ describe('ACCUEIL — his product count reads on his key', () => {
       (path) => (path === '/fulfillment/orders' ? { status: 200, json: { ok: true, orders: [] } } : null),
     ]);
     const screen = await mountEcran(<SAccueilReel d={() => {}} opsKey={OPS} />);
-    const lecture = w.calls.find((c) => c.path === '/offers');
+    // ACCUEIL-TOUS — every supplier's products, on his key.
+    const lecture = w.calls.find((c) => c.path === '/offers/inventaire');
     expect(lecture?.headers['authorization']).toBe(`Bearer ${OPS}`);
     expect(lecture?.headers['x-write-key']).toBeUndefined();
     expect(screen.texts().length, 'the tree is alive').toBeGreaterThan(0);

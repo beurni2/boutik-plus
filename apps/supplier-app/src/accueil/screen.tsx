@@ -7,8 +7,7 @@ import { VignetteProduit } from '../v2/components';
 import type { A } from '../v2/machine';
 import { resolveMediaBase } from '../supply/media';
 import { photoUri } from '../supply/produits-view';
-import { SUPPLIER_ID, resolveSupplyService, type SupplierOfferRow } from '../supply/service';
-import { resolveOperationsService, type PaidOrderRow } from '../operations/service';
+import { resolveOperationsService, type InventaireRow, type PaidOrderRow } from '../operations/service';
 import { readStoredCleC, resolveDispatchService, resolveGainsService } from '../operations/dispatch-service';
 import { readStoredCleCoursiers } from '../coursiers/service';
 import { resolveSeraDispatch } from '../commandes/sera-service';
@@ -93,9 +92,12 @@ async function faitsDeRoute(): Promise<{ enRoute: Set<string>; livrees: Set<stri
 
 type Offres =
   | { kind: 'indisponible' }
+  /** ACCUEIL-TOUS — no operator key on this device: every supplier's offers are behind it. */
+  | { kind: 'sans_cle' }
   | { kind: 'chargement' }
   | { kind: 'echec' }
-  | { kind: 'ok'; rows: readonly SupplierOfferRow[]; at: number };
+  /** `incomplet`: the page cap stopped the read — real rows, not all of them. */
+  | { kind: 'ok'; rows: readonly InventaireRow[]; at: number; incomplet: boolean };
 
 type Ventes =
   | { kind: 'sans_cle' }
@@ -135,7 +137,7 @@ function etatsDesLectures(offres: Offres, ventes: Ventes): { source: string; eta
     },
     {
       source: t('accueil.source_produits'),
-      etat: offres.kind === 'chargement' ? enCours : offres.kind === 'ok' ? complete(offres.at) : pasArrivee,
+      etat: offres.kind === 'chargement' ? enCours : offres.kind === 'ok' ? (offres.incomplet ? incomplete(offres.at) : complete(offres.at)) : pasArrivee,
     },
     {
       source: t('accueil.source_livraisons'),
@@ -165,20 +167,26 @@ export function SAccueilReel({ d, opsKey }: { d: (a: A) => void; opsKey: string 
 
   useEffect(() => {
     let alive = true;
-    const supply = resolveSupplyService();
-    if (supply === null) {
+    // ACCUEIL-TOUS — his overview counts every supplier's products, read on the
+    // door only his operator key opens (the inventory « Produits » reads); it
+    // used to count the console's own supplier id alone.
+    const operations = resolveOperationsService();
+    if (opsKey === null) {
+      setOffres({ kind: 'sans_cle' });
+    } else if (operations === null) {
       setOffres({ kind: 'indisponible' });
     } else {
       setOffres({ kind: 'chargement' });
-      void supply.listOffers(SUPPLIER_ID).then((r) => {
+      void operations.listInventaire(opsKey).then((r) => {
         if (!alive) return;
-        setOffres(r.ok ? { kind: 'ok', rows: r.value.items, at: Date.now() } : { kind: 'echec' });
+        // A refused key is the desk's to handle (see the orders read below): no number here either.
+        setOffres(r.ok ? { kind: 'ok', rows: r.rows, at: Date.now(), incomplet: r.incomplet === true } : r.reason === 'bad_key' ? { kind: 'sans_cle' } : { kind: 'echec' });
       });
     }
     return () => {
       alive = false;
     };
-  }, [rechargeOffres]);
+  }, [opsKey, rechargeOffres]);
 
   useEffect(() => {
     let alive = true;
@@ -254,7 +262,8 @@ export function SAccueilReel({ d, opsKey }: { d: (a: A) => void; opsKey: string 
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: large ? SP.x8 : SP.x4, gap: SP.x4 }} showsVerticalScrollIndicator={false}>
       <PageHead
         title={t('console.nav_ensemble')}
-        sub={offres.kind === 'ok' ? ((p) => t(p.key).replace('{n}', String(p.n)))(produitsEnLigne(offres.rows)) : t('accueil.tagline')}
+        // A count from a read the page cap stopped is not the whole: no number then.
+        sub={offres.kind === 'ok' && !offres.incomplet ? ((p) => t(p.key).replace('{n}', String(p.n)))(produitsEnLigne(offres.rows)) : t('accueil.tagline')}
         wide={large}
       />
 

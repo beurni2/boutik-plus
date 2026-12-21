@@ -16,8 +16,11 @@ import { SZoneCoursiers } from '../src/coursiers/zone';
  * on the riders desk. On a page
  * opened with no network after a release, such a file may not come. Each walk:
  *   · the file does not arrive: the console stays (the page's own boundary
- *     never takes it over), the section says « Ça n'a pas marché. Réessayez. »
- *     with « Réessayer », and the rest of the console is still his to use;
+ *     never takes it over), and the rest of the console is still his to use.
+ *     The console's own rooms (RECHARGER-1) say the part did not open and that
+ *     a new version may have come, with « Recharger la page » and « Réessayer »;
+ *     the riders desk's section still says « Ça n'a pas marché. Réessayez. »
+ *     with « Réessayer »;
  *   · « Réessayer », with the file back, loads the real section and he
  *     reaches its next step.
  *
@@ -33,7 +36,8 @@ import { SZoneCoursiers } from '../src/coursiers/zone';
  * · It is set in one walk only, and removed before the « Réessayer » tap,
  *   which loads the real file.
  * · Everything else is the harness's usual boundary: `fetch` and the browser
- *   storage.
+ *   storage — and, in the console's two walks, the page's own reload
+ *   (`location.reload`, a host boundary), recorded and never run.
  * · APPEARANCE: nothing.
  */
 
@@ -47,6 +51,9 @@ const PANNE = (): never => {
 const OPS = 'cle-ops';
 const ECHEC = "Ça n'a pas marché. Réessayez.";
 const REESSAYER = 'Réessayer';
+/** RECHARGER-1 — what a part of the console says when its file did not come. */
+const ABSENTE = "Cette partie n'a pas pu s'ouvrir. Une nouvelle version est peut-être arrivée : rechargez la page.";
+const RECHARGER = 'Recharger la page';
 /** The console's masthead line (under the room's name, phase 4a): on screen means his console is still there. */
 const CONSOLE = 'La page se met à jour toute seule, chaque minute.';
 /** The foot of every zone: pressable means the rest of the zone is still his. */
@@ -80,6 +87,8 @@ afterEach(() => {
 });
 
 describe('the console: « Incidents » and « Fonds » load after it opens', () => {
+  const lieuAvant = (globalThis as { location?: unknown }).location;
+  let rechargements = 0;
   /** What the board reads, answered emptily: the board is not this walk's subject. */
   const planche: Route[] = [
     (path) => (path === '/fulfillment/orders' ? { status: 200, json: { ok: true, orders: [] } } : null),
@@ -94,6 +103,11 @@ describe('the console: « Incidents » and « Fonds » load after it opens', () 
     // The fund's address is set, so the zone that loads opens on its own door.
     process.env['EXPO_PUBLIC_PROTECTION_BASE'] = 'http://protection.test';
     storage({ 'boutik.operateur.cle': OPS });
+    rechargements = 0;
+    (globalThis as { location?: unknown }).location = { reload: () => { rechargements += 1; } };
+  });
+  afterEach(() => {
+    (globalThis as { location?: unknown }).location = lieuAvant;
   });
 
   async function ouvrirConsole(zone: 'fournisseurs' | 'incidents' = 'fournisseurs'): Promise<Screen> {
@@ -103,25 +117,29 @@ describe('the console: « Incidents » and « Fonds » load after it opens', () 
     return screen;
   }
 
-  it('« Incidents » does not arrive: the console stays, the room says so under its name, and « Réessayer » loads it', async () => {
+  it('« Incidents » does not arrive: the console stays, the room says so under its name, « Recharger la page » reloads, and « Réessayer » loads it', async () => {
     vi.doMock(INCIDENTS, PANNE);
     const screen = await ouvrirConsole('incidents');
-    await attendre(screen, () => screen.shows(ECHEC), 'the room saying its load failed');
+    await attendre(screen, () => screen.shows(ABSENTE), 'the room saying its file did not come');
 
     // The tree survived: his console is still there, and its doors still open.
     expect(screen.shows(CONSOLE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.canPress(PIED), 'the rest of the zone went with the room').toBe(true);
     // It is said where the room stands, under the room's own name.
     const t = screen.texts();
-    expect(t[t.indexOf(ECHEC) - 1], 'the failure line does not say what failed').toBe(SALLE);
+    expect(t[t.indexOf(ABSENTE) - 1], 'the line does not say what did not open').toBe(SALLE);
+    expect(screen.shows(ECHEC), 'a file that did not come said as an act that failed').toBe(false);
     expect(screen.shows(PERDU_SENS), 'the room claimed to have loaded').toBe(false);
+    // The page's own reload is offered and wired.
+    await screen.press(RECHARGER);
+    expect(rechargements, '« Recharger la page » reloaded nothing').toBe(1);
     expect(screen.canPress(REESSAYER), 'no way to try the load again').toBe(true);
 
     vi.doUnmock(INCIDENTS);
     await screen.press(REESSAYER);
     await attendre(screen, () => screen.shows(PERDU_SENS), 'the real section after « Réessayer »');
     expect(screen.shows(PERDU_PAS_RELIE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
-    expect(screen.shows(ECHEC), 'the failure line stayed after the section loaded').toBe(false);
+    expect(screen.shows(ABSENTE), 'the line stayed after the section loaded').toBe(false);
     screen.unmount();
   }, 20_000);
 
@@ -134,17 +152,20 @@ describe('the console: « Incidents » and « Fonds » load after it opens', () 
     // The console's menu changes the zone (BOUTIK-R2 phase 2): the SAME
     // mounted desk is given « fonds », exactly as the frame does it.
     await screen.rerender(<Console zone="fonds" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onVoirCommande={() => {}} />);
-    await attendre(screen, () => screen.shows(ECHEC), 'the zone saying its load failed');
+    await attendre(screen, () => screen.shows(ABSENTE), 'the zone saying its file did not come');
     expect(screen.shows(CONSOLE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.canPress(PIED), 'the rest of the zone went with this one').toBe(true);
+    expect(screen.shows(ECHEC), 'a file that did not come said as an act that failed').toBe(false);
     expect(screen.shows(FONDS_CLE), 'the zone claimed to have loaded').toBe(false);
+    await screen.press(RECHARGER);
+    expect(rechargements, '« Recharger la page » reloaded nothing').toBe(1);
     expect(screen.canPress(REESSAYER), 'no way to try the load again').toBe(true);
 
     vi.doUnmock(FONDS);
     await screen.press(REESSAYER);
     await attendre(screen, () => screen.canPress(FONDS_OUVRIR), 'the fund\'s door after « Réessayer »');
     expect(screen.shows(FONDS_CLE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
-    expect(screen.shows(ECHEC), 'the failure line stayed after the zone loaded').toBe(false);
+    expect(screen.shows(ABSENTE), 'the line stayed after the zone loaded').toBe(false);
     screen.unmount();
   }, 20_000);
 });

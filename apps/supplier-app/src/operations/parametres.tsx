@@ -363,7 +363,7 @@ function ClePhotos({ cle, onClePhotos }: { cle: string | null; onClePhotos: (cle
       <Meta>{t('operations.photos_sens')}</Meta>
       {cle === null ? (
         <>
-          <Field label={t('operations.photos_titre')} value={draft} onChangeText={setDraft} />
+          <Field label={t('operations.photos_titre')} value={draft} onChangeText={setDraft} secret />
           <View style={{ alignItems: 'flex-start' }}>
             <Btn
               kind="secondary"

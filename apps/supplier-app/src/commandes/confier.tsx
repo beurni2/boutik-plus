@@ -543,7 +543,7 @@ function ConfierAvecService({
       {etape.kind === 'porte' ? (
         <View style={{ gap: SP.x2 }}>
           <Text style={CORPS}>{t('confier.cle_aide')}</Text>
-          <Field label={t('coursiers.cle_placeholder')} value={cleDraft} onChangeText={setCleDraft} />
+          <Field label={t('coursiers.cle_placeholder')} value={cleDraft} onChangeText={setCleDraft} secret />
           <Btn
             kind="secondary"
             label={t('commandes.cle_entrer')}

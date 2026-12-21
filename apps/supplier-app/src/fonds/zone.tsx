@@ -117,7 +117,7 @@ function PorteFonds({ onOuverte }: { onOuverte: (cle: string) => void }) {
     <Panel style={{ marginTop: SP.x4, gap: SP.x3 }}>
       <Text style={TITRE}>{t('fonds.cle_libelle')}</Text>
       <Text style={CORPS}>{t('fonds.cle_explication')}</Text>
-      <Field label={t('fonds.cle_libelle')} value={draft} onChangeText={setDraft} />
+      <Field label={t('fonds.cle_libelle')} value={draft} onChangeText={setDraft} secret />
       <View style={{ alignSelf: 'flex-start' }}>
         <Btn
           label={t('fonds.cle_ouvrir')}

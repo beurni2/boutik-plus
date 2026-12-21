@@ -124,7 +124,8 @@ describe('RB-4 — [source-text checks] the demo store has no route into the she
   });
 
   it('the accueil reads REAL ports and never the machine store; counts come from segmenter', () => {
-    expect(screen).toContain('resolveSupplyService()');
+    // ACCUEIL-TOUS — every supplier's products, on his operator key.
+    expect(screen).toContain('operations.listInventaire(opsKey)');
     expect(screen).toContain('resolveOperationsService()');
     // STOCK-VRAI-1 (F-53) — the road facts the Commandes tab reads ride in too
     // BOUTIK-R2 phase 2a: the fund's claims join too, when its key is here
