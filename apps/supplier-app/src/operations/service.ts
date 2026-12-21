@@ -285,8 +285,11 @@ export type MintResult =
       readonly produitsIncomplets?: true;
     }
   /** The book refused the number itself: it does not have the canon's shape
-   *  (`numero_refuse`), or it never gave that number (`inconnu`). */
-  | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' | 'numero_refuse' | 'inconnu' | 'admission_changee' };
+   *  (`numero_refuse`), or it never gave that number (`inconnu`).
+   *  REPONSE-PERDUE — `refused`: any other 400, a broken request the door
+   *  answered no to; `unreachable` is a lost answer, which the screen reads
+   *  the list again for. */
+  | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' | 'refused' | 'numero_refuse' | 'inconnu' | 'admission_changee' };
 
 /**
  * PURGE-FOURNISSEUR (founder 2026-08-11: « add a button to remove and erase
@@ -597,7 +600,8 @@ export function resolveOperationsService(): OperationsServicePort | null {
       const refus = (await res.json().catch(() => null)) as Record<string, unknown> | null;
       if (res.status === 400 && refus?.['reason'] === 'supplier_ref_shape') return { ok: false, reason: 'numero_refuse' };
       if (res.status === 404 && refus?.['reason'] === 'inconnu') return { ok: false, reason: 'inconnu' };
-      return { ok: false, reason: 'unreachable' };
+      // REPONSE-PERDUE — the broken request is the door's clear no; any other 404 is no answer at all.
+      return { ok: false, reason: res.status === 400 ? 'refused' : 'unreachable' };
     }
     // The admission this command made no longer stands as it was (its code was cut): a definite answer.
     if (res.status === 409) {

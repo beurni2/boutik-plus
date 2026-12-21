@@ -136,7 +136,8 @@ describe('« Créer cet accès fournisseur » — he types the name, Boutik+ giv
     screen.unmount();
   });
 
-  it('a lost answer says so, and « Créer cet accès fournisseur » presses again', async () => {
+  // REPONSE-PERDUE — a lost answer is not « not created »: his list is read again, and nothing new is on it.
+  it('a lost answer says the list shows nothing changed, and « Créer cet accès fournisseur » presses again', async () => {
     const w = wire([(path) => (path === '/fulfillment/supplier-code' ? { status: 503, json: { ok: false } } : null), ...livre([]).routes]);
     const screen = await monter();
     await pageAjout(screen);
@@ -144,7 +145,8 @@ describe('« Créer cet accès fournisseur » — he types the name, Boutik+ giv
     await screen.press(CREER);
     await screen.settle();
     expect(envois(w)).toHaveLength(1);
-    expect(screen.shows(ECHEC), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows("Pas de réponse, et rien n'a changé. Vous pouvez réessayer."), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(ECHEC), 'a lost answer told as a failure').toBe(false);
     expect(screen.canPress(CREER)).toBe(true);
     screen.unmount();
   });

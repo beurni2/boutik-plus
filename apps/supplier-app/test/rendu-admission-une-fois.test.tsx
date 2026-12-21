@@ -9,12 +9,15 @@ import { SOperations } from '../src/operations/screen';
  * « Créer cet accès fournisseur » (phase 4a: on its own page, « Ajouter un
  * fournisseur ») admits a supplier by name and the book gives the number.
  * When the request reaches the book but its answer never comes back, the
- * console says « Réessayez » — and the retry must be the SAME admission, not a
- * second supplier with a second number for one person. So each admission
- * carries a command id, kept until the book answers definitely — even if he
- * edits the name meanwhile: the book replays the first admission and answers
- * the name it holds, and his list shows the book's answer. A new admission
- * after a definite answer gets a new id.
+ * console reads his list again (REPONSE-PERDUE): she is on it, and that is
+ * said. When the list cannot be read either, a retry must be the SAME
+ * admission, not a second supplier with a second number for one person. So
+ * each admission carries a command id, kept until the book answers
+ * definitely — for the SAME name only (ACTE-NOUVEAU): the book replays a
+ * repeated command as its first admission, name and all, so a name he edited
+ * sent under it would be kept as the first name while the page said the
+ * second. An edited name is a new admission with a new id; so is any
+ * admission after a definite answer.
  *
  * The book's door is doubled as the changed door answers (proven on real
  * workerd by `services/offer-service/test/admission-une-fois.e2e.test.ts`):
@@ -33,6 +36,8 @@ const CHAMP = 'Nom du fournisseur';
 const CREER = 'Créer cet accès fournisseur';
 const ECHEC = "La création n'est pas passée. Réessayez.";
 const VU = "C'est noté";
+const PASSE = "Pas de réponse, mais c'est bien passé.";
+const INCONNU = "Pas de réponse, et la console n'a pas pu relire. On ne sait pas si c'est passé : attendez la prochaine lecture avant de réessayer.";
 
 /** The book: one supplier per command id, numbers given in order from F-0007. */
 function livre() {
@@ -70,11 +75,13 @@ function livre() {
   return { admis, coupes, route };
 }
 
-/** The rest of his board, read from the same book: each admitted number with its card. */
-const autourBoard = (b: ReturnType<typeof livre>): Route[] => [
+/** The rest of his board, read from the same book: each admitted number with its card. `panne.liste`: his list cannot be read. */
+const autourBoard = (b: ReturnType<typeof livre>, panne = { liste: false }): Route[] => [
   (path) =>
     path === '/fulfillment/supplier-codes'
-      ? { status: 200, json: { ok: true, codes: b.admis.map((a) => ({ supplierId: a.supplierId, mintedAt: '2026-12-08T08:00:00.000Z', revelable: true })) } }
+      ? panne.liste
+        ? { status: 503, json: { ok: false } }
+        : { status: 200, json: { ok: true, codes: b.admis.map((a) => ({ supplierId: a.supplierId, mintedAt: '2026-12-08T08:00:00.000Z', revelable: true })) } }
       : null,
   (path) => (path === '/fulfillment/orders' ? { status: 200, json: { ok: true, orders: [] } } : null),
   (path) =>
@@ -112,7 +119,7 @@ afterEach(() => {
 });
 
 describe('« Créer cet accès fournisseur » admits once, however many times the answer is lost', () => {
-  it('the admission carries a command id; a lost answer and « Réessayez » send the SAME id and name, and the book holds ONE supplier', async () => {
+  it('the admission carries a command id; its answer lost, his list read again holds her: said on her page, ONE supplier, one send', async () => {
     const b = livre();
     const w = wire([b.route, ...autourBoard(b)]);
     perdreReponses({ restant: 1 });
@@ -120,7 +127,34 @@ describe('« Créer cet accès fournisseur » admits once, however many times th
     await screen.type('Awa Ouédraogo', CHAMP);
     await screen.press(CREER);
     await screen.settle();
-    expect(screen.shows(ECHEC), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(PASSE), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(ECHEC)).toBe(false);
+    const envois = w.calls.filter((c) => c.path === '/fulfillment/supplier-code' && c.method === 'POST').map((c) => c.body);
+    expect({
+      idPorte: typeof envois[0]?.['commandId'] === 'string' && envois[0]?.['commandId'] !== '',
+      envois: envois.length,
+      livre: b.admis,
+    }, 'ASK THE BOOK: one person, one supplier').toEqual({
+      idPorte: true,
+      envois: 1,
+      livre: [{ nom: 'Awa Ouédraogo', supplierId: 'F-0007' }],
+    });
+    expect(screen.texts(), `on screen: ${JSON.stringify(screen.texts())}`).toEqual(expect.arrayContaining(['Awa Ouédraogo', 'F-0007']));
+    screen.unmount();
+  });
+
+  it('its answer lost and his list unreadable too: « Réessayez » sends the SAME id and name, and the book holds ONE supplier', async () => {
+    const b = livre();
+    const panne = { liste: false };
+    const w = wire([b.route, ...autourBoard(b, panne)]);
+    perdreReponses({ restant: 1 });
+    const screen = await monter();
+    await screen.type('Awa Ouédraogo', CHAMP);
+    panne.liste = true;
+    await screen.press(CREER);
+    await screen.settle();
+    expect(screen.shows(INCONNU), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    panne.liste = false;
 
     await screen.press(CREER);
     await screen.settle();
@@ -164,15 +198,18 @@ describe('« Créer cet accès fournisseur » admits once, however many times th
     screen.unmount();
   });
 
-  it('a lost answer, then a name edit, then the retry: the SAME command, ONE supplier, and his list shows the name the book holds', async () => {
+  it('a lost answer, then a name edit, then the retry: a NEW command — the book keeps each name as it was sent, and the page says what it answered', async () => {
     const b = livre();
-    const w = wire([b.route, ...autourBoard(b)]);
+    const panne = { liste: false };
+    const w = wire([b.route, ...autourBoard(b, panne)]);
     perdreReponses({ restant: 1 });
     const screen = await monter();
     await screen.type('Awa Ouédraogo', CHAMP);
+    panne.liste = true;
     await screen.press(CREER);
     await screen.settle();
-    expect(screen.shows(ECHEC), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(INCONNU), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    panne.liste = false;
 
     await screen.type('Awa Ouedraogo', CHAMP);
     await screen.press(CREER);
@@ -180,32 +217,33 @@ describe('« Créer cet accès fournisseur » admits once, however many times th
     const envois = w.calls.filter((c) => c.path === '/fulfillment/supplier-code' && c.method === 'POST').map((c) => c.body);
     const id = envois[0]?.['commandId'];
     expect(typeof id === 'string' && id !== '', 'the admission carried no command id').toBe(true);
-    expect(envois, 'the retry is the same command, with the name as he edited it').toEqual([
-      { nom: 'Awa Ouédraogo', commandId: id },
-      { nom: 'Awa Ouedraogo', commandId: id },
+    expect(envois[1]?.['nom']).toBe('Awa Ouedraogo');
+    expect(envois[1]?.['commandId'], 'an edited name sent under the first command would be kept as the first name').not.toBe(id);
+    expect(b.admis, 'ASK THE BOOK: each act as it was sent').toEqual([
+      { nom: 'Awa Ouédraogo', supplierId: 'F-0007' },
+      { nom: 'Awa Ouedraogo', supplierId: 'F-0008' },
     ]);
-    expect(b.admis, 'ASK THE BOOK: one supplier, under the first name').toEqual([{ nom: 'Awa Ouédraogo', supplierId: 'F-0007' }]);
-    expect(screen.shows('Nouveau code pour F-0007'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    // What the book answered to the edited name, under the number it gave to it.
+    expect(screen.shows('Nouveau code pour F-0008 · Awa Ouedraogo'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows('Nouveau code pour F-0007 · Awa Ouedraogo')).toBe(false);
     await screen.press(VU);
-    await screen.settle();
-    // Admitted, her own page opens under the name the book holds…
-    expect(screen.texts(), `on screen: ${JSON.stringify(screen.texts())}`).toEqual(expect.arrayContaining(['Awa Ouédraogo', 'F-0007']));
-    expect(screen.texts().some((x) => x.includes('Awa Ouedraogo')), 'her page shows the edited name, not the book\'s').toBe(false);
-    // …and so does his list.
     await retourListe(screen);
-    expect(screen.texts(), `on screen: ${JSON.stringify(screen.texts())}`).toEqual(expect.arrayContaining(['Awa Ouédraogo', 'F-0007']));
-    expect(screen.texts().some((x) => x.includes('Awa Ouedraogo')), 'his list shows the edited name, not the book\'s').toBe(false);
+    expect(screen.texts(), `on screen: ${JSON.stringify(screen.texts())}`).toEqual(expect.arrayContaining(['Awa Ouédraogo', 'F-0007', 'Awa Ouedraogo', 'F-0008']));
     screen.unmount();
   });
 
   it('the admission changed meanwhile (its code was cut): the creation words say it did not pass, and the next tap is a new command', async () => {
     const b = livre();
-    const w = wire([b.route, ...autourBoard(b)]);
+    const panne = { liste: false };
+    const w = wire([b.route, ...autourBoard(b, panne)]);
     perdreReponses({ restant: 1 });
     const screen = await monter();
     await screen.type('Awa Ouédraogo', CHAMP);
+    panne.liste = true;
     await screen.press(CREER);
     await screen.settle();
+    expect(screen.shows(INCONNU), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    panne.liste = false;
     b.coupes.add('F-0007');
     await screen.press(CREER);
     await screen.settle();

@@ -271,7 +271,8 @@ describe('the founder: « Annuler et rembourser » not saved is said, and the ne
     registeredAt: '2026-12-02T07:00:01.000Z',
   };
 
-  it('« L\'annulation n\'a pas abouti. Réessayez. », the button stays; the next press is taken and the order moves to Incidents as his act', async () => {
+  // REPONSE-PERDUE — the answer was lost and the book, read again, holds nothing: said so, never « n'a pas abouti ».
+  it('« Pas de réponse, et rien n\'a changé », the button stays; the next press is taken and the order moves to Incidents as his act', async () => {
     storage({ [OPS_KEY_SLOT]: 'cle-ops' });
     let restants = 1;
     let annulee = false;
@@ -301,7 +302,7 @@ describe('the founder: « Annuler et rembourser » not saved is said, and the ne
     await screen.press('Oui, annuler et rembourser');
     await screen.settle();
     expect(fil.calls.filter((c) => c.path === '/fulfillment/order/annuler')).toHaveLength(1);
-    expect(screen.shows("L'annulation n'a pas abouti. Réessayez."), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows("Pas de réponse, et rien n'a changé. Vous pouvez réessayer."), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(annulee, 'nothing of the act was kept').toBe(false);
     expect(screen.canPress('Annuler et rembourser'), 'no way to try again').toBe(true);
 

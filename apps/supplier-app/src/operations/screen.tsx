@@ -5,7 +5,7 @@ import { ScrollView, View, useWindowDimensions } from 'react-native';
 import { t } from '../i18n';
 import { Btn, Field, Meta, Notice, PageHead, Panel, SectionTitle } from '../ui/r2/kit';
 import { LAYOUT, SP } from '../ui/r2/tokens';
-import { ZoneFournisseurs, type PageFournisseurs, type RaisonEffacer } from './fournisseurs';
+import { ZoneFournisseurs, type PageFournisseurs, type Perdue, type RaisonEffacer } from './fournisseurs';
 import type { PageRevendeuses, RecupUi } from './revendeuses';
 import type { Lectures, OngletParametres, ServiceLu, Verdict } from './parametres';
 import {
@@ -16,6 +16,7 @@ import {
   resolveOperationsService,
   storeClePhotos,
   storeOpsKey,
+  type CodeRow,
   type OperationsServicePort,
   type SupplierContact,
 } from './service';
@@ -319,8 +320,10 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onOublier, onVoirCommand
    *  the one screen whose question is « who holds a door? ». Only the newest
    *  read may write the section. */
   const codesSeq = useRef(0);
-  const loadCodes = async (): Promise<void> => {
-    if (service === null) return;
+  /** REPONSE-PERDUE — it also hands back what it read, both lists whole, or
+   *  null: an act whose answer was lost decides from that read. */
+  const loadCodes = async (): Promise<{ codes: readonly CodeRow[]; contacts: readonly SupplierContact[] } | null> => {
+    if (service === null) return null;
     codesSeq.current += 1;
     const seq = codesSeq.current;
     const [codesRes, cartes] = await Promise.all([
@@ -328,13 +331,17 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onOublier, onVoirCommand
       service.listSupplierContacts(opsKey).catch(() => ({ ok: false, reason: 'unreachable' } as const)),
     ]);
     const read = codesReadOf(codesRes);
-    if (seq !== codesSeq.current) return; // a newer read owns the section
+    const relu = codesRes.ok && cartes.ok ? { codes: codesRes.codes, contacts: cartes.contacts } : null;
+    if (seq !== codesSeq.current) return relu; // a newer read owns the section
+    // The read « on ne sait pas » told him to wait for has come: the list now says it.
+    if (relu !== null) setPerdue((x) => (x?.etat === 'inconnu' ? null : x));
     // A card read that failed leaves each number alone on its row — true, only colder.
     if (cartes.ok) setContacts(cartes.contacts);
     // ONE door, one sentence: a refused key on the codes read escalates the
     // whole board, exactly as the orders read does.
     if (read.kind === 'bad_key') setRead({ kind: 'bad_key' });
     else setCodesRead(read);
+    return relu;
   };
 
   const settleCodes = async (settlement: ReturnType<typeof mintSettled>): Promise<void> => {
@@ -344,10 +351,14 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onOublier, onVoirCommand
   };
 
   /** Founder choice 2 (batch 21) — he admits a supplier by NAME; the book gives the number. */
-  /** One admission, one command: kept — whatever name is in the field — until the book answers definitely. */
-  const admission = useRef<string | null>(null);
+  /** One admission, one command, kept until the book answers definitely — for the SAME name only
+   *  (ACTE-NOUVEAU): the book answers a repeated command with its first admission, so a changed
+   *  name sent under it would be kept as the first while the page said the second. */
+  const admission = useRef<{ readonly id: string; readonly nom: string } | null>(null);
   /** BOUTIK-R2 phase 4a — where the last code act was asked (null: the add page), so its refusal is said there only. */
   const [mintPour, setMintPour] = useState<string | null>(null);
+  /** REPONSE-PERDUE — a supplier act whose answer was lost, and what the list read again holds. */
+  const [perdue, setPerdue] = useState<Perdue | null>(null);
   /** The zone as it is NOW, for an answer that arrives after he moved on. */
   const zoneActuelle = useRef(zone);
   zoneActuelle.current = zone;
@@ -356,16 +367,38 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onOublier, onVoirCommand
     const started = mintStart(codesUi);
     if (started === null) return;
     setMintPour(null);
+    setPerdue(null);
     setCodesUi(started);
+    const commande = admission.current?.nom === nom ? admission.current : { id: mintCommandId(), nom };
+    admission.current = commande;
+    // Who was on his list before: what the book admitted is a NEW number under this name.
+    const avant = codesRead.kind === 'ok' ? codesRead.codes.map((c) => c.supplierId) : null;
     let result;
     try {
-      const commandId = (admission.current ??= mintCommandId());
-      result = await service.admettreFournisseur(opsKey, nom, commandId);
+      result = await service.admettreFournisseur(opsKey, nom, commande.id);
     } catch {
       result = { ok: false, reason: 'unreachable' } as const;
     }
     // Only a lost answer keeps the command, so « Réessayez » is the same admission.
     if (result.ok || result.reason !== 'unreachable') admission.current = null;
+    if (!result.ok && result.reason === 'unreachable') {
+      // REPONSE-PERDUE — no answer is not « not created »: his list, read again, says which.
+      setPerdue({ acte: 'admettre', pour: null, etat: 'relecture' });
+      const lu = await loadCodes();
+      const nommes = lu === null ? [] : lu.codes.filter((c) => lu.contacts.some((k) => k.supplierId === c.supplierId && k.name === nom));
+      const admis = avant === null ? undefined : nommes.find((c) => !avant.includes(c.supplierId));
+      setCodesUi(CODES_IDLE);
+      if (admis !== undefined) {
+        admission.current = null;
+        setCodeDraft('');
+        if (zoneActuelle.current === 'fournisseurs') ouvrirPageF({ id: admis.supplierId });
+        setPerdue({ acte: 'admettre', pour: admis.supplierId, etat: 'passe' });
+      } else {
+        // Unread, or his name already there with no list from before to tell a new number by: unknown.
+        setPerdue({ acte: 'admettre', pour: null, etat: lu === null || (avant === null && nommes.length > 0) ? 'inconnu' : 'rien' });
+      }
+      return;
+    }
     if (result.ok) setCodeDraft('');
     await settleCodes(mintSettled(result));
     // F-89 — admitted: his own page, under the code to hand over — if he is
@@ -379,17 +412,34 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onOublier, onVoirCommand
     const started = mintStart(codesUi);
     if (started === null) return;
     setMintPour(supplierId);
+    setPerdue(null);
     // A stored number that cannot travel to Séra is refused HERE, in words, and nothing is sent.
     if (!numeroConvient(supplierId)) {
       await settleCodes(mintSettled({ ok: false, reason: 'numero_refuse' }));
       return;
     }
     setCodesUi(started);
+    const avant = codesRead.kind === 'ok' ? codesRead.codes.find((c) => c.supplierId === supplierId)?.mintedAt : undefined;
     let result;
     try {
       result = await service.mintCode(opsKey, supplierId);
     } catch {
       result = { ok: false, reason: 'unreachable' } as const;
+    }
+    if (!result.ok && result.reason === 'unreachable') {
+      // REPONSE-PERDUE — no answer is not « not given »: his row, read again, says which (a new code has a new date).
+      setPerdue({ acte: 'code', pour: supplierId, etat: 'relecture' });
+      const lu = await loadCodes();
+      const apres = lu?.codes.find((c) => c.supplierId === supplierId);
+      const donne = apres !== undefined && apres.mintedAt !== avant;
+      if (donne) {
+        // The products a cut had retired come back after the code: the walk the lost answer never started.
+        const fin = await service.finirProduits(opsKey, supplierId, 'mint').catch(() => ({ ok: false, reason: 'unreachable' } as const));
+        setInacheves(finirSettled(fin).oublier ? oublierInacheve(supplierId) : noterInacheve(supplierId, 'mint'));
+      }
+      setCodesUi(CODES_IDLE);
+      setPerdue({ acte: 'code', pour: supplierId, etat: lu === null ? 'inconnu' : donne ? 'passe' : 'rien' });
+      return;
     }
     // CATALOGUE-PAGES-1 — the products this cut had retired: all back, or said on his row
     if (result.ok) setInacheves(result.produitsIncomplets === true ? noterInacheve(result.supplierId, 'mint') : oublierInacheve(result.supplierId));
@@ -425,6 +475,7 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onOublier, onVoirCommand
   const ouvrirPageF = (page: PageFournisseurs): void => {
     setAEffacer(null);
     setEffacerEchec(null);
+    setPerdue(null);
     setPageF(page);
   };
   // The menu's « Fournisseurs » lands on the list: leaving the zone closes the
@@ -447,7 +498,20 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onOublier, onVoirCommand
     setAEffacer(null);
     setEffacerEchec(null);
     setCarteEffacee(null);
+    setPerdue(null);
     const res = await service.effacerFournisseur(opsKey, supplierId, (page) => { garderPhotosRestantes(page); });
+    if (!res.ok && res.reason === 'unreachable') {
+      // REPONSE-PERDUE — no answer is not « not erased »: the list, read again, says whether he is still on it.
+      setPerdue({ acte: 'effacer', pour: supplierId, etat: 'relecture' });
+      const lu = await loadCodes();
+      const reste = lu === null ? null : lu.codes.some((c) => c.supplierId === supplierId) || lu.contacts.some((c) => c.supplierId === supplierId);
+      if (reste === false) {
+        setInacheves(oublierInacheve(supplierId));
+        setPageF((p) => (p !== null && p !== 'nouveau' && p.id === supplierId ? null : p));
+      }
+      setPerdue({ acte: 'effacer', pour: supplierId, etat: reste === null ? 'inconnu' : reste ? 'rien' : 'passe' });
+      return reste === false;
+    }
     /**
      * ⚠ THE BYTES ARE DESTROYED ON THE PARTIAL TOO (verifier BLOCKER). When the
      * catalogue went but the registry row did not, the products are ALREADY
@@ -693,6 +757,7 @@ function SBoard({ zone, service, opsKey, onBadKeyReset, onOublier, onVoirCommand
             onCreer={() => { void admettre(codeDraft.trim()); }}
             onRedonner={(supplierId) => { void nouveauCode(supplierId); }}
             mintPour={mintPour}
+            perdue={perdue}
             effacerEnCours={effacerEnCours}
             arme={aEffacer}
             clePhotosPresente={clePhotos !== null}

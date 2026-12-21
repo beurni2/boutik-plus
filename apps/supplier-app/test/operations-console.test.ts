@@ -687,10 +687,12 @@ describe('CONSOLE-3 — the code inventory: honest states, the mint pre-flight, 
     // only the NEWEST codes read writes the section — the readSeq class's
     // third application (verifier MAJOR-2)
     expect(source).toContain('codesSeq.current += 1');
-    expect(source).toContain('if (seq !== codesSeq.current) return;');
+    // REPONSE-PERDUE — a stale read still hands its lists back to the act that asked; it writes nothing.
+    expect(source).toContain('if (seq !== codesSeq.current) return relu;');
     // founder choice 2 (batch 21): the field admits by NAME — no pre-flight
     // guesses about a typed number remain; the book gives the number
-    expect(source).toContain('service.admettreFournisseur(opsKey, nom, commandId)');
+    // ACTE-NOUVEAU — under the command kept for that very name only
+    expect(source).toContain('service.admettreFournisseur(opsKey, nom, commande.id)');
     expect(source).not.toContain('mintAvis');
     // while a one-time code is live, the other acts show the noter-d'abord
     // sentence in place of their buttons — never a dead tap (MAJOR-1's UI half).

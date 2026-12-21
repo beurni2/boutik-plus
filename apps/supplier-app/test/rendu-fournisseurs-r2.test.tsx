@@ -477,7 +477,8 @@ describe('a question never outlives another act', () => {
 });
 
 describe('verifier findings, walked — a sentence or an armed act stays where it belongs', () => {
-  it('a failed admission is said on the add page only — not on Mariam\'s page after « Retour »', async () => {
+  // REPONSE-PERDUE — the admission's answer is lost and his list, read again, holds nothing new: said there only.
+  it('a lost admission is said on the add page only — not on Mariam\'s page after « Retour »', async () => {
     const { routes, etat } = livre(DEUX);
     wire(routes);
     etat.panneAdmission = true;
@@ -486,7 +487,7 @@ describe('verifier findings, walked — a sentence or an armed act stays where i
     await screen.type('Fatou Kaboré', NOM_CARTE);
     await screen.press(CREER);
     await screen.settle();
-    const ECHEC = "La création n'est pas passée. Réessayez.";
+    const ECHEC = "Pas de réponse, et rien n'a changé. Vous pouvez réessayer.";
     expect(screen.shows(ECHEC), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     await retourListe(screen);
     await pageFournisseur(screen, MARIAM);

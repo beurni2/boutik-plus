@@ -164,7 +164,8 @@ describe('F-02 — « Annuler et rembourser », HIS act on an order nobody will 
     screen.unmount();
   });
 
-  it('a lost answer says so, keeps the card, and the button presses again', async () => {
+  // REPONSE-PERDUE — a lost answer is not « it failed »: the book is read again and says nothing changed.
+  it('a lost answer reads the book again, says nothing changed, keeps the card, and the button presses again', async () => {
     storage({ [OPS_KEY_SLOT]: 'cle-ops' });
     const fil = wire([
       (path) => (path === '/fulfillment/order/annuler' ? { status: 503, json: { ok: false } } : null),
@@ -178,7 +179,8 @@ describe('F-02 — « Annuler et rembourser », HIS act on an order nobody will 
     await screen.press('Oui, annuler et rembourser');
     await screen.settle();
     expect(fil.calls.some((c) => c.path === '/fulfillment/order/annuler'), 'the act was never sent').toBe(true);
-    expect(screen.shows("L'annulation n'a pas abouti. Réessayez.")).toBe(true);
+    expect(screen.shows("Pas de réponse, et rien n'a changé. Vous pouvez réessayer."), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows("L'annulation n'a pas abouti. Réessayez."), 'a lost answer told as a failure').toBe(false);
     expect(screen.canPress('Annuler et rembourser'), 'no way left to retry').toBe(true);
     screen.unmount();
   });

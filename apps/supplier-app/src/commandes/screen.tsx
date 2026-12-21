@@ -247,6 +247,10 @@ function LivreCommandes({
   /** The open page closed by itself because its order left the book — or the
    *  order another screen asked for is not in it: said once on the list. */
   const [partie, setPartie] = useState<string | null>(null);
+  /** REPONSE-PERDUE — the order whose act got no answer and went through all
+   *  the same, as the book read again showed: said on its page, and on the
+   *  list when the page closed because the order left it. */
+  const [passee, setPassee] = useState<string | null>(null);
   /** Whether the open order's page was ever drawn (an order asked by Finances may never be). */
   const pageVue = useRef(false);
   /** The test-order sweep is running: a row does not open under it (its result would be lost). */
@@ -522,7 +526,10 @@ function LivreCommandes({
         segment={stades.get(o.orderId) ?? 'a_traiter'}
         contacts={read.contacts}
         nowMs={now}
-        onRetour={() => setOuvert(null)}
+        onRetour={() => {
+          setPassee(null);
+          setOuvert(null);
+        }}
         service={service}
         cle={cle}
         mediaBase={mediaBase}
@@ -555,6 +562,11 @@ function LivreCommandes({
           setDlq(null);
         }}
         onChanged={() => void charger()}
+        passe={passee === o.orderId}
+        onPasse={() => {
+          setPassee(o.orderId);
+          void charger();
+        }}
         onCleRefusee={onCleRefusee}
         lectureEchouee={lectureEchouee}
         incomplet={read.incomplet === true}
@@ -584,6 +596,7 @@ function LivreCommandes({
           {read.illisibles === 1 ? t('listes.illisibles_une') : t('listes.illisibles_n').replace('{n}', String(read.illisibles))}
         </Notice>
       )}
+      {passee !== null && <Notice tone="success">{t('reponse.passe')}</Notice>}
       {partie !== null && <Notice tone="info">{t(partie)}</Notice>}
       {/* « À vérifier » — what Shop+'s own records flag on his orders, counted
           once per order. A sweep cut short claims no count. */}
@@ -623,6 +636,7 @@ function LivreCommandes({
           actif: onglet === o.cle,
           onPress: () => {
             setPartie(null);
+            setPassee(null);
             setOnglet(o.cle);
             setMontrees(PAS_LISTE);
             setVu(null);
@@ -651,6 +665,7 @@ function LivreCommandes({
               enPause={balayage}
               onOuvrir={() => {
                 setPartie(null);
+                setPassee(null);
                 setVu(o.orderId);
                 setOuvert(o.orderId);
               }}
@@ -944,6 +959,8 @@ function PageCommande({
   onCleC,
   onCleCRefusee,
   onChanged,
+  passe,
+  onPasse,
   onCleRefusee,
   lectureEchouee,
   incomplet,
@@ -978,6 +995,9 @@ function PageCommande({
   /** An act on key C was refused, for the key it was sent with. */
   onCleCRefusee: (refusee: string) => void;
   onChanged: () => void;
+  /** REPONSE-PERDUE — an act here got no answer, and the book read again shows it done. */
+  passe: boolean;
+  onPasse: () => void;
   /** Threaded down for the retire control: a refused key escalates to the
    *  console's own surface instead of dying silently on this card. */
   onCleRefusee: () => void;
@@ -1004,6 +1024,7 @@ function PageCommande({
   const annulerApresPret = (segment === 'pret' || segment === 'en_route') && row.fulfillment?.handedOverAt === undefined && remboursement === undefined;
   return (
     <PageRetour titre={qui.nom} sous={`${row.productName !== '' ? row.productName : row.productVersionId} · ${row.zoneTo}`} onRetour={onRetour}>
+      {passe && <Notice tone="success">{t('reponse.passe')}</Notice>}
       {lectureEchouee && <Notice tone="info">{t('commandes.lecture_partielle')}</Notice>}
       {incomplet && <Notice tone="warning">{t('operations.carnet_partiel')}</Notice>}
       {segment === 'terminees' && incidentsInconnus === 'illisibles' && <Notice tone="warning">{t('commandes.incidents_illisibles')}</Notice>}
@@ -1030,7 +1051,7 @@ function PageCommande({
           <>
             <DetailTerminee row={row} service={service} cle={cle} mediaBase={mediaBase} etape={segment} complet={incidentsInconnus === null} coursier={coursier} articlesColis={articlesColis} buyer={livraison} cleCRefusee={cleCRefusee} onCleC={onCleC} onChanged={onChanged} onCleRefusee={onCleRefusee} />
             {annulerApresPret ? (
-              <AnnulerRembourser row={row} resteDuColisPart={resteDuColisPart} service={service} cle={cle} onChanged={onChanged} onCleRefusee={onCleRefusee} />
+              <AnnulerRembourser row={row} resteDuColisPart={resteDuColisPart} service={service} cle={cle} onChanged={onChanged} onPasse={onPasse} onCleRefusee={onCleRefusee} />
             ) : null}
           </>
         ) : (
@@ -1062,7 +1083,7 @@ function PageCommande({
                 order can still be cancelled and before any refund has begun.
                 After « prêt » it is offered on the ready card (above). */}
             {annulerOuvert ? (
-              <AnnulerRembourser row={row} resteDuColisPart={resteDuColisPart} service={service} cle={cle} onChanged={onChanged} onCleRefusee={onCleRefusee} />
+              <AnnulerRembourser row={row} resteDuColisPart={resteDuColisPart} service={service} cle={cle} onChanged={onChanged} onPasse={onPasse} onCleRefusee={onCleRefusee} />
             ) : null}
             {/* REMBOURSABLE-1 (F-10) — « Signaler », back where a course that
                 failed at her door lands. Never on an order the SUPPLIER refused
@@ -1109,6 +1130,7 @@ function PageCommande({
         service={service}
         cle={cle}
         onChanged={onChanged}
+        onPasse={onPasse}
         onCleRefusee={onCleRefusee}
       />
     </PageRetour>
@@ -1185,13 +1207,15 @@ function CarteHorsCarnet({ row, nowMs, ouvert, onToggle }: {
  * remember that. A failure says so and keeps the row; nothing here reports a
  * removal the book did not confirm.
  */
-function RetraitCommande({ row, annulable, service, cle, onChanged, onCleRefusee }: {
+function RetraitCommande({ row, annulable, service, cle, onChanged, onPasse, onCleRefusee }: {
   row: PaidOrderRow;
   /** RETRAIT-PAYE-1 — « Annuler et rembourser » is on this card. */
   annulable: boolean;
   service: OperationsServicePort;
   cle: string;
   onChanged: () => void;
+  /** REPONSE-PERDUE — the answer was lost and the book read again no longer holds the order. */
+  onPasse: () => void;
   /** ⚠ VERIFIER MAJOR (round 1) — A REFUSED KEY MUST NOT BE A SILENT NO-OP.
    *  The first cut handled only `refresh`, so a mid-session key refusal reset
    *  the card to its button with no sentence at all: he taps, nothing
@@ -1200,11 +1224,15 @@ function RetraitCommande({ row, annulable, service, cle, onChanged, onCleRefusee
   onCleRefusee: () => void;
 }) {
   const [ui, setUi] = useState<RetraitUi>(RETRAIT_IDLE);
+  /** REPONSE-PERDUE — after a lost answer: the book being read again, then what it holds. */
+  const [perdue, setPerdue] = useState<'relecture' | 'passe' | 'rien' | 'inconnu' | null>(null);
   return (
     <View style={{ paddingTop: SP.x4, borderTopWidth: 1, borderTopColor: R.border, gap: SP.x2, alignItems: 'flex-start' }}>
       {ui.busy === row.orderId ? (
         <Text style={PETIT}>{t('operations.retrait_encours')}</Text>
-      ) : ui.demande === row.orderId ? (
+      ) : perdue === 'relecture' ? (
+        <Text style={PETIT}>{t('reponse.relecture')}</Text>
+      ) : perdue === 'passe' ? null : ui.demande === row.orderId ? (
         <>
           <Text style={CORPS}>{t('operations.retrait_question')}</Text>
           <Btn
@@ -1214,12 +1242,21 @@ function RetraitCommande({ row, annulable, service, cle, onChanged, onCleRefusee
               const started = retraitStart(ui, row.orderId);
               if (started === null) return void 0;
               setUi(started);
-              void service.retirerCommande(cle, row.orderId).then((r) => {
+              void service.retirerCommande(cle, row.orderId).then(async (r) => {
                 // The « prêt » photograph left the book with the order and only
                 // this console can destroy it. It is on the device's list before
                 // the first revoke, so a page closed now still finishes it from
                 // « Réessayer d'effacer les photos » in Opérations.
                 if (r.ok) void effacerPhotosAppareilDabord(r.refs);
+                // REPONSE-PERDUE — no answer is not « not withdrawn »: the book, read again, says which.
+                if (!r.ok && r.reason === 'unreachable') {
+                  setUi(RETRAIT_IDLE);
+                  setPerdue('relecture');
+                  const lu = await relireCommande(service, cle, row.orderId);
+                  setPerdue(lu === 'absente' ? 'passe' : lu === 'echec' ? 'inconnu' : 'rien');
+                  if (lu === 'absente') onPasse();
+                  return;
+                }
                 const settled = retraitSettled(row.orderId, r);
                 setUi(settled.ui);
                 if (settled.then === 'refresh') onChanged();
@@ -1236,13 +1273,12 @@ function RetraitCommande({ row, annulable, service, cle, onChanged, onCleRefusee
           onPress={() => {
             const asked = retraitDemande(ui, row.orderId);
             if (asked === null) return void 0;
+            setPerdue(null);
             setUi(asked);
           }}
         />
       )}
-      {ui.echec === row.orderId ? (
-        <Text style={PETIT}>{t('operations.retrait_echec')}</Text>
-      ) : null}
+      {perdue === 'rien' || perdue === 'inconnu' ? <Text style={PETIT}>{t(perdue === 'rien' ? 'reponse.rien' : 'reponse.inconnu')}</Text> : null}
       {/* REMBOURSABLE-1 (F-37) — the book refused because the buyer's refund
           notice has not reached Shop+ yet: a wait, said as one. */}
       {ui.enAttente === row.orderId ? (
@@ -1260,6 +1296,20 @@ function RetraitCommande({ row, annulable, service, cle, onChanged, onCleRefusee
 }
 
 /**
+ * REPONSE-PERDUE — after an act whose answer was lost, the order as the book
+ * holds it now: its row; `absente` when the book no longer holds it; `echec`
+ * when the read did not answer, or was cut short (a list cut short proves no
+ * absence).
+ */
+async function relireCommande(service: OperationsServicePort, cle: string, orderId: string): Promise<PaidOrderRow | 'absente' | 'echec'> {
+  const r = await service.listPaidOrders(cle);
+  if (!r.ok) return 'echec';
+  const row = r.orders.find((o) => o.orderId === orderId);
+  if (row !== undefined) return row;
+  return r.incomplet === true || r.illisibles > 0 ? 'echec' : 'absente';
+}
+
+/**
  * REMBOURSABLE-1 (AUDIT-B+2 F-02) — « ANNULER ET REMBOURSER », his act on a
  * paid order no supplier will serve (unanswered, his access cut, or a product
  * nobody could attribute). The buyer's money must never wait on a supplier's
@@ -1271,15 +1321,31 @@ function RetraitCommande({ row, annulable, service, cle, onChanged, onCleRefusee
  * avez annulé » appears only once the re-read carries the mark, and the refund
  * itself is Shop+'s to state. The automatic timer is NOT here (his ruling).
  */
-function AnnulerRembourser({ row, resteDuColisPart, service, cle, onChanged, onCleRefusee }: {
+function AnnulerRembourser({ row, resteDuColisPart, service, cle, onChanged, onPasse, onCleRefusee }: {
   row: PaidOrderRow;
   resteDuColisPart: boolean;
   service: OperationsServicePort;
   cle: string;
   onChanged: () => void;
+  /** REPONSE-PERDUE — the answer was lost and the book read again shows the order cancelled. */
+  onPasse: () => void;
   onCleRefusee: () => void;
 }) {
-  const [etat, setEtat] = useState<'repos' | 'question' | 'envoi' | 'echec' | 'verification' | 'incertain' | 'deja_prete' | 'remis' | 'inconnue'>('repos');
+  const [etat, setEtat] = useState<
+    'repos' | 'question' | 'envoi' | 'relecture' | 'passe' | 'rien' | 'inconnu' | 'verification' | 'incertain' | 'deja_prete' | 'remis' | 'inconnue'
+  >('repos');
+  /** REPONSE-PERDUE — no answer is not « not cancelled »: the book, read again, says which. */
+  const relire = async (): Promise<void> => {
+    setEtat('relecture');
+    const lu = await relireCommande(service, cle, row.orderId);
+    if (lu === 'echec') setEtat('inconnu');
+    else if (lu === 'absente') setEtat('inconnue');
+    else if (lu.fulfillment?.refusedAt === undefined) setEtat('rien');
+    else {
+      setEtat('passe');
+      onPasse();
+    }
+  };
   if (etat === 'deja_prete' || etat === 'remis' || etat === 'inconnue') {
     return (
       <Notice tone="info">
@@ -1291,7 +1357,9 @@ function AnnulerRembourser({ row, resteDuColisPart, service, cle, onChanged, onC
     <View style={{ paddingTop: SP.x4, borderTopWidth: 1, borderTopColor: R.border, gap: SP.x2, alignItems: 'flex-start' }}>
       {etat === 'envoi' ? (
         <Text style={PETIT}>{t('commandes.annuler_encours')}</Text>
-      ) : etat === 'question' ? (
+      ) : etat === 'relecture' ? (
+        <Text style={PETIT}>{t('reponse.relecture')}</Text>
+      ) : etat === 'passe' ? null : etat === 'question' ? (
         <>
           {/* Once the parcel is ready, the question says it stays with the supplier (founder's words, batch 21);
               for one article of a bag, that the rest of the bag still leaves (batch 22). */}
@@ -1322,7 +1390,7 @@ function AnnulerRembourser({ row, resteDuColisPart, service, cle, onChanged, onC
                 // the parcel: the book cancelled nothing, the order stays, the act too.
                 else if (r.reason === 'ramassage_incertain') setEtat('incertain');
                 else if (r.reason === 'inconnue') setEtat('inconnue');
-                else setEtat('echec');
+                else void relire();
               });
             }}
           />
@@ -1330,7 +1398,7 @@ function AnnulerRembourser({ row, resteDuColisPart, service, cle, onChanged, onC
       ) : (
         <>
           <Btn kind="secondary" label={t('commandes.annuler_action')} onPress={() => setEtat('question')} />
-          {etat === 'echec' ? <Text style={PETIT}>{t('commandes.annuler_echec')}</Text> : null}
+          {etat === 'rien' || etat === 'inconnu' ? <Text style={PETIT}>{t(etat === 'rien' ? 'reponse.rien' : 'reponse.inconnu')}</Text> : null}
           {etat === 'verification' ? <Text style={PETIT}>{t('commandes.annuler_verification')}</Text> : null}
           {etat === 'incertain' ? <Text style={PETIT}>{t('commandes.annuler_incertain')}</Text> : null}
         </>
