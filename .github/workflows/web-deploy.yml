@@ -14,10 +14,12 @@ name: web-deploy
 # rather than incidental.
 #
 # SECRETS — all pre-existing, none new:
-#   · EXPO_PUBLIC_OFFER_BASE / _MEDIA_BASE / _MEDIA_WRITE_KEY — they bake into
-#     the PUBLIC js bundle. The two bases are addresses, not credentials; the
-#     media upload key is the standing founder-accepted exposure (it also
-#     rides every supplier's page).
+#   · EXPO_PUBLIC_OFFER_BASE / _MEDIA_BASE — they bake into the PUBLIC js
+#     bundle. Both are addresses, not credentials.
+#   · PHOTO-PORTE-2: the photo UPLOAD key that used to ride here (and on every
+#     supplier's page) is RETIRED: his photographs go up through the order
+#     service on his typed operator key. The founder-keys-absent gate proves
+#     the old name reaches no bundle even if its repo secret is still set.
 #   · CLE-FONDATEUR-1 (AUDIT-B+2 F-01): the offer WRITE key and the photo
 #     REVOKE key are NO LONGER HERE: no founder credential is built into the
 #     page any more. Publishing, listing and deleting products now ride the
@@ -90,9 +92,9 @@ jobs:
           EXPO_PUBLIC_ROOT: v2
           EXPO_PUBLIC_OFFER_BASE: ${{ secrets.EXPO_PUBLIC_OFFER_BASE }}
           EXPO_PUBLIC_MEDIA_BASE: ${{ secrets.EXPO_PUBLIC_MEDIA_BASE }}
-          EXPO_PUBLIC_MEDIA_WRITE_KEY: ${{ secrets.EXPO_PUBLIC_MEDIA_WRITE_KEY }}
           # CLE-FONDATEUR-1 — no offer write key and no photo revoke key: the
-          # founder types both on his own device (see the header).
+          # founder types both on his own device (see the header). PHOTO-PORTE-2
+          # — no photo upload key either.
           # BC-1c — the Shop+ storefront Worker's URL (config, not a
           # credential), for the console's Livraisons section. The KEY that
           # opens that read (CHECKOUT_OPS_SECRET, value C) is NEVER here —
@@ -125,14 +127,13 @@ jobs:
         env:
           OFFER_BASE: ${{ secrets.EXPO_PUBLIC_OFFER_BASE }}
           MEDIA_BASE: ${{ secrets.EXPO_PUBLIC_MEDIA_BASE }}
-          MEDIA_KEY: ${{ secrets.EXPO_PUBLIC_MEDIA_WRITE_KEY }}
           SERA_LOGISTICS_BASE: ${{ vars.SERA_LOGISTICS_BASE }}
         run: |
           # AN EMPTY SECRET IS THE SENTINEL'S OWN BLIND SPOT (W5 verifier,
           # demonstrated): grep -F "" matches everything, so an unset secret
           # would GREEN this gate while the app ships « non configuré » — the
-          # exact outcome the gate exists to stop. Guard all three first.
-          for v in OFFER_BASE MEDIA_BASE MEDIA_KEY; do
+          # exact outcome the gate exists to stop. Guard both first.
+          for v in OFFER_BASE MEDIA_BASE; do
             if [ -z "${!v}" ]; then
               echo "::error::the secret behind $v is unset or empty — fix the repo secret before deploying"
               exit 1
@@ -154,6 +155,11 @@ jobs:
           # export (public/_headers); a deploy without them is refused.
           if ! grep -qF "X-Frame-Options: DENY" dist-web/_headers; then
             echo "::error::dist-web/_headers is missing or has no X-Frame-Options — public/_headers did not reach the export"
+            exit 1
+          fi
+          # CSP-ACTIVE — and the content policy rides it enforced.
+          if ! grep -qF "Content-Security-Policy: default-src 'self'; script-src 'self';" dist-web/_headers; then
+            echo "::error::dist-web/_headers has no enforced content policy — public/_headers did not reach the export as walked"
             exit 1
           fi
       # DEMO-TRACE-1 + POIDS-WEB-1 + COQUILLE-WEB-1 (AUDIT-B+2 F-85, F-88) — on

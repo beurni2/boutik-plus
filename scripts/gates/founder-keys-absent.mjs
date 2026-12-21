@@ -4,13 +4,15 @@
 //
 // Before this slice the console's own code carried two credentials: the offer
 // WRITE key and the photo REVOKE key. Both now come from what the founder types
-// on his device. This
+// on his device. Since PHOTO-PORTE-2 the photo UPLOAD key is retired too: his
+// photographs go up through the order service on his typed operator key, and a
+// supplier's through her own supplier code. This
 // gate proves it on the REAL exported artifact, the same doctrine as
 // bundle-absence.mjs: a measurement, never an argument about Metro.
 //
-// HOW: export the v2 root for WEB (what web-deploy ships) with the two RETIRED
+// HOW: export the v2 root for WEB (what web-deploy ships) with the three RETIRED
 // env names set to planted sentinel values — exactly the state of a repo whose
-// old secrets were never deleted — and require that neither sentinel appears.
+// old secrets were never deleted — and require that no sentinel appears.
 //
 // WHY THE ABSENCE CAN BE TRUSTED: the positive control is a sentinel planted in
 // an env value the app DOES inline (the offer base). If the scan could not see
@@ -22,10 +24,11 @@
 // the gate MUST exit 1 — proof its failure branch can fire.
 //
 // ALSO MEASURED HERE (F-86): `public/_headers` reaches the export root, carrying
-// the enforced anti-framing and no-sniff headers both Pages projects read.
+// the enforced anti-framing and no-sniff headers both Pages projects read, and
+// (CSP-ACTIVE) the content policy enforced, not only reported.
 // And a SOURCE check: no app file and no workflow line (comments aside) names
-// either retired env var, so nothing can quietly wire one back in; and the app
-// names no public build name (EXPO_PUBLIC_…) outside the seven it reads, since
+// a retired env var, so nothing can quietly wire one back in; and the app
+// names no public build name (EXPO_PUBLIC_…) outside the six it reads, since
 // whatever such a name holds is printed into a page anyone can open. The export
 // also sets one unlisted public name to a sentinel and requires it absent.
 //
@@ -53,14 +56,14 @@ if (sourcesAt >= 0 && (sourcesDir === undefined || !existsSync(sourcesDir))) {
 /** ASCII only — Hermes/minifiers keep ASCII literals byte-greppable (see bundle-absence.mjs). */
 const OFFER_KEY_SENTINEL = 'GATE-OFFER-WRITE-KEY-MUST-NOT-SHIP-7Q2K';
 const REVOKE_KEY_SENTINEL = 'GATE-MEDIA-REVOKE-KEY-MUST-NOT-SHIP-3M8P';
+const UPLOAD_KEY_SENTINEL = 'GATE-MEDIA-WRITE-KEY-MUST-NOT-SHIP-6H4N';
 const BASE_SENTINEL = 'offer-gate-base-inlined-9f4t';
-const RETIRED = ['EXPO_PUBLIC_OFFER_WRITE_KEY', 'EXPO_PUBLIC_MEDIA_REVOKE_KEY'];
+const RETIRED = ['EXPO_PUBLIC_OFFER_WRITE_KEY', 'EXPO_PUBLIC_MEDIA_REVOKE_KEY', 'EXPO_PUBLIC_MEDIA_WRITE_KEY'];
 /** The public build names the app reads — every one is printed into the page. */
 const PUBLIC_NAMES = [
   'EXPO_PUBLIC_ROOT',
   'EXPO_PUBLIC_OFFER_BASE',
   'EXPO_PUBLIC_MEDIA_BASE',
-  'EXPO_PUBLIC_MEDIA_WRITE_KEY',
   'EXPO_PUBLIC_SHOP_CHECKOUT_BASE',
   'EXPO_PUBLIC_PROTECTION_BASE',
   'EXPO_PUBLIC_SERA_LOGISTICS_BASE',
@@ -73,12 +76,15 @@ const REQUIRED = [
   'boutik.operateur.cle', // the typed operator key's own storage slot
   'boutik.photos.cle', // the typed photo key's own storage slot
 ];
-const FORBIDDEN = [OFFER_KEY_SENTINEL, REVOKE_KEY_SENTINEL, UNLISTED_SENTINEL];
+const FORBIDDEN = [OFFER_KEY_SENTINEL, REVOKE_KEY_SENTINEL, UPLOAD_KEY_SENTINEL, UNLISTED_SENTINEL];
 const HEADERS_REQUIRED = [
   'X-Frame-Options: DENY',
   "frame-ancestors 'none'",
   'X-Content-Type-Options: nosniff',
   'Referrer-Policy: strict-origin',
+  // CSP-ACTIVE — the enforced header (a report-only one would not match), with
+  // scripts from our own files only; csp-active.test.ts pins the whole policy.
+  "Content-Security-Policy: default-src 'self'; script-src 'self';",
 ];
 
 let failed = false;
@@ -123,7 +129,7 @@ for (const p of workflows) {
     }
   });
 }
-if (!failed) console.log(`  ✔ [SOURCE] neither ${RETIRED.join(' nor ')} is named in ${sources.length} app files or ${workflows.length} workflows, and no public name outside the ${PUBLIC_NAMES.length} listed`);
+if (!failed) console.log(`  ✔ [SOURCE] none of ${RETIRED.join(', ')} is named in ${sources.length} app files or ${workflows.length} workflows, and no public name outside the ${PUBLIC_NAMES.length} listed`);
 if (sourcesDir !== undefined) {
   if (failed) {
     console.error('founder-keys-absent (--sources): VIOLATION — see the ✘ lines above.');
@@ -143,10 +149,10 @@ try {
     EXPO_PUBLIC_ROOT: 'v2',
     EXPO_PUBLIC_OFFER_BASE: `https://${negatif ? OFFER_KEY_SENTINEL : BASE_SENTINEL}.invalid`,
     EXPO_PUBLIC_MEDIA_BASE: 'https://media.gate.invalid',
-    EXPO_PUBLIC_MEDIA_WRITE_KEY: 'gate-media-key',
     // The retired names, still set — as in a repo whose old secrets linger.
     EXPO_PUBLIC_OFFER_WRITE_KEY: OFFER_KEY_SENTINEL,
     EXPO_PUBLIC_MEDIA_REVOKE_KEY: REVOKE_KEY_SENTINEL,
+    EXPO_PUBLIC_MEDIA_WRITE_KEY: UPLOAD_KEY_SENTINEL,
     // A public name the app does not list, set: it must not reach the page.
     [UNLISTED_NAME]: UNLISTED_SENTINEL,
   };

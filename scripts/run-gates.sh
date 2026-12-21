@@ -366,8 +366,11 @@ capture founder-keys-absent-positive pass node scripts/gates/founder-keys-absent
 log "gate: founder-keys-absent — NEGATIVE (a planted key that IS inlined must be caught; the same scan must FAIL)"
 capture founder-keys-absent-negative fail node scripts/gates/founder-keys-absent.mjs --negatif
 
-log "gate: founder-keys-absent — NEGATIVE (a public name outside the seven the app reads, source half only, must fail)"
+log "gate: founder-keys-absent — NEGATIVE (a public name outside the six the app reads, source half only, must fail)"
 capture founder-keys-absent-sources-negative fail node scripts/gates/founder-keys-absent.mjs --sources gates/fixtures/negative/founder-keys/unlisted-public-name
+
+log "gate: founder-keys-absent — NEGATIVE (the retired photo upload key named in app source, source half only, must fail)"
+capture founder-keys-absent-retired-upload-negative fail node scripts/gates/founder-keys-absent.mjs --sources gates/fixtures/negative/founder-keys/retired-upload-key
 
 # ═══ POIDS-WEB-1 + COQUILLE-WEB-1 + DEMO-TRACE-1 (AUDIT-B+2 F-85, F-88) ═══
 # The REAL pages are measured, scanned for what never ships and given their

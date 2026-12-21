@@ -21,9 +21,10 @@ name: fournisseur-web-deploy
 # 2026-08-02 while building the artifact gate).
 #
 # SECRETS — pre-existing only: EXPO_PUBLIC_OFFER_BASE, EXPO_PUBLIC_MEDIA_BASE,
-# EXPO_PUBLIC_MEDIA_WRITE_KEY (media upload IS a granted capability: « upload
-# photo prove of readiness »), CLOUDFLARE_API_TOKEN,
-# PLATFORM_CONTRACTS_READ_TOKEN. Deliberately NOT: the offers write key.
+# CLOUDFLARE_API_TOKEN, PLATFORM_CONTRACTS_READ_TOKEN. Deliberately NOT: the
+# offers write key, nor (PHOTO-PORTE-2) the photo upload key. Sending the ready
+# photo is still a granted capability (« upload photo prove of readiness »):
+# it now goes up on the supplier's own code, through the order service.
 
 on:
   workflow_dispatch:
@@ -81,17 +82,15 @@ jobs:
           EXPO_PUBLIC_ROOT: fournisseur
           EXPO_PUBLIC_OFFER_BASE: ${{ secrets.EXPO_PUBLIC_OFFER_BASE }}
           EXPO_PUBLIC_MEDIA_BASE: ${{ secrets.EXPO_PUBLIC_MEDIA_BASE }}
-          EXPO_PUBLIC_MEDIA_WRITE_KEY: ${{ secrets.EXPO_PUBLIC_MEDIA_WRITE_KEY }}
         run: pnpm exec expo export --platform web --clear --output-dir dist-fournisseur
       - name: Assert the capability ruling ON THE EXACT DIST THIS JOB DEPLOYS
         working-directory: apps/supplier-app
         env:
           OFFER_BASE: ${{ secrets.EXPO_PUBLIC_OFFER_BASE }}
           MEDIA_BASE: ${{ secrets.EXPO_PUBLIC_MEDIA_BASE }}
-          MEDIA_KEY: ${{ secrets.EXPO_PUBLIC_MEDIA_WRITE_KEY }}
         run: |
           # Empty-secret guard first (the W5 blind spot: grep -F "" matches everything).
-          for v in OFFER_BASE MEDIA_BASE MEDIA_KEY; do
+          for v in OFFER_BASE MEDIA_BASE; do
             if [ -z "${!v}" ]; then
               echo "::error::the secret behind $v is unset — a fournisseur app without it ships a photo flow that can never work"
               exit 1
@@ -138,6 +137,11 @@ jobs:
           # export (public/_headers); a deploy without them is refused.
           if ! grep -qF "X-Frame-Options: DENY" dist-fournisseur/_headers; then
             echo "::error::dist-fournisseur/_headers is missing or has no X-Frame-Options — public/_headers did not reach the export"
+            exit 1
+          fi
+          # CSP-ACTIVE — and the content policy rides it enforced.
+          if ! grep -qF "Content-Security-Policy: default-src 'self'; script-src 'self';" dist-fournisseur/_headers; then
+            echo "::error::dist-fournisseur/_headers has no enforced content policy — public/_headers did not reach the export as walked"
             exit 1
           fi
       # DEMO-TRACE-1 + POIDS-WEB-1 + COQUILLE-WEB-1 (AUDIT-B+2 F-85, F-88) — on

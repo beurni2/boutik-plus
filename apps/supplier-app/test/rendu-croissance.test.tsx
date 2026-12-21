@@ -69,7 +69,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   retirerDocument();
-  delete process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'];
   delete process.env['EXPO_PUBLIC_SHOP_CHECKOUT_BASE'];
   delete (globalThis as { fetch?: unknown }).fetch;
 });
@@ -394,9 +393,7 @@ describe('F-05 — a cut whose product walk failed outright is not called finish
 
 describe('F-05 — an erase that stops between pages destroys the photographs of what it DID erase', () => {
   it('page one erased two products, page two failed: both photographs are destroyed, and his row says to press again', async () => {
-    // the media port resolves only on a wired build (the upload key is a build
-    // setting; the revoke key is the one he typed — PHOTOS below)
-    process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'] = 'cle-media-upload';
+    // the media port resolves on a wired build; the revoke key is the one he typed — PHOTOS below
     storage({ [OPS_SLOT]: OPS, [PHOTOS_SLOT]: PHOTOS });
     let pages = 0;
     const w = wire([

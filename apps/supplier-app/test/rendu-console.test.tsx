@@ -494,11 +494,10 @@ describe('OPÉRATIONS — the supplier whose access was cut', () => {
   beforeEach(() => {
     wiredEnv();
     process.env['EXPO_PUBLIC_OFFER_BASE'] = 'http://offer.test';
-    // ⚠ THE MEDIA KEYS, because the erase destroys BYTES and the offer service
-    // cannot. The upload key rides the build; the REVOKE key is the one he
-    // typed on this device (CLE-FONDATEUR-1 — the erase does not even arm
-    // without it, see rendu-cle-fondateur.test.tsx).
-    process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'] = 'cle-media';
+    // ⚠ THE PHOTO KEY, because the erase destroys BYTES and the offer service
+    // cannot: the REVOKE key is the one he typed on this device
+    // (CLE-FONDATEUR-1 — the erase does not even arm without it, see
+    // rendu-cle-fondateur.test.tsx). No key rides the build (PHOTO-PORTE-2).
     storage({ 'boutik.operateur.cle': OPS, 'boutik.photos.cle': 'cle-revoke' });
   });
 

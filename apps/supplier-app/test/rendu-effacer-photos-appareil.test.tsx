@@ -61,7 +61,6 @@ async function attendre(screen: Screen, fait: () => boolean, quoi: string): Prom
 
 beforeEach(() => {
   wiredEnv();
-  process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'] = 'cle-media-upload'; // the media port resolves only with its upload key
 });
 afterEach(() => {
   delete (globalThis as { fetch?: unknown }).fetch;

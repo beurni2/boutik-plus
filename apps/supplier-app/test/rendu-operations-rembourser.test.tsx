@@ -42,7 +42,6 @@ function console_(codes: Record<string, unknown>[]): Route[] {
 beforeEach(() => {
   wiredEnv();
   process.env['EXPO_PUBLIC_OFFER_BASE'] = 'http://offer.test';
-  process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'] = 'cle-media';
   process.env['EXPO_PUBLIC_SHOP_CHECKOUT_BASE'] = 'http://shop.test';
 });
 afterEach(() => {

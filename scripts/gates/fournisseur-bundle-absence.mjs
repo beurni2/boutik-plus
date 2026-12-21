@@ -77,11 +77,12 @@ try {
     EXPO_PUBLIC_ROOT: rootArg,
     EXPO_PUBLIC_OFFER_BASE: 'https://offer.gate.invalid',
     EXPO_PUBLIC_MEDIA_BASE: 'https://media.gate.invalid',
-    EXPO_PUBLIC_MEDIA_WRITE_KEY: 'gate-media-key',
   };
   // CLE-FONDATEUR-1: no offer write key in either root any more — the v2
   // client is kept by the inlined BASE alone (its key is read at run time from
   // the founder's device), which is exactly what the v2 negative still needs.
+  // PHOTO-PORTE-2: no photo upload key either — the supplier's photographs go
+  // up on her own supplier code, and no deploy passes that old name any more.
   execFileSync(
     'npx',
     // COLD, ALWAYS (--clear): Metro's transform cache is not keyed on

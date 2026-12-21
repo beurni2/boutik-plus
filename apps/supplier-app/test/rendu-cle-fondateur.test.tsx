@@ -111,7 +111,6 @@ const sansFetch = (w: { calls: { path: string }[] }, prefix: string): boolean =>
 
 beforeEach(() => {
   wiredEnv();
-  process.env['EXPO_PUBLIC_MEDIA_WRITE_KEY'] = 'cle-media-upload';
   delete process.env['EXPO_PUBLIC_OFFER_WRITE_KEY'];
   delete process.env['EXPO_PUBLIC_MEDIA_REVOKE_KEY'];
 });

@@ -27,7 +27,6 @@ jobs:
           EXPO_PUBLIC_ROOT: v2
           EXPO_PUBLIC_OFFER_BASE: ${{ secrets.EXPO_PUBLIC_OFFER_BASE }}
           EXPO_PUBLIC_MEDIA_BASE: ${{ secrets.EXPO_PUBLIC_MEDIA_BASE }}
-          EXPO_PUBLIC_MEDIA_WRITE_KEY: ${{ secrets.EXPO_PUBLIC_MEDIA_WRITE_KEY }}
           EXPO_PUBLIC_OPS_KEY: ${{ secrets.FULFILLMENT_OPS_SECRET }}
         run: pnpm exec expo export --platform web --clear --output-dir dist-web
       - name: Deploy to Cloudflare Pages
