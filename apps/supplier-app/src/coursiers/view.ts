@@ -1,4 +1,4 @@
-import type { CourseRow, CoursierRow } from './service';
+import { courseRows, coursierRows, type CourseRow, type CoursierAnswer, type CoursierRow } from './service';
 import type { RetraitResult } from '../operations/service';
 
 /**
@@ -26,6 +26,37 @@ export function retraitDepuisAnswer(answer: { readonly kind: string }): RetraitR
   if (answer.kind === 'ok') return { ok: true, refs: [] };
   if (answer.kind === 'bad_key') return { ok: false, reason: 'bad_key' };
   return { ok: false, reason: 'unreachable' };
+}
+
+/**
+ * REPONSE-PERDUE — an act whose answer never came back: nothing at all, or an
+ * answer that names nothing (an outage's 5xx, a body nobody can read). The act
+ * may have happened, so the desk reads Séra again instead of calling it a
+ * failure. A refusal BY NAME is Séra's own word and keeps its own sentence.
+ */
+export function reponsePerdue(answer: CoursierAnswer<unknown>): boolean {
+  return answer.kind === 'unreachable' || (answer.kind === 'refused' && (answer.reason === 'unknown' || answer.reason === 'reponse_sans_statut'));
+}
+
+/**
+ * REPONSE-PERDUE — Séra's board read again after a lost answer: the row that
+ * still carries this order (as its course or as one of its articles),
+ * `undefined` when the board no longer lists it, and `null` when the answer is
+ * not a board — a body nobody can read must never pass for « it has left ».
+ */
+export function rangeeRelue(boardBody: unknown, orderId: string): CourseRow | undefined | null {
+  const board = boardBody !== null && typeof boardBody === 'object' ? (boardBody as Record<string, unknown>)['board'] : undefined;
+  if (board === null || typeof board !== 'object') return null;
+  const listes = board as Record<string, unknown>;
+  if (!Array.isArray(listes['queued']) || !Array.isArray(listes['assignments'])) return null;
+  return courseRows(boardBody).find((r) => r.orderId === orderId || (r.colis ?? []).includes(orderId));
+}
+
+/** REPONSE-PERDUE — the roster read again after a lost removal: whether it still lists him, or `null` when the answer is not a roster. */
+export function encoreInscrit(rosterBody: unknown, riderId: string): boolean | null {
+  const riders = rosterBody !== null && typeof rosterBody === 'object' ? (rosterBody as Record<string, unknown>)['riders'] : undefined;
+  if (!Array.isArray(riders)) return null;
+  return coursierRows(rosterBody, null).some((c) => c.riderId === riderId);
 }
 
 /** The course list, as the desk reads it. Same three honest states as the

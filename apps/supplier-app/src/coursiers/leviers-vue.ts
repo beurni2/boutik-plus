@@ -351,7 +351,15 @@ export type Acte = `remise:${string}` | `fixer:${string}` | `renvoi:${string}` |
 
 export type Fait =
   // Séra's own answer: 'pas_bloque' means someone unlocked it first, and nothing changed.
-  | { readonly kind: 'remise'; readonly cle: string; readonly orderIds: readonly string[]; readonly status: 'debloque' | 'pas_bloque'; readonly verrou?: Verrou | undefined }
+  // `sansReponse`: the answer was lost and the board, read again, had the lock gone.
+  | {
+      readonly kind: 'remise';
+      readonly cle: string;
+      readonly orderIds: readonly string[];
+      readonly status: 'debloque' | 'pas_bloque';
+      readonly verrou?: Verrou | undefined;
+      readonly sansReponse?: true | undefined;
+    }
   | { readonly kind: 'fixer'; readonly orderId: string; readonly fenetre: FenetrePassage }
   | { readonly kind: 'renvoi'; readonly orderId: string; readonly colis: RenvoiColis | null }
   | { readonly kind: 'fin'; readonly riderId: string };
@@ -418,6 +426,19 @@ export function reussi(ui: LeviersUi, acte: Acte, fait: Fait): LeviersUi {
   const { [acte]: _id, ...commandes } = ui.commandes;
   const { [acte]: _refus, ...echecs } = ui.echecs;
   return { ...ui, enVol: null, demande: ui.demande === acte ? null : ui.demande, commandes, echecs, faits: [...ui.faits, fait] };
+}
+
+/**
+ * REPONSE-PERDUE — the unlock's answer never came, so Séra's board is read
+ * again: the lock still listed, nothing changed; gone from a board read whole,
+ * it was unlocked. An answer that is not a board, or a partial one, cannot
+ * tell — never « passé » on a guess.
+ */
+export function remiseApresPerte(body: unknown, cle: string): 'passe' | 'rien' | 'inconnu' {
+  if (!Array.isArray(pick(pick(body, 'board'), 'assignments'))) return 'inconnu';
+  const tableau = tableauLeviers(body);
+  if (tableau.bloques.some((b) => cleRemise(b) === cle)) return 'rien';
+  return tableau.partiel ? 'inconnu' : 'passe';
 }
 
 /** A board read that lists a lock again drops its « débloqué », so a re-locked row never sits under a stale yes. */

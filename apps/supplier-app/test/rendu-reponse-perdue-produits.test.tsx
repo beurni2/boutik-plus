@@ -87,6 +87,8 @@ function livre(rangees: Rangee[]) {
     prolongation: [] as Porte[],
     /** The inventory read failing — the re-read after a lost answer. */
     inventaireEnPanne: false,
+    /** Every page names a next one: the read stops at its page cap, short of the end. */
+    inventaireSansFin: false,
     prolonges: new Set<string>(),
     revoques: [] as string[],
   };
@@ -104,7 +106,10 @@ function livre(rangees: Rangee[]) {
       if (path !== '/offers/inventaire') return null;
       if (!cle(headers)) return { status: 401, json: { error: 'unauthorized' } };
       if (etat.inventaireEnPanne) return { status: 503, json: { error: 'unavailable' } };
-      return { status: 200, json: { asOf: '2026-12-20T09:00:00.000Z', items: etat.rangees.map((r) => ({ ...r })) as never } };
+      return {
+        status: 200,
+        json: { asOf: '2026-12-20T09:00:00.000Z', items: etat.rangees.map((r) => ({ ...r })) as never, ...(etat.inventaireSansFin ? { next: 'suite' } : {}) },
+      };
     },
     (path, body, _s, headers) => {
       if (path !== '/offers/delete') return null;
@@ -258,6 +263,25 @@ describe('REPONSE-PERDUE — « Supprimer ce produit »', () => {
     expect(screen.shows('Pagne tissé'), 'the fiche stays: nobody knows it is gone').toBe(true);
     expect(screen.canPress('Supprimer ce produit')).toBe(true);
     expect(svc.etat.revoques, 'no photograph is destroyed on a guess').toEqual([]);
+    screen.unmount();
+  });
+});
+
+describe('REPONSE-PERDUE — « Supprimer ce produit », read again short of the end', () => {
+  it('lost, and the read again stopped before the end of his list without seeing the product: « on ne sait pas », and no photograph goes on a guess', async () => {
+    const svc = livre([rangee('offer-pagne', 'Pagne tissé', { assetRefs: ['media/pagne-1.jpg'] }), rangee('offer-bazin', 'Bazin riche')]);
+    svc.etat.suppression.push('fait_perdu');
+    wire(svc.routes);
+    const screen = await monter();
+    await screen.press('Pagne tissé');
+    await screen.press('Supprimer ce produit');
+    svc.etat.inventaireSansFin = true;
+    await screen.press('Oui, supprimer');
+
+    expect(screen.shows(INCONNU), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(PASSE), 'a list read short of its end cannot say it is gone').toBe(false);
+    expect(svc.etat.revoques, 'no photograph is destroyed on a guess').toEqual([]);
+    expect(screen.canPress('Supprimer ce produit')).toBe(true);
     screen.unmount();
   });
 });
