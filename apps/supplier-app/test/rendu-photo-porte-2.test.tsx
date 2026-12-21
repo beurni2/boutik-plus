@@ -317,6 +317,14 @@ describe('the founder\'s photos go through the order service, on the operator ke
     expect(screen.shows(t('publier.cle_refusee')), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(book.produits(), 'nothing is published on a refused key').toBe(0);
 
+    // CLE-SECRETE-1 — the box he types his key into keeps it exactly as typed,
+    // and the browser never offers it back: props the app hands it, no looks.
+    const boite = screen.tree.root.findAll(
+      (n) => (n.type as unknown) === 'TextInput' && n.props['accessibilityLabel'] === t('operations.cle_libelle'),
+    );
+    expect(boite, 'no key box on the pane').toHaveLength(1);
+    expect(boite[0]!.props).toMatchObject({ autoCapitalize: 'none', autoCorrect: false, spellCheck: false, autoComplete: 'off' });
+
     const avant = w.calls.length;
     await screen.type(OPS, t('operations.cle_libelle'));
     await screen.press(t('publier.cle_enregistrer_publier'));

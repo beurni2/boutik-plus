@@ -650,7 +650,7 @@ export function SListerReal({ st, d, captures, session, onKeySaved }: {
               // for the key screen would cost him the form — so the key is
               // re-typed HERE, and the same product goes out on it.
               <>
-                <Field label={t('operations.cle_libelle')} value={cleDraft} onChangeText={setCleDraft} />
+                <Field label={t('operations.cle_libelle')} value={cleDraft} onChangeText={setCleDraft} secret />
                 <Btn label={t('publier.cle_enregistrer_publier')} icon="check" onPress={reprendreAvecCle} />
               </>
             ) : (

@@ -109,6 +109,18 @@ export function SZoneCoursiers() {
     <LivreCoursiers
       cle={cle}
       onCleRefusee={() => {
+        // CLE-UNE-SEULE — the key refused is the one this desk holds. Another
+        // tab may have kept a newer one since: that one is taken up and read
+        // with, never wiped along with the old.
+        const gardee = readStoredCleCoursiers();
+        if (gardee !== null && gardee !== cle) {
+          setCle(gardee);
+          return;
+        }
+        clearStoredCleCoursiers();
+        setCle(null);
+      }}
+      onOublier={() => {
         clearStoredCleCoursiers();
         setCle(null);
       }}
@@ -125,7 +137,7 @@ function PorteCoursiers({ onOuverte }: { onOuverte: (cle: string) => void }) {
     <Panel style={{ marginTop: SP.x4, gap: SP.x3, maxWidth: LAYOUT.maxReading }}>
       <SectionTitle>{t('coursiers.cle_titre')}</SectionTitle>
       <Text style={CORPS}>{t('coursiers.cle_aide')}</Text>
-      <Field label={t('coursiers.cle_placeholder')} value={draft} onChangeText={setDraft} />
+      <Field label={t('coursiers.cle_placeholder')} value={draft} onChangeText={setDraft} secret />
       <Btn
         label={t('coursiers.cle_entrer')}
         icon="check"
@@ -160,7 +172,12 @@ function TeteDePage({ titre, sous, onRetour }: { titre: string; sous?: string | 
   );
 }
 
-function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () => void }) {
+function LivreCoursiers({ cle, onCleRefusee, onOublier }: {
+  cle: string;
+  onCleRefusee: () => void;
+  /** He asks to forget the key: forgotten, whatever another tab kept. */
+  onOublier: () => void;
+}) {
   const [read, setRead] = useState<CoursiersRead>({ kind: 'chargement' });
   const [ui, setUi] = useState<CoursiersUi>(COURSIERS_IDLE);
   const [avis, setAvis] = useState<string | null>(null);
@@ -547,7 +564,7 @@ function LivreCoursiers({ cle, onCleRefusee }: { cle: string; onCleRefusee: () =
           <SectionTitle>{t('coursiers.cle_titre')}</SectionTitle>
           <Meta>{t('coursiers.cle_aide')}</Meta>
           <View style={{ alignSelf: 'flex-start' }}>
-            <Btn kind="secondary" label={t('console.oublier_cle')} onPress={onCleRefusee} />
+            <Btn kind="secondary" label={t('console.oublier_cle')} onPress={onOublier} />
           </View>
         </View>
       )}

@@ -327,7 +327,7 @@ function SAccueil({ code, memoire, onCodeCleared, large, onAller }: {
         <Notice tone="warning">{avecDate(t(perimee === 'reseau' ? 'fournisseur.hors_ligne_liste' : 'fournisseur.liste_pas_a_jour'), memoire.current?.code === code ? memoire.current.lueA : null)}</Notice>
       )}
       {accueil === null ? (
-        <EtatLecture vue={vue} onReessayer={() => { void charger(); }} onCodeCleared={onCodeCleared} />
+        <EtatLecture vue={vue} code={code} onReessayer={() => { void charger(); }} onCodeCleared={onCodeCleared} />
       ) : (
         <>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x3 }}>
@@ -386,8 +386,17 @@ function ChipEtape({ etape, revient }: { etape: EtapeCommande; revient: boolean 
   return <Chip tone={tone} label={t(cle)} />;
 }
 
+/**
+ * CLE-UNE-SEULE — a refused code is wiped only while it is still the one kept
+ * on this device: another tab may have kept a newer one since, and that one
+ * was never refused.
+ */
+function oublierCodeRefuse(code: string): void {
+  if (readStoredCode() === code) clearStoredCode();
+}
+
 /** The states before a list exists: loading, not wired, a refused code, a read that never landed. */
-function EtatLecture({ vue, onReessayer, onCodeCleared }: { vue: { kind: string; message?: string }; onReessayer: () => void; onCodeCleared: () => void }) {
+function EtatLecture({ vue, code, onReessayer, onCodeCleared }: { vue: { kind: string; message?: string }; code: string; onReessayer: () => void; onCodeCleared: () => void }) {
   if (vue.message === undefined) return null;
   if (vue.kind === 'loading') return <Meta>{t(vue.message)}</Meta>;
   if (vue.kind === 'not_configured' || vue.kind === 'empty') return <Notice tone="info">{t(vue.message)}</Notice>;
@@ -395,7 +404,7 @@ function EtatLecture({ vue, onReessayer, onCodeCleared }: { vue: { kind: string;
     return (
       <View style={{ gap: SP.x3 }}>
         <Notice tone="warning">{t(vue.message)}</Notice>
-        <Btn label={t('fournisseur.code_ressaisir')} icon="retry" onPress={() => { clearStoredCode(); onCodeCleared(); }} />
+        <Btn label={t('fournisseur.code_ressaisir')} icon="retry" onPress={() => { oublierCodeRefuse(code); onCodeCleared(); }} />
       </View>
     );
   }
@@ -554,7 +563,7 @@ function SMesProduits({ code, onCodeCleared, large, onAller }: {
               label={t('fournisseur.code_ressaisir')}
               icon="retry"
               onPress={() => {
-                clearStoredCode();
+                oublierCodeRefuse(code);
                 onCodeCleared();
               }}
             />
@@ -1197,7 +1206,7 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
               label={t('fournisseur.code_ressaisir')}
               icon="retry"
               onPress={() => {
-                clearStoredCode();
+                oublierCodeRefuse(code);
                 onCodeCleared();
               }}
             />
