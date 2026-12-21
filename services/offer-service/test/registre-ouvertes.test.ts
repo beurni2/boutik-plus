@@ -108,7 +108,7 @@ describe('OUVERTES-COURANTES — after the first count, an act re-reads only the
       return lister(opts);
     }) as typeof storage.list;
     const book = new FulfillmentDO({ storage } as unknown as DurableObjectState, {
-      SERA_INTAKE_BASE: 'https://sera.test', SERA_INTAKE_SECRET: 'secret-sera-ouvertes',
+      SERA_INTAKE_BASE: 'https://sera.test', SERA_INTAKE_SECRET: 'test-sera-ouvertes-secret',
     });
     // Séra's return check, at the network edge: « confirmé » for the code he says.
     const vrai = globalThis.fetch;

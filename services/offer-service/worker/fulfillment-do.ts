@@ -754,7 +754,7 @@ function instantDuMessage(event: unknown): number | undefined {
  * nothing is late. ONE builder for the board line and the founder's alerts
  * (MESSAGES-SHOP-ECHELLE), so the two can never disagree.
  */
-function ligneEnRetard<To extends string>(m: OutboxRow | undefined, to: To, fact: string, now: number) {
+function messageEnRetard<To extends string>(m: OutboxRow | undefined, to: To, fact: string, now: number) {
   if (m === undefined || m.status === 'delivered') return null;
   const depuis = m.firstAttemptAt ?? instantDuMessage(m.event);
   if (depuis === undefined || now - depuis <= RETARD_VISIBLE_MS) return null;
@@ -797,7 +797,7 @@ function ligneDuCarnet(r: PaidOrderRecord, marques: ReadonlyMap<string, unknown>
   const fulfillment = Object.keys(f).length === 0 ? undefined : f;
   // Only when there is a late message, so a line with nothing late is the line it was.
   const undelivered = MESSAGES_DU_CARNET.flatMap(([fait, to, nom]) => {
-    const ligne = ligneEnRetard(marques.get(`${PROGRESS_OUTBOX_PREFIX}${r.orderId}:${fait}`) as OutboxRow | undefined, to, nom, now);
+    const ligne = messageEnRetard(marques.get(`${PROGRESS_OUTBOX_PREFIX}${r.orderId}:${fait}`) as OutboxRow | undefined, to, nom, now);
     return ligne === null ? [] : [ligne];
   });
   return {
@@ -1722,10 +1722,10 @@ export class FulfillmentDO {
       const cles = [...(await this.state.storage.list({ prefix: PROGRESS_PENDING_PREFIX })).keys()]
         .map((p) => PROGRESS_OUTBOX_PREFIX + p.slice(PROGRESS_PENDING_PREFIX.length))
         .filter((k) => faits.has(k.slice(k.lastIndexOf(':') + 1)));
-      const retards: ({ orderId: string } & NonNullable<ReturnType<typeof ligneEnRetard>>)[] = [];
+      const retards: ({ orderId: string } & NonNullable<ReturnType<typeof messageEnRetard>>)[] = [];
       for (const [k, m] of await this.lireParCles(cles)) {
         const { to, nom } = faits.get(k.slice(k.lastIndexOf(':') + 1))!;
-        const ligne = ligneEnRetard(m as OutboxRow, to, nom, now);
+        const ligne = messageEnRetard(m as OutboxRow, to, nom, now);
         if (ligne !== null) retards.push({ orderId: commandeDeLaCle(k), ...ligne });
       }
       retards.sort((a, b) => (a.since === b.since ? (a.orderId < b.orderId ? -1 : 1) : a.since < b.since ? -1 : 1));

@@ -421,7 +421,7 @@ function ConfierAvecService({
       setAvis(t('confier.injoignable'));
       return;
     }
-    // REPONSE-PERDUE — only a course the board showed before the act can be told withdrawn by its absence.
+    // REPONSE-PERDUE — only a course the board showed before the act can be told retired by its absence.
     const visibleAvant = etape.kind === 'deja' || etape.kind === 'choisir';
     setBusy(true);
     setAvis(null);
@@ -429,7 +429,7 @@ function ConfierAvecService({
     const answer = await desk.retirerCourse(row.orderId, mintCommandId(), entier);
     if (answer.kind === 'unreachable' || (answer.kind === 'refused' && answer.reason === 'unknown')) {
       // REPONSE-PERDUE — no answer, or one with no word in it, is not « not
-      // withdrawn »: the board, read again, says which.
+      // retired »: the board, read again, says which.
       setAvis(t('reponse.relecture'));
       const lu = await service.board(cle);
       setBusy(false);
@@ -449,7 +449,7 @@ function ConfierAvecService({
         return;
       }
       // A finished course is never on the board, so its absence says nothing.
-      // The act stays offered: Séra's withdrawal ends the same way when sent again.
+      // The act stays offered: Séra's « retirer » ends the same way when sent again.
       setAvis(t('reponse.inconnu'));
       setRetrait({ kind: 'propose' });
       return;

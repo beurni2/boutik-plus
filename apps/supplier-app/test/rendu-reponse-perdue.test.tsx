@@ -14,8 +14,8 @@ import { t } from '../src/i18n';
 /**
  * ═══ RENDU-RÉEL — REPONSE-PERDUE: no answer is not « it failed » ═══
  *
- * His founder's story: he cancels an order, withdraws one, admits or erases a
- * supplier, withdraws a course or acts on a reseller, and the answer does not
+ * His founder's story: he cancels an order, retires one, admits or erases a
+ * supplier, retires a course or acts on a reseller, and the answer does not
  * come back (the line drops, the service answers 503). The console used to say
  * « ça n'a pas abouti, réessayez » — when the act had often gone through. He
  * tried again on something already done, or believed a cancel had not
@@ -201,7 +201,7 @@ describe('REPONSE-PERDUE — « Retirer cette commande »', () => {
     await attendre(s, () => s.shows(PASSE), 'the book read again shows it done');
     expect(lues, 'the list reads his book after the read again').toBe(2);
     expect(s.shows(RIEN), '« rien n’a changé » beside « c’est bien passé »').toBe(false);
-    expect(s.canPress('Retirer cette commande'), 'the withdrawal offered again on an order already withdrawn').toBe(false);
+    expect(s.canPress('Retirer cette commande'), '« Retirer » offered again on an order already retired').toBe(false);
     lacher();
     await attendre(s, () => s.shows('Cette commande a quitté la liste.'), 'the list says it');
     s.unmount();
@@ -527,7 +527,7 @@ describe('REPONSE-PERDUE — « Supprimer définitivement », and a card left al
   });
 });
 
-/* ─────────────── « Confier »: a course withdrawn from Séra's board ─────────────── */
+/* ─────────────── « Confier »: a course retired from Séra's board ─────────────── */
 
 describe('REPONSE-PERDUE — « Retirer la course » on « Confier »', () => {
   const CLE_SLOT = 'boutik.coursiers.cle';
@@ -598,14 +598,14 @@ describe('REPONSE-PERDUE — « Retirer la course » on « Confier »', () => {
     await attendre(s, () => s.shows(INCONNU), '« on ne sait pas »');
     expect(retraits(w)).toHaveLength(1);
     expect(s.shows(ECHEC_COURSE), 'a lost answer told as a failure').toBe(false);
-    expect(s.canPress('Retirer la course'), 'Séra’s withdrawal ends the same way when sent again').toBe(true);
+    expect(s.canPress('Retirer la course'), 'Séra’s « retirer » ends the same way when sent again').toBe(true);
     expect(s.shows(PASSE) || s.shows(RIEN)).toBe(false);
     s.unmount();
   });
 
   it('lost (no answer at all), and the board read again shows the course: « rien n’a changé », and the act is there again', async () => {
     wire([tableau('ord-course', ['sans', 'avec']), dejaUneCourse]);
-    // The withdrawal never answers: the line drops.
+    // The « retirer » never answers: the line drops.
     const viaWire = (globalThis as { fetch: (i: string, init?: RequestInit) => Promise<Response> }).fetch;
     (globalThis as { fetch: unknown }).fetch = async (input: string, init?: RequestInit): Promise<Response> => {
       if (new URL(input).pathname === '/ops/order/retirer') throw new TypeError('Network request failed');
@@ -628,7 +628,7 @@ describe('REPONSE-PERDUE — « Retirer la course » on « Confier »', () => {
     s.unmount();
   });
 
-  it('a bag the board showed with its rider, lost, and gone when read again: « relit », then « c’est bien passé » and the bag is withdrawn', async () => {
+  it('a bag the board showed with its rider, lost, and gone when read again: « relit », then « c’est bien passé » and the bag is retired', async () => {
     const retirer: Route = (p, b) =>
       p !== '/ops/order/retirer' ? null
       : b?.['colisEntier'] === true ? SANS_MOT

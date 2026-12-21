@@ -84,7 +84,7 @@ type PageFonds = null | { kind: 'declarer' } | { kind: 'ouvrir' } | { kind: 'rec
  *  the book appends once; both reset only after a success. ACTE-NOUVEAU —
  *  `envoye` is the form that id was sent with: the book replays an id it has
  *  seen as its first act, so a form changed since goes with a new id. */
-interface BrouillonDeclaration { solde: string; capital: string; commandId: string; envoye?: { solde: number; capital: number | undefined } }
+interface BrouillonDeclaration { solde: string; capital: string; commandId: string; envoye?: { soldeFcfa: number; capitalFcfa: number | undefined } }
 interface BrouillonReclamation { commande: string; montant: string; motif: string; faute: FauteFonds; preuve: string }
 const DECLARATION_VIDE: BrouillonDeclaration = { solde: '', capital: '', commandId: '' };
 const RECLAMATION_VIDE: BrouillonReclamation = { commande: '', montant: '', motif: '', faute: 'seller', preuve: '' };
@@ -328,8 +328,8 @@ function LivreFondsZone({ service, cle, onCleRefusee }: {
           // ACTE-NOUVEAU — the same form sent again keeps its id (the book
           // appends it once); a form changed since it was sent is a new act.
           const envoye = declaration.envoye;
-          const commandId = envoye === undefined || (envoye.solde === soldeFcfa && envoye.capital === capitalFcfa) ? declaration.commandId : mintCommandId();
-          setDeclaration((d) => ({ ...d, commandId, envoye: { solde: soldeFcfa, capital: capitalFcfa } }));
+          const commandId = envoye === undefined || (envoye.soldeFcfa === soldeFcfa && envoye.capitalFcfa === capitalFcfa) ? declaration.commandId : mintCommandId();
+          setDeclaration((d) => ({ ...d, commandId, envoye: { soldeFcfa, capitalFcfa } }));
           const avant = vue.livre.figures.declareLe;
           void agir(
             service.declarer(cle, { soldeFcfa, ...(capitalFcfa !== undefined ? { capitalFcfa } : {}), commandId }),

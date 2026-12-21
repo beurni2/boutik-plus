@@ -1253,7 +1253,7 @@ function RetraitCommande({ row, annulable, service, cle, onChanged, onPasse, onC
                 // the first revoke, so a page closed now still finishes it from
                 // « Réessayer d'effacer les photos » in Opérations.
                 if (r.ok) void effacerPhotosAppareilDabord(r.refs);
-                // REPONSE-PERDUE — no answer is not « not withdrawn »: the book, read again, says which.
+                // REPONSE-PERDUE — no answer is not « not retired »: the book, read again, says which.
                 if (!r.ok && r.reason === 'unreachable') {
                   setUi(RETRAIT_IDLE);
                   setPerdue('relecture');

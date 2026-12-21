@@ -213,11 +213,15 @@ describe('VIGNETTE-MEDIA — the 54 px row stops pulling the whole photograph', 
         expect(orphelin.ok).toBe(false);
         expect(!orphelin.ok && orphelin.reason).toContain('404');
 
+        // These two refusals come before the door reads a byte, so they send no
+        // body: a body the door never reads only races its answer on the test's
+        // local socket (seen once under a full board as a write ECONNRESET).
+        // What the vignette would have done is asked of the bucket instead.
+        const cles = async (): Promise<string[]> => (await (await deux.seau()).list()).objects.map((x) => x.key).sort();
+        const avantRefus = await cles();
+
         // ── the door is BEHIND THE WRITE GATE, like every other write ────────
-        const sansCle = await mf.dispatchFetch(`http://media/media/thumb?for=${encodeURIComponent(ref)}`, {
-          method: 'POST',
-          body: VIGNETTE,
-        });
+        const sansCle = await mf.dispatchFetch(`http://media/media/thumb?for=${encodeURIComponent(ref)}`, { method: 'POST' });
         expect(sansCle.status, 'no key, no vignette').toBe(401);
 
         // ── a key outside the minted namespace never addresses anything ──────
@@ -225,10 +229,10 @@ describe('VIGNETTE-MEDIA — the 54 px row stops pulling the whole photograph', 
           const res = await mf.dispatchFetch(`http://media/media/thumb?for=${encodeURIComponent(mauvais)}`, {
             method: 'POST',
             headers: { 'X-Write-Key': WRITE },
-            body: VIGNETTE,
           });
-          expect(res.status, mauvais).toBe(400);
+          expect([res.status, await res.json()], mauvais).toEqual([400, { error: 'malformed', param: 'for' }]);
         }
+        expect(await cles(), 'ASK THE BUCKET: neither refusal wrote anything').toEqual(avantRefus);
 
         // ── the BOUNDS are the service's, not the caller's claim ────────────
         // ⚠ SMALL BYTES, OVERSIZED DIMENSIONS (verifier MINOR): the first
