@@ -3,15 +3,15 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
-## 2026-12-22 · DATES-DE-TEST-1 — the products nine tests sell no longer end on 31 December
+## 2026-12-22 · DATES-DE-TEST-1 — the products our tests sell no longer end on 31 December
 
-**Why.** Nine tests of the order service run the built service on the real clock with products whose sale ends on 2026-12-31. From that day the service would rightly take those products off sale, and the checks would turn red with nothing wrong in the app, so no pull request could be merged and nothing released.
+**Why.** Ten test files of the order service read the real clock with products whose sale ends on 2026-12-31. From that day the service would rightly take those products off sale, and the checks would turn red with nothing wrong in the app, so no pull request could be merged and nothing released.
 
-**What changed.** Tests only: in those nine files (eleven places) the end date is now 2099-12-31. No service or page code.
+**What changed.** Tests only: in those ten files (twelve places) the end date is now 2099-12-31. Nine name the date themselves; the tenth (croissance-offres) took it from the seed product. No service or page code.
 
-**Evidence.** With the date moved to yesterday in a throwaway copy, 43 tests of exactly these nine files failed, and every other test that names the same date passed (18 more files of the order service, 7 of the supplier app). With the new date the nine files pass: 191 of 191. The full board runs on the pull request.
+**Evidence.** With the date moved to yesterday in a throwaway copy, 43 tests of exactly the nine files that need it failed, and every other test that names the same date passed (18 more files of the order service, 7 of the supplier app). The one verifier pass found the tenth: with the seed product's date moved to yesterday the whole order service suite (1 033 tests) loses exactly one test, in croissance-offres, and none after the correction. One supplier app test ends its products on 2026-12-25 (cle-fondateur): with that date moved to yesterday it passes, 8 of 8, and is left as it is. The full board runs on the pull request.
 
-**Still true.** Forty-two other test files end their products on 2027-12-31. They are good for a year and are left as they are.
+**Still true.** Forty-two other test files end their products on 2027-12-31. Two end them on 2027-06-30 (remise-a-zero-retiree, restauration). They are left as they are.
 
 ## 2026-12-22 · SECOND-TAP-1 · LISTE-TENUE-1 · LECTURE-ENSEMBLE-1 · DEUX-FILES-1 — a second tap does nothing it was not meant to do, the Catalogue says when its list did not arrive and loads side by side, and each neighbour has its own line of messages
 
