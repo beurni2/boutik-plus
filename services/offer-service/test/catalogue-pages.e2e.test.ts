@@ -98,7 +98,7 @@ beforeAll(async () => {
       },
       draft: {
         productVersionId: pv, basePrice: 8_000, resellerCommission: 800, eligibleVariants: [], zones: [],
-        effective: '2026-07-10T00:00:00.000Z', expiry: '2026-12-31T00:00:00.000Z',
+        effective: '2026-07-10T00:00:00.000Z', expiry: '2099-12-31T00:00:00.000Z',
       },
       available: 3, asOf: T0,
       ...(sien ? {} : { assets: PHOTOS }),
@@ -305,7 +305,7 @@ describe('ETIQUETTE-FOURNISSEUR-1 · products written before the labels are lear
         },
         draft: {
           productVersionId: pv, basePrice: 8_000, resellerCommission: 800, eligibleVariants: [], zones: [],
-          effective: '2026-07-10T00:00:00.000Z', expiry: '2026-12-31T00:00:00.000Z',
+          effective: '2026-07-10T00:00:00.000Z', expiry: '2099-12-31T00:00:00.000Z',
         },
         available: 3, asOf: T0,
         assets: PHOTOS,

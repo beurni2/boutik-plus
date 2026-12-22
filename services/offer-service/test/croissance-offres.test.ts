@@ -36,7 +36,8 @@ function creer(i: number, supplierId: string) {
     commandId: `cmd-${i}`,
     offerId: `offer-${String(i).padStart(4, '0')}`,
     product: { ...base.product, id: pv, supplierId, name: `Produit ${i}` },
-    draft: { ...base.draft, productVersionId: pv },
+    // on sale for good: the hold below reads the real clock
+    draft: { ...base.draft, productVersionId: pv, expiry: '2099-12-31T00:00:00.000Z' },
   };
 }
 

@@ -92,7 +92,7 @@ function seedFor(pv: string, offerId: string, available: number) {
       eligibleVariants: [],
       zones: [],
       effective: '2026-07-10T00:00:00.000Z',
-      expiry: '2026-12-31T00:00:00.000Z',
+      expiry: '2099-12-31T00:00:00.000Z',
     },
     available,
     asOf: T0,

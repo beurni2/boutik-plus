@@ -190,7 +190,7 @@ function offre(pv: string, available: number) {
     },
     draft: {
       productVersionId: pv, basePrice: 10_000, resellerCommission: 1_000, eligibleVariants: [], zones: [],
-      effective: '2026-07-10T00:00:00.000Z', expiry: '2026-12-31T00:00:00.000Z',
+      effective: '2026-07-10T00:00:00.000Z', expiry: '2099-12-31T00:00:00.000Z',
     },
     available,
     asOf: T0,

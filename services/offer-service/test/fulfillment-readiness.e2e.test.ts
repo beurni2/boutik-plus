@@ -57,7 +57,7 @@ function seedFor(pv: string, supplierId: string, n: string) {
     draft: {
       productVersionId: pv, basePrice: 8_000, resellerCommission: 800,
       eligibleVariants: [], zones: [],
-      effective: '2026-07-10T00:00:00.000Z', expiry: '2026-12-31T00:00:00.000Z',
+      effective: '2026-07-10T00:00:00.000Z', expiry: '2099-12-31T00:00:00.000Z',
     },
     available: 3,
     asOf: T0,
@@ -934,7 +934,7 @@ describe('RETRAIT-ACCÈS — cutting a supplier off takes his products with him'
         draft: {
           productVersionId: 'pv-orphelin-9001', basePrice: 7_500, resellerCommission: 1_000,
           eligibleVariants: [], zones: [],
-          effective: '2026-07-10T00:00:00.000Z', expiry: '2026-12-31T00:00:00.000Z',
+          effective: '2026-07-10T00:00:00.000Z', expiry: '2099-12-31T00:00:00.000Z',
         },
         available: 5,
         asOf: '2026-08-11T08:00:00.000Z',
