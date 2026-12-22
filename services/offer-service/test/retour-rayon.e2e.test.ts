@@ -195,11 +195,14 @@ async function saLigne(orderId: string): Promise<Record<string, unknown> | undef
   const o = (r.json['orders'] as Record<string, unknown>[]).find((x) => x['orderId'] === orderId);
   return o?.['fulfillment'] as Record<string, unknown> | undefined;
 }
-/** The unit goes back through the book's own ladder (its alarm): the ledger is asked until it says so. */
+/**
+ * The unit goes back through the book's own ladder (its alarm): the ledger is asked until it says so, then his list
+ * until it says « faite » — the counter moves first, the book writes it down after. The assertions after it decide.
+ */
 async function attendreRendu(orderId: string): Promise<Row[]> {
   for (let i = 0; i < 60; i += 1) {
     const r = await rendus(orderId);
-    if (r.length > 0) return r;
+    if (r.length > 0 && (await saLigne(orderId))?.['remiseEnVente'] === 'faite') return r;
     await new Promise((res) => setTimeout(res, 50));
   }
   return rendus(orderId);

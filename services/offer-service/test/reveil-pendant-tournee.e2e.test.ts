@@ -233,6 +233,14 @@ function lireRangee(dir: string, cle: string): Record<string, unknown> | undefin
   }
   return undefined;
 }
+/** The book's word on one message while the Worker runs; false while the store is busy. */
+function livreeEnMarche(dir: string, cle: string): boolean {
+  try {
+    return lireRangee(dir, cle)?.['status'] === 'delivered';
+  } catch {
+    return false;
+  }
+}
 
 describe('REVEIL-2 — a readiness confirmed during the outbox walk leaves when that walk ends', () => {
   /** When the sibling's third refused try reached Séra: its 30-second rung starts here. */
@@ -286,6 +294,8 @@ describe('REVEIL-2 — a readiness confirmed during the outbox walk leaves when 
       lacher();
     }
 
+    // Séra has it before the book says so: stopped between the two, the Worker would leave the row waiting.
+    await attendreQue(() => livreeEnMarche(persist, `progressoutbox:${PENDANT}:sera_ready`), 5_000);
     await mf!.dispose();
     mf = undefined;
     expect(lireRangee(persist, `progressoutbox:${PENDANT}:sera_ready`)).toMatchObject({ status: 'delivered', target: 'sera', attempts: 1 });

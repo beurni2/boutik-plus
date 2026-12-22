@@ -3,6 +3,19 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-21 · LIVRAISON-LUE-ENTIERE — three test files of the order service wait for the book's own word on a delivery before they read it or stop the service
+
+**Why.** PR #51 merged on the founder's card (2026-12-21 21:43 UTC, main `cb778de`). Main's `ci` (run 50906196893) went red on one test of 1 018 in the order service, `fils-messages.e2e` (« delivered, it no longer waits: expected 1 to be undefined »); the same code had passed on the PR. The PR did not touch this test nor what it proves.
+
+**Cause.** When the walk delivers a message it writes « delivered » on the row, then drops the message's waiting pointer at the end of the walk, in a write of its own (« a pointer is only ever dropped once its row says it no longer waits »). The test waited for « delivered » alone, stopped the Worker, and read the pointer: on a slow runner the stop landed between the two writes. The service is right: a pointer left by a stop is cleared at the next wake. Two more files read the book too early in the same way, the row itself this time: `reveil-pendant-tournee.e2e` stopped the Worker as soon as Séra's stand-in had the message, and `retour-rayon.e2e` read the supplier's list as soon as the counter had moved.
+
+**What changed (test only).** `attendreLivree` waits, in one read of the book, for the row to say delivered and for its pointer to be gone. Every test of the file that stops the Worker after a delivery uses it, so the readiness message's test, which had the same weakness, is covered too. `reveil-pendant-tournee.e2e` waits for the row to say delivered before it stops the Worker; `retour-rayon.e2e` waits for the supplier's list to say the unit is back on sale (« faite ») before it asserts it. No assertion changed.
+
+**Evidence.** Each reproduced on demand in a scratch bundle, then green on the same bundle once corrected, then green on the real one. Pointers' write held 700 ms: `fils-messages.e2e` red with main's own message, and its sibling test too; corrected 13/13, and the whole order-service suite 105 files / 1 018 tests. The row's own write held 500 ms: `reveil-pendant-tournee.e2e` red; held 60 ms: `retour-rayon.e2e` red (3 tests); both green corrected. It still catches a real fault: with the pointers never dropped, both `fils-messages.e2e` tests go red. Known limit: with every row held 500 ms, `ramassage-incertain.e2e` runs past its own 10 s wait, because its book has many rows to send; at 60 ms it is green, so it is left as it is.
+One fresh-context review, handled once: 0 blocker, 0 major, 2 minor. It named `reveil-pendant-tournee.e2e` (corrected here) and a sentence of this entry that claimed too much (rewritten); looking for more after it found `retour-rayon.e2e`.
+
+**Not changed.** No service or app code, no message, no money, no record, nothing to deploy for it.
+
 ## 2026-12-21 · PORTE-PUBLIQUE-FERMEE — the photo service's public address takes no upload any more
 
 **Why.** BOUTIK-REVUE-1 (PR #50) merged on his « go » 2026-12-21 08:44 UTC (main `34ab3a0`) and is live since 17:52 UTC: media-deploy #35, offer-deploy #76, web-deploy #124 and fournisseur-web-deploy #51, each PROVENANCE OK at `34ab3a0` / canon 3.43.0; live-watch #48 all OK. That release's plan said: once Séra's rider app sends its photographs through its own door, a small follow-up closes the photo service's public upload address, then the founder deletes the old key. Séra's rider app does so since 2026-12-21 18:17 UTC (Séra main `a7cada1`; its delivery service binds `PreuveCoursier`). Nothing else uploads at that address: the console and the supplier page go through the order service (PHOTO-PORTE-2), Shop+'s voice notes through `AudioDepot`.
