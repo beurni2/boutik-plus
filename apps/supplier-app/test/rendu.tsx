@@ -1,7 +1,8 @@
 import React from 'react';
 import { act, create, type ReactTestRenderer, type ReactTestInstance } from 'react-test-renderer';
-import { afterEach, expect } from 'vitest';
+import { afterEach, expect, vi } from 'vitest';
 import { ENREGISTREMENTS, refusDuSubstitut, type Porte } from '@platform/recorded-answers';
+import { GARDE_MS } from '../src/ui/r2/garde-tape';
 
 /**
  * ═══ RENDU-RÉEL (Boutik+) — mount his real console screen and USE it ═══
@@ -184,6 +185,16 @@ export interface Screen {
    *  what IS on screen — when nothing carries it, because « the button is not
    *  there » and « the button did nothing » must never look the same. */
   press(label: string, nth?: number): Promise<void>;
+  /**
+   * SECOND-TAP-1 — a finger that taps WITHOUT looking: the end of a double tap,
+   * landing where a control with this label now stands. Nothing waits and
+   * nothing throws; what the screen does with it is the walk's question.
+   */
+  tapeAveugle(label: string, nth?: number): Promise<void>;
+  /** SECOND-TAP-1 — let what has just arrived under his finger stand its moment
+   *  (src/ui/r2/garde-tape.ts), as a person does by reading it. `press` does it
+   *  by itself; a walk that ASKS whether a control is pressable says it here. */
+  laisserPoser(): Promise<void>;
   /** Is a control with this label present AND enabled? */
   canPress(label: string): boolean;
   /** Type into the ONE field on screen; ambiguity THROWS rather than guessing. */
@@ -264,6 +275,15 @@ export async function mountEcran(element: React.ReactElement, options: { readonl
   // every caller would have to remember to settle by hand.
   await settle();
 
+  const laisserPoser = (): Promise<void> =>
+    act(async () => {
+      const passe = new Promise<void>((r) => { setTimeout(r, GARDE_MS); });
+      // A walk may hold the clock, or only its minutes: whichever `setTimeout` it
+      // left in place is the one the app used too.
+      if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(GARDE_MS);
+      await passe;
+    });
+
   /**
    * ⚠ A CONTROL IS ANYTHING WITH AN `onPress`, not just a `Pressable`. This app
    * has used `<Text onPress accessibilityRole="link">` for secondary actions,
@@ -312,6 +332,33 @@ export async function mountEcran(element: React.ReactElement, options: { readonl
   const findByLabel = (label: string, nth = 0): ReactTestInstance | null =>
     allByLabel(label)[nth] ?? null;
 
+  /** The ONE control `press` means, or why there is none. */
+  const lUnique = (label: string, nth?: number): ReactTestInstance => {
+    const controls = allByLabel(label);
+    if (controls.length === 0) {
+      // ⚠ RENDERED BUT NOT PRESSABLE is its own diagnosis, and it is the
+      // whole thesis of this harness.
+      const inert = allWithText(label);
+      throw new Error(
+        inert.length > 0
+          ? `« ${label} » is ON SCREEN but has NO onPress — a dead control is exactly what this harness exists to catch`
+          : `no control labelled « ${label} ». On screen: ${JSON.stringify(screen.texts())}`,
+      );
+    }
+    // ⚠ AMBIGUITY IS REFUSED: pressing the first of several same-labelled
+    // controls silently is how a test passes having pressed the wrong thing.
+    if (nth === undefined && controls.length > 1) {
+      throw new Error(
+        `« ${label} » matches ${controls.length} controls — pass an index (an order board renders one card per row)`,
+      );
+    }
+    const p = controls[nth ?? 0];
+    if (p === undefined) {
+      throw new Error(`« ${label} » has ${controls.length} control(s); asked for #${String(nth)}`);
+    }
+    return p;
+  };
+
   const screen: Screen = {
     tree,
     texts: () => tree.root.findAllByType('Text' as never).map(textOf).filter((t) => t !== ''),
@@ -329,27 +376,16 @@ export async function mountEcran(element: React.ReactElement, options: { readonl
       return p !== null && p.props['disabled'] !== true && !unreachable(p);
     },
     press: async (label, nth) => {
-      const controls = allByLabel(label);
-      if (controls.length === 0) {
-        // ⚠ RENDERED BUT NOT PRESSABLE is its own diagnosis, and it is the
-        // whole thesis of this harness.
-        const inert = allWithText(label);
-        throw new Error(
-          inert.length > 0
-            ? `« ${label} » is ON SCREEN but has NO onPress — a dead control is exactly what this harness exists to catch`
-            : `no control labelled « ${label} ». On screen: ${JSON.stringify(screen.texts())}`,
-        );
-      }
-      // ⚠ AMBIGUITY IS REFUSED: pressing the first of several same-labelled
-      // controls silently is how a test passes having pressed the wrong thing.
-      if (nth === undefined && controls.length > 1) {
-        throw new Error(
-          `« ${label} » matches ${controls.length} controls — pass an index (an order board renders one card per row)`,
-        );
-      }
-      const p = controls[nth ?? 0];
-      if (p === undefined) {
-        throw new Error(`« ${label} » has ${controls.length} control(s); asked for #${String(nth)}`);
+      let p = lUnique(label, nth);
+      // SECOND-TAP-1 — what has just arrived under his finger waits one moment
+      // (src/ui/r2/garde-tape.ts). A person reads the new screen before pressing:
+      // the harness lets that moment pass, then finds and judges the control again,
+      // as it stands. Out of reach, it may wait three times: against a real service
+      // an answer may land meanwhile and start the moment again. A disabled one
+      // (the console's « Oui ») waits its own moment, once.
+      for (let i = 0; i < (unreachable(p) ? 3 : p.props['disabled'] === true ? 1 : 0); i += 1) {
+        await laisserPoser();
+        p = lUnique(label, nth);
       }
       if (unreachable(p)) {
         throw new Error(`« ${label} » is rendered but unreachable (pointerEvents="none")`);
@@ -361,6 +397,15 @@ export async function mountEcran(element: React.ReactElement, options: { readonl
       }
       await act(async () => {
         onPress();
+        await Promise.resolve();
+      });
+      await settle();
+    },
+    tapeAveugle: async (label, nth) => {
+      const p = findByLabel(label, nth);
+      if (p === null || unreachable(p) || p.props['disabled'] === true) return;
+      await act(async () => {
+        (p.props['onPress'] as () => void)();
         await Promise.resolve();
       });
       await settle();
@@ -417,6 +462,7 @@ export async function mountEcran(element: React.ReactElement, options: { readonl
         })
         .map((n) => `<${String(n.type)} role=${String(n.props['accessibilityRole'] ?? '?')}> holding ${n.findAll((c) => typeof c.type === 'string').map((c) => String(c.type)).slice(1, 4).join(', ') || 'nothing'}`),
     settle,
+    laisserPoser,
     unmount: () => {
       act(() => {
         tree.unmount();

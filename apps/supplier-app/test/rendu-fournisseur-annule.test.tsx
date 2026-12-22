@@ -155,6 +155,7 @@ describe('F-02 — « Accepter » on an order the founder has just cancelled', (
     expect(fil.calls.filter((c) => c.path === '/fulfillment/accept').map((c) => c.body?.['orderId'])).toEqual(['c1', 'c2']);
     expect(screen.shows('Réessayez'), `told to retry. On screen: ${JSON.stringify(screen.texts())}`).toBe(false);
     expect(screen.texts()).toContain('Annulé par Boutik+. Le client sera remboursé.');
+    await screen.laisserPoser();
     expect(screen.canPress('Accepter le colis'), 'the rest was accepted — nothing left to accept').toBe(false);
     screen.unmount();
   });

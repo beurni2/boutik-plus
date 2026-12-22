@@ -88,6 +88,7 @@ describe('FOURNISSEUR-PRIX — the order card names the product and its listed p
 
     // 4. …and the card's primary action stands and is pressable — the removal
     //    took nothing else with it.
+    await screen.laisserPoser();
     expect(screen.canPress('Accepter la commande'), 'the accept action is gone or dead').toBe(true);
 
     screen.unmount();

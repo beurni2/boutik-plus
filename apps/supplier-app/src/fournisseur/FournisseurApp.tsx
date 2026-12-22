@@ -3,6 +3,7 @@ import { rafraichirQuandVisible } from '../ui/rafraichir';
 import { Image, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { LAYOUT, R, RAD, SP, TY, ty, type Tone } from '../ui/r2/tokens';
 import { Btn, Chip, Field, Meta, Notice, PageHead, Panel, SectionTitle, StatTile } from '../ui/r2/kit';
+import { useGardeTape } from '../ui/r2/garde-tape';
 import { t } from '../i18n';
 import { Icon, PhotoViewer, type IconName } from '../v2/components';
 import { formatF } from '../v2/money';
@@ -809,6 +810,8 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
    *  moment after its tap; one asked for before another never writes over it. */
   const choix = useRef(0);
   const [accepting, setAccepting] = useState<string | null>(null);
+  /** The order whose « Je ne peux pas fournir » is on its way. */
+  const [refusant, setRefusant] = useState<string | null>(null);
   const [acceptEchec, setAcceptEchec] = useState<string | null>(null);
   /** REMBOURSEMENT-2 (verifier MAJOR) — orders whose refusal came too late.
    *  Held HERE, not on the refusal control: the re-read turns the card
@@ -1032,6 +1035,7 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
   const refuser = async (orderId: string): Promise<'fait' | 'trop_tard' | 'echec' | 'relue'> => {
     if (service === null) return 'echec';
     setPerdue(null);
+    setRefusant(orderId);
     try {
       const res = await service.refuser(code, orderId);
       if (res.ok) {
@@ -1051,6 +1055,8 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
       return 'echec';
     } catch {
       return 'echec';
+    } finally {
+      setRefusant(null);
     }
   };
 
@@ -1247,6 +1253,21 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
     : zone === 'livrees' ? 'fournisseur.compte_livrees'
     : 'fournisseur.a_faire';
 
+  // SECOND-TAP-1 — accepting an order moves it down and brings the next one, with
+  // the same button, under his finger. While what the cards show has just changed
+  // (an order arrived, moved or went to its next step, an act began or ended, the
+  // photos came in), no tap reaches them.
+  const enMouvement = useGardeTape(
+    vue.kind !== 'liste' ? null
+    : [
+        ...vue.cartes.map((c) => (c.kind === 'colis' ? `${c.packageId}:${c.articles.map((a) => a.etape).join('+')}` : `${c.commande.orderId}:${c.commande.etape}`)),
+        accepting,
+        refusant,
+        pret.etat === 'envoi',
+        photos.size,
+      ].join('|'),
+  );
+
   // F-20 — a held verdict speaks from the top only once its card has left
   // this screen; while the card is here, the card says it itself.
   const surEcran = new Set(vue.kind === 'liste' ? vue.cartes.map((c) => (c.kind === 'colis' ? c.packageId : c.commande.orderId)) : []);
@@ -1322,54 +1343,56 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
               </Text>
             </View>
           )}
-          {vue.cartes.map((carte) => {
-            if (carte.kind === 'colis') {
-              // The pickup and return checks name the bag through its first
-              // article still in play — Séra resolves the ONE course from any.
-              const vivant = carte.articles.find((a) => !HORS_ROUTE.includes(a.etape) && a.etape !== 'livree') ?? carte.articles[0]!;
-              const noms = carte.articles.map((a) => (a.productName !== '' ? a.productName : a.productVersionId)).join(' · ');
+          <View pointerEvents={enMouvement ? 'none' : 'auto'}>
+            {vue.cartes.map((carte) => {
+              if (carte.kind === 'colis') {
+                // The pickup and return checks name the bag through its first
+                // article still in play — Séra resolves the ONE course from any.
+                const vivant = carte.articles.find((a) => !HORS_ROUTE.includes(a.etape) && a.etape !== 'livree') ?? carte.articles[0]!;
+                const noms = carte.articles.map((a) => (a.productName !== '' ? a.productName : a.productVersionId)).join(' · ');
+                return (
+                  <CarteColis
+                    key={carte.packageId}
+                    carte={carte}
+                    pret={pret}
+                    accepting={accepting === carte.packageId}
+                    acceptEchec={acceptEchec === carte.packageId}
+                    perdue={perdue !== null && carte.articles.some((a) => a.orderId === perdue.orderId) ? perdue : null}
+                    photos={photos}
+                    mediaBase={mediaBase}
+                    onAccepter={() => { void accepterColis(carte.packageId, aAccepterDuColis(carte.articles)); }}
+                    onChoisirPhoto={() => { void choisirPhoto(carte.packageId); }}
+                    onEnvoyer={() => { void envoyerColis(carte); }}
+                    onVerifierRamassage={(dit) => verifierRamassage(vivant.orderId, dit, carte.packageId, noms)}
+                    onVerifierRetour={(dit) => verifierRetour(vivant.orderId, dit, carte.packageId, noms)}
+                    onRefuser={(orderId) => refuser(orderId)}
+                    refusTropTard={refusTropTard}
+                  />
+                );
+              }
+              const c = carte.commande;
+              const nom = c.productName !== '' ? c.productName : c.productVersionId;
               return (
-                <CarteColis
-                  key={carte.packageId}
-                  carte={carte}
+                <CarteCommande
+                  key={c.orderId}
+                  commande={c}
                   pret={pret}
-                  accepting={accepting === carte.packageId}
-                  acceptEchec={acceptEchec === carte.packageId}
-                  perdue={perdue !== null && carte.articles.some((a) => a.orderId === perdue.orderId) ? perdue : null}
-                  photos={photos}
+                  accepting={accepting === c.orderId}
+                  acceptEchec={acceptEchec === c.orderId}
+                  perdue={perdue?.orderId === c.orderId ? perdue : null}
+                  assetRefs={photos.get(c.productVersionId) ?? []}
                   mediaBase={mediaBase}
-                  onAccepter={() => { void accepterColis(carte.packageId, aAccepterDuColis(carte.articles)); }}
-                  onChoisirPhoto={() => { void choisirPhoto(carte.packageId); }}
-                  onEnvoyer={() => { void envoyerColis(carte); }}
-                  onVerifierRamassage={(dit) => verifierRamassage(vivant.orderId, dit, carte.packageId, noms)}
-                  onVerifierRetour={(dit) => verifierRetour(vivant.orderId, dit, carte.packageId, noms)}
-                  onRefuser={(orderId) => refuser(orderId)}
-                  refusTropTard={refusTropTard}
+                  onAccepter={() => { void accepter(c.orderId); }}
+                  onChoisirPhoto={() => { void choisirPhoto(c.orderId); }}
+                  onEnvoyer={() => { void envoyer(c); }}
+                  onVerifierRamassage={(dit) => verifierRamassage(c.orderId, dit, c.orderId, nom)}
+                  onVerifierRetour={(dit) => verifierRetour(c.orderId, dit, c.orderId, nom)}
+                  onRefuser={() => refuser(c.orderId)}
+                  refusTropTard={refusTropTard.has(c.orderId)}
                 />
               );
-            }
-            const c = carte.commande;
-            const nom = c.productName !== '' ? c.productName : c.productVersionId;
-            return (
-              <CarteCommande
-                key={c.orderId}
-                commande={c}
-                pret={pret}
-                accepting={accepting === c.orderId}
-                acceptEchec={acceptEchec === c.orderId}
-                perdue={perdue?.orderId === c.orderId ? perdue : null}
-                assetRefs={photos.get(c.productVersionId) ?? []}
-                mediaBase={mediaBase}
-                onAccepter={() => { void accepter(c.orderId); }}
-                onChoisirPhoto={() => { void choisirPhoto(c.orderId); }}
-                onEnvoyer={() => { void envoyer(c); }}
-                onVerifierRamassage={(dit) => verifierRamassage(c.orderId, dit, c.orderId, nom)}
-                onVerifierRetour={(dit) => verifierRetour(c.orderId, dit, c.orderId, nom)}
-                onRefuser={() => refuser(c.orderId)}
-                refusTropTard={refusTropTard.has(c.orderId)}
-              />
-            );
-          })}
+            })}
+          </View>
           {resteAnciennes && (
             <View style={{ marginTop: SP.x4 }}>
               <Btn kind="secondary" label={t('fournisseur.voir_plus_anciennes')} onPress={() => { void plusAnciennes(); }} />

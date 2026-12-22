@@ -154,6 +154,7 @@ describe('the supplier page sends its photo through the order service, on his ow
     await choisirEtEnvoyer(screen);
 
     expect(screen.shows(t('fournisseur.pret_photo_echec')), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    await screen.laisserPoser();
     expect(screen.canPress(t('fournisseur.pret_envoyer')), 'the photo is kept for the retry').toBe(true);
     await screen.press(t('fournisseur.pret_envoyer'));
     await screen.settle();

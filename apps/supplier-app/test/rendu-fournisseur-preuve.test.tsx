@@ -248,6 +248,7 @@ describe('F-16 — « Envoyer la preuve » pressed for real: the proof goes, in 
 
     // he reaches the next step
     expect(screen.shows('Prêt, preuve reçue'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    await screen.laisserPoser();
     expect(screen.canPress('Envoyer la preuve'), 'the proof is in: nothing left to send').toBe(false);
     expect(w.calls.filter((c) => c.path === '/fulfillment/media'), 'one tap, one upload').toHaveLength(1);
     screen.unmount();
@@ -288,6 +289,7 @@ describe('F-16 — « Envoyer la preuve » pressed for real: the proof goes, in 
     }
     expect(articles.every((a) => a.fulfillment.readyAt !== undefined), 'an article of the bag was left not ready').toBe(true);
     expect(screen.shows('Prêt, preuve reçue'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    await screen.laisserPoser();
     expect(screen.canPress('Envoyer la preuve')).toBe(false);
     screen.unmount();
   });
@@ -308,6 +310,7 @@ describe('F-16 — « Envoyer la preuve » pressed for real: the proof goes, in 
     expect(articles[0]!.fulfillment.readyAt, 'the first article was not readied').toBeDefined();
     expect(articles[1]!.fulfillment.readyAt).toBeUndefined();
     expect(screen.shows("L'envoi n'a pas marché. Réessayez."), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    await screen.laisserPoser();
     expect(screen.canPress('Envoyer la preuve'), 'no way to finish the bag').toBe(true);
 
     const avant = w.calls.length;

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { chipsProduits, fournisseursALire, fusionner, montreAttribution, TOUS } from '../src/v2/produits-filtre';
+import { chipsProduits, duChoix, montreAttribution, TOUS } from '../src/v2/produits-filtre';
 
 /**
  * PRODUITS-PAR-FOURNISSEUR — the founder monitors every supplier from his own
@@ -27,41 +27,23 @@ describe('the chips — Tous, Vous, then the others', () => {
   });
 });
 
-describe('the fan-out plan — « Tous » is composed, never asked for', () => {
-  it('TOUS reads HIM FIRST, then the others in chip order', () => {
-    expect(fournisseursALire(TOUS, ['supplier-zoe-003', MOI, 'supplier-aicha-002'], MOI)).toEqual([
-      MOI, 'supplier-aicha-002', 'supplier-zoe-003',
-    ]);
+describe('the choice — made in the whole list he holds, and it asks for nothing', () => {
+  const tenue = [
+    { supplierId: 'supplier-aicha-002', row: row('aicha-1') },
+    { supplierId: MOI, row: row('mien-2') },
+    { supplierId: MOI, row: row('mien-1') },
+  ];
+  const noms = (choix: string): string[] => duChoix(tenue, choix, MOI).map((r) => r.row.name);
+
+  it('« Tous » is the whole list; « Vous » his own; a supplier hers — each in the list’s own order', () => {
+    expect(noms(TOUS)).toEqual(['aicha-1', 'mien-2', 'mien-1']);
+    expect(noms('')).toEqual(['mien-2', 'mien-1']); // loi 5: never re-sorted
+    expect(noms('supplier-aicha-002')).toEqual(['aicha-1']);
+    expect(noms('supplier-sans-produit-009')).toEqual([]);
   });
 
-  it('a named supplier reads THAT ONE only; « Vous » reads his own id', () => {
-    expect(fournisseursALire('supplier-aicha-002', [MOI, 'supplier-aicha-002'], MOI)).toEqual(['supplier-aicha-002']);
-    expect(fournisseursALire('', [MOI], MOI)).toEqual([MOI]);
-  });
-
-  it('the plan is DETERMINISTIC — the same roster in any order plans the same reads', () => {
-    const a = fournisseursALire(TOUS, ['b', 'a', MOI], MOI);
-    const b = fournisseursALire(TOUS, [MOI, 'a', 'b', 'a'], MOI);
-    expect(a).toEqual(b); // loi 5: no ranking, no scoring, no surprise
-  });
-});
-
-describe('the merge — every row tagged by the read that fetched it', () => {
-  it('keeps plan order and each supplier’s own order, and never re-sorts products', () => {
-    const merged = fusionner([
-      { supplierId: MOI, rows: [row('mien-2'), row('mien-1')] },
-      { supplierId: 'supplier-aicha-002', rows: [row('aicha-1')] },
-    ]);
-    expect(merged.map((m) => m.row.name)).toEqual(['mien-2', 'mien-1', 'aicha-1']);
-    expect(merged.map((m) => m.supplierId)).toEqual([MOI, MOI, 'supplier-aicha-002']);
-  });
-
-  it('THE TAG COMES FROM THE READ, not from the row — a scoped list carries no supplierId', () => {
-    // If this ever read a field off the row it would be undefined for every
-    // row, silently attributing every product to nobody.
-    const merged = fusionner([{ supplierId: 'supplier-aicha-002', rows: [row('x')] }]);
-    expect(merged[0]!.supplierId).toBe('supplier-aicha-002');
-    expect('supplierId' in merged[0]!.row).toBe(false);
+  it('each row keeps whose it is — the inventory’s own word', () => {
+    expect(duChoix(tenue, '', MOI).map((r) => r.supplierId)).toEqual([MOI, MOI]);
   });
 });
 
@@ -95,28 +77,19 @@ describe('the Produits screen wires the decisions, not a second copy of them', (
   const wrapper = readFileSync(join(__dirname, '..', 'src', 'v2', 'produits-real.tsx'), 'utf8');
   const screen = readFileSync(join(__dirname, '..', 'src', 'v2', 'screens1.tsx'), 'utf8');
 
-  it('the read FANS OUT through the plan — never an unscoped list request', () => {
-    expect(wrapper).toContain('fournisseursALire(cible, roster, supplierId)');
-    expect(wrapper).toContain('service.listOffers(id)');
-    // the service refuses an unscoped read (400 missing_supplier_id), so an
-    // empty-string scope must never be constructed as a way to ask for "all".
-    expect(wrapper).not.toMatch(/listOffers\(\s*''\s*\)/);
+  it('LISTE-TENUE-1 — ONE read, the inventory: no scoped list, no second road when it fails', () => {
+    expect(wrapper).toContain('ops.listInventaire(opsKey)');
+    expect(wrapper).not.toContain('listOffers');
+    // Only a refused key is said as one; every other failure is « the list did not arrive ».
+    expect(wrapper).toContain("setRead({ kind: inv.reason === 'bad_key' ? 'cle_refusee' : 'failed' });");
   });
 
-  it('ONE FAILED READ FAILS THE SCREEN — no partial list silently omitting a supplier', () => {
-    // CLE-FONDATEUR-1: a 401 in the fan-out is the KEY refused, named as such;
-    // every other failed read still fails the whole screen.
-    expect(wrapper).toMatch(
-      /if \(!res\.ok\) \{[\s\S]{0,40}setRead\(\{ kind: res\.cause === 'http' && \/\^HTTP 401\\b\/\.test\(res\.reason\) \? 'cle_refusee' : 'failed' \}\);[\s\S]{0,40}return;/,
-    );
-  });
-
-  it('tapping a chip RE-READS with the new scope, never slices a stale merge', () => {
-    expect(wrapper).toMatch(/setChoix\(c\.id\);[\s\S]{0,60}void load\(c\.id\)/);
+  it('tapping a chip CHOOSES in the list he holds — it asks for no read', () => {
+    expect(wrapper).toMatch(/setChoix\(c\.id\);\s*setMontres\(PAS_LISTE\);\s*\}\}/);
   });
 
   it('the attribution is passed ONLY when more than one supplier is on screen', () => {
-    expect(wrapper).toContain('montreAttribution(attribue.map((a) => a.supplierId))');
+    expect(wrapper).toContain('montreAttribution(choisies.map((a) => a.supplierId))');
   });
 
   it('no roster ⇒ no chip row, and the screen renders exactly as before', () => {

@@ -357,3 +357,60 @@ describe('F-05 · the erase finishes page by page and hands back EVERY photograp
     expect(inv.items).toHaveLength(N);
   });
 });
+
+/**
+ * LECTURE-ENSEMBLE-1 — a page of 40 products was 41 trips one after another:
+ * about 4 seconds at a tenth of a second each, and his Catalogue asks page
+ * after page. The entries of a page are read 20 at a time, the number the
+ * reseller collection already reads at once.
+ */
+describe('LECTURE-ENSEMBLE-1 · a page is a few trips long, not one trip per product', () => {
+  async function trajets<T>(run: () => Promise<T>): Promise<{ vagues: number; enVolMax: number; valeur: T }> {
+    espace.vagues = 0;
+    espace.enVolMax = 0;
+    espace.trajetMs = 5;
+    try {
+      const valeur = await run();
+      return { vagues: espace.vagues, enVolMax: espace.enVolMax, valeur };
+    } finally {
+      espace.trajetMs = 0;
+    }
+  }
+  type Page = { items: { offerId: string; supplierId?: string }[]; next?: string };
+  const lire = async (path: string): Promise<Page> => (await (await appel(path)).json()) as Page;
+
+  it('the founder inventory: a page of 40 is three trips long, 20 reads at once and never more, in the index order', async () => {
+    const r = await trajets(() => lire('/offers/inventaire?limit=40'));
+    expect(r.valeur.items.map((x) => x.offerId)).toEqual(lignes().slice(0, 40).map((x) => x.offerId));
+    expect(r.valeur.next).toBe(lignes()[39]!.offerId);
+    expect(r.vagues, 'the index, then two groups of 20').toBe(3);
+    expect(r.enVolMax).toBe(20);
+  });
+
+  it('his own list: the same, and only his', async () => {
+    const r = await trajets(() => lire('/offers?supplierId=supplier-coupe&limit=40'));
+    expect(r.valeur.items).toHaveLength(40);
+    expect(r.valeur.items.map((x) => x.offerId)).toEqual(lignes().filter((x) => x.supplierId === 'supplier-coupe').map((x) => x.offerId));
+    expect(r.vagues).toBe(3);
+    expect(r.enVolMax).toBe(20);
+  });
+
+  it('a page read side by side still learns the labels, and skips an orphaned row without losing its neighbours', async () => {
+    sansEtiquettes();
+    const orphelin = lignes()[7]!.offerId;
+    await (await espace.get(espace.idFromName(orphelin)).fetch(new Request('https://do/entry/delete', { method: 'POST' }))).text();
+    const r = await lire('/offers/inventaire?limit=40');
+    expect(r.items.map((x) => x.offerId)).toEqual(lignes().slice(0, 40).map((x) => x.offerId).filter((id) => id !== orphelin));
+    expect(etiquetees()).toBe(39);
+  });
+
+  it('the access cut and its return: a page of 20 is a few trips long, and every product moved is counted', async () => {
+    const at = '2026-12-22T08:00:00.000Z';
+    for (const porte of ['/offers/retrait-acces', '/offers/restauration-acces']) {
+      const r = await trajets(async () => (await (await poster(porte, { supplierId: 'supplier-coupe', at, limit: 20 })).json()) as { changed: number; next?: string });
+      expect(r.valeur.changed, porte).toBe(20);
+      expect(r.vagues, porte).toBeLessThanOrEqual(3);
+      expect(r.enVolMax, porte).toBeLessThanOrEqual(20);
+    }
+  });
+});

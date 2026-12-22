@@ -96,6 +96,7 @@ describe('RETOUR-RAYON-1 — refused at the door: his return code is what puts i
     expect(screen.shows(AU_RETOUR)).toBe(true);
     // the pickup check is not asked again: the colis already left his hands
     expect(screen.shows('Code de ramassage')).toBe(false);
+    await screen.laisserPoser();
     expect(screen.canPress('Vérifier le code de retour'), 'the way back to sale must be reachable').toBe(true);
 
     await screen.type(CODE_RETOUR, 'Code de retour du coursier');

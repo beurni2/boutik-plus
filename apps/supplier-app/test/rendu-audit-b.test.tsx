@@ -214,11 +214,13 @@ describe('1 · S-08/T10 — a colis accepted half-way: the card re-reads, says h
     // One article left is « il en reste 1 », never « les autres ».
     expect(screen.shows('Il en reste 1 à accepter.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows('Les autres attendent')).toBe(false);
+    await screen.laisserPoser();
     expect(screen.canPress('Accepter le colis')).toBe(true);
 
     panne.clear();
     await screen.press('Accepter le colis');
     expect(appels(w, '/fulfillment/accept'), 'an accepted article was sent again').toEqual(['c1', 'c2', 'c2']);
+    await screen.laisserPoser();
     expect(screen.canPress('Choisir la photo du colis')).toBe(true);
     expect(screen.shows('article accepté sur'), 'the partial line outlived the partial state').toBe(false);
     screen.unmount();
@@ -525,6 +527,7 @@ describe('9 · while « Oui, refuser » is on its way, the same card\'s accept a
     await screen.press('Oui, refuser la commande');
     expect(r.tenue()).toBe(true);
     expect(screen.shows(t('fournisseur.refus_encours'))).toBe(true);
+    await screen.laisserPoser();
     expect(screen.canPress('Accepter la commande'), 'accept is pressable while the refusal is on its way').toBe(false);
     r.lacher();
     await screen.settle();
@@ -541,6 +544,7 @@ describe('9 · while « Oui, refuser » is on its way, the same card\'s accept a
     await screen.press('Je ne peux pas fournir', 0);
     await screen.press('Oui, refuser la commande');
     expect(r.tenue()).toBe(true);
+    await screen.laisserPoser();
     expect(screen.canPress('Accepter le colis'), 'accept is pressable while an article\'s refusal is on its way').toBe(false);
     r.lacher();
     await screen.settle();
@@ -559,7 +563,32 @@ describe('9 · while « Oui, refuser » is on its way, the same card\'s accept a
     await screen.press('Je ne peux pas fournir');
     await screen.press('Oui, refuser la commande');
     expect(r.tenue()).toBe(true);
+    await screen.laisserPoser();
     expect(screen.canPress('Envoyer la preuve'), 'send is pressable while the refusal is on its way').toBe(false);
+    r.lacher();
+    await screen.settle();
+    screen.unmount();
+  });
+});
+
+/* ─────────────── SECOND-TAP-1 · « Envoyer la preuve » twice ─────────────── */
+
+describe('SECOND-TAP-1 — « Envoyer la preuve » twice', () => {
+  it('its card gets smaller as the send leaves: the tap that follows does not accept the order beside it', async () => {
+    armerPhoto();
+    const l = livre({ commandes: [ligne('p1', 'Pagne wax', { acceptedAt: T }), ligne('p2', 'Sac en cuir')] });
+    const w = wire([...lectures(l), ...preuve(l, () => null)]);
+    const screen = await mountEcran(<FournisseurApp />);
+    await screen.press('Commandes');
+    await screen.press('Choisir la photo du colis');
+    const r = retenir('/fulfillment/ready/challenge');
+    await screen.press('Envoyer la preuve');
+    expect(r.tenue()).toBe(true);
+    await screen.tapeAveugle('Accepter la commande');
+    expect(appels(w, '/fulfillment/accept'), 'an order he never chose was accepted').toEqual([]);
+    // Once he has read it, the other order is his to accept: a long send holds nothing.
+    await screen.laisserPoser();
+    expect(screen.canPress('Accepter la commande')).toBe(true);
     r.lacher();
     await screen.settle();
     screen.unmount();
@@ -625,6 +654,7 @@ describe('11 · an empty « Mes produits » offers « Voir mes commandes », as 
     await screen.press('Produits');
     expect(screen.shows(t('fournisseur.produits_vide'))).toBe(true);
     await screen.press('Voir mes commandes');
+    await screen.laisserPoser();
     expect(screen.canPress('Accepter la commande'), `it did not reach Commandes. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     screen.unmount();
   });
@@ -669,6 +699,7 @@ describe('13 · choice D — on « En route », the return-code box waits behind
     await screen.press('En route');
     expect(screen.shows('Bazin')).toBe(true);
     expect(screen.shows(t('retour.verifier')), `the box is open on a parcel simply on the road: ${JSON.stringify(screen.texts())}`).toBe(false);
+    await screen.laisserPoser();
     expect(screen.canPress(t('fournisseur.retour_deplier'))).toBe(true);
     await screen.press(t('fournisseur.retour_deplier'));
     expect(screen.canPress(t('retour.verifier'))).toBe(true);
@@ -704,6 +735,7 @@ describe('13 · choice D — on « En route », the return-code box waits behind
     const screen = await mountEcran(<FournisseurApp />);
     await screen.press('Commandes');
     await screen.press('En route');
+    await screen.laisserPoser();
     expect(screen.canPress(t('retour.verifier'))).toBe(true);
     expect(screen.tree.root.findAllByType(Btn as never).filter((b) => b.props['label'] === t('retour.verifier'))).toHaveLength(2);
     expect(screen.tree.root.findAllByType(Btn as never).some((b) => b.props['label'] === t('fournisseur.retour_deplier')), 'a fold button over a parcel coming back').toBe(false);
@@ -730,6 +762,7 @@ describe('14 · T11/T12/T14 — the readiness send and the pickup check, under s
       expect(screen.shows(t('fournisseur.pret_defi_perime')), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
       expect(screen.shows(t('fournisseur.etape_prete'))).toBe(false);
       expect(screen.images().some((u) => u.startsWith('data:image/jpeg;base64,')), 'the photo left his hand').toBe(true);
+      await screen.laisserPoser();
       expect(screen.canPress('Envoyer la preuve')).toBe(true);
     }
     expect(marques(l, 'p1')['readyAt']).toBeUndefined();

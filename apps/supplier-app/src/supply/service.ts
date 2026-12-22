@@ -181,10 +181,7 @@ export interface AttachAssetsOutcome {
 export const HIDDEN_REASONS = [
   'product_not_active', 'product_not_approved', 'offer_not_active', 'offer_not_effective', 'no_photo', 'stock_unconfirmed', 'looks_like_phone',
 ] as const;
-/** This console's own word for a reason it does not know yet (a newer
- *  Worker's rung): hidden, cause unnamed. Never a wire value. */
-export const RAISON_INCONNUE = 'raison_inconnue';
-export type HiddenReason = (typeof HIDDEN_REASONS)[number] | typeof RAISON_INCONNUE;
+export type HiddenReason = (typeof HIDDEN_REASONS)[number];
 
 /**
  * PRODUITS-READ-1 — one of HIS offers, as the supplier list serves it. Mirrors
@@ -214,8 +211,8 @@ export interface SupplierOfferRow {
    * reason. TYPED AS THE UNION, not `string` (verifier finding): the loose type
    * let an unknown reason — or `''` from a broken server — type-check and render
    * a confident wrong cause, with the compiler unable to flag the unhandled
-   * case. The reader below reads anything outside the union as
-   * `raison_inconnue`: still hidden, with no cause named.
+   * case. The inventory carries the Worker's word as it is: one outside the
+   * union (a newer rung) is still hidden, with no cause named (`hiddenSentence`).
    */
   readonly hiddenReason?: HiddenReason;
   /**
@@ -231,68 +228,6 @@ export interface SupplierOfferRow {
    */
   readonly effective?: string;
   readonly expiry?: string;
-}
-
-/** The envelope — SERVE clock, matching the supply collection. */
-export interface SupplierOfferList {
-  readonly asOf: string;
-  readonly items: readonly SupplierOfferRow[];
-}
-
-/**
- * VALIDATED AT THE BOUNDARY, never cast — same law as the create response. A 2xx
- * body of `null`, or an item missing `basePrice`, would otherwise become a
- * TypeError inside a render or a blank price on a real product. Anything that
- * does not read as a list is `null`, and the screen states a read failure rather
- * than an empty shop.
- */
-export function readSupplierOfferList(raw: unknown): SupplierOfferList | null {
-  if (raw === null || typeof raw !== 'object') return null;
-  const o = raw as { asOf?: unknown; items?: unknown };
-  if (typeof o.asOf !== 'string' || o.asOf === '' || !Number.isFinite(Date.parse(o.asOf))) return null;
-  if (!Array.isArray(o.items)) return null;
-  const items: SupplierOfferRow[] = [];
-  for (const it of o.items) {
-    if (it === null || typeof it !== 'object') return null;
-    const r = it as Record<string, unknown>;
-    const str = (k: string): string | null => (typeof r[k] === 'string' && r[k] !== '' ? (r[k] as string) : null);
-    const num = (k: string): number | null => (Number.isFinite(r[k]) ? (r[k] as number) : null);
-    const offerId = str('offerId');
-    const productVersionId = str('productVersionId');
-    const name = str('name');
-    const category = str('category');
-    const basePrice = num('basePrice');
-    const resellerCommission = num('resellerCommission');
-    const available = num('available');
-    if (offerId === null || productVersionId === null || name === null || category === null) return null;
-    if (basePrice === null || resellerCommission === null || available === null) return null;
-    if (!Array.isArray(r['assetRefs']) || !r['assetRefs'].every((x) => typeof x === 'string')) return null;
-    items.push({
-      offerId, productVersionId, name, category, basePrice, resellerCommission, available,
-      assetRefs: r['assetRefs'] as string[],
-      // Validated at the boundary like every other field: a non-string or a
-      // blank is NO clip, never a key that exists with nothing behind it.
-      ...(typeof r['videoRef'] === 'string' && r['videoRef'] !== '' ? { videoRef: r['videoRef'] } : {}),
-      ...(typeof r['variantsNote'] === 'string' ? { variantsNote: r['variantsNote'] } : {}),
-      // An unknown reason is NOT dropped: dropping it read the offer as live,
-      // so a newer Worker's refusal would have shown here as on sale.
-      ...(r['hiddenReason'] === undefined
-        ? {}
-        : {
-            hiddenReason: (HIDDEN_REASONS as readonly unknown[]).includes(r['hiddenReason'])
-              ? (r['hiddenReason'] as HiddenReason)
-              : RAISON_INCONNUE,
-          }),
-      // An unparseable stamp reads ABSENT — « jamais confirmé » — never a
-      // confident wrong date on his fiche.
-      ...(typeof r['stockConfirmedAt'] === 'string' && Number.isFinite(Date.parse(r['stockConfirmedAt']))
-        ? { stockConfirmedAt: r['stockConfirmedAt'] }
-        : {}),
-      ...(typeof r['effective'] === 'string' && Number.isFinite(Date.parse(r['effective'])) ? { effective: r['effective'] } : {}),
-      ...(typeof r['expiry'] === 'string' && Number.isFinite(Date.parse(r['expiry'])) ? { expiry: r['expiry'] } : {}),
-    });
-  }
-  return { asOf: o.asOf, items };
 }
 
 /**
@@ -323,11 +258,6 @@ export interface SupplyServicePort {
   createOffer(cmd: CreateOfferInput): Promise<ServiceResult<CreateOfferOutcome>>;
   /** Attach photographs to an ALREADY-PUBLISHED offer — completion, not replacement. */
   attachAssets(cmd: AttachAssetsInput): Promise<ServiceResult<AttachAssetsOutcome>>;
-  /**
-   * HIS OWN offers. SCOPE IS REQUIRED by the route — an absent one is a 400 that
-   * names it, never everyone's offers (founder ruling 2026-07-25).
-   */
-  listOffers(supplierId: string): Promise<ServiceResult<SupplierOfferList>>;
   /**
    * OFFER-DELETE-1 (founder feature 2026-07-27): remove an offer from EVERY
    * wire — his Produits list AND the supply projections Shop+ reads. The
@@ -513,70 +443,7 @@ export class HttpSupplyService implements SupplyServicePort {
     if (outcome === null) return { ok: false, cause: 'unreadable', reason: `réponse inattendue: ${text.slice(0, 300)}` };
     return { ok: true, value: outcome };
   }
-
-  /**
-   * HIS OWN offers — a READ on his typed key, like every write here. The scope
-   * is sent explicitly and ENCODED; the route refuses a
-   * missing one with a 400 naming the param, so a bug here fails loudly rather
-   * than quietly listing every supplier.
-   */
-  /**
-   * CATALOGUE-PAGES-1 (AUDIT-B+2 F-05) — a page at a time: the whole walk in
-   * one request failed near 50 offers on the platform. Whole or nothing: a
-   * page that fails fails the read, and a sweep the page cap stops is refused
-   * by name rather than served as the whole list. An older Worker answers
-   * everything with no `next`.
-   */
-  async listOffers(supplierId: string): Promise<ServiceResult<SupplierOfferList>> {
-    const base = `${this.base.replace(/\/+$/, '')}/offers?supplierId=${encodeURIComponent(supplierId)}&limit=${PAGE_OFFRES}`;
-    let items: SupplierOfferList['items'][number][] = [];
-    let cursor: string | undefined;
-    let reprise = false;
-    for (let tour = 0; tour < PAGES_MAX_OFFRES; tour += 1) {
-      const url = cursor === undefined ? base : `${base}&cursor=${encodeURIComponent(cursor)}`;
-      let res: Response;
-      try {
-        res = await fetchBorne(url, { method: 'GET', headers: this.cle() }, LECTURE_MS);
-      } catch (err) {
-        return { ok: false, cause: 'network', reason: `réseau: ${String((err as Error)?.message ?? err)}` };
-      }
-      let text: string;
-      try {
-        text = await res.text();
-      } catch (err) {
-        // Response.text() rejects when the body stream dies after the status
-        // line — a TYPED network failure, never a throw into the UI (verifier
-        // finding 2026-07-27, all read-the-body sites hardened together).
-        return { ok: false, cause: 'network', reason: `réseau: ${String((err as Error)?.message ?? err)}` };
-      }
-      // An offer deleted between two pages took the cursor: read again from the start.
-      if (res.status === 409 && !reprise) {
-        reprise = true;
-        items = [];
-        cursor = undefined;
-        continue;
-      }
-      if (!res.ok) return { ok: false, cause: 'http', reason: `HTTP ${res.status}: ${text.slice(0, 300)}` };
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(text);
-      } catch {
-        return { ok: false, cause: 'unreadable', reason: `réponse illisible: ${text.slice(0, 300)}` };
-      }
-      const list = readSupplierOfferList(parsed);
-      if (list === null) return { ok: false, cause: 'unreadable', reason: `réponse inattendue: ${text.slice(0, 300)}` };
-      items.push(...list.items);
-      const next = (parsed as { next?: unknown }).next;
-      if (typeof next !== 'string' || next === '') return { ok: true, value: { asOf: list.asOf, items } };
-      cursor = next;
-    }
-    return { ok: false, cause: 'unreadable', reason: `liste trop longue : ${PAGES_MAX_OFFRES} pages lues, pas toutes` };
-  }
 }
-
-/** One page of the platform's catalogue (his are filtered from it server-side). */
-const PAGE_OFFRES = 40;
-const PAGES_MAX_OFFRES = 25;
 
 const ATTACH_STATUSES = ['attached', 'idempotent', 'not_found', 'refused'] as const;
 

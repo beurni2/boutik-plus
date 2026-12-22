@@ -6,20 +6,9 @@ import type { SupplierOfferRow } from '../supply/service';
  * like being able to select or tap supplier A and I will see its products only
  * … or my own products or All products and I will see all of them. »
  *
- * WHY THE READ FANS OUT INSTEAD OF ASKING FOR « ALL »: the service route is
- * `GET /offers?supplierId=…` and the scope is REQUIRED — omitting it answers
- * 400 `missing_supplier_id` (offer-do.ts), deliberately: an unscoped list of
- * every offer on the platform is a capability nobody asked for and the index DO
- * carries no supplierId to build it from anyway. So « Tous » is composed HERE,
- * from the reads he is already entitled to make, one per supplier he knows.
- *
- * WHERE THE ROSTER COMES FROM: the SAME code inventory the LISTER-POUR picker
- * reads with his ops key — an active personal code is what makes a supplier
- * real, so the two screens can never disagree about who exists.
- *
- * EVERY ROW IS TAGGED BY THE READ THAT FETCHED IT, never by a field on the row:
- * a scoped list carries no `supplierId` (it does not need one), so the tag is
- * the id we ASKED for. That is why it cannot be wrong.
+ * LISTE-TENUE-1 — THE CHOICE IS MADE IN THE LIST HE HOLDS: the inventory read
+ * brings every supplier's products, each one named with whose it is, so a
+ * supplier's button filters what is on screen and asks the service nothing.
  */
 
 /** '' means HIMSELF — the same sentinel the publish aim uses. */
@@ -59,39 +48,18 @@ export function chipsProduits(ids: readonly string[], sienId: string): readonly 
   ];
 }
 
-/**
- * WHICH SUPPLIERS A CHOICE READS — the fan-out plan, pure so the read stays
- * dumb. « Tous » = himself FIRST (his own products lead his own screen), then
- * the others in chip order, so the merged list is deterministic: same roster,
- * same order, every time. Loi 5 — no ranking, no scoring.
- */
-export function fournisseursALire(choix: string, ids: readonly string[], sienId: string): readonly string[] {
-  if (choix === TOUS) {
-    const autres = [...new Set(ids)].filter((id) => id !== sienId && id !== '').sort((a, b) => a.localeCompare(b, 'fr'));
-    return [sienId, ...autres];
-  }
-  return [choix === '' ? sienId : choix];
-}
-
-/** A row with the supplier the READ was scoped to — the tag cannot be wrong. */
+/** A product and whose it is, as the inventory names it. */
 export interface RangeeAttribuee {
   readonly row: SupplierOfferRow;
   readonly supplierId: string;
 }
 
-/**
- * Merge the fan-out's answers, tagging each row with the id that fetched it.
- * Order follows the plan, and within a supplier the service's own order is kept
- * verbatim — this function never re-sorts products.
- */
-export function fusionner(
-  parFournisseur: readonly { readonly supplierId: string; readonly rows: readonly SupplierOfferRow[] }[],
-): readonly RangeeAttribuee[] {
-  const out: RangeeAttribuee[] = [];
-  for (const bloc of parFournisseur) {
-    for (const row of bloc.rows) out.push({ row, supplierId: bloc.supplierId });
-  }
-  return out;
+/** What a choice shows of the whole list: « Tous » all of it, '' his own, an id
+ *  that supplier's. The list's own order is kept — loi 5, no ranking. */
+export function duChoix(rows: readonly RangeeAttribuee[], choix: string, sienId: string): readonly RangeeAttribuee[] {
+  if (choix === TOUS) return rows;
+  const vise = choix === '' ? sienId : choix;
+  return rows.filter((r) => r.supplierId === vise);
 }
 
 /**

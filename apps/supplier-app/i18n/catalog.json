@@ -853,7 +853,7 @@
   },
   {
     "key": "produits.lecture_echec",
-    "fr": "Vos produits ne s'affichent pas pour le moment. Réessayez dans un instant.",
+    "fr": "La liste de vos produits n'est pas arrivée. Réessayez dans un instant.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -874,12 +874,6 @@
     "fr": "Ce produit a une vidéo courte.",
     "register": "neutral",
     "screenClass": "status"
-  },
-  {
-    "key": "produits.inventaire_refuse",
-    "fr": "Liste partielle : seuls vos produits sont affichés. Vérifiez votre clé d'opérateur dans Fournisseurs.",
-    "register": "neutral",
-    "screenClass": "general"
   },
   {
     "key": "produits.inventaire_partiel",

@@ -123,6 +123,7 @@ describe('COLIS-FOURNISSEUR-1 — one card for one colis', () => {
     expect(screen.shows('Sac en cuir')).toBe(true);
     // The order alone keeps its own card and its own action.
     expect(screen.shows('Beurre de karité')).toBe(true);
+    await screen.laisserPoser();
     expect(screen.canPress('Accepter la commande')).toBe(true);
     // A colis is ONE act for him: two cards to handle, not three orders.
     expect(screen.shows('À traiter : 2'), `headline miscounts. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
@@ -136,7 +137,9 @@ describe('COLIS-FOURNISSEUR-1 — one card for one colis', () => {
     expect(accepts(fil).every((c) => c.headers['authorization'] === `Bearer ${CODE}`)).toBe(true);
     // The tree survived and the card reached its next step.
     expect(screen.shows('Colis · 2 articles')).toBe(true);
+    await screen.laisserPoser();
     expect(screen.canPress('Accepter le colis')).toBe(false);
+    await screen.laisserPoser();
     expect(screen.canPress('Choisir la photo du colis'), `no photo step. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     screen.unmount();
   });
@@ -152,6 +155,7 @@ describe('COLIS-FOURNISSEUR-1 — one card for one colis', () => {
 
     // REPONSE-PERDUE — no answer, and his list read again holds nothing new for c2.
     expect(screen.shows("Pas de réponse, et rien n'a changé"), `the lost answer not said. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    await screen.laisserPoser();
     expect(screen.canPress('Accepter le colis'), 'no way to try again').toBe(true);
 
     // S-08/T10 (audit lane B): the card re-read the book after the stop, so it
@@ -162,6 +166,7 @@ describe('COLIS-FOURNISSEUR-1 — one card for one colis', () => {
     await screen.settle();
     expect(accepts(fil).map((c) => c.body?.['orderId'])).toEqual(['c1', 'c2', 'c2']);
     expect(livre.marques['c2']?.acceptedAt).toBeDefined();
+    await screen.laisserPoser();
     expect(screen.canPress('Choisir la photo du colis')).toBe(true);
     screen.unmount();
   });
@@ -187,12 +192,14 @@ describe('COLIS-FOURNISSEUR-1 — one card for one colis', () => {
     // happened (it is Shop+'s, confirmed by the provider, and can stall).
     expect(screen.shows('Refusé par vous. Le client sera remboursé.'), `no refused line. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows('Le client est remboursé')).toBe(false);
+    await screen.laisserPoser();
     expect(screen.canPress('Accepter le colis')).toBe(true);
 
     // Accepting now accepts only what is left.
     await screen.press('Accepter le colis');
     await screen.settle();
     expect(accepts(fil).map((c) => c.body?.['orderId'])).toEqual(['c2']);
+    await screen.laisserPoser();
     expect(screen.canPress('Choisir la photo du colis')).toBe(true);
     screen.unmount();
   });
@@ -224,6 +231,7 @@ describe('COLIS-FOURNISSEUR-1 — one card for one colis', () => {
     expect(screen.shows('Colis · 2 articles'), `the colis is not en route. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows('Sac en cuir')).toBe(true);
     // Choice D (audit lane B): on a bag simply on the road the return box waits folded.
+    await screen.laisserPoser();
     expect(screen.canPress('Vérifier le code de retour')).toBe(false);
     await screen.press('Le coursier vous rapporte le colis ?');
     expect(screen.canPress('Vérifier le code de retour'), 'the return check is missing on the road').toBe(true);

@@ -244,6 +244,7 @@ describe('F-40 — a new code and a cut each ask once; one tap sends nothing', (
     expect(appels(w, '/fulfillment/supplier-code/revoke'), 'the first tap only asks').toHaveLength(0);
     expect(screen.shows(COUPER_Q)).toBe(true);
     expect(screen.shows(COUPER_EFFET), 'what a cut does is said before it is done').toBe(true);
+    await screen.laisserPoser();
     expect(screen.canPress(COUPER_OUI)).toBe(true);
     await screen.press(ANNULER);
     expect(screen.shows(COUPER_Q)).toBe(false);

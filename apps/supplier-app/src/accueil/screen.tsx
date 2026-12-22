@@ -25,8 +25,8 @@ import { plusAnciennes, produitsEnLigne, stockBas, ventesPayees } from './view';
  * the demo store: no seed persona, no invented orders, no fabricated money.
  * What it shows, it read:
  *
- *   · the product count and low-stock nudge — his OWN offers, the same
- *     `listOffers` read the Produits tab already trusts;
+ *   · the product count and low-stock nudge — the same inventory read the
+ *     Produits tab already trusts;
  *   · « À faire maintenant » — the real paid-order book (ops key), the same
  *     board the Commandes tab reads; the home shows the head of the queue
  *     and every tap lands ON that tab, never on a copy of it;

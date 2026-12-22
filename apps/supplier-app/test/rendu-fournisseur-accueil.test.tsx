@@ -97,6 +97,7 @@ describe('Accueil — her counts, her next parcels, and each one reaches its act
     await screen.press('Ouvrir', ouvrir.indexOf('Ouvrir : Bazin riche'));
     expect(choisis(screen), 'it did not open Commandes on « À traiter »').toEqual(['À traiter', 'Commandes']);
     expect(screen.shows('Bazin riche')).toBe(true);
+    await screen.laisserPoser();
     expect(screen.canPress('Accepter la commande'), `it did not reach the act. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     screen.unmount();
   });
@@ -112,6 +113,7 @@ describe('Accueil — her counts, her next parcels, and each one reaches its act
     expect(ouvrirDe(screen)).toEqual(['Ouvrir : Sandales']);
     await screen.press('Ouvrir');
     expect(choisis(screen), 'a parcel coming back opens on « En route »').toEqual(['En route', 'Commandes']);
+    await screen.laisserPoser();
     expect(screen.canPress('Vérifier le code de retour'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     screen.unmount();
   });

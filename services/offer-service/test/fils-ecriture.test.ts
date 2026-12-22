@@ -34,9 +34,11 @@ const NON_SAUVE = { ok: false, reason: 'not_saved' };
 /** Refuses any write naming an outbox row while `refuse` is true; writes nothing then. */
 class EcritureRefusee extends StockageCompteur {
   refuse = true;
+  /** The rows it refuses: every outbox row, or one. */
+  cible = 'progressoutbox:';
   override async put(keyOrEntries: string | Record<string, unknown>, value?: unknown): Promise<void> {
     const cles = typeof keyOrEntries === 'string' ? [keyOrEntries] : Object.keys(keyOrEntries);
-    if (this.refuse && cles.some((k) => k.startsWith('progressoutbox:'))) throw new Error(MESSAGE);
+    if (this.refuse && cles.some((k) => k.startsWith(this.cible))) throw new Error(MESSAGE);
     return super.put(keyOrEntries, value);
   }
 }
@@ -56,6 +58,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -89,6 +92,10 @@ async function ouvrir(orderId: string) {
   });
   return { storage, post, code };
 }
+
+/** One round of sends, as the platform runs it. */
+const tourner = (storage: StockageCompteur): Promise<void> =>
+  new FulfillmentDO({ storage } as unknown as DurableObjectState, { SERA_INTAKE_BASE: 'http://sera.test', SERA_INTAKE_SECRET: 'test-sera' }).alarm();
 
 /** Every stored row about this order, as the book holds it. */
 const rangees = (storage: StockageCompteur, orderId: string): Record<string, unknown> =>
@@ -297,5 +304,31 @@ describe('controls: with every write taken, the acts answer as before', () => {
     const annul = await ouvrir(A);
     expect((await annul.post('/order/annuler', { orderId: A })).json).toEqual({ ok: true, status: 'annulee', refusedAt: new Date(T).toISOString() });
     expect(lignes().filter((l) => l['msg'] === 'outbox_enqueue_failed'), 'nothing failed, nothing said').toEqual([]);
+  });
+});
+
+describe('DEUX-FILES-1 — a round of sends whose own write fails', () => {
+  it('the other neighbour’s line still ends its work, and the failure is passed on: the platform runs the round again', async () => {
+    const O = commandeId(12);
+    const { storage, post, code } = await ouvrir(O);
+    expect((await post('/accept', { code, orderId: O })).status).toBe(200);
+    const defi = (await post('/ready/challenge', { code, orderId: O })).json as { challenge: string };
+    expect((await post('/ready', { code, confirmation: confirmation(O, defi.challenge) })).status).toBe(200);
+
+    // Séra answers « no » after a moment; Shop+ is not configured here, so its tries fail at once.
+    vi.stubGlobal('fetch', async () => {
+      await new Promise((r) => { setTimeout(r, 30); });
+      return new Response('{}', { status: 503 });
+    });
+    storage.cible = `progressoutbox:${O}:accepted`;
+    storage.refuse = true;
+    await expect(tourner(storage)).rejects.toThrow(MESSAGE);
+    expect(storage.data.get(`progressoutbox:${O}:sera_ready`), 'Séra’s line was not cut short').toMatchObject({ attempts: 1 });
+    expect(storage.data.get(`progressoutbox:${O}:accepted`)).toMatchObject({ status: 'pending', attempts: 0 });
+
+    storage.refuse = false;
+    await tourner(storage);
+    expect(storage.data.get(`progressoutbox:${O}:accepted`)).toMatchObject({ status: 'pending', attempts: 1 });
+    expect(storage.data.get(`progressoutbox:${O}:ready`)).toMatchObject({ status: 'pending', attempts: 1 });
   });
 });

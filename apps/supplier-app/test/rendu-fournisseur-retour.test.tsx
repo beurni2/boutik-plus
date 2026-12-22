@@ -81,6 +81,7 @@ describe('RETOUR-VIVANT — the return check on the « En route » card', () => 
     // (choice D, audit lane B), and one tap opens it.
     expect(screen.shows('Bazin'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows('Remis au coursier.')).toBe(true);
+    await screen.laisserPoser();
     expect(screen.canPress('Le coursier vous rapporte le colis ?'), 'the return check must sit on the en-route card').toBe(true);
     await screen.press('Le coursier vous rapporte le colis ?');
     expect(screen.canPress('Vérifier le code de retour'), 'the verify button is absent or dead').toBe(true);

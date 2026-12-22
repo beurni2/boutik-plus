@@ -103,21 +103,6 @@ describe('the real client sends what the service expects', () => {
     expect(JSON.parse(calls[0]!.init.body as string)).toEqual(CMD); // the command, verbatim
   });
 
-  it('LISTS with the scope IN THE URL and HIS Bearer — the one thing ruling 1 turns on', async () => {
-    const calls: { url: string; init: RequestInit }[] = [];
-    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
-      calls.push({ url, init });
-      return new Response(JSON.stringify({ asOf: '2026-07-25T08:00:00.000Z', items: [] }), { status: 200 });
-    });
-    const svc = new HttpSupplyService('https://offer.example/', 'the-key'); // trailing slash on purpose
-    const out = await svc.listOffers(SUPPLIER_ID);
-    expect(out).toEqual({ ok: true, value: { asOf: '2026-07-25T08:00:00.000Z', items: [] } });
-    // CATALOGUE-PAGES-1 — the first page, asked by size; the scope stays first
-    expect(calls[0]!.url).toBe(`https://offer.example/offers?supplierId=${SUPPLIER_ID}&limit=40`); // no double slash
-    expect(calls[0]!.init.method).toBe('GET');
-    expect(credentiel(calls[0]!.init)).toEqual({ bearer: 'Bearer the-key', ancienne: undefined });
-  });
-
   it('ATTACHES photos on HIS Bearer too — the fourth door, same credential', async () => {
     const calls: { url: string; init: RequestInit }[] = [];
     vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
@@ -129,34 +114,6 @@ describe('the real client sends what the service expects', () => {
     expect(out).toEqual({ ok: true, value: { status: 'attached' } });
     expect(calls[0]!.url).toBe('https://offer.example/offers/assets');
     expect(credentiel(calls[0]!.init)).toEqual({ bearer: 'Bearer the-key', ancienne: undefined });
-  });
-
-  it('ENCODES the scope — an id with URL-special characters cannot forge a second parameter', async () => {
-    const calls: string[] = [];
-    vi.stubGlobal('fetch', async (url: string) => {
-      calls.push(url);
-      return new Response(JSON.stringify({ asOf: '2026-07-25T08:00:00.000Z', items: [] }), { status: 200 });
-    });
-    await new HttpSupplyService('https://offer.example', 'k').listOffers('a&supplierId=b');
-    expect(calls[0]).toBe('https://offer.example/offers?supplierId=a%26supplierId%3Db&limit=40');
-  });
-
-  it('a 400 from the scope refusal is an HTTP failure carrying the service’s own words', async () => {
-    vi.stubGlobal('fetch', async () =>
-      new Response(JSON.stringify({ error: 'missing_supplier_id', param: 'supplierId' }), { status: 400 }));
-    const out = await new HttpSupplyService('https://offer.example', 'k').listOffers('');
-    expect(out.ok).toBe(false);
-    if (out.ok) return;
-    expect(out.cause).toBe('http');
-    expect(out.reason).toContain('missing_supplier_id'); // the param is named, not swallowed
-  });
-
-  it('a 2xx of the WRONG SHAPE is unreadable — never an empty shop', async () => {
-    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ items: [] }), { status: 200 })); // no asOf
-    const out = await new HttpSupplyService('https://offer.example', 'k').listOffers(SUPPLIER_ID);
-    expect(out.ok).toBe(false);
-    if (out.ok) return;
-    expect(out.cause).toBe('unreadable');
   });
 
   it('carries NO assets — this slice authors products with no photographs, so the wire gets []', async () => {
@@ -338,7 +295,6 @@ describe('OFFER-DELETE-1 — the DESTRUCTIVE write held to the same boundary law
     for (const [name, p] of [
       ['createOffer', svc.createOffer(CMD)],
       ['deleteOffer', svc.deleteOffer(DEL)],
-      ['listOffers', svc.listOffers(SUPPLIER_ID)],
     ] as const) {
       const out = await p; // resolves — a rejection here IS the regression
       expect(out.ok, name).toBe(false);

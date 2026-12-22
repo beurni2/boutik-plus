@@ -215,6 +215,7 @@ describe('CARTE-PHOTO-2 — a photo still coming in never takes the place of the
     await attendre(screen, () => screen.shows('Prêt, preuve reçue'), '« Prêt, preuve reçue »');
     expect((pret(w)?.['photoRef'] as { sha256?: string } | undefined)?.sha256, 'the proof names the photo he sent').toBe(await empreinte(apercu(SAC_1)));
     expect(screen.images(), 'the late photo surfaced after the send').not.toContain(apercu(SAC_2));
+    await screen.laisserPoser();
     expect(screen.canPress('Envoyer la preuve'), 'the proof is in: nothing left to send').toBe(false);
     screen.unmount();
   });
@@ -259,6 +260,7 @@ describe('CARTE-PHOTO-2 — after a send another tap can cure, the phone\'s Back
     await screen.press('Choisir la photo du colis');
     await screen.press('Envoyer la preuve');
     await attendre(screen, () => screen.shows("La photo n'a pas pu partir. Réessayez."), 'the refusal on his card');
+    await screen.laisserPoser();
     expect(screen.canPress('Envoyer la preuve'), 'the kept photo is ready for another try').toBe(true);
     expect(w.calls.some((c) => c.path === '/fulfillment/ready'), 'nothing was readied').toBe(false);
 
