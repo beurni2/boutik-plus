@@ -118,7 +118,7 @@ export function S20Wizard({ st, d, money, heroUri, photos, photosHint, fournisse
   const footerLabel = tr(derniere ? 'publier.bouton_publier' : w.step === ETAPE.medias && !w.photos ? 'publier.photos_requises' : 'publier.continuer');
   const nomPour = fournisseur === undefined
     ? null
-    : ((c) => (c === undefined ? (fournisseur.value.trim() === '' ? tr('publier.pour_chips_vous') : fournisseur.value.trim()) : c.labelKey !== null ? tr(c.labelKey) : c.id))(
+    : ((c) => (c === undefined ? (fournisseur.value.trim() === '' ? tr('publier.pour_chips_vous') : fournisseur.value.trim()) : c.labelKey !== null ? tr(c.labelKey) : c.nom))(
         fournisseur.chips.find((c) => c.id === chipChoisi(fournisseur.value, fournisseur.sienId)),
       );
   /** A section's name with its way back to it (pack F-12 « Modifier »). */
@@ -242,7 +242,7 @@ export function S20Wizard({ st, d, money, heroUri, photos, photosHint, fournisse
                     {fournisseur.chips.map((c) => (
                       <Choix
                         key={c.id === '' ? '(vous)' : c.id}
-                        label={c.labelKey !== null ? tr(c.labelKey) : c.id}
+                        label={c.labelKey !== null ? tr(c.labelKey) : c.nom}
                         actif={chipChoisi(fournisseur.value, fournisseur.sienId) === c.id}
                         onPress={() => fournisseur.onChange(c.id)}
                       />
@@ -252,7 +252,7 @@ export function S20Wizard({ st, d, money, heroUri, photos, photosHint, fournisse
               ) : (
                 <Field label={tr('publier.pour_fournisseur_label')} defaultValue={fournisseur.value} onChangeText={fournisseur.onChange} />
               )}
-              <Meta>{tr(pourFournisseurHintKey(fournisseur.read, fournisseur.chips.length - 1, fournisseur.sienId))}</Meta>
+              <Meta>{tr(pourFournisseurHintKey(fournisseur.read, fournisseur.chips.length - 1, fournisseur.value, fournisseur.sienId))}</Meta>
               {fournisseur.read.kind === 'echec' && <Btn kind="secondary" icon="retry" label={tr('publier.pour_reessayer')} onPress={fournisseur.onRetry} />}
             </Panel>
           )}

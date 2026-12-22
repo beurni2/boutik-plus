@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { act } from 'react-test-renderer';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wiredEnv, type Screen } from './rendu';
-import { avecLigneDAvant } from './admettre';
+import { admettre, avecLigneDAvant } from './admettre';
 import { deuxServices, type DeuxServices } from './deux-services';
 import { armerManipulateur, armerManipulateurMesure, journalManipulateur, jpegDeTaille, octetsBornes } from './doubles/expo-image-manipulator';
 import { armerLectureDataUri, desarmerLecture } from './doubles/expo-file-system';
@@ -21,6 +21,7 @@ import { SUPPLIER_ID } from '../src/supply/service';
 import { bytesToBase64 } from '../src/studio/normalization';
 import { decideVideoChoisie, videoEchecKey } from '../src/supply/video';
 import { resolveMediaService } from '../src/supply/media';
+import { SOperations } from '../src/operations/screen';
 import { t } from '../src/i18n';
 
 /**
@@ -197,7 +198,7 @@ describe('F-15 — « Publier » on the real wizard reaches the real product ser
   });
 
   it('every step by its words → Studio → confirm → « Publier »: one POST /offers carrying his name, the offer Worker holds it with its photographs, the media Worker holds each, and no demo toast', async () => {
-    // His own code on the real door, so the listing can be for him.
+    // His own access, given back on the real door, so the listing can be for him.
     const code = await resolveOperationsService()!.mintCode(OPS, SUPPLIER_ID);
     expect(code.ok, JSON.stringify(code)).toBe(true);
     appels.length = 0;
@@ -492,5 +493,176 @@ describe('photos légères — every photograph « Publier » sends fits its bud
     expect(qualites[0]).toBe(0.8);
     expect(qualites.some((q) => q < 0.8), 'a save over budget was saved again').toBe(true);
     screen.unmount();
+  }, 60_000);
+});
+
+/* ───────────── « Pour quel fournisseur » on a book that starts empty ───────────── */
+
+/**
+ * LISTER-POUR-VOUS — founder report (2026-12-22): « i can not list produits
+ * for myself (vous) », and « put supplier name instead of F-0001 ».
+ *
+ * Every walk above gives him his row first. This one is the book as a fresh
+ * start leaves it: it never held his own number, and nothing on his console
+ * creates it. He lists for himself, then for a supplier he picks by name.
+ */
+describe('« Pour quel fournisseur » — a book that never held his own number', () => {
+  const AWA = 'Awa Ouédraogo';
+  let vide!: DeuxServices;
+  const avant = { offre: undefined as unknown as typeof offre, media: undefined as unknown as typeof media };
+
+  beforeAll(async () => {
+    const d1 = mkdtempSync(join(tmpdir(), 'lister-vide-offre-'));
+    const d2 = mkdtempSync(join(tmpdir(), 'lister-vide-media-'));
+    dirs.push(d1, d2);
+    vide = deuxServices({
+      durableObjectsPersist: d1,
+      r2Persist: d2,
+      offre: { bindings: { FULFILLMENT_OPS_SECRET: OPS } },
+      media: { r2Buckets: { BUCKET: 'lister-vide-bucket' }, bindings: { MEDIA_REVOKE_SECRET: REVOKE } },
+    });
+    avant.offre = offre;
+    avant.media = media;
+    offre = vide;
+    media = vide.media;
+    expect((await admettre(offre, 'http://offer', OPS, AWA)).supplierId, 'the number the book gave her').toBe('F-0001');
+  }, 60_000);
+  afterAll(async () => {
+    offre = avant.offre;
+    media = avant.media;
+    await vide?.dispose();
+  });
+
+  /** THE BOOK: his own row, as his key reads it. */
+  async function saLigne(): Promise<{ supplierId: string; revokedAt?: string }[]> {
+    const res = await offre.dispatchFetch('http://offer/fulfillment/supplier-codes', { headers: { Authorization: `Bearer ${OPS}` } });
+    expect(res.status).toBe(200);
+    return ((await res.json()) as { codes: { supplierId: string; revokedAt?: string }[] }).codes.filter((c) => c.supplierId === SUPPLIER_ID);
+  }
+  const sansNumero = (screen: Screen): void =>
+    expect(screen.texts().filter((x) => /F-0001|supplier-founder/.test(x)), 'a number where he needs a name').toEqual([]);
+
+  it('« Vous »: his product goes out, and his own page is in Fournisseurs with the code that opens it', async () => {
+    expect(await saLigne(), 'precondition: the book does not hold his number').toEqual([]);
+    const nom = 'Pagne tissé pour moi';
+    const screen = await mountEcran(<Coquille />);
+    await attendre(screen, () => screen.canPress(AWA), 'the list of suppliers, by name');
+    sansNumero(screen);
+    expect(screen.shows('Votre code personnel sera créé avec ce produit. Vous le trouverez dans Fournisseurs.')).toBe(true);
+
+    await jusquAuControle(screen, nom);
+    await screen.press('Continuer');
+    await screen.press(CONFIRMATION);
+    await screen.press(PUBLIER);
+    await attendre(screen, () => screen.shows(t('publier.publie')), '« C’est publié »');
+    screen.unmount();
+
+    const ligne = (await inventaire()).find((r) => r.name === nom);
+    expect(ligne?.supplierId, 'ASK THE LEDGER: the product is his').toBe(SUPPLIER_ID);
+    expect((await saLigne()).map((l) => l.revokedAt), 'ASK THE BOOK: his number is open').toEqual([undefined]);
+
+    // What the hint promised: his row under « Vous », and his code behind it.
+    const fournisseurs = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onVoirCommande={() => {}} />);
+    await attendre(fournisseurs, () => fournisseurs.canPress('Vous'), 'his own row');
+    await fournisseurs.press('Vous');
+    await fournisseurs.press('Voir le code');
+    await attendre(fournisseurs, () => fournisseurs.shows('Votre code'), 'his code on the screen');
+    const code = fournisseurs.texts().find((x) => /^[A-Z0-9][A-Z0-9-]{9,}$/.test(x));
+    expect(code, `no code on screen: ${JSON.stringify(fournisseurs.texts())}`).toBeDefined();
+    const page = await offre.dispatchFetch('http://offer/offers/mine', { headers: { Authorization: `Bearer ${code}` } });
+    expect(page.status, 'ASK THE DOOR: his code opens his supplier page').toBe(200);
+    expect(((await page.json()) as { items: { name?: string }[] }).items.map((i) => i.name)).toEqual([nom]);
+    fournisseurs.unmount();
+  }, 60_000);
+
+  /** The Studio takes the form down; on his way back it reads the list again, and the network lets him down. */
+  function reseauPerdu(): () => number {
+    const routee = globalThis.fetch;
+    let perdues = 0;
+    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      if (/^\/fulfillment\/supplier-(codes|contacts)$/.test(new URL(String(url)).pathname)) { perdues += 1; throw new TypeError('Failed to fetch'); }
+      return routee(url, init);
+    }) as typeof globalThis.fetch;
+    return () => perdues;
+  }
+
+  it('a supplier picked by name: the last check says her name, and the ledger holds her number', async () => {
+    const nom = 'Panier de Awa';
+    const screen = await mountEcran(<Coquille />);
+    await attendre(screen, () => screen.canPress(AWA), 'the list of suppliers, by name');
+    await screen.press(AWA);
+    const perdues = reseauPerdu();
+    await jusquAuControle(screen, nom);
+    await screen.press('Continuer');
+    expect(perdues(), 'the list and the names were read again, and lost').toBe(2);
+    expect(screen.shows(AWA), 'the last check names who it is for').toBe(true);
+    sansNumero(screen);
+    // « Modifier »: the list he chose from is still there, by name.
+    await screen.press('Modifier', 0);
+    expect(screen.canPress(AWA), 'the choice, by name, and no box with a number in it').toBe(true);
+    sansNumero(screen);
+    while (!screen.canPress(CONFIRMATION)) await screen.press('Continuer');
+    await screen.press(CONFIRMATION);
+    await screen.press(PUBLIER);
+    await attendre(screen, () => screen.shows(t('publier.publie')), '« C’est publié »');
+    expect((await inventaire()).find((r) => r.name === nom)?.supplierId, 'ASK THE LEDGER: the product is hers').toBe('F-0001');
+    screen.unmount();
+  }, 60_000);
+
+  it('two suppliers with the same name: the last check still says which one, and the ledger agrees', async () => {
+    const MOUSSA = 'Moussa Traoré';
+    expect((await admettre(offre, 'http://offer', OPS, MOUSSA)).supplierId).toBe('F-0002');
+    expect((await admettre(offre, 'http://offer', OPS, MOUSSA)).supplierId).toBe('F-0003');
+    const nom = 'Tabouret de Moussa';
+    const screen = await mountEcran(<Coquille />);
+    await attendre(screen, () => screen.canPress(`${MOUSSA} · F-0002`), 'both of them, told apart');
+    await screen.press(`${MOUSSA} · F-0003`);
+    reseauPerdu();
+    await jusquAuControle(screen, nom);
+    await screen.press('Continuer');
+    expect(screen.shows(`${MOUSSA} · F-0003`), 'the last check says which Moussa').toBe(true);
+    await screen.press(CONFIRMATION);
+    await screen.press(PUBLIER);
+    await attendre(screen, () => screen.shows(t('publier.publie')), '« C’est publié »');
+    expect((await inventaire()).find((r) => r.name === nom)?.supplierId, 'ASK THE LEDGER').toBe('F-0003');
+    screen.unmount();
+  }, 60_000);
+
+  it('his own access cut: he is told before he fills anything, « Publier » says the same, and nothing is written', async () => {
+    const coupe = await offre.dispatchFetch('http://offer/fulfillment/supplier-code/revoke', {
+      method: 'POST', headers: { Authorization: `Bearer ${OPS}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ supplierId: SUPPLIER_ID }),
+    });
+    expect(coupe.status).toBe(200);
+    const COUPE = 'Votre accès est coupé. Redonnez-vous un code dans Fournisseurs, puis publiez.';
+    const nom = 'Pagne après la coupure';
+    const screen = await mountEcran(<Coquille />);
+    await attendre(screen, () => screen.canPress(AWA), 'the list of suppliers, by name');
+    expect(screen.shows(COUPE), 'said under « Vous »').toBe(true);
+    // For her, his own cut says nothing.
+    await screen.press(AWA);
+    expect(screen.shows(COUPE)).toBe(false);
+    await screen.press('Vous');
+    expect(screen.shows(COUPE)).toBe(true);
+
+    await jusquAuControle(screen, nom);
+    await screen.press('Continuer');
+    await screen.press(CONFIRMATION);
+    await screen.press(PUBLIER);
+    await attendre(screen, () => screen.shows(COUPE), 'the refusal in his words');
+    sansNumero(screen);
+    expect(screen.texts().join(' '), 'the service’s raw answer under his sentence').not.toMatch(/HTTP 400|unknown_supplier/);
+    expect(screen.canPress(t('publier.reessayer')), 'a way out').toBe(true);
+    expect((await inventaire()).some((r) => r.name === nom), 'ASK THE LEDGER: nothing was written').toBe(false);
+    expect((await saLigne()).map((l) => typeof l.revokedAt), 'ASK THE BOOK: still cut').toEqual(['string']);
+
+    // The way back it names, in the room it names.
+    screen.unmount();
+    const fournisseurs = await mountEcran(<SOperations zone="fournisseurs" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onVoirCommande={() => {}} />);
+    await attendre(fournisseurs, () => fournisseurs.canPress('Vous'), 'his own row');
+    await fournisseurs.press('Vous');
+    await fournisseurs.press('Redonner un code');
+    await attendre(fournisseurs, () => fournisseurs.shows('Votre code'), 'his new code');
+    expect((await saLigne()).map((l) => l.revokedAt), 'ASK THE BOOK: open again').toEqual([undefined]);
+    fournisseurs.unmount();
   }, 60_000);
 });

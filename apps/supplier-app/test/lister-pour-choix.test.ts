@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync as readSrc } from 'node:fs';
-import { chipChoisi, chipsFournisseurs, lireFournisseurs, pourFournisseurHintKey, type FournisseursRead } from '../src/v2/lister-pour-choix';
+import { chipChoisi, chipsFournisseurs, lireFournisseurs, lireNoms, pourFournisseurHintKey, type FournisseursRead } from '../src/v2/lister-pour-choix';
 import { supplierPourPublication } from '../src/v2/lister-pour';
 
 /**
@@ -35,7 +35,34 @@ describe('chipsFournisseurs — « Vous » first, one chip per OTHER supplier', 
 
   it('an empty roster still yields « Vous » — the picker is never blank', () => {
     const chips = chipsFournisseurs([], 'supplier-founder-001');
-    expect(chips).toEqual([{ id: '', labelKey: 'publier.pour_chips_vous' }]);
+    expect(chips).toEqual([{ id: '', labelKey: 'publier.pour_chips_vous', nom: '' }]);
+  });
+
+  // LISTER-POUR-VOUS — founder, 2026-12-22: « put supplier name instead of F-0001 ».
+  it('a supplier is called by the name on their card; the tap still carries the number', () => {
+    const chips = chipsFournisseurs(['F-0002', 'F-0001'], 'supplier-founder-001', { 'F-0001': 'Awa Ouédraogo', 'F-0002': ' Moussa ' });
+    expect(chips.slice(1)).toEqual([
+      { id: 'F-0001', labelKey: null, nom: 'Awa Ouédraogo' },
+      { id: 'F-0002', labelKey: null, nom: 'Moussa' },
+    ]);
+  });
+
+  it('no name to show, or a blank one: the number stands, never an empty chip', () => {
+    expect(chipsFournisseurs(['F-0001', 'F-0002'], 'supplier-founder-001', { 'F-0002': '  ' }).map((c) => c.nom)).toEqual(['', 'F-0001', 'F-0002']);
+  });
+
+  it('namesakes keep their number after the name, and only they do — two chips never read the same', () => {
+    const chips = chipsFournisseurs(['F-0001', 'F-0002', 'F-0003'], 'supplier-founder-001', { 'F-0001': 'Awa', 'F-0002': 'Moussa', 'F-0003': 'AWA ' });
+    expect(chips.slice(1).map((c) => c.nom)).toEqual(['Awa · F-0001', 'Moussa', 'AWA · F-0003']);
+  });
+
+  it('the same name typed on two phones (one accent, two ways to write it) is the same name', () => {
+    const chips = chipsFournisseurs(['F-0001', 'F-0002'], 'supplier-founder-001', { 'F-0001': 'Zo\u00e9', 'F-0002': 'Zoe\u0301' });
+    expect(chips.slice(1).map((c) => c.nom.normalize('NFC'))).toEqual(['Zoé · F-0001', 'Zoé · F-0002']);
+  });
+
+  it('a namesake whose access is cut is not on the picker, so she needs no number', () => {
+    expect(chipsFournisseurs(['F-0001'], 'supplier-founder-001', { 'F-0001': 'Awa', 'F-0002': 'Awa' }).map((c) => c.nom)).toEqual(['', 'Awa']);
   });
 });
 
@@ -97,7 +124,26 @@ describe('lireFournisseurs — the read is BOUNDED, and every failure is named',
 
   it('a successful read becomes the liste, ids in wire order', async () => {
     const ops = { listCodes: async () => ({ ok: true, codes: [{ supplierId: 'b', mintedAt: 't', revelable: true }, { supplierId: 'a', mintedAt: 't', revelable: true }] }) as const };
-    await expect(lireFournisseurs(ops, 'KEY')).resolves.toEqual({ kind: 'liste', ids: ['b', 'a'] });
+    await expect(lireFournisseurs(ops, 'KEY')).resolves.toEqual({ kind: 'liste', ids: ['b', 'a'], coupes: [] });
+  });
+
+  it('a cut supplier leaves the list, and is told apart from one the book never held', async () => {
+    const ops = { listCodes: async () => ({ ok: true, codes: [{ supplierId: 'a', mintedAt: 't', revelable: true }, { supplierId: 'b', mintedAt: 't', revokedAt: 'u', revelable: false }] }) as const };
+    await expect(lireFournisseurs(ops, 'KEY')).resolves.toEqual({ kind: 'liste', ids: ['a'], coupes: ['b'] });
+  });
+
+  it('LISTER-POUR-VOUS — the names: read by number; refused, thrown or hanging, the read says so and never holds the form', async () => {
+    const lus = { listSupplierContacts: async () => ({ ok: true, contacts: [{ supplierId: 'F-0001', name: 'Awa', phone: '' }] }) as const };
+    await expect(lireNoms(lus, 'KEY')).resolves.toEqual({ 'F-0001': 'Awa' });
+    await expect(lireNoms({ listSupplierContacts: async () => ({ ok: false, reason: 'unreachable' }) as const }, 'KEY')).resolves.toBeNull();
+    await expect(lireNoms({ listSupplierContacts: async () => { throw new Error('boom'); } }, 'KEY')).resolves.toBeNull();
+    vi.useFakeTimers();
+    let fini: unknown = 'en cours';
+    void lireNoms({ listSupplierContacts: () => new Promise<never>(() => {/* never settles */}) }, 'KEY', 12_000).then((r) => { fini = r; });
+    await vi.advanceTimersByTimeAsync(11_999);
+    expect(fini, 'gave up before the ceiling').toBe('en cours');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fini).toBeNull();
   });
 
   it('a refused key and an unreachable service both land on echec — never on a stuck loader', async () => {
@@ -127,49 +173,62 @@ describe('lireFournisseurs — the read is BOUNDED, and every failure is named',
 
 describe('pourFournisseurHintKey — every read state names its own sentence', () => {
   const MOI = 'supplier-founder-001';
+  const liste = (ids: readonly string[], coupes: readonly string[] = []): FournisseursRead => ({ kind: 'liste', ids, coupes });
   const cases: readonly [FournisseursRead, number, string][] = [
     [{ kind: 'sans_cle' }, 0, 'publier.pour_sans_cle_hint'],
     [{ kind: 'chargement' }, 0, 'publier.pour_chargement_hint'],
     [{ kind: 'echec' }, 0, 'publier.pour_echec_hint'],
-    [{ kind: 'liste', ids: [MOI, 'supplier-aicha-002'] }, 1, 'publier.pour_fournisseur_hint'],
+    [liste([MOI, 'supplier-aicha-002']), 1, 'publier.pour_fournisseur_hint'],
     // A SUCCESSFUL read with nobody else is its OWN state (verifier MAJOR): it
     // must not tell him to touch a fournisseur chip that does not exist.
-    [{ kind: 'liste', ids: [MOI] }, 0, 'publier.pour_liste_vide_hint'],
-    // FOUNDER REPORT 2026-08-03 — a successful roster WITHOUT his own id: the
-    // « Vous » chip is drawn anyway and the publish gate will refuse it.
-    [{ kind: 'liste', ids: ['supplier-aicha-002'] }, 1, 'publier.pour_mon_code_absent_hint'],
+    [liste([MOI]), 0, 'publier.pour_liste_vide_hint'],
+    // LISTER-POUR-VOUS — a book that has never held his number: this publish opens it.
+    [liste(['supplier-aicha-002']), 1, 'publier.pour_mon_code_absent_hint'],
+    // His own access cut: this publish will be refused.
+    [liste(['supplier-aicha-002'], [MOI]), 1, 'publier.mon_acces_coupe'],
   ];
 
-  it('maps each of the six states to a distinct key', () => {
+  it('maps each of the seven states to a distinct key', () => {
     const keys = cases.map(([read, autres, key]) => {
-      expect(pourFournisseurHintKey(read, autres, MOI)).toBe(key);
+      expect(pourFournisseurHintKey(read, autres, '', MOI)).toBe(key);
       return key;
     });
-    expect(new Set(keys).size).toBe(6);
+    expect(new Set(keys).size).toBe(7);
   });
 
   it('the empty roster never wears the populated sentence', () => {
-    const vide = pourFournisseurHintKey({ kind: 'liste', ids: [MOI] }, 0, MOI);
-    const plein = pourFournisseurHintKey({ kind: 'liste', ids: [MOI, 'x'] }, 1, MOI);
+    const vide = pourFournisseurHintKey(liste([MOI]), 0, '', MOI);
+    const plein = pourFournisseurHintKey(liste([MOI, 'x']), 1, '', MOI);
     expect(vide).not.toBe(plein);
   });
 
-  it('HIS MISSING CODE outranks both roster sentences — « Vous » must not promise a refused publish', () => {
-    // With others present and without: the same warning either way, because the
-    // default selection (« Vous ») is the one that will be refused.
-    expect(pourFournisseurHintKey({ kind: 'liste', ids: [] }, 0, MOI)).toBe('publier.pour_mon_code_absent_hint');
-    expect(pourFournisseurHintKey({ kind: 'liste', ids: ['a', 'b'] }, 2, MOI)).toBe('publier.pour_mon_code_absent_hint');
-    // …and it clears the moment his code exists.
-    expect(pourFournisseurHintKey({ kind: 'liste', ids: ['a', MOI] }, 1, MOI)).toBe('publier.pour_fournisseur_hint');
+  it('with « Vous » marked, his own access outranks both roster sentences', () => {
+    for (const vous of ['', '  ', MOI, ` ${MOI} `]) {
+      expect(pourFournisseurHintKey(liste([]), 0, vous, MOI)).toBe('publier.pour_mon_code_absent_hint');
+      expect(pourFournisseurHintKey(liste(['a', 'b']), 2, vous, MOI)).toBe('publier.pour_mon_code_absent_hint');
+      expect(pourFournisseurHintKey(liste([], ['a', MOI]), 0, vous, MOI)).toBe('publier.mon_acces_coupe');
+      // …and it clears the moment his access is open.
+      expect(pourFournisseurHintKey(liste(['a', MOI]), 1, vous, MOI)).toBe('publier.pour_fournisseur_hint');
+    }
   });
 
-  it('IGNORANCE NEVER WARNS — no key and no roster read cannot claim his code is missing', () => {
+  it('with another supplier marked, his own access is not said: it changes nothing for this product', () => {
+    expect(pourFournisseurHintKey(liste(['a']), 1, 'a', MOI)).toBe('publier.pour_fournisseur_hint');
+    expect(pourFournisseurHintKey(liste(['a'], [MOI]), 1, 'a', MOI)).toBe('publier.pour_fournisseur_hint');
+  });
+
+  it('somebody else’s cut is never said as his', () => {
+    expect(pourFournisseurHintKey(liste([MOI, 'a'], ['b']), 1, '', MOI)).toBe('publier.pour_fournisseur_hint');
+    expect(pourFournisseurHintKey(liste(['a'], ['b']), 1, '', MOI)).toBe('publier.pour_mon_code_absent_hint');
+  });
+
+  it('IGNORANCE NEVER WARNS — no key and no roster read cannot claim anything about his access', () => {
     // The instrument law: `sans_cle` and `echec` know nothing about who holds a
     // code. Warning there would discourage a publish that would have succeeded,
     // on every browser where the console key was never entered.
-    expect(pourFournisseurHintKey({ kind: 'sans_cle' }, 0, MOI)).toBe('publier.pour_sans_cle_hint');
-    expect(pourFournisseurHintKey({ kind: 'echec' }, 0, MOI)).toBe('publier.pour_echec_hint');
-    expect(pourFournisseurHintKey({ kind: 'chargement' }, 0, MOI)).toBe('publier.pour_chargement_hint');
+    expect(pourFournisseurHintKey({ kind: 'sans_cle' }, 0, '', MOI)).toBe('publier.pour_sans_cle_hint');
+    expect(pourFournisseurHintKey({ kind: 'echec' }, 0, '', MOI)).toBe('publier.pour_echec_hint');
+    expect(pourFournisseurHintKey({ kind: 'chargement' }, 0, '', MOI)).toBe('publier.pour_chargement_hint');
   });
 
   it('every key the picker can emit EXISTS in the catalog, non-empty, register-tagged', () => {

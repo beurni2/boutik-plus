@@ -8,6 +8,7 @@ import type { CodeRow, SupplierContact } from './service';
 import { codesView, type CodesRead, type CodesUi } from './view';
 import type { Inacheve } from './produits-inacheves';
 import { dateDite } from '../ui/dates';
+import { SUPPLIER_ID } from '../supply/service';
 
 /**
  * BOUTIK-R2 phase 4a — « Fournisseurs » (pack F-35 to F-42, F-89), on the
@@ -93,8 +94,9 @@ function libelleFournisseur(supplierId: string, contacts: readonly SupplierConta
   return nom === '' ? supplierId : `${supplierId} · ${nom}`;
 }
 
+/** LISTER-POUR-VOUS — his own row, without a card, is « Vous »: the word he lists under. */
 const nomDe = (supplierId: string, contacts: readonly SupplierContact[]): string =>
-  contacts.find((c) => c.supplierId === supplierId)?.name || supplierId;
+  contacts.find((c) => c.supplierId === supplierId)?.name || (supplierId === SUPPLIER_ID ? t('publier.pour_chips_vous') : supplierId);
 /** The number under the name — said once: a supplier with no card is titled by his number already. */
 const sousNom = (supplierId: string, contacts: readonly SupplierContact[]): string | undefined =>
   nomDe(supplierId, contacts) === supplierId ? undefined : supplierId;
@@ -123,11 +125,15 @@ export function ZoneFournisseurs(p: ZoneFournisseursProps) {
   const carte = p.ui.nouveau === null ? null : (
     <Panel style={{ gap: SP.x3, maxWidth: LAYOUT.maxReading, borderColor: R.brand }}>
       <SectionTitle>
-        {t(p.ui.nouveau.revele === true ? 'operations.code_revu_pour' : 'operations.code_nouveau_pour').replace('{id}', libelleFournisseur(p.ui.nouveau.supplierId, p.contacts))}
+        {p.ui.nouveau.supplierId === SUPPLIER_ID
+          ? t('operations.code_votre')
+          : t(p.ui.nouveau.revele === true ? 'operations.code_revu_pour' : 'operations.code_nouveau_pour').replace('{id}', libelleFournisseur(p.ui.nouveau.supplierId, p.contacts))}
       </SectionTitle>
       <Text style={ty(TY.stat, R.ink)} selectable>{p.ui.nouveau.code}</Text>
       {/* A REREAD code is not « il ne s'affichera plus » — he can come back. */}
-      <Text style={CORPS}>{t(p.ui.nouveau.revele === true ? 'operations.code_revu_note' : 'operations.code_nouveau_note')}</Text>
+      <Text style={CORPS}>
+        {t(p.ui.nouveau.supplierId === SUPPLIER_ID ? 'operations.code_votre_note' : p.ui.nouveau.revele === true ? 'operations.code_revu_note' : 'operations.code_nouveau_note')}
+      </Text>
       <Btn label={t('operations.code_nouveau_vu')} icon="check" onPress={p.onVu} />
     </Panel>
   );

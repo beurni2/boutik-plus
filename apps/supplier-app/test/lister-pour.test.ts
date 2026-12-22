@@ -53,15 +53,15 @@ describe('LISTER-POUR-1b — whom the publication is for', () => {
   // connu ici » is true of a stranger, not of him.
   it('WHEN THE REFUSED ID IS HIS OWN, the sentence speaks in his terms', () => {
     const sien = 'HTTP 400: {"error":"unknown_supplier","supplierId":"supplier-founder-001"}';
-    expect(cleEchecHttp(sien, MOI)).toBe('publier.err_mon_code_absent');
+    expect(cleEchecHttp(sien, MOI)).toBe('publier.mon_acces_coupe');
     // …and the SAME body is the other sentence for a different studio identity:
     // the branch keys on the id, never on the shape of the reason.
     expect(cleEchecHttp(sien, 'supplier-aicha-002')).toBe('publier.err_fournisseur_inconnu');
   });
 
-  it('an UNREADABLE body never claims HIS code is missing — the safe side of the fork', () => {
-    // Sending him to mint a code he already holds would invalidate the one he
-    // is using (a re-mint replaces it), so the fallback is the other sentence.
+  it('an UNREADABLE body never claims HIS access is cut — the safe side of the fork', () => {
+    // Sending him to give himself a new code would invalidate the one he is
+    // using (a re-mint replaces it), so the fallback is the other sentence.
     expect(cleEchecHttp('HTTP 400: unknown_supplier', MOI)).toBe('publier.err_fournisseur_inconnu');
     expect(cleEchecHttp('HTTP 400: {"error":"unknown_supplier"}', MOI)).toBe('publier.err_fournisseur_inconnu');
     // A near-miss id is a stranger, not him — no prefix or case leniency.
@@ -85,7 +85,7 @@ describe('LISTER-POUR-1b — whom the publication is for', () => {
       'publier.pour_fournisseur_label',
       'publier.pour_fournisseur_hint',
       'publier.err_fournisseur_inconnu',
-      'publier.err_mon_code_absent',
+      'publier.mon_acces_coupe',
     ]) {
       const entry = byKey.get(k);
       expect(entry, `missing catalog key: ${k}`).toBeDefined();
@@ -97,11 +97,11 @@ describe('LISTER-POUR-1b — whom the publication is for', () => {
     const refus = byKey.get('publier.err_fournisseur_inconnu')!.fr;
     expect(refus.toLowerCase().includes('séquestre')).toBe(false);
     expect(refus.includes('code personnel')).toBe(true);
-    // His own sentence says WHOSE code and WHERE to make it — and never calls
+    // His own sentence says WHOSE access and WHERE to open it again — and never calls
     // him « ce fournisseur », the wording that sent him looking for a stranger.
-    const sien = byKey.get('publier.err_mon_code_absent')!.fr;
-    expect(sien.includes('code personnel')).toBe(true);
-    expect(sien.includes('Fournisseurs')).toBe(true); // the room where the code is made
+    const sien = byKey.get('publier.mon_acces_coupe')!.fr;
+    expect(sien.startsWith('Votre accès est coupé.')).toBe(true);
+    expect(sien.includes('Fournisseurs')).toBe(true); // the room where « Redonner un code » is
     expect(sien.toLowerCase().includes('ce fournisseur')).toBe(false);
     expect(sien).not.toBe(refus); // two cases, two sentences
   });

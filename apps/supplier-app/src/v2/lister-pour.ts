@@ -31,28 +31,29 @@ export function supplierPourPublication(saisi: string, sien: string): string {
  * refusal this slice TAUGHT the service, so it is the one this maps to its
  * own sentence; everything else keeps the generic frame it always had.
  *
- * WHOSE CODE IS MISSING CHANGES THE SENTENCE (founder report 2026-08-03: he
+ * WHOSE ACCESS IT IS CHANGES THE SENTENCE (founder report 2026-08-03: he
  * published for himself and read « Ce fournisseur n'est pas encore connu
  * ici » — true, and wrong in his mouth: he is not « ce fournisseur »). The
  * refusal body names the id verbatim, so the two cases are distinguishable
- * without guessing: his OWN id ⇒ « vous n'avez pas encore de code
- * personnel »; anyone else ⇒ the sentence about that supplier.
+ * without guessing. His OWN id ⇒ « votre accès est coupé », the one reason
+ * left (LISTER-POUR-VOUS: a book that has never held his number opens it on
+ * this publish); anyone else ⇒ the sentence about that supplier.
  *
  * AN UNREADABLE BODY FALLS BACK TO THE OTHER-SUPPLIER SENTENCE, never his:
- * telling him HIS code is missing when it is not would send him to mint a
- * code he already holds — and a re-mint invalidates the one he is using.
+ * telling him HIS access is cut when it is not would send him to give himself
+ * a new code — and that invalidates the one he is using.
  */
 export function cleEchecHttp(
   reason: string,
   sien: string,
-): 'publier.cle_refusee' | 'publier.err_mon_code_absent' | 'publier.err_fournisseur_inconnu' | 'publier.echec' {
+): 'publier.cle_refusee' | 'publier.mon_acces_coupe' | 'publier.err_fournisseur_inconnu' | 'publier.echec' {
   // CLE-FONDATEUR-1 — the publish rides the key HE typed, so a 401 now means
   // one thing: that key was refused. It gets its own sentence and its own way
   // out, never « the service did not accept the send » plus a raw status line.
   if (/^HTTP 401\b/.test(reason)) return 'publier.cle_refusee';
   if (!reason.includes('unknown_supplier')) return 'publier.echec';
   const nomme = /"supplierId":"([^"]*)"/.exec(reason);
-  return nomme !== null && nomme[1] === sien ? 'publier.err_mon_code_absent' : 'publier.err_fournisseur_inconnu';
+  return nomme !== null && nomme[1] === sien ? 'publier.mon_acces_coupe' : 'publier.err_fournisseur_inconnu';
 }
 
 /**
