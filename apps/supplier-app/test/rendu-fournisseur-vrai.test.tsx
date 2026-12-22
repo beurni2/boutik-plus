@@ -395,6 +395,7 @@ describe('F-09 — his price on its own line; the payment way alone, and only wh
     expect(textes, 'the payment way is not on the card').toContain('Reste à payer à la porte');
     expect(textes.some((t) => t.includes('Reste à payer à la porte') && t.includes(formatF(PRIX))),
       'the door label is still paired with a figure it does not describe').toBe(false);
+    await screen.laisserPoser();
     expect(screen.canPress('Accepter la commande')).toBe(true);
     screen.unmount();
   });
@@ -440,6 +441,7 @@ describe('F-09 — his price on its own line; the payment way alone, and only wh
     const textes = screen.texts();
     expect(textes.filter((t) => t === `Votre prix : ${formatF(PRIX)}`), `on screen: ${JSON.stringify(textes)}`).toHaveLength(2);
     expect(textes.filter((t) => t === 'Reste à payer à la porte')).toHaveLength(1);
+    await screen.laisserPoser();
     expect(screen.canPress('Accepter le colis')).toBe(true);
     screen.unmount();
   });
@@ -505,6 +507,7 @@ describe('F-19 — one failed refresh never wipes his list or what he was typing
     expect(valeurDu(screen, 'Code du coursier'), 'what he was typing was wiped').toBe('KX-42');
     expect(screen.shows("La liste n'a pas pu être mise à jour. Elle a peut-être changé depuis.")).toBe(true);
     expect(screen.shows('Impossible de joindre le service.')).toBe(false);
+    await screen.laisserPoser();
     expect(screen.canPress('Vérifier le code')).toBe(true);
 
     m.panne = false;
@@ -606,6 +609,7 @@ describe('F-20 — the code verdict stays in front of him while he hands the par
     // A NEW parcel of the same product, ready: its own check, and no verdict over it.
     m.commandes = [a, commande('ord-b', { fulfillment: { acceptedAt: T, readyAt: T } })];
     await minute(screen);
+    await screen.laisserPoser();
     expect(screen.canPress('Vérifier le code'), 'the new parcel lost its own check').toBe(true);
     expect(screen.shows('Code confirmé'), `a verdict sits over an unchecked parcel. On screen: ${JSON.stringify(screen.texts())}`).toBe(false);
     screen.unmount();
@@ -773,6 +777,7 @@ describe('F-22 — a photo that cannot go always leaves a way out (verifier MAJO
     await screen.press('Envoyer la preuve');
     expect(screen.shows("La photo n'a pas pu partir. Réessayez."), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.images().some((u) => u.startsWith('data:image/jpeg;base64,')), 'the photo was thrown away').toBe(true);
+    await screen.laisserPoser();
     expect(screen.canPress('Envoyer la preuve')).toBe(true);
     expect(screen.canPress('Choisir une autre photo'), 'a photo that can never go leaves no way to pick another').toBe(true);
     expect(w.calls.filter((c) => c.path === '/fulfillment/media'), 'the photo never tried its door').toHaveLength(1);
@@ -804,6 +809,7 @@ describe('F-22 — a failed send keeps his photo and the button that sends it ag
     await screen.press('Envoyer la preuve');
     expect(screen.shows("L'envoi n'a pas marché. Réessayez."), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.images(), 'the chosen photo was thrown away').toContain(photo);
+    await screen.laisserPoser();
     expect(screen.canPress('Envoyer la preuve'), 'the sentence says « réessayez » and nothing on screen does it').toBe(true);
     expect(screen.canPress('Choisir une autre photo'), 'no way to pick another photo on the single-order card').toBe(true);
 

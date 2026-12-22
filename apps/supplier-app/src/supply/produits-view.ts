@@ -114,8 +114,8 @@ export function hiddenSentence(reason: HiddenReason): string {
     case 'looks_like_phone':
       return 'produits.nom_numero';
     default:
-      // `raison_inconnue`, and any text the inventory road carries that this
-      // console does not know: the one fact true of every hidden offer —
+      // Any text the inventory road carries that this console does not know:
+      // the one fact true of every hidden offer —
       // resellers are not seeing it. Never undefined: t() throws on a miss.
       return 'produits.hors_fenetre';
   }

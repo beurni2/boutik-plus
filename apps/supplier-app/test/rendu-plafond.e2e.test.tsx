@@ -312,6 +312,8 @@ describe('PLAFONDS-PORTES-1 — past the ceiling, his screen keeps him in and gi
     // ── 2. The next minute: « Réessayer » reaches his list ──
     const w2 = await minuteSuivante();
     await screen.press(t('fournisseur.reessayer'));
+    await screen.laisserPoser();
+    await screen.laisserPoser();
     await attendre(screen, () => screen.canPress(t('ramassage.verifier')), 'his ready order, after « Réessayer »');
     expect(statutsDe('/fulfillment/mine'), 'the retry read the book').toEqual([429, 429, 200]);
     expect(screen.shows(t('fournisseur.echec'))).toBe(false);

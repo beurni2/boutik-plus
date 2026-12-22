@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act } from 'react-test-renderer';
 import { mountEcran, storage, wire, wiredEnv, type Route } from './rendu';
-import { SProduitsReal } from '../src/v2/produits-real';
+import { SProduitsReal, type ProduitsCache } from '../src/v2/produits-real';
 import { initialState } from '../src/v2/machine';
 import { formatF } from '../src/v2/money';
 import { phraseCachee } from '../src/supply/produits-view';
@@ -43,7 +43,7 @@ const row = (offerId: string, pv: string, name: string) => ({
   assetRefs: [],
 });
 
-/** The scoped admin list, exactly as `GET /offers?supplierId=` answers it. */
+/** His book: the inventory, the delete, and who holds a code. */
 function livre(bySupplier: Record<string, ReturnType<typeof row>[]>): {
   routes: Route[];
   state: { deleted: { offerId: string; productVersionId: string }[] };
@@ -60,24 +60,6 @@ function livre(bySupplier: Record<string, ReturnType<typeof row>[]>): {
       }
       return { status: 200, json: { status: 'deleted', offerId } };
     },
-    (path, _body, search) => {
-      if (path !== '/offers') return null;
-      // THE SCOPE IS HONOURED. The real route is `?supplierId=…` and refuses
-      // without one; a fake that answered the union for every scope would let a
-      // screen reading the WRONG scope pass — and it did, until this was fixed
-      // (an INVENTAIRE-COMPLET mutation stayed green over it).
-      const scope = search.get('supplierId');
-      // `.trim()`, as the real route does (`offer-do.ts`): a whitespace scope
-      // passed this fake and 400s in production.
-      if (scope === null || scope.trim() === '') return { status: 400, json: { error: 'missing_supplier_id' } };
-      return {
-        status: 200,
-        json: {
-          asOf: '2026-08-11T08:00:00.000Z',
-          items: (bySupplier[scope] ?? []) as never,
-        },
-      };
-    },
     // THE INVENTORY — the read his device really makes, because his ops key is
     // on it. Every offer, tagged with whose it is; this is what makes « Tous »
     // true and what makes an orphan reachable.
@@ -85,8 +67,7 @@ function livre(bySupplier: Record<string, ReturnType<typeof row>[]>): {
       if (path !== '/offers/inventaire') return null;
       // THE CREDENTIAL IS CHECKED, as the real route checks it (verifier
       // BLOCKER). A fake that answered 200 to anything would go green over a
-      // port sending the wrong header — and the screen would fall back to the
-      // poorer read in production with every suite still passing.
+      // port sending the wrong header, with every suite still passing.
       if (headers['authorization'] !== `Bearer ${OPS_KEY}`) {
         return { status: 401, json: { error: 'unauthorized' } };
       }
@@ -421,27 +402,6 @@ describe('L’INVENTAIRE EST SA LECTURE — the credential on the wire', () => {
     screen.unmount();
   });
 
-  it('an UNREACHABLE inventory says the list is partial instead of quietly showing less', async () => {
-    const svc = livre({
-      [MOI]: [row('offer-moi', 'pv-moi', 'Bazin du fondateur')],
-      [AUTRE]: [row('offer-autre', 'pv-autre', 'Sac de Aïcha')],
-    });
-    // A Worker that answers the scoped read but not the inventory. (A REFUSED
-    // key — 401 — is its own sentence since CLE-FONDATEUR-1, walked in
-    // rendu-cle-fondateur.test.tsx: the fallback rides the same key.)
-    wire([(path) => (path === '/offers/inventaire' ? { status: 503, json: { error: 'unavailable' } } : null), ...svc.routes]);
-    const cache = { current: { rows: null, asOf: null } };
-    const screen = await mountEcran(
-      <SProduitsReal st={initialState()} d={() => {}} supplierId={MOI} cache={cache} />,
-    );
-
-    expect(
-      screen.shows('Liste partielle : seuls vos produits sont affichés. Vérifiez votre clé d\'opérateur dans Fournisseurs.'),
-      'a list that is not « Tous » must say so',
-    ).toBe(true);
-    screen.unmount();
-  });
-
   /**
    * ═══ RETRAIT-ACCÈS (founder, 2026-08-11) ═══
    *
@@ -531,7 +491,7 @@ describe('L’INVENTAIRE EST SA LECTURE — the credential on the wire', () => {
     // mutation: freezing that half left this green). Her chip can ONLY come from
     // the code roster, so only a REFRESHED roster can take it away.
     const book: Record<string, ReturnType<typeof row>[]> = {
-      [MOI]: [row('offer-moi', 'pv-moi', 'Bazin du fondateur')],
+      [MOI]: [row('offer-moi', 'pv-moi', 'Bazin du fondateur'), row('offer-pagne', 'pv-pagne', 'Pagne du fondateur')],
     };
     // The roster the service answers, MUTABLE — this is the revoke.
     //
@@ -571,12 +531,295 @@ describe('L’INVENTAIRE EST SA LECTURE — the credential on the wire', () => {
     // ── THE REVOKE, in another tab: her row is MARKED, not removed ──
     coupe = AUTRE;
 
-    // A read the founder himself triggers — tapping « Tous ». No remount.
-    await screen.press('Tous');
+    // LISTE-TENUE-1 — a supplier choice reads nothing any more, so « the next
+    // read » is one an act of his asks for. No remount.
+    await screen.press('Pagne du fondateur');
+    await screen.press('Supprimer ce produit');
+    await screen.press('Oui, supprimer');
     await screen.settle();
 
     expect(screen.shows(AUTRE), 'the chip must go without an app restart').toBe(false);
     expect(screen.shows('Bazin du fondateur'), 'his own products survive').toBe(true);
+    screen.unmount();
+  });
+});
+
+/**
+ * ═══ LISTE-TENUE-1 — the list that arrived is the list he works on ═══
+ *
+ * The inventory is his ONE read. When it does not arrive, whole, the screen
+ * says that and nothing else: not that he has no product, not that his key is
+ * wrong. And once it has arrived, choosing a supplier is a choice in the list
+ * he holds, not a new walk of the whole catalogue.
+ */
+describe('LISTE-TENUE-1 — the inventory arrives whole, or the screen says it did not', () => {
+  const PAGE_1 = [
+    { ...row('offer-moi', 'pv-moi', 'Bazin du fondateur'), supplierId: MOI },
+    { ...row('offer-autre', 'pv-autre', 'Sac de Aïcha'), supplierId: AUTRE },
+  ];
+  const PAGE_2 = [{ ...row('offer-autre-2', 'pv-autre-2', 'Panier de Aïcha'), supplierId: AUTRE }];
+  /** The inventory in two pages, and what its second page answers right now. */
+  const enDeuxPages = (seconde: { panne: boolean }): Route[] => [
+    (path, _b, search) => {
+      if (path !== '/offers/inventaire') return null;
+      if (search.get('cursor') === null) return { status: 200, json: { items: PAGE_1 as never, next: 'offer-autre' } };
+      return seconde.panne ? { status: 503, json: { error: 'unavailable' } } : { status: 200, json: { items: PAGE_2 as never } };
+    },
+    ...livre({}).routes,
+  ];
+  const monter = (cache: { current: ProduitsCache } = { current: { rows: null, asOf: null } }) =>
+    mountEcran(<SProduitsReal st={initialState()} d={() => {}} supplierId={MOI} cache={cache} />);
+  const ECHEC = t('produits.lecture_echec');
+
+  it('ONE page of two fails: the list did not arrive — never « aucun produit », never his key — and « Réessayer » brings it', async () => {
+    const seconde = { panne: true };
+    const w = wire(enDeuxPages(seconde));
+    const screen = await monter();
+    await screen.settle();
+    expect(screen.shows(ECHEC), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    const lu = screen.texts().join(' ');
+    for (const faux of [t('produits.vide'), 'Aucun produit', 'clé', 'Liste partielle']) expect(lu, faux).not.toContain(faux);
+    // A half list is not shown either: « Panier de Aïcha » would be missing with nothing saying so.
+    expect(screen.shows('Bazin du fondateur')).toBe(false);
+    // The inventory answers for every supplier: no poorer list is asked for behind it.
+    expect(w.calls.filter((c) => c.path === '/offers')).toEqual([]);
+
+    seconde.panne = false;
+    await screen.press(t('produits.reessayer'));
+    await screen.settle();
+    for (const nom of ['Bazin du fondateur', 'Sac de Aïcha', 'Panier de Aïcha']) expect(screen.shows(nom), nom).toBe(true);
+    expect(screen.shows(ECHEC)).toBe(false);
+    screen.unmount();
+  });
+
+  it('he comes back to the page and the read fails: the last good list stays, WHOLE and named as older', async () => {
+    const seconde = { panne: false };
+    wire(enDeuxPages(seconde));
+    const cache: { current: ProduitsCache } = { current: { rows: null, asOf: null } };
+    const avant = await monter(cache);
+    await avant.settle();
+    // He leaves on one supplier's list: what is kept is the whole of it all the same.
+    await avant.press(AUTRE, 0);
+    avant.unmount();
+
+    seconde.panne = true;
+    const screen = await monter(cache);
+    await screen.settle();
+    expect(screen.shows(ECHEC)).toBe(true);
+    expect(screen.shows(t('produits.lecture_echec_cache')), 'an older list is never shown as today’s').toBe(true);
+    for (const nom of ['Bazin du fondateur', 'Sac de Aïcha', 'Panier de Aïcha']) expect(screen.shows(nom), nom).toBe(true);
+    expect(screen.texts().join(' ')).not.toContain('clé');
+    // Still a list he can use: a product opens from it.
+    await screen.press('Panier de Aïcha');
+    expect(screen.canPress(t('nav.retour'))).toBe(true);
+    screen.unmount();
+  });
+
+  it('the kept list is searched and filtered like the list, and still says it is partial', async () => {
+    const panne = { vrai: false };
+    wire([
+      (path) =>
+        path !== '/offers/inventaire' ? null
+        : panne.vrai ? { status: 503, json: { error: 'unavailable' } }
+        // The page cap: every page names a next one, so the read stops there.
+        : { status: 200, json: { items: [...PAGE_1, ...PAGE_2] as never, next: 'encore' } },
+      ...livre({}).routes,
+    ]);
+    const cache: { current: ProduitsCache } = { current: { rows: null, asOf: null } };
+    const avant = await monter(cache);
+    await avant.settle();
+    expect(avant.shows(t('produits.inventaire_partiel'))).toBe(true);
+    avant.unmount();
+
+    panne.vrai = true;
+    const screen = await monter(cache);
+    await screen.settle();
+    expect(screen.shows(ECHEC)).toBe(true);
+    expect(screen.shows(t('produits.inventaire_partiel')), 'an older partial list is partial all the same').toBe(true);
+    await screen.press(t('produits.filtre_vous'));
+    expect(screen.shows('Bazin du fondateur')).toBe(true);
+    expect(screen.shows('Sac de Aïcha')).toBe(false);
+    await screen.press(t('produits.filtre_tous'));
+    await screen.type('panier');
+    expect(screen.shows('Panier de Aïcha')).toBe(true);
+    expect(screen.shows('Bazin du fondateur')).toBe(false);
+    screen.unmount();
+  });
+
+  it('he counts, or deletes, and the read behind it fails: he keeps his list, without the product he deleted', async () => {
+    const panne = { vrai: false };
+    const svc = livre({ [MOI]: [row('offer-moi', 'pv-moi', 'Bazin du fondateur'), row('offer-pagne', 'pv-pagne', 'Pagne du fondateur'), row('offer-sac', 'pv-sac', 'Sac du fondateur')] });
+    const w = wire([
+      (path) => (path === '/offers/inventaire' && panne.vrai ? { status: 503, json: { error: 'unavailable' } } : null),
+      (path) => (path === '/offers/stock/attente' ? { status: 200, json: { enAttente: 0 } } : null),
+      (path) => (path === '/offers/stock' ? { status: 200, json: { status: 'adjusted', available: 7, stockConfirmedAt: '2026-12-22T08:00:00.000Z', compte: 7, enAttente: 0 } } : null),
+      ...svc.routes,
+    ]);
+    const screen = await monter();
+    await screen.settle();
+    const voit = (): string[] => ['Bazin du fondateur', 'Pagne du fondateur', 'Sac du fondateur'].filter((n) => screen.shows(n));
+
+    panne.vrai = true;
+    await screen.press('Bazin du fondateur');
+    await screen.press('Confirmer le stock');
+    await screen.type('7');
+    await screen.press('Envoyer');
+    await screen.settle();
+    expect(w.calls.filter((c) => c.path === '/offers/stock'), 'the count went').toHaveLength(1);
+    await screen.press(t('nav.retour'));
+    expect(screen.shows(ECHEC), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(t('produits.lecture_echec_cache'))).toBe(true);
+    expect(voit()).toEqual(['Bazin du fondateur', 'Pagne du fondateur', 'Sac du fondateur']);
+
+    await screen.press('Pagne du fondateur');
+    await screen.press('Supprimer ce produit');
+    await screen.press('Oui, supprimer');
+    await screen.settle();
+    expect(svc.state.deleted.map((x) => x.offerId)).toEqual(['offer-pagne']);
+    expect(screen.shows(ECHEC)).toBe(true);
+    expect(voit(), 'a deleted product is in no list, older or not').toEqual(['Bazin du fondateur', 'Sac du fondateur']);
+    screen.unmount();
+  });
+
+  it('a read asked before he deleted, by a visit he has left, does not bring the product back', async () => {
+    const svc = livre({ [MOI]: [row('offer-moi', 'pv-moi', 'Bazin du fondateur'), row('offer-pagne', 'pv-pagne', 'Pagne du fondateur')] });
+    wire(svc.routes);
+    const cache: { current: ProduitsCache } = { current: { rows: null, asOf: null } };
+    // The first visit's inventory read is answered by the service, but its answer stays on the road.
+    const reseau = globalThis.fetch;
+    let arrive: (() => void) | null = null;
+    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      const res = await reseau(url, init);
+      if (arrive === null && String(url).includes('/offers/inventaire')) await new Promise<void>((r) => { arrive = r; });
+      return res;
+    }) as typeof globalThis.fetch;
+    const avant = await monter(cache);
+    await avant.settle();
+    expect(arrive, 'the first read is out').not.toBeNull();
+    avant.unmount();
+
+    const screen = await monter(cache);
+    await screen.settle();
+    await screen.press('Pagne du fondateur');
+    await screen.press('Supprimer ce produit');
+    await screen.press('Oui, supprimer');
+    await screen.settle();
+    expect(screen.shows('Pagne du fondateur')).toBe(false);
+
+    await act(async () => { arrive!(); await Promise.resolve(); });
+    await screen.settle();
+    await screen.type('a'); // any redraw
+    expect(screen.shows('Bazin du fondateur')).toBe(true);
+    expect(screen.shows('Pagne du fondateur'), 'a deleted product came back « En ligne »').toBe(false);
+    screen.unmount();
+  });
+
+  it('he counts, then deletes while the read behind the count is still out: that older answer does not put the product back', async () => {
+    const svc = livre({ [MOI]: [row('offer-moi', 'pv-moi', 'Bazin du fondateur'), row('offer-pagne', 'pv-pagne', 'Pagne du fondateur')] });
+    wire([
+      (path) => (path === '/offers/stock/attente' ? { status: 200, json: { enAttente: 0 } } : null),
+      (path) => (path === '/offers/stock' ? { status: 200, json: { status: 'adjusted', available: 7, stockConfirmedAt: '2026-12-22T08:00:00.000Z', compte: 7, enAttente: 0 } } : null),
+      ...svc.routes,
+    ]);
+    const reseau = globalThis.fetch;
+    let lectures = 0;
+    let arrive: (() => void) | null = null;
+    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      if (!String(url).includes('/offers/inventaire')) return reseau(url, init);
+      lectures += 1;
+      const n = lectures;
+      if (n === 3) throw new TypeError('Network request failed');
+      const res = await reseau(url, init);
+      if (n === 2) await new Promise<void>((r) => { arrive = r; });
+      return res;
+    }) as typeof globalThis.fetch;
+    const screen = await monter();
+    await screen.settle();
+    await screen.press('Pagne du fondateur');
+    await screen.press('Confirmer le stock');
+    await screen.type('7');
+    await screen.press('Envoyer');
+    await screen.settle();
+    expect(arrive, 'the read behind the count is out').not.toBeNull();
+    await screen.press('Supprimer ce produit');
+    await screen.press('Oui, supprimer');
+    await screen.settle();
+    expect(svc.state.deleted.map((x) => x.offerId)).toEqual(['offer-pagne']);
+    await act(async () => { arrive!(); await Promise.resolve(); });
+    await screen.settle();
+    expect(lectures, 'the read the delete asked for was made').toBe(3);
+    expect(screen.shows(ECHEC), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows('Bazin du fondateur')).toBe(true);
+    expect(screen.shows('Pagne du fondateur'), 'a deleted product came back').toBe(false);
+    screen.unmount();
+  });
+
+  it('the last product of a supplier who holds no code is deleted: his button goes, and the list is « Tous » again', async () => {
+    const PARTI = 'supplier-parti-009';
+    wire(livre({ [MOI]: [row('offer-moi', 'pv-moi', 'Bazin du fondateur')], [PARTI]: [row('offer-parti', 'pv-parti', 'Chaise pliante')] }).routes);
+    const screen = await monter();
+    await screen.settle();
+    await screen.press(PARTI, 0);
+    await screen.press('Chaise pliante');
+    await screen.press('Supprimer ce produit');
+    await screen.press('Oui, supprimer');
+    await screen.settle();
+    expect(screen.shows(PARTI)).toBe(false);
+    expect(screen.shows(t('produits.vide')), 'his catalogue is not empty').toBe(false);
+    expect(screen.shows('Bazin du fondateur'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    screen.unmount();
+  });
+
+  it('a supplier’s button shows his products from the list on screen: nothing is read again', async () => {
+    const w = wire(enDeuxPages({ panne: false }));
+    const screen = await monter();
+    await screen.settle();
+    const lus = w.calls.length;
+    const voit = (): string[] => ['Bazin du fondateur', 'Sac de Aïcha', 'Panier de Aïcha'].filter((n) => screen.shows(n));
+
+    await screen.press(AUTRE, 0); // the button: the rows under it carry the same id
+    expect(voit()).toEqual(['Sac de Aïcha', 'Panier de Aïcha']);
+    await screen.press(t('produits.filtre_vous'));
+    expect(voit()).toEqual(['Bazin du fondateur']);
+    await screen.press(t('produits.filtre_tous'));
+    expect(voit()).toEqual(['Bazin du fondateur', 'Sac de Aïcha', 'Panier de Aïcha']);
+    expect(w.calls.slice(lus).map((c) => c.path), 'a choice is not a read').toEqual([]);
+
+    // Whose product each row is stays true under every choice: the row opened
+    // is the row named.
+    await screen.press(AUTRE, 0);
+    await screen.press('Panier de Aïcha');
+    await screen.press('Supprimer ce produit');
+    await screen.press('Oui, supprimer');
+    expect(w.calls.find((c) => c.path === '/offers/delete')?.body).toMatchObject({ offerId: 'offer-autre-2', productVersionId: 'pv-autre-2' });
+    screen.unmount();
+  });
+
+  it('a supplier with nothing listed: said as his, and « Voir tous les produits » needs no read', async () => {
+    const w = wire(livre({ [MOI]: [row('offer-moi', 'pv-moi', 'Bazin du fondateur')] }).routes);
+    const screen = await monter();
+    await screen.settle();
+    const lus = w.calls.length;
+    await screen.press(AUTRE);
+    expect(screen.shows(t('produits.vide_fournisseur'))).toBe(true);
+    await screen.press(t('produits.voir_tous'));
+    expect(screen.shows('Bazin du fondateur')).toBe(true);
+    expect(w.calls.slice(lus).map((c) => c.path)).toEqual([]);
+    screen.unmount();
+  });
+
+  it('his key left this device while the list was open: the next read says where the key goes, never « aucun produit »', async () => {
+    const cles = storage({ 'boutik.operateur.cle': OPS_KEY });
+    wire(livre({ [MOI]: [row('offer-moi', 'pv-moi', 'Bazin du fondateur')] }).routes);
+    const screen = await monter();
+    await screen.settle();
+    await screen.press('Bazin du fondateur');
+    cles.clear(); // « Oublier » in another tab
+    await screen.press('Supprimer ce produit');
+    await screen.press('Oui, supprimer');
+    await screen.settle();
+    expect(screen.shows(t('produits.sans_cle')), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(t('produits.vide'))).toBe(false);
     screen.unmount();
   });
 });

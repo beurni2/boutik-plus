@@ -131,6 +131,7 @@ async function monter(articles: Article[], perdus: Map<string, Perte>, premier: 
   const h = tenir('/fulfillment/mine');
   const s = await mountEcran(<FournisseurApp />);
   await s.press('Commandes');
+  await s.laisserPoser();
   await attendre(s, () => s.canPress(premier), 'his order');
   return { l, w, h, s };
 }
@@ -157,6 +158,7 @@ describe('REPONSE-PERDUE — « Accepter la commande »', () => {
     expect(s.shows(ACCEPTER_ECHEC), 'a lost answer told as a failure').toBe(false);
     h.lacher();
     await attendre(s, () => s.shows(PASSE), '« c’est bien passé »');
+    await s.laisserPoser();
     expect(s.canPress(PHOTO), 'the card moved on by itself').toBe(true);
     expect(s.canPress(ACCEPTER)).toBe(false);
     expect(envois(w, '/fulfillment/accept'), 'sent once').toEqual(['ord-perdue-1']);
@@ -168,9 +170,11 @@ describe('REPONSE-PERDUE — « Accepter la commande »', () => {
     const { l, w, s } = await monter(SEUL, new Map([['accept:ord-perdue-1', 'rien']]), ACCEPTER);
     await s.press(ACCEPTER);
     await attendre(s, () => s.shows(RIEN), '« rien n’a changé »');
+    await s.laisserPoser();
     expect(s.canPress(ACCEPTER), 'the act again').toBe(true);
     expect(s.shows(ACCEPTER_ECHEC) || s.shows(PASSE) || s.shows(INCONNU) || motsDeLaConsole(s)).toBe(false);
     await s.press(ACCEPTER);
+    await s.laisserPoser();
     await attendre(s, () => s.canPress(PHOTO), 'the photo step');
     expect(envois(w, '/fulfillment/accept')).toEqual(['ord-perdue-1', 'ord-perdue-1']);
     expect(l.marques['ord-perdue-1']?.acceptedAt, 'ASK THE BOOK').toBe(T);
@@ -187,6 +191,7 @@ describe('REPONSE-PERDUE — « Accepter la commande »', () => {
     l.etat.panne = false;
     await s.press(t('operations.actualiser'));
     await attendre(s, () => !s.shows(INCONNU), 'the read he waited for says it');
+    await s.laisserPoser();
     expect(s.canPress(ACCEPTER)).toBe(true);
     s.unmount();
   });
@@ -211,6 +216,7 @@ describe('REPONSE-PERDUE — « Accepter le colis »', () => {
     expect(s.shows(ACCEPTER_ECHEC), 'a lost answer told as a failure').toBe(false);
     h.lacher();
     await attendre(s, () => s.shows(PASSE), '« c’est bien passé »');
+    await s.laisserPoser();
     expect(s.canPress(PHOTO), 'the parcel moved on by itself').toBe(true);
     expect(envois(w, '/fulfillment/accept'), 'each article sent once').toEqual(['c1', 'c2']);
     expect(s.shows(ACCEPTER_ECHEC) || s.shows(RIEN) || s.shows(INCONNU) || s.shows(RELECTURE) || motsDeLaConsole(s)).toBe(false);
@@ -222,9 +228,11 @@ describe('REPONSE-PERDUE — « Accepter le colis »', () => {
     await s.press(ACCEPTER_COLIS);
     await attendre(s, () => s.shows(RIEN), '« rien n’a changé »');
     expect(s.shows('1 article accepté sur 2.')).toBe(true);
+    await s.laisserPoser();
     expect(s.canPress(ACCEPTER_COLIS), 'the act again').toBe(true);
     expect(s.shows(ACCEPTER_ECHEC) || s.shows(PASSE) || s.shows(INCONNU) || motsDeLaConsole(s)).toBe(false);
     await s.press(ACCEPTER_COLIS);
+    await s.laisserPoser();
     await attendre(s, () => s.canPress(PHOTO), 'the photo step');
     expect(envois(w, '/fulfillment/accept')).toEqual(['c1', 'c2', 'c2']);
     expect(l.marques['c2']?.acceptedAt, 'ASK THE BOOK').toBe(T);
@@ -263,6 +271,7 @@ describe('REPONSE-PERDUE — « Je ne peux pas fournir »', () => {
     await s.press(REFUSER);
     await s.press(REFUSER_OUI);
     await attendre(s, () => s.shows(RIEN), '« rien n’a changé »');
+    await s.laisserPoser();
     expect(s.canPress(REFUSER), 'the act again').toBe(true);
     expect(s.canPress(ACCEPTER)).toBe(true);
     expect(s.shows(REFUS_ECHEC) || s.shows(PASSE) || s.shows(INCONNU) || motsDeLaConsole(s)).toBe(false);
@@ -283,6 +292,7 @@ describe('REPONSE-PERDUE — « Je ne peux pas fournir »', () => {
     await s.press(REFUSER, 0);
     await s.press(REFUSER_OUI);
     await attendre(s, () => s.shows(RIEN), '« rien n’a changé »');
+    await s.laisserPoser();
     expect(s.canPress(REFUSER), 'the act again').toBe(true);
     expect(s.canPress(ACCEPTER_COLIS)).toBe(true);
     expect(s.shows(REFUS_ECHEC) || s.shows(PASSE) || s.shows(INCONNU)).toBe(false);

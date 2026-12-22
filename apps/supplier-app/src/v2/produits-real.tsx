@@ -9,7 +9,7 @@ import { offerBaseConfigured, resolveSupplyService, type SupplierOfferRow, type 
 import { mintCommandId } from '../offline/commandId';
 import { effacerPhotos, garderPhotosRestantes, photosRestantes as photosRestantesTenues, reessayerPhotosRestantes, resolveMediaBase, resolveMediaService } from '../supply/media';
 import { produitsView, type ProduitsRead } from '../supply/produits-view';
-import { chipsProduits, fournisseursALire, fusionner, memeEnsemble, montreAttribution, TOUS, type RangeeAttribuee } from './produits-filtre';
+import { chipsProduits, duChoix, memeEnsemble, montreAttribution, TOUS, type RangeeAttribuee } from './produits-filtre';
 import { lireFournisseurs } from './lister-pour-choix';
 import { readStoredClePhotos, readStoredOpsKey, resolveOperationsService } from '../operations/service';
 import type { A, S } from './machine';
@@ -42,10 +42,14 @@ const PAS_LISTE = 50;
  * ref lives in AppV2) and dies with the process, so a relaunch always re-reads.
  */
 
-/** Shell-held so it survives this component unmounting on every tab switch. */
+/** Shell-held so it survives this component unmounting on every tab switch.
+ *  The WHOLE list as last read, whatever supplier was chosen on screen. */
 export interface ProduitsCache {
-  rows: readonly SupplierOfferRow[] | null;
+  rows: readonly RangeeAttribuee[] | null;
   asOf: string | null;
+  /** CATALOGUE-PAGES-1 — the page cap stopped that read: said beside the list
+   *  for as long as the list is shown. */
+  partiel?: boolean;
 }
 
 /** Every stored byte a product names — its photographs, and its clip when it has one. */
@@ -100,13 +104,10 @@ export function SProduitsReal({ st, d, supplierId, cache, onKeySaved }: {
   const [ajout, setAjout] = useState<SupplierOfferRow | null>(null);
   const mediaService = useMemo(() => resolveMediaService(), []);
   const inFlight = useRef(false);
-  /** The scope a read asked for while another was running — replayed after it. */
-  const enAttente = useRef<string | null>(null);
-  /** True when his ops key is on the device and the inventory read REFUSED —
-   *  the list is then his own products, not « Tous », and the screen says so. */
-  const [inventaireRefuse, setInventaireRefuse] = useState(false);
-  /** CATALOGUE-PAGES-1 — the page cap stopped the inventory read: said, never hidden. */
-  const [inventairePartiel, setInventairePartiel] = useState(false);
+  /** A read asked for while another was running — made after it. */
+  const enAttente = useRef(false);
+  /** The page was left: what a read of its own still brings is no longer its to keep. */
+  const quittee = useRef(false);
   // PRODUITS-PAR-FOURNISSEUR (founder order 2026-08-03) — he lists FOR every
   // supplier and monitors all of them, so his own Produits screen filters by
   // whose product it is. The roster is the SAME code inventory the publish
@@ -127,12 +128,14 @@ export function SProduitsReal({ st, d, supplierId, cache, onKeySaved }: {
    * cost him once. Replacing each source separately lets the union shrink.
    */
   const [codes, setCodes] = useState<readonly string[]>([]);
-  const [proprietaires, setProprietaires] = useState<readonly string[]>([]);
-  /** The two sources, unioned and SORTED so the value is stable across renders
-   *  — the chip row and the fan-out plan both key off this. */
+  /** Every product of the last read that arrived, whoever it belongs to. */
+  const tenue = cache.current.rows;
+  /** The two sources, unioned and SORTED so the value is stable across renders.
+   *  Whoever OWNS a product is a supplier this screen must be able to name —
+   *  that is what makes an orphan reachable. */
   const roster = useMemo(
-    () => [...new Set([...codes, ...proprietaires])].sort((a, b) => a.localeCompare(b, 'fr')),
-    [codes, proprietaires],
+    () => [...new Set([...codes, ...(tenue ?? []).map((r) => r.supplierId)])].sort((a, b) => a.localeCompare(b, 'fr')),
+    [codes, tenue],
   );
   /**
    * HIS DEFAULT IS « TOUS » WHEN HIS OPS KEY IS ON THE DEVICE.
@@ -146,9 +149,11 @@ export function SProduitsReal({ st, d, supplierId, cache, onKeySaved }: {
    *
    * Without the key (anyone but him) it stays '' — himself — exactly as before.
    */
-  const [choix, setChoix] = useState<string>(() => (readStoredOpsKey() !== null ? TOUS : ''));
-  /** Whose product each row is — only ever the id the READ was scoped to. */
-  const [attribue, setAttribue] = useState<readonly RangeeAttribuee[]>([]);
+  const [choisi, setChoix] = useState<string>(() => (readStoredOpsKey() !== null ? TOUS : ''));
+  /** A supplier who left the row took his button with him: what is shown is « Tous » again. */
+  const choix = choisi === '' || roster.includes(choisi) ? choisi : TOUS;
+  /** LISTE-TENUE-1 — what the chosen button shows of the list he holds. */
+  const choisies = useMemo(() => duChoix(tenue ?? [], choix, supplierId), [tenue, choix, supplierId]);
   /** AUDIT A1 (F-06) — the name he wrote on each supplier's card, by id. A
    *  supplier with no card, or a failed read, keeps his id on the button. */
   const [noms, setNoms] = useState<Readonly<Record<string, string>>>({});
@@ -165,8 +170,8 @@ export function SProduitsReal({ st, d, supplierId, cache, onKeySaved }: {
    * THE DOOR-HOLDERS HALF, RE-READ ON EVERY LOAD — not once at mount.
    *
    * ⚠ THE DEFECT THIS CLOSES (verifier MAJOR): it used to run in a mount-only
-   * effect, so `codes` was frozen for the component's lifetime while
-   * `proprietaires` stayed live. This is a WEB app and he keeps tabs open: cut a
+   * effect, so `codes` was frozen for the component's lifetime while the
+   * owners stayed live. This is a WEB app and he keeps tabs open: cut a
    * supplier off in Fournisseurs, come back to Produits, and the chip was still
    * there — served by the frozen half — even though the products had correctly
    * gone. That is the founder's own complaint, reproduced by the fix meant to
@@ -185,20 +190,24 @@ export function SProduitsReal({ st, d, supplierId, cache, onKeySaved }: {
   const codesRef = useRef<() => Promise<void>>(async () => {});
   codesRef.current = lireCodes;
 
-  const loadRef = useRef<(cible?: string) => Promise<void>>(async () => {});
-  const load = async (cible: string = choix): Promise<void> => {
-    if (service === null) return;
+  const loadRef = useRef<() => Promise<void>>(async () => {});
+  const load = async (): Promise<void> => {
+    const opsKey = readStoredOpsKey();
+    const ops = resolveOperationsService();
+    if (service === null || ops === null) return;
+    // The key left this device since the page opened: no list can be read any
+    // more, and the one he sees must not turn into « aucun produit ».
+    if (opsKey === null) {
+      setRead({ kind: 'sans_cle' });
+      return;
+    }
     /**
-     * A READ ASKED FOR WHILE ANOTHER IS IN FLIGHT IS REMEMBERED, NOT DROPPED.
-     *
-     * It used to `return` — and that silently lost the re-read the supplier
-     * roster triggers when it lands, because the mount read is still running at
-     * that moment. On « Tous » the screen then kept the fan-out's first answer,
-     * which had only HIS id to ask for: every other supplier's products missing,
-     * with no error and nothing to retry. A walk caught it; reading could not.
+     * A READ ASKED FOR WHILE ANOTHER IS IN FLIGHT IS REMEMBERED, NOT DROPPED:
+     * the running one may have been asked before the act that wants the new one,
+     * and its answer would keep on screen what that act just changed.
      */
     if (inFlight.current) {
-      enAttente.current = cible;
+      enAttente.current = true;
       return;
     }
     inFlight.current = true;
@@ -208,147 +217,65 @@ export function SProduitsReal({ st, d, supplierId, cache, onKeySaved }: {
        * ═══ INVENTAIRE-COMPLET (founder report 2026-08-11, with a screenshot of
        * three products still on Opportunités) ═══
        *
-       * WHEN HIS OPS KEY IS ON THIS DEVICE, THE INVENTORY IS THE SOURCE OF
-       * TRUTH — not the fan-out below.
+       * THE INVENTORY IS THE ONE SOURCE OF TRUTH. A list asked supplier by
+       * supplier took its names from the ACTIVE-CODE roster, so a product whose
+       * supplier's code was revoked — or who never held one — fell out of every
+       * read this screen could make: invisible here, undeletable here, and
+       * still served to Shop+'s Opportunités. A code is a DOOR. The index is
+       * the INVENTORY.
        *
-       * The fan-out can only ask `?supplierId=…`, and it took those ids from
-       * the ACTIVE-CODE roster. So a product whose supplier's code was revoked
-       * — or who never held one — fell out of every read this screen could
-       * make: invisible here, undeletable here, and still served to Shop+'s
-       * Opportunités forever, because that collection walks the INDEX and the
-       * index does not care who holds a code. He reported it as « deleted and
-       * still there »; it had never been deletable at all.
+       * LISTE-TENUE-1 — and it is the only read: when it does not arrive whole,
+       * the screen says that. A shorter list standing in for it would speak of
+       * his products and of his key, when only the read failed.
        *
-       * A code is a DOOR. The index is the INVENTORY. Asking the inventory is
-       * the fix, and it also makes « Tous » true for the first time.
-       *
-       * THE FAN-OUT STAYS as the fallback for an UNREACHABLE inventory. Since
-       * CLE-FONDATEUR-1 it rides the same typed key: with no key on this
-       * device there is no client at all, and the screen says so.
+       * BOTH HALVES OF THE ROSTER, TOGETHER. Concurrent, because they are
+       * independent reads and the screen should not pay for them twice over.
+       * A failed roster read leaves the held value rather than emptying the
+       * chip row.
        */
-      const opsKey = readStoredOpsKey();
-      const ops = resolveOperationsService();
-      if (opsKey !== null && ops !== null) {
-        // BOTH HALVES OF THE ROSTER, TOGETHER. Concurrent, because they are
-        // independent reads and the screen should not pay for them twice over.
-        // A failed roster read leaves the held value rather than emptying the
-        // chip row — the same fail-soft the inventory branch below uses.
-        const [inv] = await Promise.all([ops.listInventaire(opsKey), codesRef.current()]);
-        // A REFUSED KEY IS SAID AS ONE (CLE-FONDATEUR-1): the fallback below
-        // rides the same key and would only fail again, as « réseau ».
-        if (!inv.ok && inv.reason === 'bad_key') {
-          setRead({ kind: 'cle_refusee' });
-          return;
-        }
-        if (inv.ok) {
-          setInventaireRefuse(false);
-          setInventairePartiel(inv.incomplet === true);
-          const tous = cible === TOUS;
-          const vise = cible === '' ? supplierId : cible;
-          const gardees = inv.rows.filter((r) => tous || r.supplierId === vise);
-          const attribuees = gardees.map((r) => {
-            const { supplierId: proprietaire, ...row } = r;
-            return { row: row as SupplierOfferRow, supplierId: proprietaire };
-          });
-          setAttribue(attribuees);
-          const rows = attribuees.map((m) => m.row);
-          cache.current = { rows, asOf: new Date().toISOString() };
-          // Whoever OWNS a product is a supplier this screen must be able to
-          // name — that is what makes an orphan reachable. REPLACED, not merged
-          // (see the two-source note above): a supplier whose products were
-          // retired must be able to leave this set. The UNION with code-holders
-          // still happens — derived below — so a door-holder who has listed
-          // nothing keeps his honest « rien encore ».
-          setProprietaires((tenu) => memeEnsemble(tenu, [...new Set(inv.rows.map((r) => r.supplierId))]));
-          setRead({ kind: 'ok', rows });
-          return;
-        }
-        // A refused or unreachable inventory falls through to the fan-out
-        // rather than blanking his screen — but it is NAMED (verifier MAJOR).
-        // Falling through in silence while the screen still says « Tous » shows
-        // a list that is not tous with nothing admitting it, which is a worse
-        // version of the very complaint this slice answers.
-        setInventaireRefuse(true);
+      const [inv] = await Promise.all([ops.listInventaire(opsKey), codesRef.current()]);
+      // Asked before an act that wants a newer read, or by a page he has left:
+      // this answer may still hold a product he has deleted since.
+      if (quittee.current || enAttente.current) return;
+      if (!inv.ok) {
+        // A REFUSED KEY IS SAID AS ONE (CLE-FONDATEUR-1), and only a refused key.
+        setRead({ kind: inv.reason === 'bad_key' ? 'cle_refusee' : 'failed' });
+        return;
       }
-      // « Tous » is COMPOSED from reads he is entitled to make — the service
-      // requires a scope and answers 400 without one (see produits-filtre.ts).
-      const cibles = fournisseursALire(cible, roster, supplierId);
-      const blocs: { supplierId: string; rows: readonly SupplierOfferRow[] }[] = [];
-      let asOf: string | null = null;
-      for (const id of cibles) {
-        const res = await service.listOffers(id);
-        // ONE FAILED READ FAILS THE SCREEN, deliberately: a partial list that
-        // silently omits a supplier's products is the silent-disappearance
-        // family this project refuses. He retries and sees everything or a
-        // named failure — never a quiet half-truth.
-        if (!res.ok) {
-          setRead({ kind: res.cause === 'http' && /^HTTP 401\b/.test(res.reason) ? 'cle_refusee' : 'failed' });
-          return;
-        }
-        blocs.push({ supplierId: id, rows: res.value.items });
-        asOf = res.value.asOf;
-      }
-      const merged = fusionner(blocs);
-      setAttribue(merged);
-      const rows = merged.map((m) => m.row);
-      cache.current = { rows, asOf };
-      setRead({ kind: 'ok', rows });
+      const rows = inv.rows.map(({ supplierId: proprietaire, ...row }) => ({ row: row as SupplierOfferRow, supplierId: proprietaire }));
+      cache.current = { rows, asOf: new Date().toISOString(), partiel: inv.incomplet === true };
+      setRead({ kind: 'ok', rows: rows.map((r) => r.row) });
     } finally {
       inFlight.current = false;
       const differe = enAttente.current;
-      enAttente.current = null;
-      // THROUGH THE REF, never this render's closure (verifier MAJOR): the
-      // replay exists for the case where the roster lands mid-read, and the
-      // mount-render's `load` closes over an EMPTY roster — so the correction
-      // would have re-run the same wrong fan-out it was added to correct.
-      if (differe !== null) void loadRef.current(differe);
+      enAttente.current = false;
+      // THROUGH THE REF, never this render's closure: a key typed since made a
+      // newer read than this one.
+      if (differe) void loadRef.current();
     }
   };
 
   useEffect(() => {
+    quittee.current = false;
     void load();
     // one read per mount — a tab switch re-reads, which is what makes a freshly
     // published product appear without a relaunch.
+    return () => { quittee.current = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  /**
-   * THE ROSTER ARRIVES AFTER THE FIRST READ, and « Tous » depends on it.
-   *
-   * Caught by a walk, not by reading: the mount read fires with an EMPTY roster,
-   * so on « Tous » the fan-out asked for HIS id alone and every other supplier's
-   * products were missing until he tapped a chip. (The fake that hid it answered
-   * the same rows for every scope; making it honour the scope made it visible.)
-   *
-   * `memeEnsemble` keeps the reference stable when the set has not really
-   * changed, so this fires ONCE per genuine roster change and cannot loop with
-   * the inventory read that also sets it.
-   */
-  const clefRoster = [...roster].sort().join('|');
-  useEffect(() => {
-    if (clefRoster === '' || choix !== TOUS) return;
-    /**
-     * THE FAN-OUT ONLY (verifier MAJOR). The inventory read ALREADY returns
-     * every supplier's products, and it also SETS the roster — so leaving this
-     * effect to fire on that path made the first read re-trigger itself, then
-     * the code roster arrived and flipped the set again: two to four full
-     * catalogue reads per mount, each blanking the list to « Chargement… » on
-     * the way. The fan-out is the only path that needs the roster first.
-     */
-    if (readStoredOpsKey() !== null) return;
-    void load(TOUS);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clefRoster]);
 
   // THE ONE DECISION IS PURE (`supply/produits-view.ts`) — this component only
   // renders it. That is what lets a test put a state IN and read the sentence
   // OUT, instead of asserting the ORDER of branches in this file.
   loadRef.current = load;
-  const view = produitsView(read, cache.current.rows);
+  const view = produitsView(
+    read.kind === 'ok' ? { kind: 'ok', rows: choisies.map((r) => r.row) } : read,
+    tenue === null ? null : choisies.map((r) => r.row),
+  );
 
   // OFFER-DELETE-1 (founder 2026-07-27): remove the open offer from EVERY wire
   // — his list and the supply projections Shop+ reads. On success the fiche
-  // closes, the CACHE IS DROPPED (a list still carrying the deleted row is a
+  // closes, THE ROW LEAVES THE LIST HE HOLDS (one still carrying it is a
   // fabrication), and a fresh read paints the honest state. On failure the
   // fiche shows its designed sentence; nothing here guesses.
   //
@@ -419,7 +346,8 @@ export function SProduitsReal({ st, d, supplierId, cache, onKeySaved }: {
     const restantes = await effacerPhotos(octetsDuProduit(openOffer));
     if (restantes.length > 0) setPhotosRestantes(garderPhotosRestantes(restantes));
     setOpenOffer(null);
-    cache.current = { rows: null, asOf: null };
+    const offerId = openOffer.offerId;
+    cache.current = { ...cache.current, rows: cache.current.rows?.filter((r) => r.row.offerId !== offerId) ?? null };
     void load();
     return true;
   };
@@ -429,8 +357,9 @@ export function SProduitsReal({ st, d, supplierId, cache, onKeySaved }: {
    * device is what makes it his; a supplier's screen has no key and no
    * button). One command id PER PRESS: a retry after a lost answer may journal
    * the same count twice, and two honest rows beat a stale id replaying an
-   * older count. On success the cache is dropped and a fresh read paints the
-   * new date and count into this very fiche (the sync effect below).
+   * older count. On success a fresh read paints the new date and count into
+   * this very fiche (the sync effect below); the list he holds stays until it
+   * arrives, and is named as older if it does not.
    */
   const confirmOpen = async (available: number): Promise<StockConfirme | false | Relu> => {
     const opsKey = readStoredOpsKey();
@@ -444,11 +373,9 @@ export function SProduitsReal({ st, d, supplierId, cache, onKeySaved }: {
       if (typeof relu === 'string') return { relu: 'inconnu' };
       // Every count restarts the date on the server: an unchanged date is no count.
       if (relu.stockConfirmedAt === openOffer.stockConfirmedAt) return { relu: 'rien' };
-      cache.current = { rows: null, asOf: null };
       void load();
       return { relu: 'passe' };
     }
-    cache.current = { rows: null, asOf: null };
     void load();
     return { available: res.available, compte: res.compte, enAttente: res.enAttente };
   };
@@ -485,12 +412,10 @@ export function SProduitsReal({ st, d, supplierId, cache, onKeySaved }: {
       if (typeof relu === 'string') return { relu: 'inconnu' };
       if (relu.expiry === openOffer.expiry) return { relu: 'rien' };
       prolongeEnCours.current = null;
-      cache.current = { rows: null, asOf: null };
       void load();
       return { relu: 'passe' };
     }
     prolongeEnCours.current = null;
-    cache.current = { rows: null, asOf: null };
     void load();
     return res.expiry;
   };
@@ -516,7 +441,6 @@ export function SProduitsReal({ st, d, supplierId, cache, onKeySaved }: {
           offerService={service}
           mediaService={mediaService}
           onJointes={() => {
-            cache.current = { rows: null, asOf: null };
             // Through the ref: a key typed on that page made a newer read than this render's.
             void loadRef.current();
           }}
@@ -576,24 +500,15 @@ export function SProduitsReal({ st, d, supplierId, cache, onKeySaved }: {
 
   // PRODUITS-PAR-FOURNISSEUR — the chip row, ABOVE the list. `chipsProduits`
   // answers [] when he is the only supplier, and then nothing renders: a filter
-  // that cannot filter is chrome. Tapping re-reads with the new scope, so the
-  // list on screen is always the list the service just answered — never a
-  // client-side slice of a stale merge pretending to be a fresh read.
+  // that cannot filter is chrome. LISTE-TENUE-1 — tapping chooses in the list
+  // on screen, which already holds every supplier's products: a new walk of the
+  // whole catalogue would only bring back the same rows, a long wait later.
   const chips = chipsProduits(roster, supplierId);
-  /**
-   * THE PARTIAL-LIST SENTENCE (verifier MAJOR). When his ops key is on the
-   * device and the inventory read REFUSED, the screen falls back to the
-   * fan-out — which is his own products — while the selection still reads
-   * « Tous ». Saying nothing there would be showing a list that is not tous
-   * with nothing admitting it. It sits ABOVE the chips, where the claim it
-   * corrects is made.
-   */
   const filtre = (
     <>
       {supprimeSansReponse ? <Notice tone="success" check>{t('reponse.passe')}</Notice> : null}
       {photosBanniere}
-      {inventaireRefuse ? <Notice tone="warning">{t('produits.inventaire_refuse')}</Notice> : null}
-      {inventairePartiel ? <Notice tone="warning">{t('produits.inventaire_partiel')}</Notice> : null}
+      {cache.current.partiel === true ? <Notice tone="warning">{t('produits.inventaire_partiel')}</Notice> : null}
       {chips.length === 0 ? null : (
       <ChoixListe>
         {chips.map((c) => (
@@ -604,7 +519,6 @@ export function SProduitsReal({ st, d, supplierId, cache, onKeySaved }: {
             onPress={() => {
               setChoix(c.id);
               setMontres(PAS_LISTE);
-              void load(c.id);
             }}
           />
         ))}
@@ -612,6 +526,35 @@ export function SProduitsReal({ st, d, supplierId, cache, onKeySaved }: {
       )}
     </>
   );
+
+  const filtreEtRecherche = (
+    <>
+      {filtre}
+      <Field
+        label={t('produits.recherche')}
+        value={recherche}
+        onChangeText={(v) => {
+          setRecherche(v);
+          setMontres(PAS_LISTE);
+        }}
+      />
+      {recherche !== '' && (
+        <View style={{ alignSelf: 'flex-start' }}>
+          <Btn
+            label={t('produits.recherche_effacer')}
+            kind="quiet"
+            onPress={() => {
+              setRecherche('');
+              setMontres(PAS_LISTE);
+            }}
+          />
+        </View>
+      )}
+    </>
+  );
+  const attribution = montreAttribution(choisies.map((a) => a.supplierId)) ? { attribution: choisies.map((a) => a.supplierId) } : {};
+  // One supplier with nothing listed is not an empty catalogue.
+  const fournisseurChoisi = chips.length > 0 && choix !== TOUS;
 
   if (view.kind === 'list') {
     return (
@@ -621,37 +564,11 @@ export function SProduitsReal({ st, d, supplierId, cache, onKeySaved }: {
         d={d}
         header
         onOpen={ouvrir}
-        filtre={
-          <>
-            {filtre}
-            <Field
-              label={t('produits.recherche')}
-              value={recherche}
-              onChangeText={(v) => {
-                setRecherche(v);
-                setMontres(PAS_LISTE);
-              }}
-            />
-            {recherche !== '' && (
-              <View style={{ alignSelf: 'flex-start' }}>
-                <Btn
-                  label={t('produits.recherche_effacer')}
-                  kind="quiet"
-                  onPress={() => {
-                    setRecherche('');
-                    setMontres(PAS_LISTE);
-                  }}
-                />
-              </View>
-            )}
-          </>
-        }
+        filtre={filtreEtRecherche}
         recherche={recherche}
         montres={montres}
         onVoirSuite={voirSuite}
-        {...(montreAttribution(attribue.map((a) => a.supplierId))
-          ? { attribution: attribue.map((a) => a.supplierId) }
-          : {})}
+        {...attribution}
       />
     );
   }
@@ -665,10 +582,13 @@ export function SProduitsReal({ st, d, supplierId, cache, onKeySaved }: {
         </View>
         {view.staleRows !== null && view.staleMessage !== null && (
           // A stale list is shown ONLY with its label — never silently, and
-          // never as if it were current.
+          // never as if it were current. It is searched and filtered as the
+          // list is: neither needs a read.
           <>
             <Notice tone="info">{t(view.staleMessage)}</Notice>
-            <S03Produits rows={view.staleRows} mediaBase={mediaBase} d={d} onOpen={ouvrir} montres={montres} onVoirSuite={voirSuite} />
+            {filtreEtRecherche}
+            {view.staleRows.length === 0 && fournisseurChoisi ? <Meta>{t('produits.vide_fournisseur')}</Meta> : null}
+            <S03Produits rows={view.staleRows} mediaBase={mediaBase} d={d} onOpen={ouvrir} recherche={recherche} montres={montres} onVoirSuite={voirSuite} {...attribution} />
           </>
         )}
       </Shell>
@@ -699,7 +619,7 @@ export function SProduitsReal({ st, d, supplierId, cache, onKeySaved }: {
   // NEITHER reachable from a failed read (that is `produitsView`'s job).
   // AUDIT A1 (F-07) — one supplier with nothing listed is not an empty
   // catalogue: said as his, with one tap back to every product.
-  const fournisseurVide = view.kind === 'empty' && chips.length > 0 && choix !== TOUS;
+  const fournisseurVide = view.kind === 'empty' && fournisseurChoisi;
   return (
     <Shell d={d}>
       <Notice tone="info">{t(fournisseurVide ? 'produits.vide_fournisseur' : view.message)}</Notice>
@@ -711,7 +631,6 @@ export function SProduitsReal({ st, d, supplierId, cache, onKeySaved }: {
             onPress={() => {
               setChoix(TOUS);
               setMontres(PAS_LISTE);
-              void load(TOUS);
             }}
           />
         </View>

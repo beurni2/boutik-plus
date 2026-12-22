@@ -122,22 +122,17 @@ beforeAll(async () => {
 async function ports() {
   const { resolveOperationsService } = await import('../../../apps/supplier-app/src/operations/service');
   const { resolveFournisseurService } = await import('../../../apps/supplier-app/src/fournisseur/service');
-  const { HttpSupplyService } = await import('../../../apps/supplier-app/src/supply/service');
-  return { ops: resolveOperationsService()!, four: resolveFournisseurService()!, supply: new HttpSupplyService('http://o', OPS) };
+  return { ops: resolveOperationsService()!, four: resolveFournisseurService()! };
 }
 
 describe('F-05 · the lists reach every product, page after page', () => {
-  it('his « Mes produits », the founder\'s list for him, and the whole inventory — each whole, none twice', async () => {
+  it('his « Mes produits » and the whole inventory — each whole, none twice', async () => {
     expect(await enVente()).toHaveLength(N_COUPE + N_VOISIN);
-    const { ops, four, supply } = await ports();
+    const { ops, four } = await ports();
 
     const siens = await four.listProduits(codeCoupe);
     expect(siens.ok && siens.incomplet !== true).toBe(true);
     if (siens.ok) expect(siens.produits.map((p) => p.productVersionId).sort()).toEqual(pvs('c', N_COUPE));
-
-    const pourLui = await supply.listOffers(COUPE);
-    expect(pourLui.ok).toBe(true);
-    if (pourLui.ok) expect(pourLui.value.items.map((p) => p.productVersionId).sort()).toEqual(pvs('c', N_COUPE));
 
     const inv = await ops.listInventaire(OPS);
     expect(inv.ok && inv.incomplet !== true).toBe(true);

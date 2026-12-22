@@ -113,6 +113,13 @@ export function etatCompteur(): { storage: StockageCompteur } {
 export class EspaceOffres {
   appels = 0;
   plafond = Number.POSITIVE_INFINITY;
+  /** The time of one trip, in ms. 0: the call is made at once, and the two counts below say nothing. */
+  trajetMs = 0;
+  /** The most calls out at the same moment. */
+  enVolMax = 0;
+  /** How many times the walk had to wait with nothing else out: its length in trips. */
+  vagues = 0;
+  private enVol = 0;
   readonly instances = new Map<string, { fetch(r: Request): Promise<Response> }>();
 
   constructor(private readonly fabrique: (etat: { storage: StockageCompteur }) => { fetch(r: Request): Promise<Response> }) {}
@@ -126,6 +133,16 @@ export class EspaceOffres {
       fetch: async (r: Request): Promise<Response> => {
         this.appels += 1;
         if (this.appels > this.plafond) throw new Error(`subrequest ${this.appels} past the ceiling of ${this.plafond}`);
+        if (this.trajetMs > 0) {
+          if (this.enVol === 0) this.vagues += 1;
+          this.enVol += 1;
+          this.enVolMax = Math.max(this.enVolMax, this.enVol);
+          try {
+            await new Promise((lu) => setTimeout(lu, this.trajetMs));
+          } finally {
+            this.enVol -= 1;
+          }
+        }
         let inst = this.instances.get(id.name);
         if (inst === undefined) {
           inst = this.fabrique(etatCompteur());

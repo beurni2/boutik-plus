@@ -123,6 +123,7 @@ describe('F-27 — his page: every wait ends, on a sentence and a button that tr
     await attendre(screen, 18_000);
     expect(screen.shows("La photo n'a pas pu partir. Réessayez."), `still waiting: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.images().some((u) => u.startsWith('data:image/jpeg;base64,')), 'his photo was thrown away').toBe(true);
+    await screen.laisserPoser();
     expect(screen.canPress('Envoyer la preuve')).toBe(true);
     await screen.press('Envoyer la preuve');
     expect(bloques, 'the retry sent nothing').toEqual(['/fulfillment/media', '/fulfillment/media']);
@@ -165,6 +166,7 @@ describe('F-27 — his page: every wait ends, on a sentence and a button that tr
     expect(screen.shows('Acceptation…'), 'still « Acceptation… » after the ceiling').toBe(false);
     // REPONSE-PERDUE — a cut answer is no answer: never « n'a pas marché », the book says what it kept.
     expect(screen.shows("Pas de réponse, et rien n'a changé. Vous pouvez réessayer."), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    await screen.laisserPoser();
     expect(screen.canPress(ACCEPTER)).toBe(true);
     await screen.press(ACCEPTER);
     expect(bloques, 'the retry sent nothing').toEqual(['/fulfillment/accept', '/fulfillment/accept']);

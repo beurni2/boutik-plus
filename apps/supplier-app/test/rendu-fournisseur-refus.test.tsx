@@ -78,6 +78,7 @@ describe('REMBOURSEMENT-2 — the supplier refuses a paid order he cannot supply
     await screen.settle();
     expect(screen.shows('Pagne wax'), `no card. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     // The primary action is still the primary; the refusal whispers beside it.
+    await screen.laisserPoser();
     expect(screen.canPress('Accepter la commande')).toBe(true);
     expect(screen.canPress('Je ne peux pas fournir'), 'the refusal is missing or dead').toBe(true);
 
@@ -123,6 +124,7 @@ describe('REMBOURSEMENT-2 — the supplier refuses a paid order he cannot supply
     // The book was re-read and the card is « prête » now (verifier MAJOR: the
     // refusal control left with it, and so did its sentence) — the card
     // itself must still say why his refusal was not taken.
+    await screen.laisserPoser();
     expect(screen.canPress('Je ne peux pas fournir'), 'the card did not move to « prête »').toBe(false);
     expect(screen.shows('Le colis est déjà prêt'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows('Vous avez refusé')).toBe(false);
@@ -140,6 +142,7 @@ describe('REMBOURSEMENT-2 — the supplier refuses a paid order he cannot supply
     await screen.settle();
     // REPONSE-PERDUE — the book kept nothing: said so, never « n'a pas marché ».
     expect(screen.shows("Pas de réponse, et rien n'a changé"), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    await screen.laisserPoser();
     expect(screen.canPress('Je ne peux pas fournir'), 'no way to try again').toBe(true);
     screen.unmount();
   });

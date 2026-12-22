@@ -408,9 +408,9 @@ function progressBackoffMs(attempts: number): number {
 
 /**
  * Every call to Séra ends on this side's clock. A Séra that takes a request
- * and never answers would otherwise hold the outbox walk on one row (every
- * row behind it waits in the same walk), or hold a handover check after the
- * phone that asked has given up.
+ * and never answers would otherwise hold its line of the outbox (every order
+ * behind waits in it), or hold a handover check after the phone that asked
+ * has given up.
  *
  * Readiness: Shop+'s flusher ceiling. A call that runs out is one failed try
  * on the ladder above.
@@ -418,11 +418,31 @@ function progressBackoffMs(attempts: number): number {
 const SERA_READINESS_TIMEOUT_MS = 10_000;
 /**
  * Shop+'s progress door, on the same clock: a Shop+ that takes the message
- * and never answers would otherwise hold every row behind it in the same
- * walk, every supplier's parcel included. A call that runs out is one failed
- * try on the ladder.
+ * and never answers would otherwise hold every order behind it in its own
+ * line. A call that runs out is one failed try on the ladder.
  */
 const STOREFRONT_PROGRESS_TIMEOUT_MS = SERA_READINESS_TIMEOUT_MS;
+
+/**
+ * DEUX-FILES-1 — one line per neighbour, and how many orders each serves at
+ * once. A silent neighbour used to hold every message of the book, 10 s each,
+ * the other neighbour's included. Three, two and one: a Worker may wait on at
+ * most six answers at the same moment, and a seventh call would spend its 10 s
+ * standing in the runtime's own queue.
+ */
+const ENVOIS_EN_VOL = { storefront: 3, sera: 2, rayon: 1 } as const;
+type FileDeMessages = keyof typeof ENVOIS_EN_VOL;
+/** One waiting message as its line holds it. */
+type Envoi = { key: string; row: OutboxRow; due: number };
+const plusTot = (envois: readonly Envoi[]): number => Math.min(...envois.map((e) => e.due));
+const fileDe = (row: OutboxRow): FileDeMessages => (row.target === 'sera' || row.target === 'rayon' ? row.target : 'storefront');
+/**
+ * How long one round may keep STARTING sends. The alarm of an object never
+ * runs beside itself, so a message written while a round is out waits for its
+ * end: past this, what is left is due at once in the next round, which reads
+ * the new message with it.
+ */
+const DEPARTS_MS = 2_000;
 /**
  * The pickup check: the one-hop ceiling the phone gives a call to our own
  * Worker (12 s), which leaves the phone 13 s of its 25 s wait for the whole
@@ -1189,7 +1209,8 @@ export class FulfillmentDO {
     return true;
   }
 
-  /** Drain every pending progress row. At-least-once with backoff, exactly
+  /** Drain the pending progress rows, one line per neighbour (a round starts
+   *  sends for DEPARTS_MS, the next takes the rest). At-least-once with backoff, exactly
    *  like the Shop+ emitter — a non-2xx is UNDELIVERED and retried, so a
    *  producer bug shows up as a repeating refusal in both Workers' logs
    *  rather than a silent loss. */
@@ -1204,6 +1225,12 @@ export class FulfillmentDO {
     const perimes: string[] = [];
     const now = Date.now();
     let retryIn: number | null = null;
+    const rappeler = (dans: number): void => {
+      retryIn = retryIn === null ? dans : Math.min(retryIn, dans);
+    };
+    // One line per neighbour, and in it one entry per ORDER: an order's own
+    // messages leave one after another, in their keys' order.
+    const files = { storefront: new Map<string, Envoi[]>(), sera: new Map<string, Envoi[]>(), rayon: new Map<string, Envoi[]>() };
     for (const key of cles) {
       const row = rows.get(key);
       // A pointer whose fact is gone, delivered or parked no longer waits.
@@ -1220,129 +1247,37 @@ export class FulfillmentDO {
        */
       const due = row.nextAttemptAt ?? 0;
       if (due > now) {
-        retryIn = retryIn === null ? due - now : Math.min(retryIn, due - now);
+        rappeler(due - now);
         continue;
       }
-      let delivered = false;
-      let permanentRefusal = false;
-      /** A consumer refusal (a 4xx that waiting cannot mend), recorded on the row whether it parks or not. */
-      let refus = false;
-      /** Its first failed try, kept through the next: the founder's board counts the hour from it.
-       *  A row an older build left failing carries none: its fact's instant stands in, as on the board. */
-      const premierEssai = row.firstAttemptAt ?? (row.attempts > 0 ? instantDuMessage(row.event) : undefined) ?? now;
-      /**
-       * SE-LIVE-2b — ONE LADDER, TWO DESTINATIONS. The row names its own
-       * target; everything else (per-row due time, backoff, parking, the
-       * first-wins key) is shared, so the two wires cannot drift apart.
-       */
-      const seraRow = (row as { target?: string }).target === 'sera';
-      const rayonRow = (row as { target?: string }).target === 'rayon';
-      /**
-       * MESSAGES-PARTAGES — a readiness fact outside the canon shape is never
-       * sent, and never set aside either: it waits on the ladder with its
-       * reason `not_canonical`, one line per try, and the founder's board
-       * names it past the hour. The walk moves on to the next row.
-       */
-      if (seraRow && !ReadinessMessageV1Schema.safeParse(row.event).success) {
-        const attempts = row.attempts + 1;
-        const next = progressBackoffMs(attempts);
-        await this.state.storage.put(key, {
-          ...row, reason: 'not_canonical', attempts, nextAttemptAt: Date.now() + next, firstAttemptAt: premierEssai,
-        });
-        journalFaute('error', 'outbox_undelivered', commandeDeLaCle(key), { outbox: 'sera', attempts, reason: 'not_canonical' });
-        retryIn = retryIn === null ? next : Math.min(retryIn, next);
-        continue;
-      }
-      const sortie = seraRow
-        ? await this.deliverToSera(row.event)
-        : rayonRow
-          ? await this.deliverToRayon(row.event)
-          : await this.deliverToStorefront(row.event);
-      // The book takes other calls while the message is out. An order retired
-      // meanwhile took this row with it: nothing is written back for it. A row
-      // changed meanwhile (« prêt » pressed again makes it due now) is not the
-      // copy this try took out: it keeps what was written, and its own wake.
-      const ici = await this.state.storage.get<OutboxRow>(key);
-      if (ici === undefined) {
-        perimes.push(pointeurDe(key));
-        continue;
-      }
-      if (ici.attempts !== row.attempts || ici.nextAttemptAt !== row.nextAttemptAt || ici.status !== row.status) continue;
-      const res = sortie === NON_CONFIGURE ? undefined : sortie;
-      if (res !== undefined) {
-        delivered = res.ok;
-        /**
-         * VERIFIER M4 — A PERMANENT REFUSAL IS PARKED, NOT RETRIED FOREVER.
-         * A consumer 400 (`event_not_canonical`) or 404 (`unknown_order`) can
-         * never improve by waiting, and the first cut retried both hourly for
-         * ever with an unbounded attempt count. 401/408/429 are DELIBERATELY
-         * excluded: an unset secret and a rate limit are exactly the cases
-         * that DO improve on their own, and parking those would drop a real
-         * fact. A parked row is visible in storage with its reason — an
-         * operator can see it; nothing silently disappears.
-         */
-        if (res !== undefined && !res.ok && res.status >= 400 && res.status < 500 &&
-            res.status !== 401 && res.status !== 408 && res.status !== 429) {
-          refus = true;
-          permanentRefusal = true;
-        }
-        /**
-         * ⚠ THE SÉRA TARGET IS NEVER PARKED. The rule above was written for
-         * the Shop+ intake, whose 400/404 genuinely cannot improve by waiting.
-         * From Séra's base a 404 is a Worker not deployed yet or a typo'd host
-         * (SE-LIVE-2b verifier MAJOR), and a 400 is a shape one side or the
-         * other fixes with a deploy — while the order stays undispatchable
-         * until this message arrives, and nothing else would ever send it
-         * again. So every refusal is one failed try on the ladder, its reason
-         * written on the waiting row, and the founder's board names it once
-         * it is late.
-         */
-        if (seraRow) permanentRefusal = false;
-        /**
-         * REMBOURSEMENT-2 (verifier MAJOR) — A SUPPLIER'S REFUSAL IS NEVER
-         * PARKED. It is the buyer's only road to her refund, and a Shop+ still
-         * running a build that predates its door answers it 400: parked, it
-         * would leave her unpaid for ever with nothing to revive it (a repeat
-         * refusal finds the row and stops). The ladder keeps trying, hourly at
-         * worst, until Shop+ takes it.
-         * MESSAGES-SHOP-ECHELLE — nor is « accepté » or « prêt »: they are what
-         * her order screen shows, and a Shop+ between two deploys answers them
-         * 400 or 404 the same way. Every Shop+ refusal is one failed try, its
-         * reason kept on the row, named on the founder's board and alerts once
-         * it is late. Only the counter's own leg still parks: its 409 says
-         * nothing will ever go back.
-         */
-        if (!rayonRow) permanentRefusal = false;
-      }
-      if (delivered) {
-        await this.state.storage.put(key, { ...row, status: 'delivered', attempts: row.attempts + 1 });
-        perimes.push(pointeurDe(key));
-        continue;
-      }
-      // Not delivered: one line, the far side's status or why there was none.
-      const outbox = seraRow ? 'sera' : rayonRow ? 'rayon' : 'storefront';
-      const issue = res !== undefined ? { status: res.status } : { reason: sortie === NON_CONFIGURE ? NON_CONFIGURE : 'no_answer' };
-      if (permanentRefusal) {
-        await this.state.storage.put(key, {
-          ...row, status: 'unsendable', reason: 'refused_by_consumer', attempts: row.attempts + 1, firstAttemptAt: premierEssai,
-        });
-        journalFaute('error', 'outbox_undelivered', commandeDeLaCle(key), { outbox, attempts: row.attempts + 1, ...issue, parked: true });
-        perimes.push(pointeurDe(key));
-        continue;
-      }
-      const attempts = row.attempts + 1;
-      const next = progressBackoffMs(attempts);
-      // The rung counts from the end of this try, not from the start of the
-      // walk: a try that waited out its 10 s limit would otherwise be due again
-      // at once, ahead of every row behind it.
-      await this.state.storage.put(key, {
-        ...row, ...(refus ? { reason: 'refused_by_consumer' } : {}), attempts, nextAttemptAt: Date.now() + next, firstAttemptAt: premierEssai,
-      });
-      // A refused key or a leg never configured will not mend by waiting.
-      const grave = res !== undefined ? res.status === 401 || res.status === 403 : sortie === NON_CONFIGURE;
-      journalFaute(grave ? 'error' : 'warn', 'outbox_undelivered', commandeDeLaCle(key), { outbox, attempts, ...issue });
-      retryIn = retryIn === null ? next : Math.min(retryIn, next);
+      const file = files[fileDe(row)];
+      const orderId = commandeDeLaCle(key);
+      const siens = file.get(orderId);
+      if (siens === undefined) file.set(orderId, [{ key, row, due }]);
+      else siens.push({ key, row, due });
     }
+    const finDesDeparts = now + DEPARTS_MS;
+    const servir = async (file: Envoi[][]): Promise<void> => {
+      for (let envois = file.shift(); envois !== undefined; envois = file.shift()) {
+        for (const envoi of envois) {
+          if (Date.now() >= finDesDeparts) return rappeler(0);
+          const issue = await this.envoyer(envoi.key, envoi.row, now);
+          if (issue === 'perime') perimes.push(pointeurDe(envoi.key));
+          else if (issue !== undefined) rappeler(issue);
+        }
+      }
+    };
+    const guichets: Promise<void>[] = [];
+    for (const nom of ['storefront', 'sera', 'rayon'] as const) {
+      // Longest due first: a message already tried waits behind those never
+      // tried, or a silent neighbour's first few would take every round.
+      const file = [...files[nom].values()].sort((a, b) => plusTot(a) - plusTot(b));
+      for (let i = 0; i < ENVOIS_EN_VOL[nom]; i += 1) guichets.push(servir(file));
+    }
+    // Every line ends before a failure of the book itself is passed on: the
+    // platform runs a failed alarm again, and never beside sends still out.
+    const echec = (await Promise.allSettled(guichets)).find((g) => g.status === 'rejected');
+    if (echec !== undefined) throw echec.reason;
     // AFTER the rows: a pointer is only ever dropped once its row says it no
     // longer waits (the invariant's safe direction).
     for (let i = 0; i < perimes.length; i += STORAGE_BATCH_MAX) {
@@ -1355,6 +1290,127 @@ export class FulfillmentDO {
       const deja = await this.state.storage.getAlarm().catch(() => null);
       if (deja === null || deja > voulu) await this.state.storage.setAlarm(voulu).catch(rearmEchoue(undefined));
     }
+  }
+
+  /**
+   * ONE try of one waiting message. Answers how long until its next try,
+   * `perime` when it no longer waits, or nothing when it was written again
+   * meanwhile and keeps the wake that write asked for.
+   */
+  private async envoyer(key: string, row: OutboxRow, now: number): Promise<number | 'perime' | undefined> {
+    let delivered = false;
+    let permanentRefusal = false;
+    /** A consumer refusal (a 4xx that waiting cannot mend), recorded on the row whether it parks or not. */
+    let refus = false;
+    /** Its first failed try, kept through the next: the founder's board counts the hour from it.
+     *  A row an older build left failing carries none: its fact's instant stands in, as on the board. */
+    const premierEssai = row.firstAttemptAt ?? (row.attempts > 0 ? instantDuMessage(row.event) : undefined) ?? now;
+    /**
+     * SE-LIVE-2b — ONE LADDER, TWO DESTINATIONS. The row names its own
+     * target; everything else (per-row due time, backoff, parking, the
+     * first-wins key) is shared, so the two wires cannot drift apart.
+     */
+    const seraRow = row.target === 'sera';
+    const rayonRow = row.target === 'rayon';
+    /**
+     * MESSAGES-PARTAGES — a readiness fact outside the canon shape is never
+     * sent, and never set aside either: it waits on the ladder with its
+     * reason `not_canonical`, one line per try, and the founder's board
+     * names it past the hour. The walk moves on to the next row.
+     */
+    if (seraRow && !ReadinessMessageV1Schema.safeParse(row.event).success) {
+      const attempts = row.attempts + 1;
+      const next = progressBackoffMs(attempts);
+      await this.state.storage.put(key, {
+        ...row, reason: 'not_canonical', attempts, nextAttemptAt: Date.now() + next, firstAttemptAt: premierEssai,
+      });
+      journalFaute('error', 'outbox_undelivered', commandeDeLaCle(key), { outbox: 'sera', attempts, reason: 'not_canonical' });
+      return next;
+    }
+    const sortie = seraRow
+      ? await this.deliverToSera(row.event)
+      : rayonRow
+        ? await this.deliverToRayon(row.event)
+        : await this.deliverToStorefront(row.event);
+    // The book takes other calls while the message is out. An order retired
+    // meanwhile took this row with it: nothing is written back for it. A row
+    // changed meanwhile (« prêt » pressed again makes it due now) is not the
+    // copy this try took out: it keeps what was written, and its own wake.
+    const ici = await this.state.storage.get<OutboxRow>(key);
+    if (ici === undefined) return 'perime';
+    if (ici.attempts !== row.attempts || ici.nextAttemptAt !== row.nextAttemptAt || ici.status !== row.status) return undefined;
+    const res = sortie === NON_CONFIGURE ? undefined : sortie;
+    if (res !== undefined) {
+      delivered = res.ok;
+      /**
+       * VERIFIER M4 — A PERMANENT REFUSAL IS PARKED, NOT RETRIED FOREVER.
+       * A consumer 400 (`event_not_canonical`) or 404 (`unknown_order`) can
+       * never improve by waiting, and the first cut retried both hourly for
+       * ever with an unbounded attempt count. 401/408/429 are DELIBERATELY
+       * excluded: an unset secret and a rate limit are exactly the cases
+       * that DO improve on their own, and parking those would drop a real
+       * fact. A parked row is visible in storage with its reason — an
+       * operator can see it; nothing silently disappears.
+       */
+      if (res !== undefined && !res.ok && res.status >= 400 && res.status < 500 &&
+          res.status !== 401 && res.status !== 408 && res.status !== 429) {
+        refus = true;
+        permanentRefusal = true;
+      }
+      /**
+       * ⚠ THE SÉRA TARGET IS NEVER PARKED. The rule above was written for
+       * the Shop+ intake, whose 400/404 genuinely cannot improve by waiting.
+       * From Séra's base a 404 is a Worker not deployed yet or a typo'd host
+       * (SE-LIVE-2b verifier MAJOR), and a 400 is a shape one side or the
+       * other fixes with a deploy — while the order stays undispatchable
+       * until this message arrives, and nothing else would ever send it
+       * again. So every refusal is one failed try on the ladder, its reason
+       * written on the waiting row, and the founder's board names it once
+       * it is late.
+       */
+      if (seraRow) permanentRefusal = false;
+      /**
+       * REMBOURSEMENT-2 (verifier MAJOR) — A SUPPLIER'S REFUSAL IS NEVER
+       * PARKED. It is the buyer's only road to her refund, and a Shop+ still
+       * running a build that predates its door answers it 400: parked, it
+       * would leave her unpaid for ever with nothing to revive it (a repeat
+       * refusal finds the row and stops). The ladder keeps trying, hourly at
+       * worst, until Shop+ takes it.
+       * MESSAGES-SHOP-ECHELLE — nor is « accepté » or « prêt »: they are what
+       * her order screen shows, and a Shop+ between two deploys answers them
+       * 400 or 404 the same way. Every Shop+ refusal is one failed try, its
+       * reason kept on the row, named on the founder's board and alerts once
+       * it is late. Only the counter's own leg still parks: its 409 says
+       * nothing will ever go back.
+       */
+      if (!rayonRow) permanentRefusal = false;
+    }
+    if (delivered) {
+      await this.state.storage.put(key, { ...row, status: 'delivered', attempts: row.attempts + 1 });
+      return 'perime';
+    }
+    // Not delivered: one line, the far side's status or why there was none.
+    const outbox = seraRow ? 'sera' : rayonRow ? 'rayon' : 'storefront';
+    const issue = res !== undefined ? { status: res.status } : { reason: sortie === NON_CONFIGURE ? NON_CONFIGURE : 'no_answer' };
+    if (permanentRefusal) {
+      await this.state.storage.put(key, {
+        ...row, status: 'unsendable', reason: 'refused_by_consumer', attempts: row.attempts + 1, firstAttemptAt: premierEssai,
+      });
+      journalFaute('error', 'outbox_undelivered', commandeDeLaCle(key), { outbox, attempts: row.attempts + 1, ...issue, parked: true });
+      return 'perime';
+    }
+    const attempts = row.attempts + 1;
+    const next = progressBackoffMs(attempts);
+    // The rung counts from the end of this try, not from the start of the
+    // round: a try that waited out its 10 s limit would otherwise be due again
+    // at once.
+    await this.state.storage.put(key, {
+      ...row, ...(refus ? { reason: 'refused_by_consumer' } : {}), attempts, nextAttemptAt: Date.now() + next, firstAttemptAt: premierEssai,
+    });
+    // A refused key or a leg never configured will not mend by waiting.
+    const grave = res !== undefined ? res.status === 401 || res.status === 403 : sortie === NON_CONFIGURE;
+    journalFaute(grave ? 'error' : 'warn', 'outbox_undelivered', commandeDeLaCle(key), { outbox, attempts, ...issue });
+    return next;
   }
 
   /** The Shop+ leg — the service binding of READINESS-RETURN-1. `NON_CONFIGURE`

@@ -713,7 +713,7 @@ describe('VUE D\'ENSEMBLE — one source failing costs only itself', () => {
     const w = wire([livre([{ ...SANS_PHOTO, orderId: 'ord-1', productName: 'Bazin riche', paidAt: '2026-09-28T08:00:00.000Z' }]), (path) => (path === '/offers/inventaire' ? { status: 503, json: { error: 'unavailable' } } : null)]);
     const screen = await mountEcran(<SAccueilReel d={() => {}} opsKey="cle-ops" />);
     await screen.settle();
-    expect(screen.shows("Vos produits ne s'affichent pas pour le moment."), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows("La liste de vos produits n'est pas arrivée."), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows('Bazin riche'), 'the order book, read well, stays whole').toBe(true);
     const avant = w.calls.filter((c) => c.path === '/offers/inventaire').length;
     const livreAvant = w.calls.filter((c) => c.path === '/fulfillment/orders').length;

@@ -155,6 +155,8 @@ const shopTenues = new Set<string>();
  * left, the door answers as it would.
  */
 const planShop = new Map<string, (404 | 400 | 'tenu')[]>();
+/** A Shop+ that is only slow: it takes every message, and answers after this long (ms). */
+let shopLente = 0;
 const lachers: (() => void)[] = [];
 const lacherTout = (): void => {
   for (const l of lachers.splice(0)) l();
@@ -186,6 +188,7 @@ async function porteShop(request: Request): Promise<Response> {
     return Response.json({ ok: false, reason: 'unknown_order' }, { status: 404 });
   }
   recusShop.push({ orderId, name, status: 200, at: Date.now() });
+  if (shopLente > 0) await new Promise((r) => { setTimeout(r, shopLente); });
   return Response.json({ ok: true, status: 'recorded', at: raw!.payload!.at });
 }
 
@@ -473,6 +476,111 @@ describe('a Shop+ that never answers holds no other parcel', () => {
     expect(lireRangee(dir, `progresspending:${X}:accepted`)).toBe(1);
     for (const fait of ['accepted', 'ready', 'sera_ready']) {
       expect(lireRangee(dir, `progressoutbox:${Y}:${fait}`), fait).toMatchObject({ status: 'delivered' });
+    }
+  }, 60_000);
+});
+
+/* ─────────────── one line per neighbour ─────────────── */
+
+/**
+ * DEUX-FILES-1 — the book's messages left one by one, whoever they were for.
+ * With Shop+ silent, each of its waiting messages held the round for its 10 s:
+ * 8 of them kept a parcel's « prêt » from Séra for more than a minute. Each
+ * neighbour now has its own line, and a round starts no new send after its
+ * first 2 s, so a « prêt » written while a round is out waits for that round
+ * only, however many messages stand in Shop+'s line.
+ */
+describe('DEUX-FILES-1 — a neighbour that stops answering holds its own line only', () => {
+  const SILENCE = Array.from({ length: 8 }, (_, i) => `ord-files-${i + 1}-muette`);
+
+  it('8 messages wait on a silent Shop+: a « prêt » pressed then reaches Séra within one round, and Shop+ is asked for 3 orders at a time at most', async () => {
+    const dir = dossier('files');
+    const Z = 'ord-files-9-prete';
+    for (const o of [...SILENCE, Z]) for (const n of ['accepted', 'ready']) shopTenues.add(`${o}:fulfillment.${n}.v1`);
+    const m = allumer(dir, { sera: true, shop: true });
+    try {
+      const code = await fournisseur(m, SUP_A, PV_A, 20);
+      for (const o of [...SILENCE, Z]) await commande(m, o, PV_A);
+      for (const o of SILENCE) await accepter(m, code, o);
+      await attendreQue(() => SILENCE.some((o) => chezShop(o).length >= 1), 8_000);
+      // Two rounds in, so the line is really standing behind a silent Shop+.
+      await attendreQue(() => SILENCE.filter((o) => chezShop(o).length >= 1).length >= 4, 25_000);
+
+      await accepter(m, code, Z);
+      await pret(m, code, Z, PV_A);
+      const presse = Date.now();
+      await attendreQue(() => chezSera(Z).length >= 1, 40_000);
+      expect(chezSera(Z).map((r) => r.status), 'the parcel is announced to Séra').toEqual([200]);
+      expect(chezSera(Z)[0]!.at - presse, 'within one round of the silent neighbour, not its whole line').toBeLessThanOrEqual(13_000);
+
+      // Every order's message is tried in its turn: the first ones, due again, do not pass before those never tried.
+      await attendreQue(() => SILENCE.every((o) => chezShop(o).length >= 1), 40_000);
+      expect(SILENCE.filter((o) => chezShop(o).length === 0), 'an order whose message was never tried').toEqual([]);
+      // Taken and not answered, a call stays out its 10 s: no more than 3 start within any 9 s.
+      const departs = [...SILENCE, Z].flatMap((o) => chezShop(o).map((r) => r.at)).sort((a, b) => a - b);
+      for (const t of departs) {
+        expect(departs.filter((x) => x >= t && x < t + 9_000).length, 'calls out to Shop+ at once').toBeLessThanOrEqual(3);
+      }
+    } finally {
+      shopTenues.clear();
+      lacherTout();
+      await eteindre(m);
+    }
+  }, 120_000);
+
+  it('a silent Séra holds no message to Shop+, and one order\'s « accepté » still reaches Shop+ before its « prêt »', async () => {
+    const dir = dossier('files-sera');
+    const S1 = 'ord-files-s1';
+    const S2 = 'ord-files-s2';
+    const S3 = 'ord-files-s3';
+    for (const o of [S1, S2, S3]) seraToujours.set(o, TENIR);
+    const m = allumer(dir, { sera: true, shop: true });
+    try {
+      const code = await fournisseur(m, SUP_A, PV_A, 20);
+      for (const o of [S1, S2, S3]) await commande(m, o, PV_A);
+      for (const o of [S1, S2]) {
+        await accepter(m, code, o);
+        await pret(m, code, o, PV_A);
+      }
+      await attendreQue(() => chezSera(S1).length >= 1, 8_000);
+      const tenu = Date.now();
+      // Both are written while the round is out, so the next one takes both; and
+      // Shop+ now needs a second to answer: « prêt » must wait for that answer.
+      shopLente = 1_000;
+      await accepter(m, code, S3);
+      await pret(m, code, S3, PV_A);
+      await attendreQue(() => chezShop(S3, 'fulfillment.ready.v1').length >= 1, 30_000);
+      expect(chezShop(S3, 'fulfillment.ready.v1')[0]!.at - tenu).toBeLessThanOrEqual(14_000);
+      expect(chezShop(S3, 'fulfillment.ready.v1')[0]!.at - chezShop(S3, 'fulfillment.accepted.v1')[0]!.at, '« prêt » left beside « accepté », not after it').toBeGreaterThanOrEqual(900);
+      for (const o of [S1, S2, S3]) {
+        expect(chezShop(o).map((r) => [r.name, r.status]), o).toEqual([
+          ['fulfillment.accepted.v1', 200],
+          ['fulfillment.ready.v1', 200],
+        ]);
+      }
+    } finally {
+      shopLente = 0;
+      for (const o of [S1, S2, S3]) seraToujours.delete(o);
+      for (const l of lachersSera.splice(0)) l();
+      await eteindre(m);
+    }
+  }, 60_000);
+
+  it('a neighbour that is only slow: what a round leaves behind goes in the next one, by itself', async () => {
+    const dir = dossier('files-lente');
+    const LENTES = Array.from({ length: 8 }, (_, i) => `ord-files-lente-${i + 1}`);
+    shopLente = 1_500;
+    const m = allumer(dir, { sera: true, shop: true });
+    try {
+      const code = await fournisseur(m, SUP_A, PV_A, 20);
+      for (const o of LENTES) await commande(m, o, PV_A);
+      for (const o of LENTES) await accepter(m, code, o);
+      // No send fails and nothing more is written: only the round itself can ask for the next.
+      await attendreQue(() => LENTES.every((o) => chezShop(o).length >= 1), 20_000);
+      expect(LENTES.filter((o) => chezShop(o).length !== 1), 'left behind, or sent twice').toEqual([]);
+    } finally {
+      shopLente = 0;
+      await eteindre(m);
     }
   }, 60_000);
 });

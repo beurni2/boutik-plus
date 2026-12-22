@@ -76,6 +76,7 @@ describe('F-02 — « Couper l\'accès » is never blind to the buyers still wai
     expect(screen.texts()).toContain(
       '2 commandes payées ne sont pas terminées. Couper l’accès ne les annule pas : voyez-les dans Commandes.',
     );
+    await screen.laisserPoser();
     expect(screen.canPress("Oui, couper l'accès"), 'the warning blocked the cut').toBe(true);
     screen.unmount();
   });

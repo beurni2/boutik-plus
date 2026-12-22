@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bloc } from './_region.js';
-import { readSupplierOfferList, HIDDEN_REASONS, type SupplierOfferRow } from '../src/supply/service';
+import { HIDDEN_REASONS, type SupplierOfferRow } from '../src/supply/service';
+import { resolveOperationsService, type InventaireResult } from '../src/operations/service';
 import { galleryPhotos, produitsView, hiddenSentence, photoSlot, photoUri, type ProduitsRead, type HiddenReason } from '../src/supply/produits-view';
 import { catalog } from '../src/i18n';
 
@@ -25,76 +26,58 @@ const keys = new Set(catalog.map((e) => e.key));
 
 const row = (over: Record<string, unknown> = {}) => ({
   offerId: 'o-1', productVersionId: 'pv-1', name: 'Bazin', category: 'textile',
-  basePrice: 10_000, resellerCommission: 750, available: 10, assetRefs: [], ...over,
+  basePrice: 10_000, resellerCommission: 750, available: 10, assetRefs: [], supplierId: 'sup-1', ...over,
 });
 
+/** What the console's one product read hands the screen when the service answers `body`. */
+async function lire(body: unknown): Promise<InventaireResult> {
+  vi.stubEnv('EXPO_PUBLIC_OFFER_BASE', 'http://offer.test');
+  vi.stubGlobal('fetch', async () => new Response(JSON.stringify(body) ?? 'null', { status: 200 }));
+  return resolveOperationsService()!.listInventaire('cle-ops');
+}
+const lireUne = async (over: Record<string, unknown>): Promise<SupplierOfferRow> => {
+  const lu = await lire({ items: [row(over)] });
+  if (!lu.ok || lu.rows.length !== 1) throw new Error(`not read: ${JSON.stringify(lu)}`);
+  return lu.rows[0] as SupplierOfferRow;
+};
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+/** LISTE-TENUE-1 — these ran on the scoped list's reader; that road is gone, and
+ *  the inventory's reader answers for the same promises. A half-written ROW is
+ *  its own law here, dropped and never drawn: rendu-inventaire-prix walks it. */
 describe('THE BOUNDARY READER — validated, never cast (money and stock cross here)', () => {
-  it('accepts the real envelope and preserves every field, including the honest empties', () => {
-    const out = readSupplierOfferList({ asOf: '2026-07-25T08:00:00.000Z', items: [row()] });
-    expect(out?.asOf).toBe('2026-07-25T08:00:00.000Z');
-    expect(out?.items).toHaveLength(1);
-    expect(out?.items[0]?.basePrice).toBe(10_000);
-    expect(out?.items[0]?.assetRefs).toEqual([]);
-    expect('variantsNote' in (out!.items[0] as object)).toBe(false);
-    expect('hiddenReason' in (out!.items[0] as object)).toBe(false);
+  it('accepts the real envelope and preserves every field, including the honest empties', async () => {
+    const lu = await lireUne({});
+    expect(lu.basePrice).toBe(10_000);
+    expect(lu.assetRefs).toEqual([]);
+    expect('variantsNote' in lu).toBe(false);
+    expect('hiddenReason' in lu).toBe(false);
   });
 
-  it('an UNKNOWN hiddenReason is kept HIDDEN, cause unnamed — never read as live, never a confident wrong cause', () => {
-    // Founder ruling « pas de photo, pas en vente »: before, an unknown reason was dropped and the row
-    // read as LIVE — so a newer Worker's rung would have shown here as on sale.
+  it('an UNKNOWN hiddenReason is kept HIDDEN, cause unnamed — never read as live, never a confident wrong cause', async () => {
+    // Founder ruling « pas de photo, pas en vente »: a newer Worker's rung must not show here as on sale.
     for (const bad of ['', 'offer_exploded', 'OFFER_NOT_EFFECTIVE']) {
-      const out = readSupplierOfferList({
-        asOf: '2026-07-25T08:00:00.000Z', items: [row({ hiddenReason: bad })],
-      });
-      const lu = out!.items[0]!.hiddenReason;
+      const lu = (await lireUne({ hiddenReason: bad })).hiddenReason;
       expect(lu, bad).toBeDefined();
       expect(hiddenSentence(lu!), bad).toBe('produits.hors_fenetre');
     }
-    // the four real ones survive
-    for (const good of HIDDEN_REASONS) {
-      const out = readSupplierOfferList({
-        asOf: '2026-07-25T08:00:00.000Z', items: [row({ hiddenReason: good })],
-      });
-      expect(out!.items[0]!.hiddenReason, good).toBe(good);
-    }
+    // the real ones survive
+    for (const good of HIDDEN_REASONS) expect((await lireUne({ hiddenReason: good })).hiddenReason, good).toBe(good);
   });
 
-  it('carries variantsNote and hiddenReason through VERBATIM when present', () => {
-    const out = readSupplierOfferList({
-      asOf: '2026-07-25T08:00:00.000Z',
-      items: [row({ variantsNote: 'S, M, L', hiddenReason: 'offer_not_effective', assetRefs: ['media/a'] })],
-    });
-    expect(out?.items[0]?.variantsNote).toBe('S, M, L'); // NOT reformatted to 'S · M · L'
-    expect(out?.items[0]?.hiddenReason).toBe('offer_not_effective');
-    expect(out?.items[0]?.assetRefs).toEqual(['media/a']);
+  it('carries variantsNote and hiddenReason through VERBATIM when present', async () => {
+    const lu = await lireUne({ variantsNote: 'S, M, L', hiddenReason: 'offer_not_effective', assetRefs: ['media/a'] });
+    expect(lu.variantsNote).toBe('S, M, L'); // NOT reformatted to 'S · M · L'
+    expect(lu.hiddenReason).toBe('offer_not_effective');
+    expect(lu.assetRefs).toEqual(['media/a']);
   });
 
-  it('REFUSES everything that is not a list — a 2xx of the wrong shape is a read FAILURE, not an empty shop', () => {
-    for (const bad of [
-      null, undefined, 'ok', [], 42,
-      { items: [] },                                   // no asOf
-      { asOf: 'not-a-date', items: [] },               // unparseable clock
-      { asOf: '2026-07-25T08:00:00.000Z' },            // no items
-      { asOf: '2026-07-25T08:00:00.000Z', items: {} }, // items not an array
-    ]) {
-      expect(readSupplierOfferList(bad), JSON.stringify(bad)).toBeNull();
-    }
-  });
-
-  it('ONE malformed item fails the WHOLE read — never a silently short list', () => {
-    // a short list is indistinguishable from "you have fewer products", which is
-    // the same class of lie as an empty shop on a failed read
-    for (const bad of [
-      { ...row(), basePrice: 'dix mille' },
-      { ...row(), basePrice: undefined },
-      { ...row(), available: NaN },
-      { ...row(), name: '' },
-      { ...row(), assetRefs: 'media/a' },
-      { ...row(), assetRefs: [1, 2] },
-      null,
-    ]) {
-      const out = readSupplierOfferList({ asOf: '2026-07-25T08:00:00.000Z', items: [row(), bad] });
-      expect(out, JSON.stringify(bad)).toBeNull();
+  it('REFUSES everything that is not a list — a 2xx of the wrong shape is a read FAILURE, not an empty shop', async () => {
+    for (const bad of [null, undefined, 'ok', [], 42, { asOf: '2026-07-25T08:00:00.000Z' }, { items: {} }]) {
+      expect(await lire(bad), JSON.stringify(bad)).toEqual({ ok: false, reason: 'unreachable' });
     }
   });
 });
@@ -460,8 +443,8 @@ describe('OFFER-DELETE-1 — the fiche’s confirm walk [source-text checks; hou
     expect(produits).toContain("{...(service === null || clePhotosManquante ? {} : { onDelete: deleteOpen })}");
   });
 
-  it('success DROPS the cache before the re-read — a deleted row never renders from memory', () => {
-    expect(produits).toContain('cache.current = { rows: null, asOf: null };');
+  it('success TAKES THE ROW OUT of the list he holds before the re-read — a deleted row never renders from memory', () => {
+    expect(produits).toMatch(/rows: cache\.current\.rows\?\.filter\(\(r\) => r\.row\.offerId !== offerId\) \?\? null \};\n\s*void load\(\);\n\s*return true;/);
     // and the command is minted like every other write, with all three identifiers
     expect(produits).toContain('commandId: mintCommandId(),');
     expect(produits).toContain('offerId: openOffer.offerId,');
@@ -470,9 +453,8 @@ describe('OFFER-DELETE-1 — the fiche’s confirm walk [source-text checks; hou
 });
 
 describe('PAS DE PHOTO — no photo, not on sale: the console says so, and an unknown reason never reads as live', () => {
-  it('no_photo reads through as its own reason and maps to its own sentence, word for word', () => {
-    const out = readSupplierOfferList({ asOf: '2026-07-25T08:00:00.000Z', items: [row({ hiddenReason: 'no_photo' })] });
-    expect(out!.items[0]!.hiddenReason).toBe('no_photo');
+  it('no_photo reads through as its own reason and maps to its own sentence, word for word', async () => {
+    expect((await lireUne({ hiddenReason: 'no_photo' })).hiddenReason).toBe('no_photo');
     expect(hiddenSentence('no_photo')).toBe('produits.pas_de_photo');
     expect(catalog.find((e) => e.key === 'produits.pas_de_photo')?.fr).toBe(
       'Pas de photo : les revendeuses ne voient pas cette offre. Elle revient en ligne dès que vous ajoutez une photo.',

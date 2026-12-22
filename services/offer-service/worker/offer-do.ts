@@ -788,8 +788,26 @@ const LIST_PAGE_MAX = 40;
 const RETRAIT_PAGE_MAX = 20;
 /** The erase's five calls per offer (entry, pointer read, pointer delete, index, entry delete): 1 + 5 × 8 (+ 1 for labels learnt). */
 const PURGE_PAGE_MAX = 8;
-/** Entries the reseller catalogue read asks at once: the 20 of `PHOTO_LOOKUP_MAX` (fulfillment-do.ts), the book's own concurrent-read bound. */
+/** Entries a walk asks at once: the 20 of `PHOTO_LOOKUP_MAX` (fulfillment-do.ts), the book's own concurrent-read bound. */
 const LECTURES_EN_VOL = 20;
+
+/**
+ * LECTURE-ENSEMBLE-1 — one act per row, `LECTURES_EN_VOL` rows at a time, the
+ * answers in the rows' order. One after another, a page of 40 was 41 trips
+ * long. A row that fails fails the walk, as it did one by one.
+ */
+async function parLots<T>(rows: readonly IndexRow[], acte: (r: IndexRow) => Promise<T>): Promise<T[]> {
+  const out: T[] = [];
+  for (let i = 0; i < rows.length; i += LECTURES_EN_VOL) {
+    out.push(...(await Promise.all(rows.slice(i, i + LECTURES_EN_VOL).map(acte))));
+  }
+  return out;
+}
+/** A row's entry, or null when its offer is gone: an orphaned index row is honestly skipped. */
+async function entreeDe(env: Env, r: IndexRow): Promise<OfferEntry | null> {
+  const eRes = await offerStub(env, r.offerId).fetch(new Request('https://do/entry'));
+  return eRes.status === 200 ? ((await eRes.json()) as OfferEntry) : null;
+}
 
 const pageParams = (url: string): [string | null, string | null] => {
   const q = new URL(url).searchParams;
@@ -1097,10 +1115,9 @@ export default {
       if ('refus' in page) return page.refus;
       const entries: OfferEntry[] = [];
       const apprises: IndexRow[] = [];
-      for (const r of page.rows) {
-        const eRes = await offerStub(env, r.offerId).fetch(new Request('https://do/entry'));
-        if (eRes.status !== 200) continue; // an orphaned index row (offer gone) is honestly skipped
-        const entry = (await eRes.json()) as OfferEntry;
+      for (const [i, entry] of (await parLots(page.rows, (r) => entreeDe(env, r))).entries()) {
+        if (entry === null) continue;
+        const r = page.rows[i]!;
         if (r.supplierId === undefined) apprises.push({ ...r, supplierId: entry.product.supplierId });
         entries.push(entry);
       }
@@ -1177,10 +1194,9 @@ export default {
       if ('refus' in page) return page.refus;
       const entries: OfferEntry[] = [];
       const apprises: IndexRow[] = [];
-      for (const r of page.rows) {
-        const eRes = await offerStub(env, r.offerId).fetch(new Request('https://do/entry'));
-        if (eRes.status !== 200) continue; // an orphaned index row is honestly skipped
-        const entry = (await eRes.json()) as OfferEntry;
+      for (const [i, entry] of (await parLots(page.rows, (r) => entreeDe(env, r))).entries()) {
+        if (entry === null) continue;
+        const r = page.rows[i]!;
         if (r.supplierId === undefined) apprises.push({ ...r, supplierId: entry.product.supplierId });
         entries.push(entry);
       }
@@ -1229,17 +1245,15 @@ export default {
       const retrait = pathname === '/offers/retrait-acces';
       let changed = 0;
       const apprises: IndexRow[] = [];
-      for (const r of page.rows) {
-        const stub = offerStub(env, r.offerId);
-        const eRes = await stub.fetch(new Request('https://do/entry'));
-        if (eRes.status !== 200) continue; // an orphaned index row is honestly skipped
-        const entry = (await eRes.json()) as OfferEntry;
+      await parLots(page.rows, async (r) => {
+        const entry = await entreeDe(env, r);
+        if (entry === null) return;
         if (r.supplierId === undefined) apprises.push({ ...r, supplierId: entry.product.supplierId });
-        if (entry.product.supplierId !== supplierId) continue;
+        if (entry.product.supplierId !== supplierId) return;
         // F-05 — already in the asked-for state: no second call spent on it
         // (the object would answer `changed:false` anyway, by the same rule).
-        if ((retrait ? retirerPourAcces(entry, at) : restaurerApresAcces(entry)) === null) continue;
-        const res = await stub.fetch(
+        if ((retrait ? retirerPourAcces(entry, at) : restaurerApresAcces(entry)) === null) return;
+        const res = await offerStub(env, r.offerId).fetch(
           new Request(`https://do${retrait ? '/entry/retrait-acces' : '/entry/restauration-acces'}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -1247,7 +1261,7 @@ export default {
           }),
         );
         if (res.status === 200 && ((await res.json()) as { changed?: boolean }).changed === true) changed += 1;
-      }
+      });
       await etiqueter(env, apprises);
       return Response.json(page.next === undefined ? { ok: true, supplierId, changed } : { ok: true, supplierId, changed, next: page.next });
     }

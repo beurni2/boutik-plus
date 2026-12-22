@@ -4,6 +4,7 @@ import { t } from '../i18n';
 import { Icon } from '../v2/components';
 import { Btn, Chip, Field, Meta, Notice, Panel, SectionTitle } from '../ui/r2/kit';
 import { LAYOUT, R, SP, TY, ty } from '../ui/r2/tokens';
+import { useGardeTape } from '../ui/r2/garde-tape';
 import type { CodeRow, SupplierContact } from './service';
 import { codesView, type CodesRead, type CodesUi } from './view';
 import type { Inacheve } from './produits-inacheves';
@@ -331,6 +332,8 @@ function PageFournisseur(p: ZoneFournisseursProps & { id: string }) {
   const { id, ui } = p;
   /** Which act is asking before it acts: a new code kills the old one, a cut takes his products off sale. */
   const [question, setQuestion] = useState<null | 'couper' | 'changer'>(null);
+  /** SECOND-TAP-1 — on a narrow phone « Oui » opens where the first tap was: it waits a moment, « Annuler » never does. */
+  const vientDeSOuvrir = useGardeTape(question);
   // An act on the way, or a code on screen: no question — and no armed erase —
   // is left waiting under it.
   const armeIci = p.arme === id;
@@ -402,7 +405,7 @@ function PageFournisseur(p: ZoneFournisseursProps & { id: string }) {
       <View style={{ gap: SP.x2 }}>
         <Text style={CORPS}>{t('fournisseurs.changer_question')}</Text>
         <View style={ACTES}>
-          <Btn kind="danger" label={t('fournisseurs.changer_oui')} onPress={() => { setQuestion(null); p.onRedonner(id); }} />
+          <Btn kind="danger" label={t('fournisseurs.changer_oui')} disabled={vientDeSOuvrir} onPress={() => { setQuestion(null); p.onRedonner(id); }} />
           <Btn kind="quiet" label={t('coursiers.retrait_annuler')} onPress={() => setQuestion(null)} />
         </View>
       </View>
@@ -415,7 +418,7 @@ function PageFournisseur(p: ZoneFournisseursProps & { id: string }) {
         <Notice tone="warning">{t('operations.code_couper_effet')}</Notice>
         {attente !== null && <Text style={ALERTE}>{attente}</Text>}
         <View style={ACTES}>
-          <Btn kind="danger" label={t('fournisseurs.couper_oui')} onPress={() => { setQuestion(null); p.onCouper(id); }} />
+          <Btn kind="danger" label={t('fournisseurs.couper_oui')} disabled={vientDeSOuvrir} onPress={() => { setQuestion(null); p.onCouper(id); }} />
           <Btn kind="quiet" label={t('coursiers.retrait_annuler')} onPress={() => setQuestion(null)} />
         </View>
       </View>

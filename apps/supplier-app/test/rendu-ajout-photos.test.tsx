@@ -34,7 +34,7 @@ const MOI = 'supplier-founder-001';
 /** The operator key the order service accepts NOW — his key can change under
  *  this page (a new one saved in another tab or on another device), and the
  *  inventory can be out of reach. Both reset before every walk. */
-const porte = { cle: OPS_KEY, inventaireCoupe: false };
+const porte = { cle: OPS_KEY };
 
 /** A minimal baseline JPEG the app's REAL strip and EXIF check accept (the lister walk's own). */
 const seg = (marker: number, body: readonly number[]): number[] => [0xff, marker, (body.length + 2) >> 8, (body.length + 2) & 0xff, ...body];
@@ -88,17 +88,10 @@ function livre(): Livre {
       ? rangee('sans', 'Pagne sans photo', { assetRefs: refsDe(photos.get('sans')!) })
       : rangee('sans', 'Pagne sans photo', { hiddenReason: 'no_photo' }),
   ];
-  const route: Route = (path, body, params, headers) => {
+  const route: Route = (path, body, _search, headers) => {
     if (path === '/offers/inventaire') {
-      if (porte.inventaireCoupe) return { status: 503, json: { error: 'unavailable' } };
       if (headers['authorization'] !== `Bearer ${porte.cle}`) return { status: 401, json: { error: 'unauthorized' } };
       return { status: 200, json: { asOf: '2026-09-17T09:00:00.000Z', items: rows() as never } };
-    }
-    // The list read scoped to one supplier — what the screen falls back to when the inventory is out of reach.
-    if (path === '/offers' && body === null) {
-      if (headers['authorization'] !== `Bearer ${porte.cle}`) return { status: 401, json: { error: 'unauthorized' } };
-      const siennes = rows().filter((r) => r.supplierId === params.get('supplierId')).map(({ supplierId: _s, ...r }) => r);
-      return { status: 200, json: { asOf: '2026-09-17T09:00:00.000Z', items: siennes as never } };
     }
     if (path !== '/offers/assets') return null;
     if (headers['authorization'] !== `Bearer ${porte.cle}`) return { status: 401, json: { error: 'unauthorized' } };
@@ -201,7 +194,6 @@ async function pressRetour(screen: Screen): Promise<void> {
 
 beforeEach(() => {
   porte.cle = OPS_KEY;
-  porte.inventaireCoupe = false;
   wiredEnv();
   storage({ [OPS_SLOT]: OPS_KEY });
   armerManipulateur({ base64: bytesToBase64(JPEG), width: 1280, height: 1280 });
@@ -385,10 +377,8 @@ describe('AJOUT-PHOTOS — his operator key refused or gone while he adds photos
     expect(screen.canPress(ENTRER())).toBe(true);
     expect(screen.shows(t('publier.role_hero')), 'his photos are gone from the page').toBe(true);
 
-    // The list behind this page can no longer read its inventory: the read
-    // after the attach goes through the tab's own client — it must carry the
-    // key he types now, never the one this tab opened with.
-    porte.inventaireCoupe = true;
+    // The list behind this page is read again after the attach: that read must
+    // carry the key he types now, never the one this tab opened with.
     const avant = w.calls.length;
     await screen.type(NOUVELLE);
     await screen.press(ENTRER());
@@ -402,7 +392,7 @@ describe('AJOUT-PHOTOS — his operator key refused or gone while he adds photos
     for (const c of apres) expect(c.headers['authorization'], c.path).toBe(`Bearer ${NOUVELLE}`);
     expect(globalThis.localStorage.getItem(OPS_SLOT)).toBe(NOUVELLE);
     expect(cles, 'the shell never heard of the key he typed').toEqual([NOUVELLE]);
-    const lecture = w.calls.slice(avant).filter((c) => c.path === '/offers' && c.method === 'GET');
+    const lecture = w.calls.slice(avant).filter((c) => c.path === '/offers/inventaire');
     expect(lecture.length, 'the list was not read again').toBeGreaterThan(0);
     for (const c of lecture) expect(c.headers['authorization'], 'the tab read on the refused key').toBe(`Bearer ${NOUVELLE}`);
 

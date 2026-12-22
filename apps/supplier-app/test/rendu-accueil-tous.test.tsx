@@ -19,7 +19,7 @@ import { SAccueilReel } from '../src/accueil/screen';
 
 const OPS = 'cle-ops';
 const TAGLINE = "Tout Boutik+ en un coup d'œil : produits, commandes et livraisons.";
-const ECHEC = "Vos produits ne s'affichent pas pour le moment. Réessayez dans un instant.";
+const ECHEC = "La liste de vos produits n'est pas arrivée. Réessayez dans un instant.";
 
 const rangee = (offerId: string, supplierId: string, over: Record<string, unknown> = {}) => ({
   offerId, productVersionId: `pv-${offerId}`, name: `Produit ${offerId}`, category: 'fashion_bags_fabrics', basePrice: 10_000,

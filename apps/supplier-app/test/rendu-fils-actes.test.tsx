@@ -171,6 +171,7 @@ describe('the supplier: an act whose messages were not saved is said, and the ne
     const screen = await mountEcran(<FournisseurApp />);
     await screen.press('Commandes');
     await screen.settle();
+    await screen.laisserPoser();
     expect(screen.canPress('Accepter la commande'), `no accept. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
 
     await screen.press('Accepter la commande');
@@ -178,6 +179,7 @@ describe('the supplier: an act whose messages were not saved is said, and the ne
     expect(appels(w, '/fulfillment/accept'), 'the tap reached the book').toHaveLength(1);
     expect(screen.shows("Pas de réponse, et rien n'a changé. Vous pouvez réessayer."), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(articles[0]!.fulfillment.acceptedAt, 'nothing of the act was kept').toBeUndefined();
+    await screen.laisserPoser();
     expect(screen.canPress('Accepter la commande'), 'no way to try again').toBe(true);
 
     await screen.press('Accepter la commande');
@@ -187,6 +189,7 @@ describe('the supplier: an act whose messages were not saved is said, and the ne
     expect(envois[1]!.body).toEqual({ orderId: 'ord-fils-acc' });
     expect(envois[1]!.headers['authorization']).toBe(`Bearer ${CODE}`);
     expect(articles[0]!.fulfillment.acceptedAt, 'the book took the second press').toBeDefined();
+    await screen.laisserPoser();
     expect(screen.canPress('Choisir la photo du colis'), `he never reached the photo step. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.canPress('Accepter la commande')).toBe(false);
     expect(screen.shows('Pas de réponse')).toBe(false);
@@ -209,6 +212,7 @@ describe('the supplier: an act whose messages were not saved is said, and the ne
     expect(screen.shows("L'envoi n'a pas marché. Réessayez."), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(articles[0]!.fulfillment.readyAt, 'nothing of the act was kept').toBeUndefined();
     expect(screen.images().some((u) => u.startsWith('data:image/jpeg;base64,')), 'the photo was dropped').toBe(true);
+    await screen.laisserPoser();
     expect(screen.canPress('Envoyer la preuve'), 'no way to try again').toBe(true);
 
     await screen.press('Envoyer la preuve');
@@ -219,6 +223,7 @@ describe('the supplier: an act whose messages were not saved is said, and the ne
     expect(prets[1]!.body).toMatchObject({ orderId: 'ord-fils-pret', readinessChallenge: b.defis.get('ord-fils-pret'), qty: 1, variant: 'pv-pagne', availableConfirmed: true });
     expect(articles[0]!.fulfillment.readyAt, 'the book took the second press').toBeDefined();
     expect(screen.shows('Prêt, preuve reçue'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    await screen.laisserPoser();
     expect(screen.canPress('Envoyer la preuve')).toBe(false);
     screen.unmount();
   });
@@ -236,6 +241,7 @@ describe('the supplier: an act whose messages were not saved is said, and the ne
     expect(appels(w, '/fulfillment/refuse')).toHaveLength(1);
     expect(screen.shows("Pas de réponse, et rien n'a changé. Vous pouvez réessayer."), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(articles[0]!.fulfillment.refusedAt, 'nothing of the act was kept').toBeUndefined();
+    await screen.laisserPoser();
     expect(screen.canPress('Je ne peux pas fournir'), 'no way to try again').toBe(true);
 
     await screen.press('Je ne peux pas fournir');
