@@ -63,7 +63,7 @@ import type { CaptureSet } from './studio-real';
 import { ETAPE, categorieEffaceReponses, formulaireVierge, reduce, type A, type S } from './machine';
 import { composeVariantes } from './categorie-details';
 import { cleEchecHttp, cleRefus, supplierPourPublication } from './lister-pour';
-import { chipsFournisseurs, lireFournisseurs, type FournisseursRead } from './lister-pour-choix';
+import { chipsFournisseurs, lireFournisseurs, lireNoms, type ListeFournisseurs } from './lister-pour-choix';
 import { avecVideo, decideVideoChoisie, videoEchecKey, videoRefusKey } from '../supply/video';
 import { pickVideo } from '../studio/pick-video';
 import type { VideoEtat } from './screens2';
@@ -118,6 +118,10 @@ export interface ListingSession {
   /** LISTER-POUR-1b — whom this publication is FOR. Shell-owned like the two
    *  above (SListerReal unmounts on the studio round-trip); '' means himself. */
   pourFournisseur: string;
+  /** LISTER-POUR-VOUS — the list he chose from, with its names: after the
+   *  studio he finds it as he left it while it is read again, and still has it
+   *  if that read is lost. Absent until a read succeeds. */
+  fournisseurs?: ListeFournisseurs;
   /** VIDEO-PRODUIT-1c — the picked ≤ 6 s clip, ALREADY judged by
    *  `decideVideoChoisie` (only an accepted clip is ever stored here).
    *  Shell-owned for the same reason as the rest: it must survive the studio
@@ -174,7 +178,7 @@ export function SListerReal({ st, d, captures, session, onKeySaved }: {
    * device) ⇒ `sans_cle`, and the recap keeps the 1b typed field instead.
    * Refetched per mount; the studio round-trip remounts this wrapper, which is
    * one extra GET and an always-fresh list. */
-  const [fournisseurs, setFournisseurs] = useState<FournisseursRead>({ kind: 'chargement' });
+  const [fournisseurs, setFournisseurs] = useState<ListeFournisseurs>(session.current.fournisseurs ?? { read: { kind: 'chargement' }, noms: {} });
   /** Bumped by « Réessayer » — a named failure he can ACT on (verifier: the
    *  echec state used to be terminal for the whole mount). */
   const [relire, setRelire] = useState(0);
@@ -229,16 +233,26 @@ export function SListerReal({ st, d, captures, session, onKeySaved }: {
     const opsKey = readStoredOpsKey();
     const ops = resolveOperationsService();
     if (opsKey === null || ops === null) {
-      setFournisseurs({ kind: 'sans_cle' });
+      setFournisseurs({ read: { kind: 'sans_cle' }, noms: {} });
       return undefined;
     }
-    setFournisseurs({ kind: 'chargement' });
+    const tenue = session.current.fournisseurs;
+    if (tenue === undefined) setFournisseurs({ read: { kind: 'chargement' }, noms: {} });
     // The bounded read lives in `lister-pour-choix.ts` where it is TESTED —
     // 12 s ceiling, refusals and throws alike landing on the named `echec`
     // (`bad_key` and `unreachable` both: either way the list cannot be shown,
     // and the hint + « Réessayer » say exactly that).
-    void lireFournisseurs(ops, opsKey).then((res) => {
-      if (alive) setFournisseurs(res);
+    // The names come with it: chips that changed from a number to a name
+    // under his thumb could send his tap to the chip beside.
+    void Promise.all([lireFournisseurs(ops, opsKey), lireNoms(ops, opsKey)]).then(([read, noms]) => {
+      if (!alive) return;
+      if (read.kind === 'liste') {
+        const lue = { read, noms: noms ?? tenue?.noms ?? {} };
+        session.current.fournisseurs = lue;
+        setFournisseurs(lue);
+      } else if (tenue === undefined) {
+        setFournisseurs({ read, noms: {} });
+      }
     });
     return () => {
       alive = false;
@@ -579,7 +593,8 @@ export function SListerReal({ st, d, captures, session, onKeySaved }: {
 
   // ── the outcome pane (pack F-14: the result stays in the form's page) ───────
   if (pub !== null && pub.kind !== 'sending') {
-    const cleRefusee = pub.kind === 'failed' && pub.cause === 'http' && cleEchecHttp(pub.reason, SUPPLIER_ID) === 'publier.cle_refusee';
+    const cleEchec = pub.kind === 'failed' && pub.cause === 'http' ? cleEchecHttp(pub.reason, SUPPLIER_ID) : 'publier.echec_illisible';
+    const cleRefusee = cleEchec === 'publier.cle_refusee';
     return (
       <PageRetour titre={t('publier.titre')} onRetour={attachNote === 'sending' ? undefined : quitterResultat}>
         {pub.kind === 'published' && (
@@ -670,8 +685,10 @@ export function SListerReal({ st, d, captures, session, onKeySaved }: {
             ) : cleRefusee ? (
               <Notice tone="warning">{t('publier.cle_refusee')}</Notice>
             ) : (
+              // The service's raw answer only under the sentence that announces
+              // it: a refusal he can act on is said in his words, no number.
               <Notice tone="danger">
-                {`${t(pub.cause === 'http' ? cleEchecHttp(pub.reason, SUPPLIER_ID) : 'publier.echec_illisible')}\n${pub.reason}`}
+                {cleEchec === 'publier.echec' || cleEchec === 'publier.echec_illisible' ? `${t(cleEchec)}\n${pub.reason}` : t(cleEchec)}
               </Notice>
             )}
             {cleRefusee ? (
@@ -770,7 +787,7 @@ export function SListerReal({ st, d, captures, session, onKeySaved }: {
       fournisseur={{
         value: pour,
         onChange: choisirPour,
-        read: fournisseurs,
+        read: fournisseurs.read,
         onRetry: () => setRelire((n) => n + 1),
         sienId: SUPPLIER_ID,
         // The CURRENT selection is folded into the roster before chipping, so
@@ -779,7 +796,7 @@ export function SListerReal({ st, d, captures, session, onKeySaved }: {
         // (`chipChoisi`), the marked chip is by construction the id that
         // publishes. `chipsFournisseurs` dedupes, folds his own id into
         // « Vous », filters '', sorts the rest.
-        chips: chipsFournisseurs([...(fournisseurs.kind === 'liste' ? fournisseurs.ids : []), pour], SUPPLIER_ID),
+        chips: chipsFournisseurs([...(fournisseurs.read.kind === 'liste' ? fournisseurs.read.ids : []), pour], SUPPLIER_ID, fournisseurs.noms),
       }}
       video={{
         etat: videoEtat,

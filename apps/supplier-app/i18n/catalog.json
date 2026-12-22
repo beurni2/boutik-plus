@@ -1315,13 +1315,13 @@
   },
   {
     "key": "publier.pour_mon_code_absent_hint",
-    "fr": "Vous n’avez pas encore de code personnel. Créez le vôtre dans Fournisseurs, puis publiez.",
+    "fr": "Votre code personnel sera créé avec ce produit. Vous le trouverez dans Fournisseurs.",
     "register": "neutral",
     "screenClass": "instruction"
   },
   {
-    "key": "publier.err_mon_code_absent",
-    "fr": "Vous n’avez pas encore de code personnel. Créez le vôtre dans Fournisseurs, puis publiez à nouveau.",
+    "key": "publier.mon_acces_coupe",
+    "fr": "Votre accès est coupé. Redonnez-vous un code dans Fournisseurs, puis publiez.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -1678,6 +1678,18 @@
     "fr": "Coupure en cours…",
     "register": "neutral",
     "screenClass": "status"
+  },
+  {
+    "key": "operations.code_votre",
+    "fr": "Votre code",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "operations.code_votre_note",
+    "fr": "Il ouvre votre page fournisseur. Vous pouvez le revoir ici quand vous voulez.",
+    "register": "neutral",
+    "screenClass": "instruction"
   },
   {
     "key": "operations.code_nouveau_pour",

@@ -1,5 +1,5 @@
 import offerRouter, { OfferDO } from './offer-do.js';
-import { BOOK_NAME, FulfillmentDO, ORDER_ID_MINTED, champRefuse, nomDErreur, forwardOpsCodeAdmin, forwardSupplierAct, handleDeliveredIntake, handleOrderConfirmedIntake, handlePackageLostIntake, handleRefusedIntake, handleOrderAnnuler, handleOrderCoursierAbsent, handleOrderEvidence, handleOrderRetirer, handlePaidOrdersList, handleRelance, handleRetards, handleSupplierCodesList, handleSupplierContactSet, handleSupplierContactsList, resolveSupplierIdByCode, supplierHasActiveCode, garderLesPhotos, lireBorne, type MediaPhoto } from './fulfillment-do.js';
+import { BOOK_NAME, FulfillmentDO, ORDER_ID_MINTED, champRefuse, nomDErreur, forwardOpsCodeAdmin, forwardSupplierAct, handleDeliveredIntake, handleOrderConfirmedIntake, handlePackageLostIntake, handleRefusedIntake, handleOrderAnnuler, handleOrderCoursierAbsent, handleOrderEvidence, handleOrderRetirer, handlePaidOrdersList, handleRelance, handleRetards, handleSupplierCodesList, handleSupplierContactSet, handleSupplierContactsList, resolveSupplierIdByCode, supplierHasActiveCode, supplierPeutEtreNomme, garderLesPhotos, lireBorne, type MediaPhoto } from './fulfillment-do.js';
 import { StockHoldMessageV1Schema, StockReleaseMessageV1Schema } from '@platform/contracts';
 import { CORRELATION_HEADER, createLogger, makeHealthFetch, type LogSink } from '@boutik/observability';
 import { makeSupplyFetch, OPAQUE_MEDIA_REF, SERVICE_NAME } from '../src/supply-endpoint.js';
@@ -1301,7 +1301,9 @@ async function handle(request: Request, env: Env): Promise<Response> {
     // screen will ever show: `/offers/mine` scopes by the DERIVED id, so a
     // mis-attributed offer is invisible to the very supplier it was meant
     // for, silently. The check keys on the SAME registry CONSOLE-3 lists —
-    // the founder mints first, lists second, including once for himself.
+    // the founder admits a supplier first, lists second. His own number has no
+    // admission to give it: his first listing for himself opens it
+    // (LISTER-POUR-VOUS), unless he has cut it.
     //
     // Only the CREATE is gated: /offers/assets and /offers/delete name an
     // offerId whose attribution is already settled. A body from which no
@@ -1315,7 +1317,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
         const body = JSON.parse(raw) as { product?: { supplierId?: unknown } };
         if (typeof body?.product?.supplierId === 'string') named = body.product.supplierId;
       } catch { /* the DO's validation owns malformed */ }
-      if (named !== '' && !(await supplierHasActiveCode(env, named))) {
+      if (named !== '' && !(await supplierPeutEtreNomme(env, named))) {
         return Response.json({ error: 'unknown_supplier', supplierId: named }, { status: 400 });
       }
       // PHOTO-PROVISOIRE-1 — every photo it names is claimed before the offer

@@ -102,7 +102,8 @@ describe('LISTER-POUR-1a — his own products, through his own door, and no pen'
     // MINT BEFORE SEED — the order is now load-bearing (LISTER-POUR-1a',
     // founder-approved): a create may only name a supplier the book knows,
     // and « known » is « currently holds an active code ». The founder's
-    // operational sequence is therefore mint → list, including for himself.
+    // operational sequence is therefore mint → list. (His own number is the
+    // one exception, proven in publication-regle.e2e.)
     codeA = await mint(SUPPLIER_A);
     codeB = await mint(SUPPLIER_B);
     expect(codeA).not.toBe(codeB);

@@ -22,7 +22,7 @@ import {
 } from '@platform/contracts';
 import { createLogger, provenance } from '@boutik/observability';
 import { restockOnRefusal } from '../src/offer-core.js';
-import { OPAQUE_MEDIA_REF, SERVICE_NAME } from '../src/supply-endpoint.js';
+import { FOUNDER_001_SUPPLIER_ID, OPAQUE_MEDIA_REF, SERVICE_NAME } from '../src/supply-endpoint.js';
 import { resolveOfferStore, type OfferStore } from '../src/offer-store.js';
 import offerRouter from './offer-do.js';
 import { estRestauration, repondreRestauration } from './restauration.js';
@@ -2203,6 +2203,37 @@ export class FulfillmentDO {
       return Response.json({ ok: true, known: row !== undefined && row.revokedAt === undefined });
     }
 
+    /**
+     * LISTER-POUR-VOUS — THE FOUNDER'S OWN NUMBER, opened by his first listing
+     * for himself. It was written before Boutik+ gave numbers, and the mint
+     * refuses a number the book never gave: on a book that does not hold it (a
+     * fresh start) no act of his could create it, and « Vous » was refused for
+     * ever. Internal, like `/known`, and answers the same: his key ran at the
+     * composition root. It takes no input, so it can open no other number.
+     *
+     * His code comes with the row, like every admission: his own sales are
+     * accepted and made ready on his supplier page, and « Voir le code » shows
+     * it. A cut row is left as it is: only « Redonner un code » lifts a cut.
+     * It opens before the listing itself is judged; one refused after that
+     * leaves him his row and his code, which the next one uses.
+     */
+    if (request.method === 'POST' && pathname === '/code/sien') {
+      const cle = `${SUPPLIERCODE_PREFIX}${FOUNDER_001_SUPPLIER_ID}`;
+      // Made before the read: with nothing awaited between the read and the
+      // write, two listings at once cannot each leave him a code.
+      const code = mintSupplierCode();
+      const hash = await sha256Hex(code);
+      const row = await this.state.storage.get<{ revokedAt?: string }>(cle);
+      if (row === undefined) {
+        const mintedAt = new Date().toISOString();
+        await this.state.storage.put({
+          [`${CODEHASH_PREFIX}${hash}`]: { supplierId: FOUNDER_001_SUPPLIER_ID, mintedAt } satisfies SupplierCodeRecord,
+          [cle]: { hash, mintedAt, code },
+        });
+      }
+      return Response.json({ ok: true, known: row?.revokedAt === undefined });
+    }
+
     /** LISTER-POUR-1a — WHO IS BEHIND THIS CODE, and nothing else. An
      *  INTERNAL door: only the composition root calls it (the public route
      *  is `GET /offers/mine`), so the answer carries the derived identity
@@ -3856,6 +3887,19 @@ export async function supplierHasActiveCode(env: FulfillmentEnv, supplierId: str
   if (res.status !== 200) return false;
   const body = (await res.json().catch(() => null)) as { known?: unknown } | null;
   return body?.known === true;
+}
+
+/** LISTER-POUR-VOUS — may this create name this supplier? As above, except the
+ *  founder's own number, which his listing opens when the book does not hold it.
+ *  The create alone asks here: `supplierHasActiveCode` stays a plain read. */
+export async function supplierPeutEtreNomme(env: FulfillmentEnv, supplierId: string): Promise<boolean> {
+  if (supplierId !== FOUNDER_001_SUPPLIER_ID) return supplierHasActiveCode(env, supplierId);
+  const stub = env.FULFILLMENT.get(env.FULFILLMENT.idFromName(BOOK_NAME));
+  const res = await stub.fetch('https://do/code/sien', { method: 'POST' });
+  // Loud, never « unknown »: on his number a refusal tells him his access is
+  // cut, and a book that could not answer has not said that.
+  if (res.status !== 200) throw new Error(`/code/sien answered ${res.status}`);
+  return ((await res.json()) as { known: boolean }).known;
 }
 
 /** CONSOLE-3 — the code inventory, through the same singleton. Auth (the

@@ -14,20 +14,23 @@
 import { supplierPourPublication } from './lister-pour';
 // TYPE-ONLY (erased at build): naming the console's result shape here must
 // never drag the operations client into a bundle that does not already have it.
-import type { CodesResult } from '../operations/service';
+import type { CodesResult, ContactsResult } from '../operations/service';
 
 export type FournisseursRead =
   /** No ops key in this browser — the console tab has not been opened here. */
   | { readonly kind: 'sans_cle' }
   | { readonly kind: 'chargement' }
   | { readonly kind: 'echec' }
-  | { readonly kind: 'liste'; readonly ids: readonly string[] };
+  /** `ids` hold an active code; `coupes` had one, and he cut it. Neither: the book never held them. */
+  | { readonly kind: 'liste'; readonly ids: readonly string[]; readonly coupes: readonly string[] };
 
 export interface ChoixFournisseur {
   /** '' means HIMSELF — the same sentinel the session already uses. */
   readonly id: string;
-  /** Catalog key for « Vous », or the raw id (ids are identifiers, not copy). */
+  /** Catalog key for « Vous »; null for a supplier, who is called by `nom`. */
   readonly labelKey: 'publier.pour_chips_vous' | null;
+  /** The name on the supplier's card. The number alone only when there is no name to show. */
+  readonly nom: string;
 }
 
 /**
@@ -35,10 +38,30 @@ export interface ChoixFournisseur {
  * His own id is folded INTO « Vous » rather than shown twice — selecting
  * himself by id and selecting « Vous » are the same publication, and two chips
  * that mean the same thing is how a picker fails the 5-second test.
+ *
+ * LISTER-POUR-VOUS — a supplier is called by the NAME on their card (founder,
+ * 2026-12-22: « put supplier name instead of F-0001 »). Two chips that read
+ * the same would let him publish for the wrong one, so namesakes, and only
+ * they, keep their number after the name.
  */
-export function chipsFournisseurs(ids: readonly string[], sienId: string): readonly ChoixFournisseur[] {
+export function chipsFournisseurs(ids: readonly string[], sienId: string, noms: NomsFournisseurs = {}): readonly ChoixFournisseur[] {
   const autres = [...new Set(ids)].filter((id) => id !== sienId && id !== '').sort((a, b) => a.localeCompare(b, 'fr'));
-  return [{ id: '', labelKey: 'publier.pour_chips_vous' }, ...autres.map((id) => ({ id, labelKey: null }))];
+  const lu = (id: string): string => (noms[id] ?? '').trim().normalize('NFC').toLocaleLowerCase('fr');
+  const appele = (id: string): string => {
+    if (lu(id) === '') return id;
+    const nom = noms[id]!.trim();
+    return autres.some((x) => x !== id && lu(x) === lu(id)) ? `${nom} · ${id}` : nom;
+  };
+  return [{ id: '', labelKey: 'publier.pour_chips_vous', nom: '' }, ...autres.map((id) => ({ id, labelKey: null, nom: appele(id) }))];
+}
+
+/** The name on each supplier's card, by number. */
+export type NomsFournisseurs = Readonly<Record<string, string>>;
+
+/** The picker's list, and the names read with it. */
+export interface ListeFournisseurs {
+  readonly read: FournisseursRead;
+  readonly noms: NomsFournisseurs;
 }
 
 /**
@@ -59,10 +82,6 @@ export async function lireFournisseurs(
   delaiMs = 12_000,
 ): Promise<FournisseursRead> {
   const echec: FournisseursRead = { kind: 'echec' };
-  let minuteur: ReturnType<typeof setTimeout> | undefined;
-  const borne = new Promise<FournisseursRead>((resolve) => {
-    minuteur = setTimeout(() => resolve(echec), delaiMs);
-  });
   const lecture = ops
     .listCodes(opsKey)
     // ⚠ ACTIVE DOORS ONLY (RETRAIT-ACCÈS, founder 2026-08-11). Since a revoke
@@ -72,15 +91,45 @@ export async function lireFournisseurs(
     // pour ») and the Produits chip row. A cut-off supplier may be neither.
     .then((res): FournisseursRead =>
       res.ok
-        ? { kind: 'liste', ids: res.codes.filter((c) => c.revokedAt === undefined).map((c) => c.supplierId) }
+        ? {
+            kind: 'liste',
+            ids: res.codes.filter((c) => c.revokedAt === undefined).map((c) => c.supplierId),
+            coupes: res.codes.filter((c) => c.revokedAt !== undefined).map((c) => c.supplierId),
+          }
         : echec,
     )
     .catch((): FournisseursRead => echec);
+  return auPlusTard(lecture, echec, delaiMs);
+}
+
+/** Whichever comes first: the read, or what stands in for it once `delaiMs` is spent. */
+async function auPlusTard<T>(lecture: Promise<T>, sinon: T, delaiMs: number): Promise<T> {
+  let minuteur: ReturnType<typeof setTimeout> | undefined;
+  const borne = new Promise<T>((resolve) => {
+    minuteur = setTimeout(() => resolve(sinon), delaiMs);
+  });
   try {
     return await Promise.race([lecture, borne]);
   } finally {
     clearTimeout(minuteur);
   }
+}
+
+/**
+ * LISTER-POUR-VOUS — the names beside the roster, under the same bound. `null`
+ * when the cards could not be read: what the form shows stands, name or
+ * number, and he can publish.
+ */
+export function lireNoms(
+  ops: { listSupplierContacts(opsKey: string): Promise<ContactsResult> },
+  opsKey: string,
+  delaiMs = 12_000,
+): Promise<NomsFournisseurs | null> {
+  const lecture = ops
+    .listSupplierContacts(opsKey)
+    .then((res): NomsFournisseurs | null => (res.ok ? Object.fromEntries(res.contacts.map((c) => [c.supplierId, c.name])) : null))
+    .catch(() => null);
+  return auPlusTard(lecture, null, delaiMs);
 }
 
 /**
@@ -112,21 +161,20 @@ export function chipChoisi(valeur: string, sienId: string): string {
  * « touchez un fournisseur » when there is none to touch is an undesigned
  * empty state wearing the populated state's sentence.
  *
- * HIS OWN MISSING CODE OUTRANKS BOTH (founder report 2026-08-03: he published
- * with « Vous » selected and the service refused — `unknown_supplier` — because
- * his own id held no active code). « Vous » is drawn unconditionally, so the
- * chip promised a publication the gate was always going to refuse, and nothing
- * on the screen said so. The roster IS the answer: it lists exactly the
- * suppliers holding an active code, and the publish gate reads the same
- * registry — so his id missing from a SUCCESSFUL read means « Vous » will
- * refuse, and the screen can say it before he spends the upload.
+ * WITH « VOUS » MARKED, HIS OWN ACCESS OUTRANKS BOTH (founder report
+ * 2026-08-03: he published with « Vous » selected and the service refused).
+ * The roster is the registry the publish gate reads, so a SUCCESSFUL read says
+ * which of two things is coming (LISTER-POUR-VOUS): his access is cut, and the
+ * publish will be refused — said before he spends the upload; or the book has
+ * never held his number, and this very publish opens it, with his code.
+ * With another supplier marked, his own access changes nothing: not said.
  *
  * ONLY ON A SUCCESSFUL READ. `sans_cle` and `echec` know nothing about who
  * holds a code, and a screen that discouraged publishing on ignorance would
  * block a legitimate publish every time the console key is absent from this
  * browser — the exact instrument law the auto-hide watcher follows.
  */
-export function pourFournisseurHintKey(read: FournisseursRead, autres: number, sienId: string): string {
+export function pourFournisseurHintKey(read: FournisseursRead, autres: number, valeur: string, sienId: string): string {
   switch (read.kind) {
     case 'sans_cle':
       return 'publier.pour_sans_cle_hint';
@@ -135,7 +183,10 @@ export function pourFournisseurHintKey(read: FournisseursRead, autres: number, s
     case 'echec':
       return 'publier.pour_echec_hint';
     case 'liste':
-      if (!read.ids.includes(sienId)) return 'publier.pour_mon_code_absent_hint';
+      if (chipChoisi(valeur, sienId) === '') {
+        if (read.coupes.includes(sienId)) return 'publier.mon_acces_coupe';
+        if (!read.ids.includes(sienId)) return 'publier.pour_mon_code_absent_hint';
+      }
       return autres > 0 ? 'publier.pour_fournisseur_hint' : 'publier.pour_liste_vide_hint';
   }
 }

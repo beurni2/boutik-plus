@@ -66,14 +66,16 @@ export function EnteteRetour({ titre, sous, onRetour, entete }: {
   );
 }
 
-/** One choice among several (a category, a supplier): the chosen one is stated. */
+/** One choice among several (a category, a supplier): the chosen one is stated.
+ *  A supplier's name can be longer than a phone is wide: it goes to a second
+ *  line inside its own box, never past the edge of the screen. */
 export function Choix({ label, actif, onPress }: { label: string; actif: boolean; onPress: () => void }) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="radio"
       aria-checked={actif}
-      style={{ minHeight: LAYOUT.minTarget, justifyContent: 'center', paddingHorizontal: SP.x4, borderRadius: RAD.control, borderWidth: 1, borderColor: actif ? R.brand : R.controlBorder, backgroundColor: actif ? R.brandSoft : R.surface }}
+      style={{ minHeight: LAYOUT.minTarget, maxWidth: '100%', justifyContent: 'center', paddingHorizontal: SP.x4, paddingVertical: SP.x2, borderRadius: RAD.control, borderWidth: 1, borderColor: actif ? R.brand : R.controlBorder, backgroundColor: actif ? R.brandSoft : R.surface }}
     >
       <Text style={ty(actif ? TY.bodyStrong : TY.body, actif ? R.ink : R.muted)}>{label}</Text>
     </Pressable>
