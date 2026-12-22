@@ -3,6 +3,16 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-22 · DATES-DE-TEST-1 — the products nine tests sell no longer end on 31 December
+
+**Why.** Nine tests of the order service run the built service on the real clock with products whose sale ends on 2026-12-31. From that day the service would rightly take those products off sale, and the checks would turn red with nothing wrong in the app, so no pull request could be merged and nothing released.
+
+**What changed.** Tests only: in those nine files (eleven places) the end date is now 2099-12-31. No service or page code.
+
+**Evidence.** With the date moved to yesterday in a throwaway copy, 43 tests of exactly these nine files failed, and every other test that names the same date passed (18 more files of the order service, 7 of the supplier app). With the new date the nine files pass: 191 of 191. The full board runs on the pull request.
+
+**Still true.** Forty-two other test files end their products on 2027-12-31. They are good for a year and are left as they are.
+
 ## 2026-12-22 · SECOND-TAP-1 · LISTE-TENUE-1 · LECTURE-ENSEMBLE-1 · DEUX-FILES-1 — a second tap does nothing it was not meant to do, the Catalogue says when its list did not arrive and loads side by side, and each neighbour has its own line of messages
 
 **Why.** The founder asked for the whole app to be tried under load (2026-12-22 05:48 UTC, on a private copy) and chose the first five improvements of the report: his card 2026-12-22 06:50 UTC « Build fixes 1 to 5 ». The sixth waits for later, as the card says.
