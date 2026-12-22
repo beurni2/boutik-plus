@@ -137,6 +137,12 @@ overrides:
   "@platform/kernel-types": "git+https://github.com/beurni2/platform-contracts.git#bc1560e01b122967e7b5c00c35f0bd5f279c15ee&path:packages/kernel-types"
   "@platform/contracts": "git+https://github.com/beurni2/platform-contracts.git#bc1560e01b122967e7b5c00c35f0bd5f279c15ee&path:packages/contracts"
   "@platform/ui-tokens": "git+https://github.com/beurni2/platform-contracts.git#bc1560e01b122967e7b5c00c35f0bd5f279c15ee&path:packages/ui-tokens"
+  # GHSA-42h4-gpjh-8xhf and GHSA-67qx-9g9r-35qr (2026-12-22): every domutils up
+  # to 4.0.2 is flagged. css-select 5, which react-native-svg asks for, needs
+  # domutils 3 (no repaired release); css-select 7 is the one made for domutils 4.
+  # Neither is in a page today: only `react-native-svg/css` reads them, and no
+  # screen imports it. Remove this line once react-native-svg asks for it itself.
+  "react-native-svg>css-select": "^7.0.0"
 
 # AUDIT-B+1 F12 (2026-08-06) — @platform/i18n moved on its own wave to
 # 199bc2ab: the copy-lint's banned-register list gained administrative-process

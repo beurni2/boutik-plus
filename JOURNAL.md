@@ -3,6 +3,20 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-22 · BIBLIOTHEQUE-1 — the library behind a new public warning moves to its repaired version
+
+**Why.** On 2026-12-22 at 18:50 and 19:48 UTC two public warnings on `domutils` up to 4.0.2 reached the list our check reads (GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr). It comes with `react-native-svg` through `css-select`, a path our `dependency-audit` check does not excuse, so main's ci went red with no change of ours: a522e89 was green at 17:55 UTC and red in the nightly run (51178766470), then cb42aea (51180671656). No deploy can start while it is red.
+
+**Nothing in the pages was affected.** Only `react-native-svg/css` reads `css-select`, and no screen imports it. Both pages were built and searched: none of the library's code is in them.
+
+**What changed.** One line under `overrides` in `pnpm-workspace.yaml`: `react-native-svg` takes `css-select ^7.0.0`, which brings `domutils 4.1.2`; and the lock file for that one family (css-select, css-what, boolbase, nth-check, domutils, domhandler, domelementtype, dom-serializer, entities). Same libraries, no new direct dependency, no source file.
+
+**Tried first and refused.** Moving `domutils` alone satisfies the check, but `css-select 5` with its default settings then breaks on its first use (`adapter.isTag is not a function`). `react-native-svg` passes its own settings and would not meet it; a later reader would. `css-select 7` is the release made for `domutils 4`.
+
+**Evidence.** Full board, from a frozen install: ALL GATES GREEN (order service 105 files / 1 033 tests, supplier app 250 / 2 403, media 40 / 453); `dependency-audit` passes with no new excuse. Both pages (28 files) and both services (order, photos), built before and after in a throwaway copy, are identical byte for byte; sizes unchanged (console 560 334 of 563 200 B, supplier page 477 243 of 481 280 B). The one reader, react-native-svg's own style reader, gives the same answer with the old and the new library on 12 of 12 drawings.
+
+**Release.** The live watch counts the lock file as part of all four live things, so the order service, the photo service, the console and the supplier page each want a no-change refresh after the merge.
+
 ## 2026-12-22 · DATES-DE-TEST-1 — the products our tests sell no longer end on 31 December
 
 **Why.** Ten test files of the order service read the real clock with products whose sale ends on 2026-12-31. From that day the service would rightly take those products off sale, and the checks would turn red with nothing wrong in the app, so no pull request could be merged and nothing released.
