@@ -114,6 +114,6 @@ describe('PRET-SECTIONS — the buyer’s words reach their sections, read-only,
 
   it('the cliente phone renders THROUGH the pair formatter (call site, not the function’s existence)', () => {
     expect(screen).toMatch(/<Text style=\{NOM_FORT\}>\{telEnPaires\(buyer\.contact\.phone\)\}<\/Text>/);
-    expect(screen).toMatch(/import \{ telEnPaires \} from '\.\/telephone';/);
+    expect(screen).toMatch(/import \{[^}]*\btelEnPaires\b[^}]*\} from '\.\/telephone';/);
   });
 });

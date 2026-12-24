@@ -539,7 +539,9 @@ function ChiffresVentes({ l }: { l: SuiviLigne }) {
   return (
     <View style={{ gap: SP.x1 }}>
       <Text style={ty(TY.bodyStrong, R.ink)}>
-        {t(l.incomplet ? 'suivi.ventes_au_moins' : 'suivi.ventes_n').replace('{n}', String(l.ventes))}
+        {t(l.incomplet
+          ? l.ventes < 2 ? 'suivi.vente_au_moins' : 'suivi.ventes_au_moins'
+          : l.ventes < 2 ? 'suivi.vente_n' : 'suivi.ventes_n').replace('{n}', String(l.ventes))}
         {l.incomplet ? ` · ${t('suivi.incomplet')}` : ` · ${formatF(l.netFcfa)}`}
       </Text>
       {/* AUDIT-B+2 F-71 — held commissions, apart: her book's Held rung. */}

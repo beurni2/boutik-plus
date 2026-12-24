@@ -1,4 +1,5 @@
 import { t } from '../i18n';
+import { referenceCourte } from '../commandes/view';
 import { quandOuaga } from '../sos/view';
 import type { AlerteOuverte } from './service';
 
@@ -52,11 +53,12 @@ export function titreAlerte(a: AlerteOuverte): string {
   return t(TITRES[a.scenario]);
 }
 
-/** Which order, by the reference Séra gave; a parcel says how many, under its first. */
+/** Which order, by its short name; a parcel says how many, under its first. */
 export function ligneCommande(a: AlerteOuverte): string {
+  const ref = referenceCourte(a.orderId);
   return a.orderIds === null
-    ? t('alertes.commande').replace('{ref}', a.orderId)
-    : t('alertes.colis').replace('{n}', String(a.orderIds.length)).replace('{ref}', a.orderId);
+    ? t('alertes.commande').replace('{ref}', ref)
+    : t('alertes.colis').replace('{n}', String(a.orderIds.length)).replace('{ref}', ref);
 }
 
 /** Since when, on the Ouagadougou clock; empty when the time cannot be read. */

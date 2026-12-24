@@ -223,7 +223,7 @@ describe('F-64 — the desk follows Séra’s package rules (COLIS-2)', () => {
     expect(w.calls.filter((c) => c.path === '/ops/order/retirer').length, 'arming sends nothing').toBe(0);
     expect(screen.shows('Retirer tout ce colis du tableau ?')).toBe(true);
     expect(screen.shows('ses 2 articles partent ensemble')).toBe(true);
-    expect(screen.shows('ord-c-b'), 'every article of the bag is named before the tap').toBe(true);
+    expect(screen.shows('Réf. ORDCB'), 'every article of the bag is named before the tap').toBe(true);
     expect(screen.shows(GARDE)).toBe(true);
 
     await screen.press('Oui, retirer');

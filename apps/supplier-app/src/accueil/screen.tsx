@@ -12,7 +12,7 @@ import { readStoredCleC, resolveDispatchService, resolveGainsService } from '../
 import { readStoredCleCoursiers } from '../coursiers/service';
 import { resolveSeraDispatch } from '../commandes/sera-service';
 import { readStoredCleFonds, resolveFondsService } from '../fonds/service';
-import { attenteDepuis, segmenter } from '../commandes/view';
+import { attenteDepuis, reference, segmenter } from '../commandes/view';
 import { plusAnciennes, produitsEnLigne, stockBas, ventesPayees } from './view';
 
 /**
@@ -303,8 +303,9 @@ export function SAccueilReel({ d, opsKey }: { d: (a: A) => void; opsKey: string 
                     <VignetteProduit uri={photoUri(row.productPhotoRef, mediaBase)} />
                     <View style={{ flex: 1, gap: SP.x1 }}>
                       <Text style={ty(TY.bodyStrong, R.ink)} numberOfLines={1}>
-                        {row.productName !== '' ? row.productName : row.orderId}
+                        {row.productName !== '' ? row.productName : reference(row.orderId)}
                       </Text>
+                      {row.productName !== '' && <Meta strong>{reference(row.orderId)}</Meta>}
                       <Meta>{`${attente}${row.zoneTo !== '' ? ` · ${row.zoneTo}` : ''}`}</Meta>
                       {/* STOCK-VENDU-1b — the OVERSOLD mark: this sale arrived
                           while the counter said zero. He must know before he

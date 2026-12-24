@@ -9,6 +9,7 @@ import { formatF } from '../v2/money';
 import { rafraichirQuandVisible } from '../ui/rafraichir';
 import { useCouche } from '../ui/retour-web';
 import { clearStoredCleCoursiers, readStoredCleCoursiers } from '../coursiers/service';
+import { referenceCourte } from '../commandes/view';
 import { resolveColisPerdu, type ColisEnMain, type Montant } from './service';
 import { aRenvoyer, montantTape, phraseFin, phraseReponse } from './view';
 import { abonnerActe, lireActe, poserActe, poserIssue, type Acte, type Issue } from './acte';
@@ -28,6 +29,10 @@ import { abonnerActe, lireActe, poserActe, poserIssue, type Acte, type Issue } f
  * happens next (the command id is minted here, once) → Séra's answer by name.
  * Only « Réessayer » after an unknown outcome sends again, with the SAME id,
  * so a retry can never open a second claim.
+ *
+ * SUIVI-VRAI-1 — each order by its short name, as in every room; six
+ * characters are not unique and this act is final, so the long numbers of what
+ * he declares stand whole in the list and at every step (`Numeros`).
  */
 
 const CORPS = ty(TY.dense, R.ink);
@@ -48,7 +53,7 @@ const declare = (r: Issue): boolean => r.kind === 'declare' || r.kind === 'deja_
 const phraseIssue = (r: Issue, reste: boolean): string =>
   r.kind === 'sans_cle'
     ? t('perdu.sans_cle')
-    : t(phraseReponse(r, reste)).replace('{refs}', r.kind === 'pas_chez_le_livreur' ? (r.orderIds ?? []).join(' · ') : '');
+    : t(phraseReponse(r, reste)).replace('{refs}', r.kind === 'pas_chez_le_livreur' ? (r.orderIds ?? []).map(referenceCourte).join(' · ') : '');
 
 /** An article whose custody is not read is never said to be with the rider: only the held ones are
  *  counted as his, and with none read there is no heading (the « not read » lines say the rest). */
@@ -62,8 +67,12 @@ const phraseColis = (c: ColisEnMain): string | null => {
         .replace('{nom}', c.nom)
     : c.commandes.length > 1
       ? t('perdu.course_colis').replace('{n}', String(c.commandes.length)).replace('{nom}', c.nom)
-      : t('perdu.course').replace('{ref}', c.orderId).replace('{nom}', c.nom);
+      : t('perdu.course').replace('{ref}', referenceCourte(c.orderId)).replace('{nom}', c.nom);
 };
+
+function Numeros({ colis }: { colis: ColisEnMain }) {
+  return <>{colis.commandes.map((id) => <Meta key={id}>{id}</Meta>)}</>;
+}
 
 /** A package part of which ended or is not read yet: each ended order by its road; with `tenues`, the held ones too. */
 function Articles({ colis, tenues }: { colis: ColisEnMain; tenues: boolean }) {
@@ -71,9 +80,9 @@ function Articles({ colis, tenues }: { colis: ColisEnMain; tenues: boolean }) {
   return (
     <>
       {tenues
-        ? colis.commandes.map((id) => <Text key={id} style={CORPS}>{t('perdu.article_tenu').replace('{ref}', id)}</Text>)
+        ? colis.commandes.map((id) => <Text key={id} style={CORPS}>{t('perdu.article_tenu').replace('{ref}', referenceCourte(id))}</Text>)
         : null}
-      {(colis.finies ?? []).map((f) => <Text key={f.orderId} style={CORPS}>{t(phraseFin(f.fin)).replace('{ref}', f.orderId)}</Text>)}
+      {(colis.finies ?? []).map((f) => <Text key={f.orderId} style={CORPS}>{t(phraseFin(f.fin)).replace('{ref}', referenceCourte(f.orderId))}</Text>)}
     </>
   );
 }
@@ -182,12 +191,13 @@ export function SColisPerdu() {
             <Panel key={c.orderId} style={{ gap: SP.x2 }}>
               {phraseColis(c) !== null ? <Text style={NOM}>{phraseColis(c)}</Text> : null}
               <Articles colis={c} tenues />
+              <Numeros colis={c} />
               {c.sansCourse ? <Text style={CORPS}>{t('perdu.sans_course')}</Text> : null}
               {/* While one article's custody is not read, nothing is declared on
                   the parcel: the minute's re-read asks Séra again. */}
               {c.inconnues !== undefined ? (
                 <>
-                  {c.inconnues.map((id) => <Text key={`inconnue-${id}`} style={CORPS}>{t('perdu.garde_pas_lue').replace('{ref}', id)}</Text>)}
+                  {c.inconnues.map((id) => <Text key={`inconnue-${id}`} style={CORPS}>{t('perdu.garde_pas_lue').replace('{ref}', referenceCourte(id))}</Text>)}
                   <Notice tone="info">{t('perdu.lecture_inconnue')}</Notice>
                 </>
               ) : (
@@ -232,6 +242,7 @@ function PagePerte({ colis, onRetour, children }: { colis: ColisEnMain; onRetour
         </View>
       )}
       <Articles colis={colis} tenues={false} />
+      <Numeros colis={colis} />
       {children}
     </View>
   );
@@ -254,7 +265,7 @@ function Etape({ acte, onActe, onEnvoyer, onFermer }: {
         {colis.commandes.map((orderId) => (
           <Field
             key={orderId}
-            label={t('perdu.montant_article').replace('{ref}', orderId)}
+            label={t('perdu.montant_article').replace('{ref}', referenceCourte(orderId))}
             value={acte.saisies[orderId] ?? ''}
             chiffres
             onChangeText={(v) => onActe({ ...acte, saisies: { ...acte.saisies, [orderId]: v } })}
@@ -281,7 +292,7 @@ function Etape({ acte, onActe, onEnvoyer, onFermer }: {
     <Panel style={{ gap: SP.x1 }}>
       {acte.montants.map((m) => (
         <Text key={m.orderId} style={CORPS}>
-          {t('perdu.ligne_montant').replace('{ref}', m.orderId).replace('{montant}', formatF(m.amount))}
+          {t('perdu.ligne_montant').replace('{ref}', referenceCourte(m.orderId)).replace('{montant}', formatF(m.amount))}
         </Text>
       ))}
     </Panel>

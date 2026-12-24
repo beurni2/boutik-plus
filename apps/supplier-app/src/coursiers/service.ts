@@ -96,9 +96,14 @@ export interface CourseRow {
   /** Named when a rider is CARRYING it — absent when it is merely queued. The
    *  distinction is the whole safety of the decision below. */
   readonly coursier?: string | undefined;
+  /** SUIVI-VRAI-1 — that rider by his name, and his number, as the board's own roster gives them. */
+  readonly coursierNom?: string | undefined;
+  readonly coursierTel?: string | undefined;
   /** True when an assignment is live: retiring one of these takes the course
    *  off a rider's phone, so the screen must say so before he taps. */
   readonly confiee: boolean;
+  /** SUIVI-VRAI-1 — offered to that rider, who has not said yes. */
+  readonly proposee?: true | undefined;
   /** AUDIT-B+2 F-64 — every article of the package this course carries (two
    *  or more), when it carries one. Séra's COLIS-2 door takes ONE article of
    *  a waiting package alone and refuses one article of a carried package
@@ -336,6 +341,39 @@ function articlesDu(colis: unknown, orderId: string): readonly string[] | undefi
   return propres.length >= 2 && propres.includes(orderId) ? propres : undefined;
 }
 
+/** SUIVI-VRAI-1 — offered, and no yes of the rider's has reached Séra: one he gave offline is pending, never done. */
+export const sansReponse = (status: unknown): boolean => status === 'active_unacknowledged' || status === 'ack_pending_offline';
+
+/**
+ * SUIVI-VRAI-1 — where an order's parcel is, by custody's word and the round
+ * of the rider who has its course:
+ *   · `coursier` — with him; `retour` — with him, and the course has no stop
+ *     left but the way back (a bag split at the door still has hers: the book
+ *     says which of its orders comes back);
+ *   · `boutique` — still at its supplier's: the stall stop is on his round
+ *     (Séra keeps it only while he holds nothing of the course), custody says
+ *     the parcel is not with him, and it accepted no check of it at the stall
+ *     — a delivered parcel is not with him either, and it was checked.
+ * Undefined when custody is silent, or when Séra says that part of its words
+ * are only the last heard (`gardiensPartiel`): « not with him » may then be
+ * old, and the order reads « En route », as it did, never « still there ».
+ */
+export type OuColis = 'boutique' | 'coursier' | 'retour';
+export function ouEstLeColis(board: unknown, riderId: string, assignmentId: unknown, orderId: string): OuColis | undefined {
+  const manifeste = champ(champ(board, 'manifestes'), riderId);
+  const liste = (cle: string): readonly unknown[] => {
+    const v = champ(manifeste, cle);
+    return Array.isArray(v) ? v : [];
+  };
+  const arrets = liste('stops').filter((s) => champ(s, 'assignmentId') === assignmentId).map((s) => champ(s, 'kind'));
+  const lecture = liste('custodyReadings').find((l) => champ(l, 'orderId') === orderId);
+  if (champ(lecture, 'reading') === 'coursier') return arrets.includes('retour') && !arrets.includes('livraison') ? 'retour' : 'coursier';
+  return champ(lecture, 'reading') === 'ailleurs' && (champ(lecture, 'controleRamassage') ?? null) === null &&
+    arrets.includes('ramassage') && champ(board, 'gardiensPartiel') !== true
+    ? 'boutique'
+    : undefined;
+}
+
 /**
  * PURGE-ESSAI-COURSES — the board, read defensively. A course appears ONCE:
  * a live assignment wins over the queued row for the same order, because
@@ -394,6 +432,7 @@ export function courseRows(boardBody: unknown): readonly CourseRow[] {
       if (arret['kind'] === 'ramassage' && typeof arret['assignmentId'] === 'string') aLEtal.add(arret['assignmentId']);
     }
   }
+  const inscrits = new Map(coursierRows(board, null).map((r) => [r.riderId, r] as const));
   // A live course carrying a package names its articles by assignmentId.
   const colisEnCourse =
     board['colisEnCourse'] !== null && typeof board['colisEnCourse'] === 'object'
@@ -409,11 +448,15 @@ export function courseRows(boardBody: unknown): readonly CourseRow[] {
       const rider = typeof a['riderId'] === 'string' && a['riderId'] !== '' ? a['riderId'] : undefined;
       const assignmentId = typeof a['assignmentId'] === 'string' ? a['assignmentId'] : undefined;
       const colis = assignmentId !== undefined ? articlesDu(colisEnCourse[assignmentId], orderId) : undefined;
+      const inscrit = rider !== undefined ? inscrits.get(rider) : undefined;
       par.set(orderId, {
         orderId,
         taskId: typeof a['taskId'] === 'string' ? a['taskId'] : (par.get(orderId)?.taskId ?? ''),
         ...(rider !== undefined ? { coursier: rider } : {}),
+        ...(inscrit !== undefined ? { coursierNom: inscrit.displayName } : {}),
+        ...(inscrit?.telephone !== undefined ? { coursierTel: inscrit.telephone } : {}),
         confiee: true,
+        ...(sansReponse(a['status']) ? { proposee: true as const } : {}),
         ...(colis !== undefined ? { colis } : {}),
         ...(assignmentId !== undefined && aLEtal.has(assignmentId) ? { reprendre: assignmentId } : {}),
       });

@@ -428,7 +428,7 @@ describe('RETOUR-NOMMÉ-1 — a paid course on the riders desk: Séra keeps it o
     await screen.press('Reprendre');
     expect(screen.shows(QUESTION)).toBe(true);
     const lignes = screen.texts();
-    const articles = lignes.indexOf('Articles du colis : ord-c-a · ord-c-b');
+    const articles = lignes.indexOf('Articles du colis : Réf. ORDCA · Réf. ORDCB');
     expect(articles, 'the articles of the package are named').toBeGreaterThanOrEqual(0);
     expect(articles, 'above the custody question').toBeLessThan(lignes.indexOf(QUESTION));
     await screen.press(NON);

@@ -41,9 +41,9 @@ describe('the two newer Séra alerts, in his words', () => {
     expect(titreAlerte(autreCompte)).toBe("Paiement à la porte venu d'un autre compte que prévu");
     expect(titreAlerte(annuleeTard)).toBe('Commande annulée, mais un coursier a déjà le colis');
   });
-  it('which order, by the reference Séra gave', () => {
-    expect(ligneCommande(autreCompte)).toBe('Commande ord-compte');
-    expect(ligneCommande(annuleeTard)).toBe('Commande ord-annulee');
+  it('which order, by its short name', () => {
+    expect(ligneCommande(autreCompte)).toBe('Commande COMPTE');
+    expect(ligneCommande(annuleeTard)).toBe('Commande NNULEE');
   });
   it('since when, said for what Séra did at that moment', () => {
     expect(phraseDepuis(autreCompte, MAINTENANT)).toBe("Reçu et refusé par Séra aujourd'hui à 14 h 20, heure de Ouagadougou.");

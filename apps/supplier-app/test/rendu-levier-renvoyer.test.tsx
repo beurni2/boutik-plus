@@ -27,7 +27,7 @@ const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f
 
 const RENVOYER = 'Renvoyer au vendeur';
 const QUESTION = 'Renvoyer ce colis au vendeur ?';
-const ARGENT = 'Le colis retourne au vendeur. Aucun frais pour le client. Le coursier le voit sur son téléphone.';
+const ARGENT = 'Le colis retourne au vendeur. Aucun frais pour la cliente. Le coursier le voit sur son téléphone.';
 const OUI = 'Oui, renvoyer';
 const ANNULER = 'Annuler';
 const FAIT = 'Retour décidé. Le coursier ramène le colis au vendeur.';

@@ -4,7 +4,7 @@ This page says what to do when a paid order does not move, step by step, in plai
 
 - **Trigger:** a supplier does not answer or cannot supply; a parcel is ready and no rider brings it; a rider does not come back; a code is blocked; a parcel is lost; a refund does not arrive; many orders stop at the same step.
 - **Owner:** the founder.
-- **Version:** 3 — 2026-12-24 (LIEU-BOUTIQUE-1: the shop's place on a course).
+- **Version:** 4 — 2026-12-24 (SUIVI-VRAI-1: where an order really is, and the numbers to call; LIEU-BOUTIQUE-1: the shop's place on a course).
 
 **Two rules first.**
 
@@ -23,18 +23,20 @@ The words between « » are the exact words on the screens.
 
 Open « Commandes ». In « Rechercher une commande », type what the buyer reads out: the six characters after « Réf. … » on her order page, or her phone number. You can also type the supplier, the product or the quartier. A finished order no longer keeps her number: ask her for the reference.
 
-The label on the order says where it stands. Once a refund has started, its label takes the place of the others.
+The label on the order says where it stands. Once a refund has started, its label takes the place of the others. The order's page has a button to call each person it names: the supplier, the buyer, and the rider once one is named.
 
 | Label | What it means | Go to |
 | --- | --- | --- |
 | « En attente » | Paid. The supplier has not accepted yet. | Section 2 |
 | « Acceptée » | The supplier is preparing it. | Section 2, or 3 if they cannot supply it |
-| « Prête » | The parcel waits at the supplier's. | Section 4 |
-| « En route » | A rider is named. The parcel may still be at the supplier's: call the supplier and ask. | Still there: section 5. Gone: section 6 |
-| « Revient au fournisseur » | She refused it, or you sent it back. The rider brings it back. | Section 6 |
+| « Prête », « En attente d'un coursier » | The parcel waits at the supplier's. With the second label, the course is created and no rider has it yet. | Section 4 |
+| « Proposée au coursier » | A rider is named and has not answered. The order's page says until what hour Séra waits. Without an answer it goes back under « Prêt à livrer » by itself. | Call the rider, or wait until that hour, then section 4 |
+| « Ramassage à venir » | The rider said yes. The parcel is still at the supplier's. | The rider does not come: section 5 |
+| « En route » | The supplier gave the parcel to the rider. The label can come a few minutes early, while the rider still checks and seals it at the supplier's. When Séra has not said where the parcel is, the label is the same: in doubt, call the supplier. | Section 6. Still at the supplier's: section 5 |
+| « Revient au fournisseur » | The buyer did not get it (refused, absent, place not found), or you sent it back. The rider brings it back. | Section 6 |
 | « Livrée » | She has it. | Nothing to do |
 | « Incident » | It came back, it is lost, or a complaint is open. | Open the order and read its lines |
-| « Refusée », « Annulée », « Refusé au ramassage » | It will not be delivered. She is paid back. | Section 7 |
+| « Refusée », « Annulée », « Refusé au ramassage » | It will not be delivered. She is paid back. | Section 7. The order says « Un coursier a encore le colis. »: section 6 |
 | « Remboursement en cours », « Remboursement bloqué », « Cliente remboursée », « Rien à rembourser » | Her refund. | Section 7 |
 | « À vérifier » | Shop+ found something odd. Open the order and read the line. | Section 7 |
 
@@ -100,8 +102,8 @@ The order is under « Prêt à livrer ». Open it: « Confier à un coursier » 
 
 This is for a parcel that is **still at the supplier's**. Call the supplier first and ask: is the parcel in front of you? If the rider has it, go to section 6.
 
-1. Call the rider: « Livraisons », « Coursiers », their name, « Appeler ».
-2. In « Livraisons », « Courses », open the course. Press « Retirer cette course » (or « Retirer tout le colis » when several articles travel together), then « Oui, retirer ». The question speaks of a practice course. For a paid order Séra keeps the course, and nothing is lost.
+1. Call the rider: the button is on the order's page, and on the course's page in « Livraisons », « Courses ».
+2. On the course's page, press « Retirer cette course » (or « Retirer tout le colis » when several articles travel together), then « Oui, retirer ». The question speaks of a practice course. For a paid order Séra keeps the course, and nothing is lost.
 3. Read what it says next:
 
 | It says | Do this |
@@ -123,9 +125,9 @@ Never answer « Non, reprendre la course » when the rider has the parcel: two p
 
 Everything here is in « Livraisons », « À régler », unless said otherwise.
 
-**A code is blocked** (« Codes bloqués »). Five wrong codes were typed, and nobody was given anything. Call the two people named there, find out what went wrong, then press « Débloquer le code » (or « Débloquer la vérification », « Débloquer la remise ») and « Oui, débloquer ». The rider gets five more tries. If the buyer cannot find her code: it shows on her Shop+ order page once the rider is at her door. If she pays at the door, it shows only after that payment is confirmed. Never pass it on yourself.
+**A code is blocked** (« Codes bloqués »). Five wrong codes were typed, and nobody was given anything. Call the two people named there: the rider's button is on the card, and « Voir la commande » opens the order, where the buyer's and the supplier's numbers are. Find out what went wrong, then press « Débloquer le code » (or « Débloquer la vérification », « Débloquer la remise ») and « Oui, débloquer ». The rider gets five more tries. If the buyer cannot find her code: it shows on her Shop+ order page once the rider is at her door. If she pays at the door, it shows only after that payment is confirmed. Never pass it on yourself.
 
-**The buyer was absent, or the place was not found** (« Prochain passage à fixer »). Call her and agree on a time. Fill in « Jour », « De » and « À », in Ouagadougou time, and press « Fixer le passage »: the rider sees it on their phone. If she no longer wants it, or it fails again, press « Renvoyer au vendeur », then « Oui, renvoyer »: the rider brings it back, and she is refunded in full.
+**The buyer was absent, or the place was not found** (« Prochain passage à fixer »). « Voir la commande » opens the order, where her number is. Call her and agree on a time. Fill in « Jour », « De » and « À », in Ouagadougou time, and press « Fixer le passage »: the rider sees it on their phone. If she no longer wants it, or it fails again, press « Renvoyer au vendeur », then « Oui, renvoyer »: the rider brings it back, and she is refunded in full.
 
 **She refused it at the door.** The rider brings it back without you. To note why, open the order in « Commandes », tab « Incidents », and press « Signaler ». Choose with care, because it follows her on her next orders:
 
@@ -136,7 +138,7 @@ Everything here is in « Livraisons », « À régler », unless said otherwise.
 
 **A parcel comes back to the supplier.** When it arrives, the supplier types the rider's code under « Code de retour » and presses « Vérifier le code de retour ». If the article was good and the buyer did not take it, it goes back on sale by itself. If it was the wrong article, if it is damaged, or if the order was cancelled, it does not: correct the count, section 3, step 4.
 
-**The order was cancelled while the rider already had it.** The « Incidents » page shows it under « Alertes Séra ». Call the rider, then press « Renvoyer au vendeur » on the alert, and « Oui, renvoyer ».
+**The order was cancelled while the rider already had it.** The order says « Un coursier a encore le colis. », and the « Incidents » page shows it under « Alertes Séra ». Call the rider, then press « Renvoyer au vendeur » on the alert, and « Oui, renvoyer ». The order then says « Séra ramène le colis au fournisseur. ».
 
 **The rider does not answer.** The parcel stays in their name until they hand it over: nothing is lost yet. Call from « Coursiers », their name, « Appeler ». If they lost their phone: [CLES.md](CLES.md), section 1. If they must stop work with a parcel in hand, open their page and press « Autoriser la fin de service avec le colis », and say where the parcel goes next.
 

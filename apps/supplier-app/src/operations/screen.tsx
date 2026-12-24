@@ -841,7 +841,7 @@ function SBoard({ zone, versArret, service, opsKey, onBadKeyReset, onOublier, on
             charger={sectionCoursiers}
             attente={<View style={{ marginTop: SP.x4 }}><Meta>{t('coursiers.chargement')}</Meta></View>}
           >
-            {(m) => <m.SZoneCoursiers />}
+            {(m) => <m.SZoneCoursiers onVoirCommande={onVoirCommande} />}
           </SectionPlusTard>
         )}
 

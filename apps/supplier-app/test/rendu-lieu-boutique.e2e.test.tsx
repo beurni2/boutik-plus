@@ -206,7 +206,7 @@ async function pageCommande(orderId: string): Promise<Screen> {
 async function confierA(s: Screen, nom: string): Promise<void> {
   await attendre(s, () => s.canPress(`Confier à ${nom}`), 'Séra admitted the course: a rider to choose');
   await s.press(`Confier à ${nom}`);
-  await attendre(s, () => s.shows(`En route avec ${nom}`), 'Séra gave the course to him');
+  await attendre(s, () => s.shows(`Proposée à ${nom}. Sa réponse est attendue avant`), 'Séra offered the course to him');
 }
 
 describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('the shop\'s place, from the founder\'s console through the real offer Worker to the rider at the real Séra'), () => {

@@ -298,14 +298,12 @@ describe('nothing found, or not in his book', () => {
     s.unmount();
   });
 
-  it('one Shop+ flags that his book does not hold: found too by the words printed on its card, which still opens', async () => {
+  it('one Shop+ flags that his book does not hold: found too by the quartier printed on its card, which still opens', async () => {
     const FLAGUEE: Record<string, unknown> = { ...PAS_PAYEE, aVerifier: { elements: [{ classe: 'stuck_paiement', le: PAYE }], coupees: 0 } };
     const s = await commandes([...boutik(), ...shop([...LIGNES, FLAGUEE, ECHOUEE])]);
     expect(numeros(s), 'on his list before he types').toContain(FLAGUEE['orderId']);
-    for (const tape of ['Karpala', 'pv-1 karpala']) {
-      await s.type(tape, CHAMP);
-      expect(numeros(s), `« ${tape} »: the flagged one, never the other. ${surEcran(s)}`).toEqual([FLAGUEE['orderId']]);
-    }
+    await s.type('Karpala', CHAMP);
+    expect(numeros(s), `the flagged one, never the other. ${surEcran(s)}`).toEqual([FLAGUEE['orderId']]);
     await s.press(String(FLAGUEE['orderId']));
     expect(s.shows("Le service de paiement n'a pas répondu à temps pour le paiement de la cliente."), surEcran(s)).toBe(true);
     s.unmount();

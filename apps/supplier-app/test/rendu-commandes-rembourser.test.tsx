@@ -148,7 +148,7 @@ describe('F-02 — « Annuler et rembourser », HIS act on an order nobody will 
 
     // Its own page says it at once, as HIS act (BOUTIK-R2 phase 3a: each
     // order has its page; the act's result lands where he pressed)…
-    expect(screen.texts()).toContain('Vous avez annulé cette commande. La cliente sera remboursée.');
+    expect(screen.texts(), 'Shop+ is not read here: nothing on her money').toContain('Vous avez annulé cette commande.');
     expect(screen.canPress('Annuler et rembourser'), 'a second cancel offered on a cancelled order').toBe(false);
     // …it left the orders waiting to be accepted…
     await screen.press('Retour');
@@ -158,7 +158,7 @@ describe('F-02 — « Annuler et rembourser », HIS act on an order nobody will 
     await screen.press('Incidents');
     expect(screen.shows('Bazin riche')).toBe(true);
     expect(screen.shows('Annulée')).toBe(true);
-    expect(screen.texts()).toContain('Vous avez annulé cette commande. La cliente sera remboursée.');
+    expect(screen.texts(), 'Shop+ is not read here: nothing on her money').toContain('Vous avez annulé cette commande.');
     expect(screen.shows('Le fournisseur a refusé'), 'his cancel told as the supplier\'s refusal').toBe(false);
     expect(screen.shows('est remboursée'), 'a refund claimed done before Shop+ says so').toBe(false);
     screen.unmount();
@@ -289,7 +289,7 @@ describe('F-08 + F-61 — finished orders are classed from the book, with no oth
     await screen.press('Incidents');
     expect(screen.shows('Panier tressé')).toBe(true);
     expect(screen.shows('Robe brodée')).toBe(true);
-    expect(screen.texts()).toContain("Le coursier n'a pas pris le colis. La commande est annulée. La cliente sera remboursée.");
+    expect(screen.texts()).toContain("Le coursier n'a pas pris le colis. La commande est annulée.");
     expect(screen.shows('Refusé au ramassage')).toBe(true);
     // A made-ready order is on Séra's road even from Incidents: no cancel is
     // offered that the book would only refuse (mutation A3 survived without this).

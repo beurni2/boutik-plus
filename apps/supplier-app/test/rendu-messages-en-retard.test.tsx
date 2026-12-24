@@ -147,14 +147,14 @@ describe('MESSAGES-EN-RETARD — « Messages en retard » in Incidents', () => {
     const w = wire([porteRetards(liste([R1, R2, R3])).route, ...livre]);
     const s = await console_();
     await ouvrir(s, 'Incidents');
-    await attendre(s, () => s.shows('Commande ord-3'), 'the late messages listed');
+    await attendre(s, () => s.shows('Réf. ORD3'), 'the late messages listed');
 
     expect(lectures(w).length > 0 && lectures(w).every((a) => a === `Bearer ${CLE}`), 'read on his operator key').toBe(true);
     expect(enOrdre(s, [
       TITRE, SOUS,
-      'Commande ord-1', ACCEPTE, REESSAIE,
-      'Commande ord-2', ANNULATION, ARRETE,
-      'Commande ord-3', SERA_PRET, REESSAIE,
+      'Réf. ORD1', ACCEPTE, REESSAIE,
+      'Réf. ORD2', ANNULATION, ARRETE,
+      'Réf. ORD3', SERA_PRET, REESSAIE,
     ]), `in the book's order, each in its order page's words: ${JSON.stringify(s.texts())}`).toBe(true);
     expect(commencePar(s, REFUS), 'his own cancel is said as his cancel, never as the supplier’s refusal').toBe(0);
     expect(commencePar(s, ARRETE), 'only the message Shop+ set aside says it is no longer sent').toBe(1);
@@ -173,8 +173,8 @@ describe('MESSAGES-EN-RETARD — « Messages en retard » in Incidents', () => {
     wire([porteRetards(liste([R1, R2], 5)).route]);
     const s = await mountEcran(<SZoneIncidents onVoirCommande={() => {}} />);
     await attendre(s, () => s.shows(plus(3)), '« Et 3 autres »');
-    expect(enOrdre(s, ['Commande ord-1', 'Commande ord-2', plus(3)]), JSON.stringify(s.texts())).toBe(true);
-    expect(s.shows('Commande ord-3')).toBe(false);
+    expect(enOrdre(s, ['Réf. ORD1', 'Réf. ORD2', plus(3)]), JSON.stringify(s.texts())).toBe(true);
+    expect(s.shows('Réf. ORD3')).toBe(false);
     s.unmount();
   }, 20_000);
 
@@ -196,12 +196,12 @@ describe('MESSAGES-EN-RETARD — « Messages en retard » in Incidents', () => {
       const w = wire([porte.route]);
       const s = await mountEcran(<SZoneIncidents onVoirCommande={() => {}} />);
       await attendre(s, () => s.shows(ECHEC), `the failed read said for ${JSON.stringify(panne)}`);
-      expect(s.shows(VIDE) || s.shows('Commande ord-1'), 'a failed read is never « none », nor a shorter list').toBe(false);
+      expect(s.shows(VIDE) || s.shows('Réf. ORD1'), 'a failed read is never « none », nor a shorter list').toBe(false);
       expect(appareil.get(OPS_SLOT), 'the room forgets no key').toBe(CLE);
 
       porte.poser(liste([R1]));
       await s.press('Réessayer');
-      await attendre(s, () => s.shows('Commande ord-1'), 'read again on « Réessayer »');
+      await attendre(s, () => s.shows('Réf. ORD1'), 'read again on « Réessayer »');
       expect(lectures(w).length).toBe(2);
       expect(s.shows(ECHEC)).toBe(false);
       s.unmount();
@@ -225,12 +225,12 @@ describe('MESSAGES-EN-RETARD — the line above every page', () => {
     wire([porteRetards(liste([R1])).route, ...livre]);
     const s = await console_();
     await attendre(s, () => s.shows(LIGNE_UN), 'the line on the overview');
-    expect(s.shows('Commande ord-1'), 'the messages themselves stay in Incidents').toBe(false);
+    expect(s.shows(ACCEPTE), 'the messages themselves stay in Incidents').toBe(false);
     await ouvrir(s, 'Commandes');
     await attendre(s, () => s.shows(LIGNE_UN) && s.shows('Sac en cuir'), 'the line on Commandes');
 
     await s.press(VOIR_INCIDENTS);
-    await attendre(s, () => s.shows(TITRE) && s.shows('Commande ord-1'), 'the list in Incidents');
+    await attendre(s, () => s.shows(TITRE) && s.shows('Réf. ORD1'), 'the list in Incidents');
     expect(s.shows(LIGNE_UN), 'no line in the room itself').toBe(false);
     s.unmount();
   }, 30_000);

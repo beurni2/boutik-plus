@@ -6,6 +6,7 @@ import { ouvrir, ouvrirAlerte, retour } from './console-nav';
 import { AppV2 } from '../src/v2/AppV2';
 import { quandOuaga } from '../src/sos/view';
 import { livreLogistique, vueLogistique, type LivreDouble } from './alertes-porte-double';
+import { court } from './nom-court';
 
 /**
  * ═══ RENDU-RÉEL — the founder is told when a buyer paid at the door and the
@@ -128,14 +129,14 @@ describe('the two door-payment alerts on Opérations, closed with « J\'ai vu »
     const livre = brancher([vue]);
     const screen = await ouvrirOperations();
     await attendre(screen, () => screen.shows(TITRE_AVIS), 'the alert on screen');
-    expect(screen.shows(`Commande ${O}`), 'which order, on its row').toBe(true);
+    expect(screen.shows(`Commande ${court(O)}`), 'which order, on its row').toBe(true);
     expect(screen.shows(depuisAvis(since)), 'since when, on the Ouagadougou clock').toBe(true);
     expect(screen.shows(ILLISIBLE), 'read, not skipped').toBe(false);
     carteEnTete(screen, TITRE_AVIS);
     expect(screen.canPress(VU), 'the row carries no act: « J\'ai vu » is on its page').toBe(false);
 
     await ouvrirAlerte(screen, TITRE_AVIS);
-    expect(screen.shows(`Commande ${O}`), 'which order, on its page').toBe(true);
+    expect(screen.shows(`Commande ${court(O)}`), 'which order, on its page').toBe(true);
     expect(screen.shows(depuisAvis(since))).toBe(true);
     expect(screen.shows(ARGENT_AVIS), 'what becomes of her door payment').toBe(true);
     expect(screen.shows(SUITE), 'no step he cannot take').toBe(false);
@@ -160,7 +161,7 @@ describe('the two door-payment alerts on Opérations, closed with « J\'ai vu »
     const livre = brancher([vue]);
     const screen = await ouvrirOperations();
     await attendre(screen, () => screen.shows(TITRE_NON_LIVRE), 'the alert on screen');
-    expect(screen.shows(`Commande ${O}`), 'which order').toBe(true);
+    expect(screen.shows(`Commande ${court(O)}`), 'which order').toBe(true);
     expect(screen.shows(depuisNonLivre(since)), 'since when, on the Ouagadougou clock').toBe(true);
     expect(screen.shows(ILLISIBLE), 'read, not skipped').toBe(false);
     carteEnTete(screen, TITRE_NON_LIVRE);

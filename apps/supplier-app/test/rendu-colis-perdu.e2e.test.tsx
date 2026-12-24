@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act } from 'react-test-renderer';
 import { mountEcran, storage, wiredEnv, type Screen } from './rendu';
 import { ouvrir } from './console-nav';
+import { court } from './nom-court';
 import { AppV2 } from '../src/v2/AppV2';
 import { httpColisPerdu } from '../src/colis-perdu/service';
 import { poserActe } from '../src/colis-perdu/acte';
@@ -71,8 +72,8 @@ const ALL_PASS = { produit_conforme: true, quantite_complete: true, emballage_in
 const TITRE = 'Colis perdu en route';
 const DECLARER = 'Déclarer ce colis perdu';
 const OUI = 'Oui, déclarer perdu';
-const DECLARE = "Séra a déclaré le colis perdu. L'acheteur sera remboursé en entier, et le coursier est libre.";
-const DEJA = "Ce colis est déjà déclaré perdu : rien n'a été fait deux fois. L'acheteur sera remboursé en entier, et le coursier est libre.";
+const DECLARE = 'Séra a déclaré le colis perdu. La cliente sera remboursée en entier, et le coursier est libre.';
+const DEJA = "Ce colis est déjà déclaré perdu : rien n'a été fait deux fois. La cliente sera remboursée en entier, et le coursier est libre.";
 const NON_SU = "Séra n'a pas répondu. On ne sait pas encore si le colis est déclaré. Réessayez.";
 const PAS_FINI = "Séra n'a pas pu finir la déclaration. Réessayez : ce qui est déjà fait ne sera pas refait.";
 const PAS_CHEZ = "Séra dit que le coursier n'a pas ce colis en main. Une partie est peut-être déjà déclarée : regardez la course dans « Livraisons » avant de recommencer.";
@@ -80,13 +81,13 @@ const SANS_CLE = 'Pour déclarer un colis perdu, tapez d\'abord la clé Séra da
 const VIDE = "Aucun coursier n'a de colis en main en ce moment.";
 /** A package part of which already ended (founder ruling 2026-12-01: what he still holds is declared). */
 const RESTE = (n: number, k: number, nom: string): string => `Colis de ${n} commandes · ${k} encore chez ${nom}`;
-const TENUE = (ref: string): string => `Commande ${ref} · encore chez le coursier`;
-const A_SA_CLIENTE = (ref: string): string => `Commande ${ref} · livrée à l'acheteur`;
-const DEJA_PERDUE = (ref: string): string => `Commande ${ref} · déjà déclarée perdue`;
-const MONTANT = (ref: string): string => `Commande ${ref} · montant en FCFA`;
-const MONTANT_SENS_RESTE = "Tapez le montant de la perte pour chaque commande encore chez le coursier, en francs entiers. Ce n'est pas le remboursement de l'acheteur : Shop+ rembourse ces commandes en entier de son côté.";
-const SUITE_RESTE = "Shop+ rembourse en entier à l'acheteur les commandes déclarées perdues. Les autres commandes du colis gardent leur route.";
-const DECLARE_RESTE = "Séra a déclaré perdues les commandes que le coursier avait encore. L'acheteur sera remboursé en entier pour elles.";
+const TENUE = (ref: string): string => `Commande ${court(ref)} · encore chez le coursier`;
+const A_SA_CLIENTE = (ref: string): string => `Commande ${court(ref)} · livrée à la cliente`;
+const DEJA_PERDUE = (ref: string): string => `Commande ${court(ref)} · déjà déclarée perdue`;
+const MONTANT = (ref: string): string => `Commande ${court(ref)} · montant en FCFA`;
+const MONTANT_SENS_RESTE = "Tapez le montant de la perte pour chaque commande encore chez le coursier, en francs entiers. Ce n'est pas le remboursement de la cliente : Shop+ rembourse ces commandes en entier.";
+const SUITE_RESTE = 'Shop+ rembourse en entier à la cliente les commandes déclarées perdues. Les autres commandes du colis gardent leur route.';
+const DECLARE_RESTE = 'Séra a déclaré perdues les commandes que le coursier avait encore. La cliente sera remboursée en entier pour elles.';
 const PLUS_CHEZ = (refs: string): string =>
   `Séra dit que ces commandes ne sont plus chez le coursier : ${refs}. Rien n'a été déclaré pour elles. Touchez « Fermer » pour voir ce qu'il a encore.`;
 
@@ -344,8 +345,8 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
       const screen = await ouvrirOperations();
       expect(screen.shows('Colis de 2 commandes · chez Boss'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
       await screen.press(DECLARER);
-      await screen.type('12000', `Commande ${A}`);
-      await screen.type('7500', `Commande ${B}`);
+      await screen.type('12000', `Commande ${court(A)}`);
+      await screen.type('7500', `Commande ${court(B)}`);
       await screen.press('Continuer');
       s.perdreReponse.v = true;
       await screen.press(OUI);
@@ -387,9 +388,9 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
       await enMain(s, [O], code);
       storage({ [CLE_OPS]: 'cle-ops-boutik', [CLE_SERA]: OPS });
       const screen = await ouvrirOperations();
-      expect(screen.shows(`Commande ${O} · chez Awa`), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+      expect(screen.shows(`Commande ${court(O)} · chez Awa`), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
       await screen.press(DECLARER);
-      await screen.type('5000', `Commande ${O}`);
+      await screen.type('5000', `Commande ${court(O)}`);
       await screen.press('Continuer');
       s.custodyCoupee.v = true;
       await screen.press(OUI);
@@ -496,8 +497,8 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
       expect(screen.canPress('Continuer'), 'nothing typed, nothing to continue').toBe(false);
       await screen.type('12000', MONTANT(A));
       await screen.press('Continuer');
-      expect(screen.texts().filter((x) => x.startsWith(`Commande ${A} : `)).map((x) => x.replace(/\s/g, ' '))).toEqual([`Commande ${A} : 12 000 FCFA`]);
-      expect(screen.texts().some((x) => x.startsWith(`Commande ${B} : `)), 'no amount line for the delivered order').toBe(false);
+      expect(screen.texts().filter((x) => x.startsWith(`Commande ${court(A)} : `)).map((x) => x.replace(/\s/g, ' '))).toEqual([`Commande ${court(A)} : 12 000 FCFA`]);
+      expect(screen.texts().some((x) => x.startsWith(`Commande ${court(B)} : `)), 'no amount line for the delivered order').toBe(false);
       expect(screen.shows(SUITE_RESTE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
       expect(screen.shows('Le coursier est libéré'), 'the rider is not promised free on a part of the package').toBe(false);
       await screen.press(OUI);
@@ -533,8 +534,8 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
       const AVANT = 'Colis de 2 commandes · chez Ali';
       expect(screen.shows(AVANT), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
       await screen.press(DECLARER);
-      await screen.type('4000', `Commande ${A}`);
-      await screen.type('6000', `Commande ${B}`);
+      await screen.type('4000', `Commande ${court(A)}`);
+      await screen.type('6000', `Commande ${court(B)}`);
       await screen.press('Continuer');
 
       // Meanwhile B reaches its buyer (Séra's own door road); the open act keeps the list he read.
@@ -544,7 +545,7 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
       // Opérations' own desks carry « Réessayer » buttons of their own: count them.
       const avant = screen.texts().filter((x) => x === 'Réessayer').length;
       await screen.press(OUI);
-      await attendre(screen, () => screen.shows(PLUS_CHEZ(B)), 'the order no longer with the rider said by its name');
+      await attendre(screen, () => screen.shows(PLUS_CHEZ(court(B))), 'the order no longer with the rider said by its name');
       expect(screen.shows(PAS_CHEZ), 'a refusal that names its orders is said with them').toBe(false);
       expect(screen.shows(DECLARE)).toBe(false);
       expect(screen.texts().filter((x) => x === 'Réessayer').length, 'a refusal by name is not retried').toBe(avant);

@@ -9,6 +9,7 @@ import { ouvrir, ouvrirAlerte, retour } from './console-nav';
 import { AppV2 } from '../src/v2/AppV2';
 import { quandOuaga } from '../src/sos/view';
 import { SERA, miniflareDuDepot } from './bundle-voisin';
+import { court } from './nom-court';
 
 /**
  * ═══ RENDU-RÉEL + SEAM — a message to Shop+ that has not got through, from
@@ -178,7 +179,7 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('FILS — a message to Shop
 
     const screen = await ouvrirOperations();
     await attendre(screen, () => screen.shows(TITRE), 'the alert on screen');
-    expect(screen.shows(`Commande ${O}`), 'which order').toBe(true);
+    expect(screen.shows(`Commande ${court(O)}`), 'which order').toBe(true);
     expect(screen.shows(depuis(signale)), 'since when, on the Ouagadougou clock').toBe(true);
     // BOUTIK-R2 phase 5b (pack F-84): what it says, and « J'ai vu », are on the alert's own page.
     await ouvrirAlerte(screen, TITRE);
@@ -213,7 +214,7 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('FILS — a message to Shop
     const screen = await ouvrirOperations();
     await attendre(screen, () => combien(screen, TITRE) === 4, 'the four alerts on screen');
     for (const [i, mot] of mots.entries()) {
-      await ouvrirAlerte(screen, `Commande ord-fils-walk-m${i + 1}`);
+      await ouvrirAlerte(screen, `Commande WALKM${i + 1}`);
       expect(combien(screen, MESSAGES[mot]), MESSAGES[mot]).toBe(1);
       expect(combien(screen, SUITE)).toBe(1);
       for (const vue of vues) expect(screen.texts().some((t) => t.includes(vue.id)), `« ${vue.id} » never on screen`).toBe(false);

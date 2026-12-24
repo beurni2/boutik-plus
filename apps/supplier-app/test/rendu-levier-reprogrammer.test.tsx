@@ -30,7 +30,7 @@ const MINUTE = 60_000;
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const TITRE = 'Prochain passage à fixer';
-const INTRO = "Le client était absent ou le lieu introuvable. Le coursier garde le colis. Fixez le prochain passage : il s'affiche sur son téléphone.";
+const INTRO = "La cliente était absente ou le lieu introuvable. Le coursier garde le colis. Fixez le prochain passage : il s'affiche sur son téléphone.";
 const HEURES = 'Heures de Ouagadougou.';
 const FIXER = 'Fixer le passage';
 const FAIT_AIDE = 'Le coursier le voit sur son téléphone.';
@@ -106,7 +106,7 @@ describe('« Fixer le passage » on the riders desk', () => {
     expect(s.shows(TITRE)).toBe(true);
     expect(s.shows(INTRO)).toBe(true);
     expect(s.shows('ord-a'), 'which order').toBe(true);
-    expect(s.shows('Client absent · colis avec Awa'), 'why, and who holds the parcel').toBe(true);
+    expect(s.shows('Cliente absente · colis avec Awa'), 'why, and who holds the parcel').toBe(true);
     expect(s.shows(`Depuis ${quandOuaga(recordedAt, new Date())}, heure de Ouagadougou.`), 'since when, on the Ouagadougou clock').toBe(true);
     expect(s.shows(HEURES), 'the hours are Ouagadougou hours').toBe(true);
 

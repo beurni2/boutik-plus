@@ -31,7 +31,7 @@ const SERA_BASE = 'http://logistics.test';
 const T = '2026-12-08T09:00:00.000Z';
 const DECLARER = 'Déclarer ce colis perdu';
 const SANS_COURSE = 'Colis sous sa garde, sans course. Donnez-lui une suite : la base Séra ou un autre coursier.';
-const DECLARE = "Séra a déclaré le colis perdu. L'acheteur sera remboursé en entier, et le coursier est libre.";
+const DECLARE = 'Séra a déclaré le colis perdu. La cliente sera remboursée en entier, et le coursier est libre.';
 const VIDE = "Aucun coursier n'a de colis en main en ce moment.";
 
 const rider = {
@@ -114,7 +114,7 @@ describe('« Colis perdu en route » lists a parcel a rider holds with no course
   it('the parcel is listed under the rider\'s name, with what it is and what to do, and « Déclarer ce colis perdu » is pressable', async () => {
     brancher([{ orderId: 'ord-s', riderId: 'r-awa', packageId: 'pkg-s', asOf: T }]);
     const s = await ouvrir();
-    expect(s.shows('Commande ord-s · chez Awa'), `On screen: ${JSON.stringify(s.texts())}`).toBe(true);
+    expect(s.shows('Commande ORDS · chez Awa'), `On screen: ${JSON.stringify(s.texts())}`).toBe(true);
     expect(s.shows(SANS_COURSE)).toBe(true);
     expect(s.shows(VIDE), 'a parcel is held: never « nobody holds a parcel »').toBe(false);
     expect(s.canPress(DECLARER)).toBe(true);
@@ -125,7 +125,7 @@ describe('« Colis perdu en route » lists a parcel a rider holds with no course
     const b = brancher([{ orderId: 'ord-s', riderId: 'r-awa', packageId: 'pkg-s', asOf: T }]);
     const s = await ouvrir();
     await s.press(DECLARER);
-    await s.type('15 000', 'Commande ord-s');
+    await s.type('15 000', 'Commande ORDS');
     await s.press('Continuer');
     expect(b.envois, 'nothing is sent before « Oui »').toEqual([]);
     await s.press('Oui, déclarer perdu');
@@ -140,7 +140,7 @@ describe('« Colis perdu en route » lists a parcel a rider holds with no course
   it('a rider the roster does not name: the row still shows, under the id Séra gave', async () => {
     brancher([{ orderId: 'ord-t', riderId: 'r-inconnu', packageId: 'pkg-t', asOf: T }]);
     const s = await ouvrir();
-    expect(s.shows('Commande ord-t · chez r-inconnu'), `On screen: ${JSON.stringify(s.texts())}`).toBe(true);
+    expect(s.shows('Commande ORDT · chez r-inconnu'), `On screen: ${JSON.stringify(s.texts())}`).toBe(true);
     expect(s.canPress(DECLARER)).toBe(true);
     s.unmount();
   });
@@ -152,8 +152,8 @@ describe('« Colis perdu en route » lists a parcel a rider holds with no course
       { orderId: 'ord-encore', riderId: 'r-awa', packageId: 'pkg-b', asOf: T },
     ]);
     const s = await ouvrir();
-    expect(s.shows('Commande ord-annulee · chez Awa'), `On screen: ${JSON.stringify(s.texts())}`).toBe(true);
-    expect(s.shows('Commande ord-encore · chez Awa')).toBe(true);
+    expect(s.shows('Commande NNULEE · chez Awa'), `On screen: ${JSON.stringify(s.texts())}`).toBe(true);
+    expect(s.shows('Commande ENCORE · chez Awa')).toBe(true);
     expect(s.texts().filter((t) => t === SANS_COURSE), 'the line, once per parcel').toHaveLength(2);
     expect(s.texts().filter((t) => /vendeur/i.test(t)), 'no word of a return to the seller').toEqual([]);
     expect(controles(s), 'the only choice on each parcel is to declare it lost').toEqual([DECLARER, DECLARER]);

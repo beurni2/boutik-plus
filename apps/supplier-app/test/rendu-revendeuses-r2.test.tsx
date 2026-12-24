@@ -200,7 +200,7 @@ describe('F-43 — he lands on the accounts: two tabs, one row per account, no a
     await pageRevendeuse(screen, 'Mariam');
     expect(screen.shows('rs-0003 · +22670112233'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows('Accès coupé')).toBe(true);
-    expect(screen.shows('2 vente(s) · 3'), 'her line of the board, on her page').toBe(true);
+    expect(screen.shows('2 ventes · 3'), 'her line of the board, on her page').toBe(true);
     expect(screen.canPress('Comptes'), 'a page one step down shows no tabs').toBe(false);
     expect(screen.canPress('Awa'), 'the list has left').toBe(false);
     await screen.press('Retour');
@@ -405,7 +405,7 @@ describe('F-47 — the sales board: exact counts in the board\'s order, each lin
     const tx = screen.texts();
     const i = (n: string): number => tx.indexOf(n);
     expect(i('Mariam') < i('Awa') && i('Awa') < i('Fati'), JSON.stringify(tx)).toBe(true);
-    expect(screen.shows('2 vente(s) · 3')).toBe(true);
+    expect(screen.shows('2 ventes · 3')).toBe(true);
     expect(screen.shows('Ventes confirmées et gains nets, par revendeuse.')).toBe(true);
     await pageRevendeuse(screen, 'Awa');
     expect(screen.shows('rs-0001 · +22670112233')).toBe(true);
@@ -629,7 +629,7 @@ describe('key C — its own door, and a refused key silences the desk', () => {
     // The good key reads the sales board too: « Ventes » is not left on the
     // refused key's answer.
     await ongletVentes(screen);
-    expect(screen.shows('2 vente(s) · 3'), JSON.stringify(screen.texts())).toBe(true);
+    expect(screen.shows('2 ventes · 3'), JSON.stringify(screen.texts())).toBe(true);
     // « Oublier la clé » takes it off this device: the door comes back EMPTY,
     // never showing the key he typed.
     // Key C's own foot comes first; the operator key's is at the console's foot.

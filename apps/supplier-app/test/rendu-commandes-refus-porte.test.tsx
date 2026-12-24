@@ -20,7 +20,7 @@ import { SCommandesReel } from '../src/commandes/screen';
 
 const OPS = 'boutik.operateur.cle';
 const REVIENT = 'Revient au fournisseur';
-const REVIENT_LIGNE = "La cliente l'a refusé à la porte. Séra le ramène au fournisseur.";
+const REVIENT_LIGNE = "La cliente n'a pas reçu le colis. Séra le ramène au fournisseur.";
 const ROW = {
   orderId: 'ord-porte-1', productVersionId: 'pv-porte', productName: 'Pagne refusé', productPhotoRef: '', offerVersion: '1',
   paymentMode: 'FULL_PREPAY', paidAt: '2026-12-01T07:00:00.000Z', zoneTo: 'Gounghin', sellerBasePrice: 10_000,

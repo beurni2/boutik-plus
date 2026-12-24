@@ -6,6 +6,7 @@ import { ouvrir, ouvrirAlerte } from './console-nav';
 import { AppV2 } from '../src/v2/AppV2';
 import { quandOuaga } from '../src/sos/view';
 import { livreLogistique, type LivreDouble } from './alertes-porte-double';
+import { court } from './nom-court';
 
 /**
  * ═══ RENDU-RÉEL — a locked code reaches the founder as a Séra alert ═══
@@ -117,13 +118,13 @@ describe('a locked code on Opérations, closed with « J\'ai vu »', () => {
       const livre = brancher([vue]);
       const screen = await ouvrirOperations();
       await attendre(screen, () => screen.shows(v.titre), 'the alert on screen');
-      expect(screen.shows(`Commande ${O}`), 'which order').toBe(true);
+      expect(screen.shows(`Commande ${court(O)}`), 'which order').toBe(true);
       expect(screen.shows(v.depuis(since)), 'since when, on the Ouagadougou clock').toBe(true);
       expect(screen.shows(ILLISIBLE), 'read, not skipped').toBe(false);
       expect(screen.texts().some((t) => t.includes(v.scenario)), 'Séra\'s word never on screen').toBe(false);
 
       await ouvrirAlerte(screen, v.titre);
-      expect(screen.shows(`Commande ${O}`), 'which order, on its page').toBe(true);
+      expect(screen.shows(`Commande ${court(O)}`), 'which order, on its page').toBe(true);
       expect(screen.shows(v.suite), 'who holds the parcel and whom to call').toBe(true);
       expect(screen.texts().some((t) => t.includes(v.scenario)), 'nor on its page').toBe(false);
 

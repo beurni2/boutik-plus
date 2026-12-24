@@ -6,6 +6,7 @@ import { ouvrir, ouvrirAlerte } from './console-nav';
 import { AppV2 } from '../src/v2/AppV2';
 import { quandOuaga } from '../src/sos/view';
 import { livreLogistique, type LivreDouble } from './alertes-porte-double';
+import { court } from './nom-court';
 
 /**
  * ═══ RENDU-RÉEL — the founder is told of a door payment from another account,
@@ -100,7 +101,7 @@ describe('the two newer Séra alerts on Opérations, closed with « J\'ai vu »'
     const livre = brancher([vue]);
     const screen = await ouvrirOperations();
     await attendre(screen, () => screen.shows(TITRE_COMPTE), 'the alert on screen');
-    expect(screen.shows(`Commande ${O}`), 'which order').toBe(true);
+    expect(screen.shows(`Commande ${court(O)}`), 'which order').toBe(true);
     expect(screen.shows(depuisCompte(since)), 'since when, on the Ouagadougou clock').toBe(true);
     sansMotSera(screen);
     // BOUTIK-R2 phase 5b (pack F-84): what it says, and « J'ai vu », are on the alert's own page.
@@ -125,7 +126,7 @@ describe('the two newer Séra alerts on Opérations, closed with « J\'ai vu »'
     const livre = brancher([vue]);
     const screen = await ouvrirOperations();
     await attendre(screen, () => screen.shows(TITRE_ANNULEE), 'the alert on screen');
-    expect(screen.shows(`Commande ${O}`), 'which order').toBe(true);
+    expect(screen.shows(`Commande ${court(O)}`), 'which order').toBe(true);
     expect(screen.shows(depuisAnnulee(quand)), 'when the cancellation reached Séra').toBe(true);
     sansMotSera(screen);
     await ouvrirAlerte(screen, TITRE_ANNULEE);

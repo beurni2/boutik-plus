@@ -174,6 +174,7 @@ function PageVue({ a, maintenant, onRetour }: { a: AlerteVue; maintenant: Date; 
         {garde !== null && <Text style={CORPS}>{garde}</Text>}
         {argent !== null && <Text style={CORPS}>{argent}</Text>}
         {quand !== '' && <Text style={CORPS}>{t('alertes.historique_vue').replace('{quand}', quand)}</Text>}
+        <Meta>{a.orderId}</Meta>
         <Meta>{t('incidents.source_sera')}</Meta>
       </Panel>
       <Meta>{t('incidents.vue_sens')}</Meta>

@@ -428,7 +428,7 @@ describe.skipIf(SHOP.raisonSaut !== null)(SHOP.titre('BOUTIK-R2 phase 4b — the
     const screen = await bureau();
     await ongletVentes(screen);
     await laisser(screen, () => screen.canPress('Ines'));
-    expect(screen.shows('0 vente(s)'), JSON.stringify(screen.texts())).toBe(true);
+    expect(screen.shows('0 vente · 0'), JSON.stringify(screen.texts())).toBe(true);
     await pageRevendeuse(screen, 'Ines');
     expect(screen.canPress("Couper l'accès")).toBe(true);
     await screen.press('Retour');

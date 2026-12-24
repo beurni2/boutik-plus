@@ -14,6 +14,7 @@ import { CoursierAbsent, effacerRemise, livresEnAttente, phraseAbsentFait, phras
 import { CartePin } from './carte-pin';
 import { LieuBoutique, LieuDeLaCourse, type BoutiqueDeLaCourse } from './lieu-boutique';
 import { telephonePourCourse } from './telephone';
+import { reference } from './view';
 import {
   resolveSeraDispatch,
   type BoardSera,
@@ -651,7 +652,7 @@ function ConfierAvecService({
           {entier && row.colis !== undefined ? (
             <>
               <Text style={CORPS}>{t('coursiers.course_question_colis').replace('{n}', String(row.colis.orderIds.length))}</Text>
-              <Text style={PETIT}>{t('coursiers.course_colis_articles').replace('{ids}', row.colis.orderIds.join(', '))}</Text>
+              <Text style={PETIT}>{t('coursiers.course_colis_articles').replace('{ids}', row.colis.orderIds.map((id) => reference(id)).join(' · '))}</Text>
             </>
           ) : (
             <Text style={CORPS}>{t(article ? 'confier.retirer_question_article' : 'confier.retirer_question')}</Text>

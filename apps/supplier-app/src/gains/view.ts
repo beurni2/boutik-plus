@@ -1,4 +1,5 @@
 import type { BoardSera } from '../commandes/sera-service';
+import { sansReponse } from '../coursiers/service';
 import type { GainRow, LivraisonRow } from '../operations/dispatch-service';
 
 /**
@@ -33,6 +34,10 @@ export function nomCoursierPour(orderId: string, board: BoardSera | null): strin
   const rider = board.riders.find((r) => r.riderId === affectation.riderId);
   return rider !== undefined ? rider.displayName : affectation.riderId;
 }
+
+/** SUIVI-VRAI-1 — the rider a sale's own page names: one who said yes, never one only asked. */
+export const coursierDeLaVente = (orderId: string, board: BoardSera | null): string | null =>
+  board !== null && board.affectations.some((a) => a.orderId === orderId && !sansReponse(a.status)) ? nomCoursierPour(orderId, board) : null;
 
 /**
  * BOUTIK-R2 phase 5a (pack F-64) — the refunds Shop+ is carrying, from the

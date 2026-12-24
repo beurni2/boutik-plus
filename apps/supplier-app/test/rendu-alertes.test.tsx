@@ -152,7 +152,7 @@ describe('Séra\'s alerts on Opérations: each state it cannot read says so, and
     brancher([BON, INCONNU]);
     const screen = await ouvrirOperations();
     await attendre(screen, () => screen.shows(TITRE) && screen.shows(ILLISIBLE), 'the good alert and the sentence');
-    expect(screen.shows('Commande ord-lisible')).toBe(true);
+    expect(screen.shows('Commande ISIBLE')).toBe(true);
     expect(rang(screen, ILLISIBLE), 'the sentence first, above the alert').toBeLessThan(rang(screen, TITRE));
     expect(screen.texts().some((t) => t.includes('un_probleme_nouveau') || t.includes('ord-9')), 'nothing of the unread entry is guessed').toBe(false);
     // BOUTIK-R2 phase 5b (pack F-84): the alert it read opens on its own page, where it can be closed.

@@ -3,6 +3,42 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-24 · SUIVI-VRAI-1 — the console says where an order really is, by one name, with the numbers to call
+
+**Why.** The founder, 2026-12-24: « now in a new lanes i want to make sure that shop+ and boutik+ are all production ready ». His practice guide was walked from end to end on a private copy of the three apps, nothing live touched: orders delivered, refused at the door, cancelled and refunded, a parcel come back, a wrong code five times. The money was right to the franc at every step. His console was not always: it said « En route » for a parcel nobody had collected, named one order three ways, asked him to call people without their number, and went on counting the waiting time of an order that had ended.
+
+**What changed.** The founder's console, and two sentences of the supplier's page.
+- *Where an order is.* « Proposée au coursier » until the rider's yes reaches Séra: with whom, until what hour in Ouagadougou, and that the order comes back under « Prêt à livrer » without an answer. « Ramassage à venir » once accepted, while the parcel is still at its supplier's. « En route » after that. « Revient au fournisseur » as soon as Séra's round holds only the way back, before the book hears of it. A ready order whose course waits for a rider reads « En attente d'un coursier ».
+- *A parcel she did not get.* The book writes one mark for every course that failed at the door (she refused, she was away, the place was not found, the payment company failed) and no reason. The console said she had refused it; now it says « La cliente n'a pas reçu le colis. », and whether it is on its way back or back. The supplier's page says the same in its two places.
+- *One name.* « Réf. A7F877 », the words the buyer reads on her phone, comes first in every room of the console, with the long number small under it: whole wherever he may have to read it out, cut only on a row that opens a page holding it whole. A rider is named by name in « Courses », not by a number.
+- *The numbers.* The supplier, the buyer and the rider each have a call button on the order's page; the rider's is also on a course, a blocked code and a missed passage, with « Voir la commande » beside it, and on an order that ended while the rider still has its parcel. An alert opens its order too. A text that is not one phone number shows no button; on the supplier's card it says so, and the card opens to correct it.
+- *An order that ended* no longer counts its waiting time nor offers to note a call. One he cancelled after a rider had sealed its parcel says where that parcel is.
+- *Her refund* reads « sera remboursée » until Shop+ says it is done, « est remboursée » after, and nothing when nothing had been paid or when Shop+ was not read. A lost parcel follows the same rule: it said « est remboursée » from the first minute.
+- *Small truths.* A sale recorded without a product name shows its quartier, not a technical number. « 1 vente », « 2 ventes ». A sale's page names its rider only once that rider said yes. « La cliente » everywhere on the console, but for two sentences spoken to suppliers about any buyer.
+- *Guide.* COMMANDE-BLOQUEE.md, version 4: the new labels, and where the numbers are.
+
+**Decided here.**
+- « Still at the supplier's » is never read from the course's status alone (SE-I04: « task status alone MUST NOT be custody truth »). Four things must hold: Séra still keeps the stop at the supplier's on the rider's round, custody says the parcel is not with the rider, custody accepted no check of it, and Séra does not say that part of custody's words are only the last heard. Otherwise « En route », as before, never a guess.
+- The supplier's own confirmation of the rider's code, in this app's book, wins over a board read a minute earlier: « En route » can come a few minutes before the seal. The guide says it.
+- In a bag of several orders, the stop at the supplier's leaves the round as soon as one article is with the rider: the others read « En route » from then on. A bag split at the door keeps both roads on the round: the book says which of its orders comes back.
+- The founder's own sentence on the supplier's page for a lost parcel (his choice 4 of 2026-12-07) stays word for word.
+- Declaring a parcel lost is final, and six characters are not a unique number: the long numbers of what he declares stand whole in the list and at every step. The fund's register keeps them too.
+- An order Shop+ flags and the book does not hold is found by its reference, her phone or its quartier; its technical product number is on no card any more, so it is no longer searched.
+- The overview's « En route » counts what the tab « En route » holds, the orders only offered to a rider among them.
+
+**Evidence.**
+- On Séra's real delivery and custody services (`rendu-suivi-vrai.e2e`, 3 tests): one order from « waiting for a rider » to the road, each step in its own words, with the rider's number off Séra's own list; a bag of two; an order cancelled after the seal, then sent back by him, with that rider's number each time. The lost-parcel walks on the same services (7 tests) read the new names.
+- Walked with the real controls: 31 cases of one order's page and row (`rendu-suivi-vrai`), 14 across the rooms (`rendu-une-commande-un-nom`), with another rider first in every list, so that nobody is called in someone else's stead.
+- Broken on purpose, one line at a time, each anchor matched once: 65 on the first writing and 54 on the corrections, every one caught.
+- The full board on this exact code: every gate green (order service 1 075 tests, supplier app 2 730, photo service 453).
+- Page sizes, measured the deploy way: console 556 094 B (gzip) of 563 200 B, supplier page 382 795 B of 481 280 B.
+- Looked at in a browser at 360 and 1280 px: nothing leaves the screen.
+- The ONE fresh-context review (read-only, given the order, the rules and the diff): 0 blocker, 4 major, 9 minor, all agreed, handled once and never re-run; for its corrections, 11 new walk cases were red first. Among them: a failed delivery told as her refusal; a lost parcel told as refunded; a supplier's number dialled whatever was written on the card; an old custody word read as « still at the supplier's »; no number for a rider who still holds a cancelled parcel.
+
+**Not changed.** The services, stored records, message shapes, money, custody rules, stock rules, the canon pin, dependencies, page limits, floors, workflows.
+
+**Release order.** The console and the supplier's page (web-deploy, fournisseur-web-deploy), with the two entries below, each on the founder's tap.
+
 ## 2026-12-24 · RECOIT-PAR-VENTE-1 — on each product, the supplier reads what one sale leaves them
 
 **Why.** Boutik+ Build-Spec B+4: « supplier sets B + C; sees `sellerNet` and receivable examples using the 5.4 waterfall ». « Mes produits » showed one bare amount, the base price, and never the reseller's commission it pays for: a supplier could believe that a product at 10 000 brings them 10 000.

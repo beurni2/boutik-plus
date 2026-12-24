@@ -16,7 +16,7 @@
  * refusal names, proven against the real Worker there.
  */
 
-import { COURSIERS_TIMEOUT_MS, type CoursierAnswer } from '../coursiers/service';
+import { COURSIERS_TIMEOUT_MS, ouEstLeColis, type CoursierAnswer, type OuColis } from '../coursiers/service';
 import { fetchBorne } from '../reseau';
 
 export interface TacheEnFile {
@@ -34,6 +34,8 @@ export interface CoursierLibre {
    *  nothing but « aucun coursier libre » — the founder's dead end. */
   readonly certified: boolean;
   readonly enService: boolean;
+  /** SUIVI-VRAI-1 — the number he typed for this rider at the sign-up. */
+  readonly telephone?: string;
 }
 
 /** One LIVE assignment off the board — who is carrying which order. Séra's
@@ -44,6 +46,10 @@ export interface AffectationSera {
   readonly orderId: string;
   readonly riderId: string;
   readonly status: string;
+  /** SUIVI-VRAI-1 — until when Séra waits for the rider's answer. */
+  readonly reponseAvant?: string;
+  /** SUIVI-VRAI-1 — where its parcel is, when Séra says (`ouEstLeColis`). */
+  readonly ou?: OuColis;
 }
 
 export interface BoardSera {
@@ -196,6 +202,7 @@ export function httpSeraDispatch(
               enService:
                 shift !== null && typeof shift === 'object' &&
                 (shift as Record<string, unknown>)['status'] === 'on_shift',
+              ...(typeof r['phoneAlias'] === 'string' && r['phoneAlias'].trim() !== '' ? { telephone: r['phoneAlias'].trim() } : {}),
             });
           }
         }
@@ -220,11 +227,14 @@ export function httpSeraDispatch(
                 ? ((colis as Record<string, unknown>)['orderIds'] as unknown[]).filter((x): x is string => typeof x === 'string' && x !== '')
                 : [];
             for (const orderId of ids.includes(a['orderId']) ? ids : [a['orderId']]) {
+              const ou = ouEstLeColis(raw, a['riderId'], a['assignmentId'], orderId);
               affectations.push({
                 taskId: a['taskId'],
                 orderId,
                 riderId: a['riderId'],
                 status: typeof a['status'] === 'string' ? a['status'] : '',
+                ...(typeof a['ackDeadline'] === 'string' ? { reponseAvant: a['ackDeadline'] } : {}),
+                ...(ou !== undefined ? { ou } : {}),
               });
             }
           }

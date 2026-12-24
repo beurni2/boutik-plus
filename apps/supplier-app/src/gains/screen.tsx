@@ -18,8 +18,9 @@ import {
 } from '../operations/dispatch-service';
 import { clearStoredCleCoursiers, readStoredCleCoursiers } from '../coursiers/service';
 import { resolveSeraDispatch, type BoardSera } from '../commandes/sera-service';
-import { pilluleRemboursement, raisonBlocage } from '../commandes/view';
-import { nomCoursierPour, ordonnerGains, remboursementsDe, type LectureShop } from './view';
+import { NomCommande } from '../commandes/reference';
+import { pilluleRemboursement, raisonBlocage, reference } from '../commandes/view';
+import { coursierDeLaVente, ordonnerGains, remboursementsDe, type LectureShop } from './view';
 import { dateDite } from '../ui/dates';
 
 /**
@@ -46,7 +47,6 @@ import { dateDite } from '../ui/dates';
  * sits in its slot — no second door on this screen.
  */
 
-const TITRE = ty(TY.bodyStrong, R.ink);
 const CORPS = ty(TY.dense, R.ink);
 const TON = { ok: 'success', alerte: 'danger', attente: 'warning' } as const;
 
@@ -193,7 +193,7 @@ function FinancesAvecService({ service, vue, onVoirCommande }: {
     return (
       <PageVente
         row={vente}
-        coursier={nomCoursierPour(vente.orderId, ventes.board)}
+        coursier={coursierDeLaVente(vente.orderId, ventes.board)}
         onRetour={() => setOuvert(null)}
         onVoirCommande={onVoirCommande}
       />
@@ -252,10 +252,10 @@ function FinancesAvecService({ service, vue, onVoirCommande }: {
 function RangeeVente({ row, onOuvrir }: { row: GainRow; onOuvrir: () => void }) {
   const quand = `${t('gains.commande_du')} ${dateDite(row.createdAt)}`;
   return (
-    <Pressable onPress={onOuvrir} accessibilityRole="button" accessibilityLabel={`${t('finances.detail')} · ${row.orderId}`}>
+    <Pressable onPress={onOuvrir} accessibilityRole="button" accessibilityLabel={`${t('finances.detail')} · ${reference(row.orderId)}`}>
       {({ pressed }) => (
         <Panel style={[{ gap: SP.x1 }, pressed ? { backgroundColor: R.brandSoft } : null]}>
-          <Text style={TITRE} numberOfLines={1}>{row.orderId}</Text>
+          <NomCommande orderId={row.orderId} coupe />
           <Meta>{row.zoneTo !== '' ? `${quand} · ${row.zoneTo}` : quand}</Meta>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x2 }}>
             <Chip tone="success" label={t('finances.paiement_confirme')} />
@@ -283,7 +283,8 @@ function PageVente({ row, coursier, onRetour, onVoirCommande }: {
 }) {
   const s = row.split;
   return (
-    <PageRetour titre={t('finances.detail')} sous={`${row.orderId} · ${t('gains.commande_du')} ${dateDite(row.createdAt)}`} onRetour={onRetour}>
+    <PageRetour titre={t('finances.detail')} sous={`${reference(row.orderId)} · ${t('gains.commande_du')} ${dateDite(row.createdAt)}`} onRetour={onRetour}>
+      <Meta>{row.orderId}</Meta>
       <Notice tone="success" check>{t('finances.paiement_prestataire')}</Notice>
       <Panel>
         <Ligne label={t('gains.total')} valeur={formatF(s.buyerTotal)} fort />
@@ -370,7 +371,7 @@ function RangeeRemboursement({ row, onVoirCommande }: { row: LivraisonRow; onVoi
   const quand = `${t('gains.commande_du')} ${dateDite(row.createdAt)}`;
   const contenu = (pressed: boolean) => (
     <Panel style={[{ gap: SP.x1 }, pressed ? { backgroundColor: R.brandSoft } : null]}>
-      <Text style={TITRE} numberOfLines={1}>{row.orderId}</Text>
+      <NomCommande orderId={row.orderId} coupe />
       <Meta>{row.zoneTo !== '' ? `${quand} · ${row.zoneTo}` : quand}</Meta>
       {pill !== null && <Chip tone={TON[pill.ton]} label={t(pill.label)} />}
       {raison !== null && <Text style={CORPS}>{t(raison)}</Text>}
@@ -378,7 +379,7 @@ function RangeeRemboursement({ row, onVoirCommande }: { row: LivraisonRow; onVoi
   );
   if (onVoirCommande === undefined) return contenu(false);
   return (
-    <Pressable onPress={() => onVoirCommande(row.orderId)} accessibilityRole="button" accessibilityLabel={`${t('finances.voir_commande')} · ${row.orderId}`}>
+    <Pressable onPress={() => onVoirCommande(row.orderId)} accessibilityRole="button" accessibilityLabel={`${t('finances.voir_commande')} · ${reference(row.orderId)}`}>
       {({ pressed }) => contenu(pressed)}
     </Pressable>
   );
