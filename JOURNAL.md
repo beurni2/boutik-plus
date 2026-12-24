@@ -3,6 +3,18 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-24 · LIEU-GARDE-1 — a supplier's card keeps the shop's place it may hold
+
+**Why.** The founder's card (2026-12-24 09:36:05 UTC): « Show the rider where the supplier's shop is? » → « Yes, before the first customer ». The place will live on his card for that supplier, beside the name and the number. ROLLBACK.md asks for two releases when a stored record changes, the reader first: this is the first one. Nothing writes a place yet.
+
+**What changed.** The order service's door for that card writes the whole record again when he saves a name or a number. It now keeps the place when the record holds one. No new door, no screen.
+
+**Evidence.** `carte-orpheline.e2e`: a card left in the book's store as the next release will leave it, then a new number saved through the founder's own door. Red on the code before (the place was gone), green now.
+
+**Not changed.** Money, custody rules, stock rules, messages between apps, the canon pin, migrations, dependencies, page limits, floors, workflows.
+
+**Release order.** offer-deploy, before the release that writes the place.
+
 ## 2026-12-24 · TEXTES-LEGERS-1 — the texts no longer bring a checking library to the supplier's phone
 
 **Why.** Founder, 2026-12-24 09:12 UTC: « now in a new lanes i want to make sure that shop+ and boutik+ are all production ready ». The check of Boutik+ measured what a first visit downloads: a fifth of the supplier's page was a library whose only work, on her phone, was to check that our own texts are well formed. Our checks do that on every change, before anything is released.

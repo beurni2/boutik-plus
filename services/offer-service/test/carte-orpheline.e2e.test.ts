@@ -15,12 +15,14 @@ import { admettre } from './admettre.js';
  * is refused, so the console can never hold a phone number nothing can erase.
  * And a card an older release left behind with no supplier row is still
  * reached by « Supprimer définitivement »: the erase takes the card even when
- * the row is already gone.
+ * the row is already gone. LIEU-GARDE-1: a card may also hold the shop's place;
+ * saving the name or the number keeps it.
  *
  * The real offer Worker under Miniflare, through the founder's own routes.
  * ONE STATED FACT is planted: the book gets one test-only door that writes a
- * bare card row the way an older release could leave it (a card with no
- * supplier row). Every other door is the real book. The outcome is asked of
+ * card row the way another release could leave it (an older one: a card with no
+ * supplier row; the next one: a card with its place). Every other door is the
+ * real book. The outcome is asked of
  * the console's list AND of the stored rows, read with the Worker stopped.
  * Every name and number here is a test value.
  */
@@ -34,7 +36,7 @@ const ORPHELINE = { supplierId: 'F-0042', name: 'Fournisseur Test Ancien', phone
 /** A second left card, erased the way the console asks: a read-only step, then the erase step. */
 const ORPHELINE_PAGES = { supplierId: 'F-0043', name: 'Fournisseur Test Ancien Deux', phone: '00 00 00 43' };
 
-/** The real book, plus one door that writes a card the way an older release left it. */
+/** The real book, plus one door that writes a card the way another release left it. */
 const ENTREE = `
 import worker, { FulfillmentDO, OfferDO } from './worker.mjs';
 export { OfferDO };
@@ -76,11 +78,19 @@ async function ops(method: 'GET' | 'POST', path: string, body?: unknown) {
   try { json = JSON.parse(text) as Record<string, unknown>; } catch { /* non-JSON */ }
   return { status: res.status, text, json };
 }
-const idsListes = async (): Promise<string[]> => {
+const cartesListees = async (): Promise<{ supplierId: string }[]> => {
   const res = await ops('GET', '/fulfillment/supplier-contacts');
   expect(res.status, res.text).toBe(200);
-  return ((res.json['contacts'] ?? []) as { supplierId: string }[]).map((c) => c.supplierId).sort();
+  return (res.json['contacts'] ?? []) as { supplierId: string }[];
 };
+const idsListes = async (): Promise<string[]> => (await cartesListees()).map((c) => c.supplierId).sort();
+
+/** Leaves a card in the book's store, as another release did. */
+async function laisser(carte: { supplierId: string }): Promise<void> {
+  const ns = await mf!.getDurableObjectNamespace('FULFILLMENT');
+  const pose = await ns.get(ns.idFromName('paid-orders')).fetch('https://do/test/carte-laissee', { method: 'POST', body: JSON.stringify(carte) });
+  expect(pose.status).toBe(200);
+}
 
 /** Every stored row whose key starts with `prefixe`, decoded as the runtime wrote it, with the Worker stopped. */
 function rangeesSous(dir: string, prefixe: string): Map<string, unknown> {
@@ -111,12 +121,7 @@ function rangeesSous(dir: string, prefixe: string): Map<string, unknown> {
 beforeAll(async () => {
   expect((await admettre(mf!, OPS, 'Fournisseur Test Un')).supplierId).toBe(ADMIS);
   // The card an older release left: no supplier row behind it.
-  const ns = await mf!.getDurableObjectNamespace('FULFILLMENT');
-  const book = ns.get(ns.idFromName('paid-orders'));
-  for (const carte of [ORPHELINE, ORPHELINE_PAGES]) {
-    const pose = await book.fetch('https://do/test/carte-laissee', { method: 'POST', body: JSON.stringify(carte) });
-    expect(pose.status).toBe(200);
-  }
+  for (const carte of [ORPHELINE, ORPHELINE_PAGES]) await laisser(carte);
 });
 
 describe('a contact card belongs to a supplier the book knows', () => {
@@ -130,6 +135,14 @@ describe('a contact card belongs to a supplier the book knows', () => {
     const r = await ops('POST', '/fulfillment/supplier-contact', { supplierId: ADMIS, name: 'Fournisseur Test Un', phone: '00 00 00 01' });
     expect(r.status, r.text).toBe(200);
     expect(await idsListes()).toContain(ADMIS);
+  });
+
+  it('LIEU-GARDE-1 — a card that holds the shop\'s place, as the next release leaves it, keeps it when he saves the name or the number', async () => {
+    const lieu = { pin: { lat: 12.3714, lng: -1.5197 }, zone: 'Gounghin', landmark: 'À côté de la pharmacie, portail bleu', directions: '', maskedRelay: '' };
+    await laisser({ supplierId: ADMIS, name: 'Fournisseur Test Un', phone: '00 00 00 01', lieu } as { supplierId: string });
+    const r = await ops('POST', '/fulfillment/supplier-contact', { supplierId: ADMIS, name: 'Fournisseur Test Un', phone: '00 00 00 11' });
+    expect(r.status, r.text).toBe(200);
+    expect((await cartesListees()).find((c) => c.supplierId === ADMIS)).toEqual({ supplierId: ADMIS, name: 'Fournisseur Test Un', phone: '00 00 00 11', lieu });
   });
 
   it('« Supprimer définitivement » reaches a card left with no supplier row: it answers as an erase, and the card leaves the list', async () => {
