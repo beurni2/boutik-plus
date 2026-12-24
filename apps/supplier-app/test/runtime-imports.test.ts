@@ -1,13 +1,14 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
- * Metro-safety ban test (WO-1.4 pre-flight): the v0.3.0 canon ROOTS are
- * RN-safe and the shell imports them DIRECTLY — but @platform/certification
- * is node tooling and must NEVER enter the app runtime graph, nor may any
- * node-only subpath or node builtin. Both quote styles matched (the
- * double-quote evasion is a known, defeated trick).
+ * Metro-safety ban test (WO-1.4 pre-flight): the canon is RN-safe and the shell
+ * imports it DIRECTLY — but @platform/certification is node tooling and must
+ * NEVER enter the app runtime graph, nor may any node-only subpath or node
+ * builtin. Both quote styles matched (the double-quote evasion is a known,
+ * defeated trick).
  */
 
 const appDir = join(import.meta.dirname, '..');
@@ -126,9 +127,48 @@ describe('supplier-app runtime import bans', () => {
     }
   });
 
-  it('the direct canon ROOT import is present — the RN-safe entry is used, not worked around', () => {
-    // AUDIT-B+2 F-60 — the live money preview is the canon root's importer now.
+  /**
+   * CANON-EXACT-1 — a page loads the one canon file it uses, never the package's
+   * main entry: the entry carries every shape and event of the three apps, and
+   * the console downloaded them all to use four functions (10 368 B of its first
+   * load, compressed). The files are the canon's own (`./dist/*` is in its
+   * exports map; Séra's rider app already takes its command id this way).
+   */
+  const canonCharge = (): { file: string; spec: string }[] =>
+    readdirSync(join(appDir, 'src'), { recursive: true, encoding: 'utf8' })
+      .filter((f) => f.endsWith('.ts') || f.endsWith('.tsx'))
+      .flatMap((f) =>
+        [...readFileSync(join(appDir, 'src', f), 'utf8').matchAll(/^(?:import|export) (?!type )[^;]*from ['"](@platform\/contracts[^'"]*)['"];/gm)]
+          .map((m) => ({ file: f, spec: m[1]! })),
+      );
+
+  it('the money preview runs on the canon waterfall itself, imported directly', () => {
     const source = readFileSync(join(appDir, 'src/supply/preview.ts'), 'utf8');
-    expect(source).toMatch(/^import \{[^}]*computeWaterfall[^}]*\} from '@platform\/contracts';/m);
+    expect(source).toMatch(/^import \{[^}]*computeWaterfall[^}]*\} from '@platform\/contracts\/dist\/money\/waterfall\.js';/m);
+  });
+
+  it('every runtime import of the canon names one exact file, never the main entry that loads every shape', () => {
+    const charges = canonCharge();
+    expect(charges.length).toBeGreaterThan(0);
+    for (const { file, spec } of charges) {
+      expect(spec, `${file} loads ${spec}`).toMatch(/^@platform\/contracts\/dist\/[a-z/-]+\.js$/);
+    }
+  });
+
+  it('and what those files load in turn is RN-safe: no node builtin, no tooling, never the main entry', () => {
+    const racine = dirname(createRequire(import.meta.url).resolve('@platform/contracts/package.json'));
+    const vus = new Set<string>();
+    const dehors = new Set<string>();
+    const suivre = (fichier: string): void => {
+      if (vus.has(fichier)) return;
+      vus.add(fichier);
+      for (const [, spec] of readFileSync(fichier, 'utf8').matchAll(/^(?:import|export) [^;]*from ['"]([^'"]+)['"];/gm)) {
+        if (spec!.startsWith('.')) suivre(join(dirname(fichier), spec!));
+        else dehors.add(spec!);
+      }
+    };
+    for (const { spec } of canonCharge()) suivre(join(racine, spec.slice('@platform/contracts/'.length)));
+    expect(vus).not.toContain(join(racine, 'dist', 'index.js'));
+    expect([...dehors].sort()).toEqual(['@platform/kernel-types', 'zod']);
   });
 });

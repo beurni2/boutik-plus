@@ -20,7 +20,7 @@ import { chipChoisi, pourFournisseurHintKey, type ChoixFournisseur, type Fournis
 import type { SellerNetLine } from '../supply/preview';
 import { ETAPE, champsAReprendre, disabled, type A, type ChampAReprendre, type S, type Wiz } from './machine';
 import { t as tr } from '../i18n';
-import { looksLikeContactNumber } from '@platform/contracts';
+import { looksLikeContactNumber } from '@platform/contracts/dist/contact-number.js';
 import { PhotoViewer } from './components';
 import { CartePhotos, CochePhotos } from './carte-photos';
 import { Choix, ChoixListe, Compteur, Ligne, PageRetour } from './formulaire-r2';

@@ -1,4 +1,4 @@
-import { SupplierRefSchema } from '@platform/contracts';
+import { SupplierRefSchema } from '@platform/contracts/dist/shapes/common.js';
 import type { CodeRow, CodesResult, FinirProduitsResult, MintResult, PaidOrderRow, RetraitResult, RevealResult, RevokeResult } from './service';
 import type {
   CodeAccesResult,
