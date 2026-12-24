@@ -495,7 +495,7 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
         await bureau.press(BOUTON);
         await bureau.press(BOUTON);
         await attendre(bureau, () => bureau.shows(FAIT), 'Séra and his book both answered');
-        expect(bureau.shows('Aucune course sur le tableau.')).toBe(true);
+        await attendre(bureau, () => bureau.shows('Aucune course sur le tableau.'), 'the board was read again: the course is off it');
         bureau.unmount();
       } finally {
         delete (globalThis as { localStorage?: unknown }).localStorage;
@@ -520,7 +520,7 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
         await bureau.press('Reprendre');
         await bureau.press('Non, reprendre la course');
         await attendre(bureau, () => bureau.shows(reprise(O)), 'Séra and his book both answered');
-        expect(bureau.canPress(O), 'the course is off the board').toBe(false);
+        await attendre(bureau, () => !bureau.canPress('Retirer cette course') && !bureau.canPress(O), 'the board was read again: the course has neither its page nor its row');
         bureau.unmount();
       } finally {
         delete (globalThis as { localStorage?: unknown }).localStorage;
