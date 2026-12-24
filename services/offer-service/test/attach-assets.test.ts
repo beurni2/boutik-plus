@@ -117,7 +117,7 @@ describe('ATTACH — one-shot, absent → present', () => {
     // in-memory store has no attach op (the DO owns it in prod); write through create-shape access:
     expect(next).toBeDefined();
     const read = makeSupplyFetch(
-      { create: store.create.bind(store), getEntryByProductVersion: async () => next, listEntries: async () => [next!] },
+      { create: store.create.bind(store), getEntryByProductVersion: async () => next, listEntries: async () => [next!], categoriesArretees: async () => new Set() },
       () => NOW,
     );
     const res = await read(new Request('https://o/supply-projection/pv-1'));

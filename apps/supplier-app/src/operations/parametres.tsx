@@ -8,12 +8,13 @@ import { clearStoredCleCoursiers, readStoredCleCoursiers, resolveCoursiersServic
 import { clearStoredCleFonds, readStoredCleFonds, resolveFondsService } from '../fonds/service';
 import type { ComptesServicePort } from './dispatch-service';
 import type { OperationsServicePort } from './service';
+import { ArretCategories } from './arrets';
 import { CartesCodes, Question, porteShop, attenteOubliC, type RecupUi } from './revendeuses';
 import type { ComptesRead, ComptesUi } from './view';
 
 /**
  * BOUTIK-R2 phase 4c — « Paramètres » (pack F-79 to F-82), on the pack's
- * tokens, loaded only when he opens the room. Four tabs:
+ * tokens, loaded only when he opens the room. Five tabs:
  *   · « Accès et sécurité » — his five keys in the pack's order, each SEPARATE:
  *     whether this device keeps it, where it is typed when it does not, the
  *     one act that forgets it alone, and « Vérifier cet accès », which asks
@@ -21,6 +22,9 @@ import type { ComptesRead, ComptesUi } from './view';
  *     combined with another. The photo key is typed here now (it used to sit
  *     under the suppliers' list); it cannot be checked from here, because the
  *     photo service's only door erases.
+ *   · « Arrêter les ventes » (ARRET-CATEGORIE-1) — for a bad day: he stops one
+ *     product category, and puts it back on sale (`arrets.tsx`). Second in the
+ *     row, so that a narrow phone shows it without sliding the tabs.
  *   · « Aider une cliente » — a Shop+ buyer's one-time way back, moved here
  *     from Revendeuses, now asked once before the code is made.
  *   · « Limite provisoire » — his switch, moved here from under the suppliers'
@@ -35,7 +39,7 @@ import type { ComptesRead, ComptesUi } from './view';
  * with the room on purpose: an open question, a photo key half typed.
  */
 
-export type OngletParametres = 'acces' | 'clientes' | 'limite' | 'services';
+export type OngletParametres = 'acces' | 'arret' | 'clientes' | 'limite' | 'services';
 
 /** The services a read can reach from this device. The photo service has no
  *  door that reads, so it never appears here. */
@@ -181,7 +185,11 @@ export function ZoneParametres(p: ZoneParametresProps) {
   const relie = (s: ServiceLu): boolean => lecteur(s, p) !== null;
 
   let corps: ReactNode;
-  if (p.onglet === 'clientes') {
+  if (p.onglet === 'arret') {
+    corps = p.service === null
+      ? <Notice tone="info">{t('parametres.pas_relie')}</Notice>
+      : <ArretCategories service={p.service} opsKey={p.opsKey} onCleRefusee={p.onOpsRefusee} />;
+  } else if (p.onglet === 'clientes') {
     corps = porteShop(p) ?? <AiderCliente {...p} />;
   } else if (p.onglet === 'limite') {
     corps = p.service === null
@@ -282,6 +290,7 @@ export function ZoneParametres(p: ZoneParametresProps) {
       <Onglets
         items={[
           onglet('acces', t('parametres.onglet_acces')),
+          onglet('arret', t('arret.onglet')),
           onglet('clientes', t('revendeuses.onglet_clientes')),
           onglet('limite', t('parametres.onglet_limite')),
           onglet('services', t('parametres.onglet_services')),

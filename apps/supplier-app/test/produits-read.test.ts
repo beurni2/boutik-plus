@@ -461,6 +461,16 @@ describe('PAS DE PHOTO — no photo, not on sale: the console says so, and an un
     );
   });
 
+  it('ARRET-CATEGORIE-1 — a category he stopped reads as his own act, with the page where he takes it back, word for word', async () => {
+    expect((await lireUne({ hiddenReason: 'category_stopped' })).hiddenReason).toBe('category_stopped');
+    expect(hiddenSentence('category_stopped')).toBe('produits.categorie_arretee');
+    const fr = catalog.find((e) => e.key === 'produits.categorie_arretee')?.fr;
+    expect(fr).toBe('Vous avez arrêté la vente de cette catégorie. Pour la rouvrir : Paramètres, onglet Arrêter les ventes.');
+    // the page and the tab it names are the ones he sees
+    expect(fr).toContain(catalog.find((e) => e.key === 'console.nav_parametres')!.fr);
+    expect(fr).toContain(catalog.find((e) => e.key === 'arret.onglet')!.fr);
+  });
+
   it('the inventory road passes reasons through as text: an unknown one still gets a sentence that RESOLVES — t() throws on a miss', () => {
     const key = hiddenSentence('offer_exploded' as HiddenReason);
     expect(key).toBe('produits.hors_fenetre');

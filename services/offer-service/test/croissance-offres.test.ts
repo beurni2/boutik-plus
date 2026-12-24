@@ -81,17 +81,17 @@ function sansEtiquettes(): void {
 const etiquetees = (): number => lignes().filter((r) => r.supplierId !== undefined).length;
 
 describe('the premise — the whole walk breaks past the ceiling', () => {
-  it(`rows written before the labels: an unpaged supplier list over ${N} offers needs ${N + 1} calls and dies at the 51st`, async () => {
+  it(`rows written before the labels: an unpaged supplier list over ${N} offers needs ${N + 2} calls and dies at the 51st`, async () => {
     sansEtiquettes();
     await expect(mesurer(() => appel('/offers?supplierId=supplier-coupe'))).rejects.toThrow(/subrequest 51 past the ceiling/);
   });
 });
 
 describe('ETIQUETTE-FOURNISSEUR-1 · a walk for one supplier reads his products, never everyone\'s', () => {
-  it('a product is born labelled: his whole unpaged list is the index + his 40 — 41 calls, not 121', async () => {
+  it('a product is born labelled: his whole unpaged list is the index, the stop list + his 40 — 42 calls, not 122', async () => {
     expect(etiquetees()).toBe(N);
     const { appels, valeur } = await mesurer(() => appel('/offers?supplierId=supplier-coupe'));
-    expect(appels).toBe(1 + N / 3);
+    expect(appels).toBe(2 + N / 3);
     expect(((await valeur.json()) as { items: unknown[] }).items).toHaveLength(N / 3);
   });
 
@@ -148,10 +148,10 @@ describe('ETIQUETTE-FOURNISSEUR-1 · a walk for one supplier reads his products,
       if (body.next === undefined) break;
       cursor = body.next;
     }
-    expect(pire).toBeLessThanOrEqual(42); // the index + 40 reads + the one label call
+    expect(pire).toBeLessThanOrEqual(43); // the index, the stop list, 40 reads + the one label call
     expect(etiquetees()).toBe(N);
     const { appels } = await mesurer(() => appel('/offers?supplierId=supplier-coupe'));
-    expect(appels).toBe(1 + N / 3);
+    expect(appels).toBe(2 + N / 3);
   });
 
   it('a cut over rows from before the labels still pages to the end: the cursor row it just learnt is someone else\'s still marks its place', async () => {
@@ -213,17 +213,17 @@ describe('F-05 · every page stays under the ceiling, and the pages add up to th
     throw new Error('the pages never ended');
   }
 
-  it('his list: every page ≤ 41 calls, and the pages are his whole list in the same order', async () => {
+  it('his list: every page ≤ 42 calls, and the pages are his whole list in the same order', async () => {
     const { items, pire } = await suivre('/offers?supplierId=supplier-coupe');
-    expect(pire).toBeLessThanOrEqual(41);
+    expect(pire).toBeLessThanOrEqual(42);
     const whole = (await (await appel('/offers?supplierId=supplier-coupe')).json()) as { items: { offerId: string }[] };
     expect(items.map((i) => i.offerId)).toEqual(whole.items.map((i) => i.offerId));
     expect(items).toHaveLength(N / 3);
   });
 
-  it('the founder inventory: every page ≤ 41 calls, every offer once, in the index order', async () => {
+  it('the founder inventory: every page ≤ 42 calls, every offer once, in the index order', async () => {
     const { items, pire } = await suivre('/offers/inventaire');
-    expect(pire).toBeLessThanOrEqual(41);
+    expect(pire).toBeLessThanOrEqual(42);
     expect(items.map((i) => i.offerId)).toEqual(Array.from({ length: N }, (_, i) => `offer-${String(i).padStart(4, '0')}`));
   });
 

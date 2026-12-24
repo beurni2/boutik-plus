@@ -554,6 +554,10 @@ export function produitEtatKey(reason: ProduitRow['hiddenReason']): string {
     // Shop+ leaves out any product whose name looks like a phone number.
     case 'looks_like_phone':
       return 'fournisseur.produit_nom_numero';
+    // ARRET-CATEGORIE-1 — the whole category, never a fault of this product:
+    // the sentence names who stopped it, and asks nothing of him.
+    case 'category_stopped':
+      return 'fournisseur.produit_categorie_arretee';
   }
 }
 

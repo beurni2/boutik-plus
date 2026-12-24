@@ -114,7 +114,7 @@ describe('F-32 · the isolation tooth — one refused entry is omitted, never th
       ['o-a', 'pv-a', 'supplier-a', 'media/11111111-1111-4111-8111-111111111111'],
       ['o-leak', 'pv-leak', 'supplier-leak', 'media/supplier-leak/hero.jpg'],
     );
-    const store = { ...new InMemoryOfferStore(), listEntries: async () => list } as unknown as InMemoryOfferStore;
+    const store = { ...new InMemoryOfferStore(), listEntries: async () => list, categoriesArretees: async () => new Set() } as unknown as InMemoryOfferStore;
     const res = await makeSupplyFetch(store, () => NOW)(new Request('http://o/supply-projections'));
     expect(res.status).toBe(200);
     const body = (await res.json()) as { items: { value: { productVersionId: string } }[] };

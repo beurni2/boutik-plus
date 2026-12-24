@@ -589,6 +589,8 @@ describe('no line ever carries a person’s data', () => {
       ['POST', '/fulfillment/supplier/effacer', OPS],
       ['GET', '/fulfillment/limite-provisoire', OPS],
       ['POST', '/fulfillment/limite-provisoire', OPS],
+      ['GET', '/offers/categories-arretees', OPS],
+      ['POST', '/offers/categories-arretees', OPS],
       ['GET', '/fulfillment/mine', S.code],
       ['GET', '/offers/mine', code],
       ['POST', '/fulfillment/accept', code],

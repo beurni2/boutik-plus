@@ -135,13 +135,13 @@ export interface SupplierOfferList {
  * book, never the bundled write key. Unscoped supply is his to see because he
  * is the platform; it is not a capability any app carries.
  */
-export function buildFullInventory(entries: readonly OfferEntry[], nowIso: string, dueMs?: number): {
+export function buildFullInventory(entries: readonly OfferEntry[], nowIso: string, dueMs?: number, arretees?: ReadonlySet<string>): {
   readonly asOf: string;
   readonly items: readonly (SupplierOfferRow & { readonly supplierId: string })[];
 } {
   const items: (SupplierOfferRow & { supplierId: string })[] = [];
   for (const entry of entries) {
-    const one = buildSupplierList(entry.product.supplierId, [entry], nowIso, dueMs).items[0];
+    const one = buildSupplierList(entry.product.supplierId, [entry], nowIso, dueMs, arretees).items[0];
     // ONE BUILDER, not two: the row shape comes from the same function the
     // scoped list uses, so the two reads can never disagree about a product.
     if (one !== undefined) items.push({ ...one, supplierId: entry.product.supplierId });
@@ -166,6 +166,8 @@ export function buildSupplierList(
   /** STOCK-JOURNAL-1 — the reconfirmation window (the composition root's
    *  knob); omitted ⇒ the constant. Passed to the SAME ladder the wire runs. */
   dueMs?: number,
+  /** ARRET-CATEGORIE-1 — the categories the founder has stopped, for the same ladder. */
+  arretees?: ReadonlySet<string>,
 ): SupplierOfferList {
   const items: SupplierOfferRow[] = [];
   for (const entry of entries) {
@@ -183,7 +185,7 @@ export function buildSupplierList(
     const built = buildSupplyProjection(entry.product, entry.offer, entry.available, nowIso, entry.assets, undefined, {
       confirmedAt: entry.stockConfirmedAt,
       ...(dueMs !== undefined ? { dueMs } : {}),
-    });
+    }, arretees);
     const row: SupplierOfferRow = {
       offerId: entry.offerId,
       productVersionId: entry.product.id,

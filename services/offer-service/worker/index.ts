@@ -656,7 +656,7 @@ const ROUTES = new Set([
   '/fulfillment/orders', '/fulfillment/retards', '/fulfillment/order-evidence', '/fulfillment/repere-audio',
   '/fulfillment/supplier-contact', '/fulfillment/supplier-contacts', '/fulfillment/relance',
   '/fulfillment/order/retirer', '/fulfillment/order/annuler', '/fulfillment/order/coursier-absent',
-  '/offers/inventaire', '/offers/stock', '/offers/stock/attente', '/offers/prolonger',
+  '/offers/inventaire', '/offers/stock', '/offers/stock/attente', '/offers/prolonger', '/offers/categories-arretees',
   '/fulfillment/supplier-codes', '/fulfillment/supplier-code', '/fulfillment/supplier/effacer', '/fulfillment/limite-provisoire',
   '/fulfillment/supplier-code/revoke', '/fulfillment/supplier-acces/suite', '/fulfillment/supplier-code/reveal',
   '/fulfillment/mine', '/offers/mine',
@@ -979,6 +979,15 @@ async function handle(request: Request, env: Env): Promise<Response> {
       const book = env.FULFILLMENT.get(env.FULFILLMENT.idFromName(BOOK_NAME));
       return book.fetch(
         new Request('https://do/limite-provisoire', request.method === 'GET' ? {} : { method: 'POST', body: await request.text() }),
+      );
+    }
+    // ARRET-CATEGORIE-1 (Contract §7.2) — the product categories he has stopped selling: read and turned with his key only.
+    if (fp === '/offers/categories-arretees' && (request.method === 'GET' || request.method === 'POST')) {
+      const refused = await porteFondateur(request, env);
+      if (refused) return refused;
+      return offerRouter.fetch(
+        new Request('https://do/offers/categories-arretees', request.method === 'GET' ? {} : { method: 'POST', body: await request.text() }),
+        env,
       );
     }
     // The OPS READ of the book — gated by the FOUNDER'S OWN credential, never

@@ -203,6 +203,20 @@ describe('PAS DE PHOTO — no photo, not on sale: his row says so, and a reason 
     );
   });
 
+  it('ARRET-CATEGORIE-1 — a stopped category reads through as its own reason; the sentence names who stopped it, never a fault of his product', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ asOf: '2026-12-24T08:00:00.000Z', items: [ligne('arrete', 'category_stopped'), ligne('vivant', undefined)] })));
+    const res = await service().listProduits('BF-XXXX');
+    if (!res.ok) throw new Error('expected ok');
+    expect(res.produits.map((p) => p.hiddenReason)).toEqual(['category_stopped', undefined]);
+    expect(produitEtatKey('category_stopped')).toBe('fournisseur.produit_categorie_arretee');
+    expect(catalog.find((e) => e.key === 'fournisseur.produit_categorie_arretee')?.fr).toBe(
+      "Pas en vente pour le moment : l'équipe Boutik+ a arrêté la vente de cette catégorie.",
+    );
+    const vue = produitsVue({ kind: 'ok', rows: res.produits });
+    if (vue.kind !== 'liste') throw new Error('expected a list');
+    expect(vue.enLigne, 'a stopped product counted as on sale').toBe(1);
+  });
+
   it('an UNKNOWN reason no longer drops his row: it stays, NOT live, with the plain « retiré » sentence', async () => {
     const inconnues = ['offer_exploded', '', 'NO_PHOTO', 42];
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({

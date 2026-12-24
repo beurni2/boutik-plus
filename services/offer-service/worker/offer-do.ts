@@ -5,6 +5,9 @@ import { stockDueMs } from '../src/stock-freeze.js';
 import { activeHolds, decideHold, decideHoldRelease, heldUnits, holdForOrder, stockHoldTtlMs, type StockHolds } from '../src/stock-hold.js';
 import { estRestauration, repondreRestauration } from './restauration.js';
 import { buildSupplyProjection } from '../src/projection.js';
+import { deciderArret, lireActe, RIEN_ARRETE, type Arrets, type CategorieArretee } from '../src/arrets.js';
+import { SERVICE_NAME } from '../src/supply-endpoint.js';
+import { createLogger } from '@boutik/observability';
 
 /**
  * OfferDO — the DURABLE offer authority (BOUTIK-OFFER-DURABLE-1). One DO instance
@@ -47,6 +50,9 @@ const DELETE_BATCH_MAX = 128;
 const HOLDS_KEY = 'stock-holds';
 /** Durable Object storage accepts at most 128 keys per multi-key `get`. */
 const GET_BATCH_MAX = 128;
+/** ARRET-CATEGORIE-1 — what is stopped now, and one zero-padded key per act, like the stock journal's. */
+const ARRETS_KEY = 'arrets';
+const arretKey = (seq: number): string => `arret-${String(seq).padStart(6, '0')}`;
 /** STOCK-VRAI-1 — a bound on the order ids one count may name, so the body stays bounded. */
 const ATTENTE_MAX = 5_000;
 
@@ -215,7 +221,7 @@ export class OfferDO {
      * offer and no caller identity.
      */
     if (request.method === 'POST' && pathname === '/entry/hold') {
-      const body = (await request.json().catch(() => null)) as { reservationId?: unknown; orderId?: unknown } | null;
+      const body = (await request.json().catch(() => null)) as { reservationId?: unknown; orderId?: unknown; arretees?: unknown } | null;
       const reservationId = body?.reservationId;
       const orderId = body?.orderId;
       if (typeof reservationId !== 'string' || reservationId.trim() === '') {
@@ -236,16 +242,16 @@ export class OfferDO {
         return Response.json({ status: 'idempotent', reservationId, expiresAt: now, available: Math.max(0, entry.available - heldUnits(holds, now)) });
       }
       // A NEW HOLD ONLY ON A PRODUCT STILL ON SALE, by the product
-      // page's own ladder (cut supplier, not approved, out of its dates, no
-      // photo, stock not reconfirmed): refused by the page's reason, nothing
-      // touched. A hold already set aside for this same reservation is kept
-      // — the buyer whose payment has started keeps her unit.
+      // page's own ladder (cut supplier, not approved, category stopped, out
+      // of its dates, no photo, stock not reconfirmed): refused by the page's
+      // reason, nothing touched. A hold already set aside for this same
+      // reservation is kept — the buyer whose payment has started keeps her unit.
       const nowIso = new Date().toISOString();
       if (activeHolds(holds, nowIso)[reservationId] === undefined) {
         const page = buildSupplyProjection(entry.product, entry.offer, entry.available, nowIso, entry.assets, undefined, {
           confirmedAt: entry.stockConfirmedAt,
           dueMs: stockDueMs(this.env),
-        });
+        }, new Set(Array.isArray(body?.arretees) ? (body.arretees as string[]) : []));
         if (!page.ok) return Response.json({ error: 'unavailable', reason: page.reason }, { status: 409 });
       }
       const d = decideHold(entry.available, holds, { reservationId, orderId }, new Date().toISOString(), stockHoldTtlMs(this.env));
@@ -527,6 +533,21 @@ export class OfferDO {
       return Response.json({ ok: true });
     }
 
+    // ── stops-instance ops (idFromName('arrets')) — ARRET-CATEGORIE-1 ─────────
+    if (request.method === 'GET' && pathname === '/arrets') {
+      const { categories } = (await this.state.storage.get<Arrets>(ARRETS_KEY)) ?? RIEN_ARRETE;
+      return Response.json({ ok: true, categories });
+    }
+    if (request.method === 'POST' && pathname === '/arrets') {
+      const acte = lireActe(await request.json().catch(() => null));
+      if (acte === null) return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
+      const avant = (await this.state.storage.get<Arrets>(ARRETS_KEY)) ?? RIEN_ARRETE;
+      const d = deciderArret(avant, acte, new Date().toISOString());
+      // The list and the line that says what changed it, in one write.
+      if (d !== null) await this.state.storage.put({ [ARRETS_KEY]: d.arrets, [arretKey(d.ligne.seq)]: d.ligne });
+      return Response.json({ ok: true, categories: (d?.arrets ?? avant).categories });
+    }
+
     // ── directory-index-instance ops (idFromName('index')) — the admin list ───
     if (request.method === 'PUT' && pathname === '/index/add') {
       let row: IndexRow;
@@ -610,6 +631,32 @@ const pvStub = (env: Env, productVersionId: string): DurableObjectStub =>
 // infinite.
 const indexStub = (env: Env): DurableObjectStub =>
   env.OFFER.get(env.OFFER.idFromName('index'));
+
+/**
+ * ARRET-CATEGORIE-1 — the one object that holds the stop list. On its own, not
+ * inside `index`: a rewind of the index must never bring back an old list of
+ * stops, nor forget one.
+ */
+const arretsStub = (env: Env): DurableObjectStub =>
+  env.OFFER.get(env.OFFER.idFromName('arrets'));
+
+/**
+ * The stop list, or null when it cannot be read. Asked twice, each time through
+ * a new stub: an object reset by a deploy fails one call and answers the next.
+ */
+async function lireArrets(env: Env): Promise<readonly CategorieArretee[] | null> {
+  for (let essai = 0; essai < 2; essai += 1) {
+    try {
+      const res = await arretsStub(env).fetch(new Request('https://do/arrets'));
+      if (res.status === 200) return ((await res.json()) as { categories: CategorieArretee[] }).categories;
+    } catch {
+      // asked once more
+    }
+  }
+  return null;
+}
+const nomsArretes = (categories: readonly CategorieArretee[]): Set<string> => new Set(categories.map((c) => c.category));
+const arretsIllisibles = (): Response => Response.json({ ok: false, reason: 'arrets_unavailable' }, { status: 503 });
 
 const forward = async (res: Response, status = res.status): Promise<Response> =>
   new Response(await res.text(), { status, headers: { 'Content-Type': 'application/json' } });
@@ -782,7 +829,7 @@ async function purgerUnePage(
   });
 }
 
-/** One index read + one entry read per row: 1 + 40 calls, + 1 when the page learnt labels. */
+/** The index, the stop list, one entry read per row: 2 + 40 calls, + 1 when the page learnt labels (+ 1 when the stop list is asked twice). */
 const LIST_PAGE_MAX = 40;
 /** The access cut reads AND writes each row: 1 + 2 × 20 calls (+ 1 for labels learnt), plus the code act. */
 const RETRAIT_PAGE_MAX = 20;
@@ -1108,7 +1155,8 @@ export default {
       if (supplierId === null || supplierId.trim() === '') {
         return Response.json({ error: 'missing_supplier_id', param: 'supplierId' }, { status: 400 });
       }
-      const idxRes = await indexStub(env).fetch(new Request('https://do/index'));
+      const [idxRes, arrets] = await Promise.all([indexStub(env).fetch(new Request('https://do/index')), lireArrets(env)]);
+      if (arrets === null) return arretsIllisibles();
       const page = pageDeLIndex(
         (await idxRes.json()) as IndexRow[], ...pageParams(request.url), LIST_PAGE_MAX, siennesOuSansEtiquette(supplierId),
       );
@@ -1124,7 +1172,7 @@ export default {
       await etiqueter(env, apprises);
       // Filtering, the wire-order refs and the ladder-derived `hiddenReason` all
       // live in the PURE builder, so they are testable without a DO.
-      const list = buildSupplierList(supplierId, entries, new Date().toISOString(), stockDueMs(env));
+      const list = buildSupplierList(supplierId, entries, new Date().toISOString(), stockDueMs(env), nomsArretes(arrets));
       return Response.json(page.next === undefined ? list : { ...list, next: page.next });
     }
 
@@ -1189,7 +1237,8 @@ export default {
     // the composition root's (his ops credential), exactly as the paid-order
     // book's is; this router is never reachable from outside it.
     if (request.method === 'GET' && pathname === '/offers/inventaire') {
-      const idxRes = await indexStub(env).fetch(new Request('https://do/index'));
+      const [idxRes, arrets] = await Promise.all([indexStub(env).fetch(new Request('https://do/index')), lireArrets(env)]);
+      if (arrets === null) return arretsIllisibles();
       const page = pageDeLIndex((await idxRes.json()) as IndexRow[], ...pageParams(request.url), LIST_PAGE_MAX);
       if ('refus' in page) return page.refus;
       const entries: OfferEntry[] = [];
@@ -1203,8 +1252,21 @@ export default {
       // ETIQUETTE-FOURNISSEUR-1 — his Produits tab reads every entry: the one
       // read that labels the whole index, a page at a time.
       await etiqueter(env, apprises);
-      const inv = buildFullInventory(entries, new Date().toISOString(), stockDueMs(env));
+      const inv = buildFullInventory(entries, new Date().toISOString(), stockDueMs(env), nomsArretes(arrets));
       return Response.json(page.next === undefined ? inv : { ...inv, next: page.next });
+    }
+
+    /**
+     * ARRET-CATEGORIE-1 — the founder reads and turns the stop list here (his
+     * key, at the composition root); the selling road reads it here too,
+     * through the store port.
+     */
+    if (pathname === '/offers/categories-arretees' && request.method === 'GET') {
+      const categories = await lireArrets(env);
+      return categories === null ? arretsIllisibles() : Response.json({ ok: true, categories });
+    }
+    if (pathname === '/offers/categories-arretees' && request.method === 'POST') {
+      return forward(await arretsStub(env).fetch(new Request('https://do/arrets', { method: 'POST', body: await request.text() })));
     }
 
     /**
@@ -1343,11 +1405,23 @@ export default {
     const mh = /^\/supply-hold\/([^/]+)$/.exec(pathname);
     if (mh && request.method === 'POST') {
       const productVersionId = decodeURIComponent(mh[1]!);
-      const ptrRes = await pvStub(env, productVersionId).fetch(new Request('https://do/pointer'));
+      const [ptrRes, arrets] = await Promise.all([pvStub(env, productVersionId).fetch(new Request('https://do/pointer')), lireArrets(env)]);
       if (ptrRes.status === 404) return Response.json({ error: 'not_found' }, { status: 404 });
       const ptr = (await ptrRes.json()) as PvPointer;
+      // ARRET-CATEGORIE-1 — the object that holds the unit decides, by its own
+      // ladder; the stops ride with the ask. When they cannot be read the ask
+      // goes on without them: Shop+ starts her payment on any answer but a
+      // « no », so a unit left on the shelf could only be sold twice.
+      if (arrets === null) {
+        createLogger({ service: SERVICE_NAME, correlationId: crypto.randomUUID() }).warn('category_stops_unread', { productVersionId });
+      }
+      const demande = (await request.json().catch(() => null)) as Record<string, unknown> | null;
       const res = await offerStub(env, ptr.offerId).fetch(
-        new Request('https://do/entry/hold', { method: 'POST', body: await request.text(), headers: { 'Content-Type': 'application/json' } }),
+        new Request('https://do/entry/hold', {
+          method: 'POST',
+          body: JSON.stringify({ ...demande, arretees: (arrets ?? []).map((c) => c.category) }),
+          headers: { 'Content-Type': 'application/json' },
+        }),
       );
       if (res.status === 404) return Response.json({ error: 'not_found' }, { status: 404 });
       return forward(res); // 409 insufficient_stock and 400 malformed stay what they are

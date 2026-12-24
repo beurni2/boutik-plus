@@ -21,7 +21,9 @@ Every live part has a **floor**: the oldest release that reads everything the se
 
 ### What pauses at the offer floor
 
-A rollback to the floor never breaks anything: if something broke, the floor would be wrong. Since the founder's card of 21 December 2026 (« Go, and raise both floors »), the offer floor is that day's release itself (BOUTIK-REVUE-1). It reads every record the service stores today, including the « unsure » mark a code check leaves on an order when Séra's answer gets lost: below it, a cancel after « prêt » would go through without asking Séra. So nothing pauses at this floor yet. A later release that stores something new adds its line here.
+A rollback to the floor never breaks anything: if something broke, the floor would be wrong. Since the founder's card of 21 December 2026 (« Go, and raise both floors »), the offer floor is that day's release itself (BOUTIK-REVUE-1). It reads every record the service stores today, including the « unsure » mark a code check leaves on an order when Séra's answer gets lost: below it, a cancel after « prêt » would go through without asking Séra. So nothing it stored that day pauses at this floor. A later release that stores something new adds its line here.
+
+- **The categories you stopped.** From the release that adds « Arrêter les ventes » to « Paramètres », the order service keeps the list of the product categories you stopped. A version older than that release does not know this list: **every stopped category is on sale again on Shop+** until the service moves forward again, and the console can neither read the list nor change it. The list is not lost: it holds again as soon as the service is back on a newer version. So look at « Arrêter les ventes » before you roll this service back. If a category must stay stopped, do not go below that release: correct the fault on `main` with a reviewed change, let the checks go green, and release again.
 
 ### What pauses at the media floor
 

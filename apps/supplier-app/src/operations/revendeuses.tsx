@@ -447,13 +447,15 @@ function PageCompte(p: ZoneRevendeusesProps & { id: string }) {
 }
 
 /** A question asked once, its cost said before the tap, and the way out beside it. */
-export function Question({ texte, oui, onOui, onNon, sur, children }: {
+export function Question({ texte, oui, onOui, onNon, sur, attend, children }: {
   texte: string;
   oui: string;
   onOui: () => void;
   onNon: () => void;
   /** The way back (« Rouvrir »): nothing is lost, so the yes is not dressed as danger. */
   sur?: boolean;
+  /** SECOND-TAP-1 — the yes has just arrived under his finger: it waits a moment. */
+  attend?: boolean;
   children?: ReactNode;
 }) {
   return (
@@ -461,7 +463,7 @@ export function Question({ texte, oui, onOui, onNon, sur, children }: {
       <Text style={CORPS}>{texte}</Text>
       {children}
       <View style={ACTES}>
-        <Btn kind={sur === true ? 'primary' : 'danger'} label={oui} onPress={onOui} />
+        <Btn kind={sur === true ? 'primary' : 'danger'} label={oui} disabled={attend === true} onPress={onOui} />
         <Btn kind="quiet" label={t('comptes.annuler')} onPress={onNon} />
       </View>
     </View>

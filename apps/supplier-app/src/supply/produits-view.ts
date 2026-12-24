@@ -113,6 +113,9 @@ export function hiddenSentence(reason: HiddenReason): string {
       return 'produits.pas_de_photo';
     case 'looks_like_phone':
       return 'produits.nom_numero';
+    case 'category_stopped':
+      // ARRET-CATEGORIE-1 — his own act, and the page where he takes it back.
+      return 'produits.categorie_arretee';
     default:
       // Any text the inventory road carries that this console does not know:
       // the one fact true of every hidden offer —

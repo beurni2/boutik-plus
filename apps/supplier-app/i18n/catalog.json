@@ -984,6 +984,12 @@
     "screenClass": "status"
   },
   {
+    "key": "produits.categorie_arretee",
+    "fr": "Vous avez arrêté la vente de cette catégorie. Pour la rouvrir : Paramètres, onglet Arrêter les ventes.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
     "key": "produits.nom_numero",
     "fr": "Les revendeuses ne voient pas ce produit : son nom ressemble à un numéro de téléphone.",
     "register": "neutral",
@@ -2234,6 +2240,12 @@
   {
     "key": "fournisseur.produit_sans_photo",
     "fr": "Pas en vente pour le moment : l'équipe Boutik+ doit ajouter une photo de l'article.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "fournisseur.produit_categorie_arretee",
+    "fr": "Pas en vente pour le moment : l'équipe Boutik+ a arrêté la vente de cette catégorie.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -8326,6 +8338,84 @@
     "fr": "Séra",
     "register": "neutral",
     "screenClass": "label"
+  },
+  {
+    "key": "arret.onglet",
+    "fr": "Arrêter les ventes",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "arret.sens",
+    "fr": "Pour un problème grave avec un produit. Les commandes déjà payées continuent.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "arret.aucune",
+    "fr": "Pour le moment, aucune catégorie n’est arrêtée.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "arret.depuis",
+    "fr": "Vente arrêtée depuis le {date}",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "arret.choisir",
+    "fr": "Arrêter une catégorie",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "arret.laquelle",
+    "fr": "Quelle catégorie arrêter ?",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "arret.question",
+    "fr": "Arrêter la vente de « {categorie} » ? Personne ne pourra plus en acheter sur Shop+. Une cliente déjà en train de payer peut finir.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "arret.oui",
+    "fr": "Arrêter la vente",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "arret.remettre",
+    "fr": "Remettre en vente",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "arret.remettre_question",
+    "fr": "Remettre « {categorie} » en vente sur Shop+ ? Ses produits y reviennent. Ceux cachés pour une autre raison le restent.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "arret.remettre_oui",
+    "fr": "Oui, remettre en vente",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "arret.lecture_echec",
+    "fr": "On ne sait pas ce qui est arrêté : pas de réponse claire. Réessayez.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "arret.incertain",
+    "fr": "Pas de réponse claire : le changement est peut-être passé. Voici la liste lue à l’instant.",
+    "register": "neutral",
+    "screenClass": "status"
   },
   {
     "key": "clientes.question",

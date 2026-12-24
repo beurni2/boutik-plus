@@ -172,14 +172,15 @@ export interface AttachAssetsOutcome {
   readonly reason?: string;
 }
 
-/** The seven reasons the wire's refusal ladder can give — mirrors `supplier-list.ts`.
+/** The eight reasons the wire's refusal ladder can give — mirrors `supplier-list.ts`.
  *  `stock_unconfirmed` is STOCK-JOURNAL-1's freeze: nobody vouched for the
  *  count within the window, so Shop+ stopped selling on it. `no_photo` is the
  *  founder's rule « pas de photo, pas en vente ». `looks_like_phone`: Shop+
  *  leaves out a product whose name looks like a phone number (canon
- *  `looksLikeContactNumber`). */
+ *  `looksLikeContactNumber`). `category_stopped`: the founder stopped the sale
+ *  of its whole category (ARRET-CATEGORIE-1). */
 export const HIDDEN_REASONS = [
-  'product_not_active', 'product_not_approved', 'offer_not_active', 'offer_not_effective', 'no_photo', 'stock_unconfirmed', 'looks_like_phone',
+  'product_not_active', 'product_not_approved', 'offer_not_active', 'category_stopped', 'offer_not_effective', 'no_photo', 'stock_unconfirmed', 'looks_like_phone',
 ] as const;
 export type HiddenReason = (typeof HIDDEN_REASONS)[number];
 
