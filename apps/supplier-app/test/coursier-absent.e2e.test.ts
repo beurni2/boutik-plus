@@ -348,6 +348,11 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
       const admis = await admettre(offre, OFFER_BASE, OPS, 'Awa Ouédraogo');
       expect(admis.supplierId).toBe(SUPPLIER);
       code = admis.code;
+      // LIEU-BOUTIQUE-1 — her shop's place, so his course leaves with it.
+      const lieu = await fondateur('/fulfillment/supplier-lieu', {
+        supplierId: SUPPLIER, lieu: { zone: 'Gounghin', landmark: 'Portail bleu', directions: '', maskedRelay: '' },
+      });
+      expect(lieu.status, JSON.stringify(lieu.json)).toBe(200);
       const seeded = await fondateur('/offers', {
         commandId: 'seed-absent-1',
         offerId: 'offer-absent-1',

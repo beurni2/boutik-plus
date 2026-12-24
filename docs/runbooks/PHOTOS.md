@@ -4,7 +4,7 @@ This page says what to do about photos, step by step, in plain words. Read it be
 
 - **Trigger:** a supplier cannot send the photo of a ready parcel; a photo does not show; photos show nowhere; a product photo shows a phone number or a face.
 - **Owner:** the founder.
-- **Version:** 1 — 2026-12-24 (GUIDES-URGENCE-1).
+- **Version:** 2 — 2026-12-24 (LIEU-BOUTIQUE-1: the shop's place on a course).
 
 **The rule first.** The photo of the ready parcel is a proof. It is sent once, by the supplier, before the rider comes, and nobody replaces it afterwards. A parcel does not become ready without it.
 
@@ -39,7 +39,7 @@ The photo is on the order page in « Commandes », under « Photo du colis, envo
 1. « La photo n'est pas arrivée. »: press « Actualiser la liste » and open the order again. If no photo shows anywhere, go to section 3.
 2. The photo is there but it is broken, or it shows another parcel. It cannot be sent a second time. Call the supplier and have them read out what is in the parcel. Then call the rider and tell them what to look for.
 3. The parcel itself is wrong: it must not leave like that. Ask the supplier if they have the right article. If they do, they pack it now, and you tell the rider what to look for. Only if they do not: open the order, « Annuler et rembourser », then « Oui, annuler et rembourser ». See [COMMANDE-BLOQUEE.md](COMMANDE-BLOQUEE.md), section 3.
-4. While you create the course, the console cannot read the photo: press « Relire la photo ». If it still does not come, « Créer sans la photo ». Tell the rider that they check the parcel without it.
+4. While you create the course, the console cannot read the photo: press « Relire la photo ». If it still does not come, « Créer sans la photo ». (It says « Créer sans la photo ni le lieu » when the shop's place is not written either: write it first, with « Écrire le lieu ».) Tell the rider that they check the parcel without it.
 
 A photo never pays anybody and never refunds anybody. It helps people decide.
 

@@ -3,7 +3,7 @@ import { act } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route, type Screen } from './rendu';
 import { SCommandesReel } from '../src/commandes/screen';
-import { confierArrive } from './confier-nav';
+import { carteAvecLieu, confierArrive } from './confier-nav';
 
 /**
  * ═══ RENDU-RÉEL — PHOTO-AVANT-COURSE: the rider's brief waits for the ready photo ═══
@@ -59,7 +59,7 @@ function routes(preuves: Preuve[]): Route[] {
   const file = [...preuves];
   return [
     (p) => (p === '/fulfillment/orders' ? { status: 200, json: { ok: true, orders: [PRET] } } : null),
-    (p) => (p === '/fulfillment/supplier-contacts' ? { status: 200, json: { ok: true, contacts: [] } } : null),
+    (p) => (p === '/fulfillment/supplier-contacts' ? { status: 200, json: { ok: true, contacts: [carteAvecLieu('sup-1')] } } : null),
     (p) => (p === '/fulfillment/order-evidence' ? (file.length > 1 ? file.shift()! : file[0]!) : null),
     (p) => (p.endsWith('/gains') ? { status: 200, json: { ok: true, gains: [] } } : null),
     (p) => (p.endsWith('/dlq') ? { status: 200, json: { ok: true, held: 0, dropped: 0, oversize: 0 } } : null),

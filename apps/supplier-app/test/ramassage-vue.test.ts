@@ -109,7 +109,15 @@ describe('and it is GONE from the founder’s console — the correction, pinned
   });
 
   it('the ops dispatch port no longer carries a verify act or its path', () => {
-    expect(service).not.toMatch(/ramassage/i);
+    // LIEU-BOUTIQUE-1 — Séra's word for the shop's place on a course is
+    // `ramassage` too. Those three lines are set aside, and nothing else may say it.
+    const duLieu = [
+      'export interface Ramassage {',
+      'readonly ramassage?: Ramassage;',
+      '...(brief.ramassage !== undefined ? { ramassage: brief.ramassage } : {}),',
+    ];
+    for (const ligne of duLieu) expect(service.split(ligne), ligne).toHaveLength(2);
+    expect(duLieu.reduce((reste, ligne) => reste.replace(ligne, ''), service)).not.toMatch(/ramassage/i);
   });
 
   it('the fournisseur surface never touches the founder’s Séra key or any /ops/ door', () => {

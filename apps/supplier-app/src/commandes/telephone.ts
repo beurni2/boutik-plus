@@ -15,6 +15,9 @@ export function telEnPaires(brut: string): string {
   return plus + chiffres.replace(/(\d{2})(?=\d)/g, '$1 ');
 }
 
+/** The marks nobody sees that a phone copies around a number: they are not what he wrote. */
+export const sansMarques = (texte: string): string => texte.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '');
+
 /**
  * COURSIER-JOIGNABLE-1 — what a call button dials for a number typed by hand,
  * or '' when the text is not ONE number: two in one field, or a name beside it,
@@ -22,6 +25,17 @@ export function telEnPaires(brut: string): string {
  * without it, the phone dials eleven digits nobody answers.
  */
 export function numeroAAppeler(brut: string): string {
-  if (!/^[\s(]*\+?(?:[\s().-]*\d){6,15}[\s().-]*$/.test(brut)) return '';
-  return brut.replace(/[^+\d]/g, '').replace(/^226(?=\d{8}$)/, '+226');
+  const vu = sansMarques(brut);
+  if (!/^[\s(]*\+?(?:[\s().-]*\d){6,15}[\s().-]*$/.test(vu)) return '';
+  return vu.replace(/[^+\d]/g, '').replace(/^226(?=\d{8}$)/, '+226');
+}
+
+/**
+ * LIEU-BOUTIQUE-1 — the shop's number as it leaves with a course: the one a
+ * call button would dial, in pairs for a rider to read, or ''. A number from
+ * another country keeps its digits together: its pairs are not ours to guess.
+ */
+export function telephonePourCourse(brut: string): string {
+  return numeroAAppeler(brut).replace(/^(\+226)?(\d\d)(\d\d)(\d\d)(\d\d)$/, (_n, pays: string | undefined, ...paires: string[]) =>
+    [pays, ...paires.slice(0, 4)].filter(Boolean).join(' '));
 }

@@ -67,6 +67,7 @@ const PORTES: Record<NomCle, readonly Porte[]> = {
     { methode: 'GET', chemin: '/fulfillment/repere-audio' },
     { methode: 'POST', chemin: '/fulfillment/supplier-contact' },
     { methode: 'GET', chemin: '/fulfillment/supplier-contacts' },
+    { methode: 'POST', chemin: '/fulfillment/supplier-lieu' },
     { methode: 'POST', chemin: '/fulfillment/relance' },
     { methode: 'POST', chemin: '/fulfillment/order/retirer' },
     { methode: 'POST', chemin: '/fulfillment/order/annuler' },

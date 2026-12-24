@@ -156,6 +156,9 @@ export function SCommandesReel({ ouvrir = null, opsKey, onOpsKey }: {
   const [cleSeule, setCleSeule] = useState<string | null>(() => readStoredOpsKey());
   const cle = opsKey !== undefined ? opsKey : cleSeule;
   const poser = onOpsKey ?? setCleSeule;
+  /** The key this tab held was refused: its door says so. A key leaves this tab
+   *  no other way, so the door never has an older refusal to take back. */
+  const [cleRefusee, setCleRefusee] = useState(false);
   const service = useMemo(() => resolveOperationsService(), []);
 
   // UNSET ⇒ nothing, never demo — the standing law of this app's outbound
@@ -171,6 +174,7 @@ export function SCommandesReel({ ouvrir = null, opsKey, onOpsKey }: {
   if (cle === null) {
     return (
       <PorteCommandes
+        refusee={cleRefusee}
         onOuverte={(k) => {
           storeOpsKey(k);
           poser(k);
@@ -190,7 +194,9 @@ export function SCommandesReel({ ouvrir = null, opsKey, onOpsKey }: {
         // CLE-UNE-SEULE — only the refused key is forgotten. A key typed in
         // another room meanwhile stays, and the tab reads again with it.
         if (readStoredOpsKey() === cle) clearStoredOpsKey();
-        poser(readStoredOpsKey());
+        const k = readStoredOpsKey();
+        setCleRefusee(k === null);
+        poser(k);
       }}
     />
   );
@@ -215,12 +221,13 @@ function PageCommandes({ outil, children }: { outil?: ReactNode; children: React
 }
 
 /** The same door as the console's: his operator key, typed once, his device. */
-function PorteCommandes({ onOuverte }: { onOuverte: (cle: string) => void }) {
+function PorteCommandes({ refusee, onOuverte }: { refusee: boolean; onOuverte: (cle: string) => void }) {
   const [draft, setDraft] = useState('');
   return (
     <PageCommandes>
       <Panel style={{ gap: SP.x3, maxWidth: LAYOUT.maxReading }}>
         <Text style={TITRE}>{t('commandes.cle_titre')}</Text>
+        {refusee && <Notice tone="warning">{t('operations.cle_refusee')}</Notice>}
         <Text style={CORPS}>{t('commandes.cle_aide')}</Text>
         <Field label={t('commandes.cle_placeholder')} value={draft} onChangeText={setDraft} secret />
         <Btn
@@ -339,12 +346,14 @@ function LivreCommandes({
       return;
     }
     // A contacts failure never blanks the BOOK — names degrade to supplier
-    // ids (true, just colder); the board itself is the load-bearing read.
-    setRead({
-      kind: 'ok', orders: orders.orders, contacts: contacts.ok ? contacts.contacts : [], nomsLus: contacts.ok,
+    // ids (true, just colder); the board itself is the load-bearing read. Nor
+    // does it take back the cards already here: a shop's place would leave them.
+    setRead((prev) => ({
+      kind: 'ok', orders: orders.orders,
+      contacts: contacts.ok ? contacts.contacts : prev.kind === 'ok' ? prev.contacts : [], nomsLus: contacts.ok,
       ...(orders.incomplet === true ? { incomplet: true } : {}),
       illisibles: orders.illisibles,
-    });
+    }));
 
     let echec = false;
     const cleSera = readStoredCleCoursiers();
@@ -542,6 +551,12 @@ function LivreCommandes({
   // read, they say so rather than read as complete.
   const montreTerminees = trouvees !== null || onglet === 'tous' || onglet === 'terminees' || onglet === 'incidents';
 
+  /** LIEU-BOUTIQUE-1 — a card he just saved stands at once, for every order of
+   *  that supplier; the read that follows is the truth, when it answers. */
+  const poserCarte = (carte: SupplierContact): void => {
+    setRead((prev) => (prev.kind === 'ok' ? { ...prev, contacts: prev.contacts.map((c) => (c.supplierId === carte.supplierId ? carte : c)) } : prev));
+    void charger();
+  };
   const poserCleC = (k: string): void => {
     storeCleC(k);
     setCleCRefusee(false);
@@ -567,6 +582,8 @@ function LivreCommandes({
         row={o}
         segment={stades.get(o.orderId) ?? 'a_traiter'}
         contacts={read.contacts}
+        cartesLues={read.nomsLus}
+        onCarte={poserCarte}
         nowMs={now}
         onRetour={() => {
           setPassee(null);
@@ -1025,6 +1042,8 @@ function PageCommande({
   row,
   segment,
   contacts,
+  cartesLues,
+  onCarte,
   nowMs,
   onRetour,
   service,
@@ -1052,6 +1071,10 @@ function PageCommande({
   row: PaidOrderRow;
   segment: SegmentCommandes;
   contacts: readonly SupplierContact[];
+  /** The suppliers' cards were read: an absent card is then a fact. */
+  cartesLues: boolean;
+  /** A card saved on this page. */
+  onCarte: (carte: SupplierContact) => void;
   nowMs: number;
   onRetour: () => void;
   service: OperationsServicePort;
@@ -1097,6 +1120,7 @@ function PageCommande({
   incidentsInconnus: 'illisibles' | 'pas_lus' | 'sans_cle' | null;
 }) {
   const qui = nomFournisseur(row.supplierId, contacts);
+  const carte = contacts.find((c) => c.supplierId === row.supplierId) ?? null;
   const pill = pilluleCommande(row, segment, remboursement);
   const pillAVerifier = pilluleAVerifier(aVerifier);
   const arret = ligneArret(row, raisonBlocage(remboursement));
@@ -1142,7 +1166,7 @@ function PageCommande({
       {aVerifier !== undefined ? <ElementsAVerifier av={aVerifier} nowMs={nowMs} /> : null}
       {segment === 'pret' || segment === 'en_route' || segment === 'terminees' ? (
           <>
-            <DetailTerminee row={row} service={service} cle={cle} mediaBase={mediaBase} etape={segment} complet={incidentsInconnus === null} coursier={coursier} sansCoursier={sansCoursier} articlesColis={articlesColis} buyer={livraison} cleCRefusee={cleCRefusee} onCleC={onCleC} onChanged={onChanged} onCleRefusee={onCleRefusee} />
+            <DetailTerminee row={row} service={service} cle={cle} mediaBase={mediaBase} etape={segment} complet={incidentsInconnus === null} coursier={coursier} sansCoursier={sansCoursier} articlesColis={articlesColis} carte={carte} cartesLues={cartesLues} onCarte={onCarte} buyer={livraison} cleCRefusee={cleCRefusee} onCleC={onCleC} onChanged={onChanged} onCleRefusee={onCleRefusee} />
             {annulerApresPret ? (
               <AnnulerRembourser row={row} resteDuColisPart={resteDuColisPart} service={service} cle={cle} onChanged={onChanged} onPasse={onPasse} onRemis={onRemis} onCleRefusee={onCleRefusee} />
             ) : remis ? (
@@ -1686,6 +1710,9 @@ function DetailTerminee({
   coursier,
   sansCoursier,
   articlesColis,
+  carte,
+  cartesLues,
+  onCarte,
   buyer,
   cleCRefusee,
   onCleC,
@@ -1702,6 +1729,10 @@ function DetailTerminee({
   coursier: string | null;
   sansCoursier: boolean;
   articlesColis: readonly { orderId: string; libelle: string }[];
+  /** LIEU-BOUTIQUE-1 — his card for this supplier, and whether the cards could be read. */
+  carte: SupplierContact | null;
+  cartesLues: boolean;
+  onCarte: (carte: SupplierContact) => void;
   /** REMBOURSABLE-1 (F-69) — the buyer's row from the tab's ONE key-C read.
    *  This card used to re-read every page of every buyer each time it opened. */
   buyer: LivraisonRow | 'chargement' | 'cle_c_absente' | 'echec';
@@ -1819,6 +1850,7 @@ function DetailTerminee({
                       : null
                 }
                 articles={articlesColis}
+                boutique={{ ops: service, cle, carte, lues: cartesLues, onRelire: onChanged, onEnregistre: onCarte, onCleRefusee }}
                 onConfiee={() => { setRepris(null); onChanged(); }}
               />
             )}

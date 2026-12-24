@@ -9072,6 +9072,168 @@
     "screenClass": "label"
   },
   {
+    "key": "lieu.titre",
+    "fr": "Le lieu de la boutique",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "lieu.a_ecrire",
+    "fr": "Lieu de la boutique à écrire",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "lieu.numero",
+    "fr": "Numéro donné au coursier : {n}",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "lieu.sans_numero",
+    "fr": "Le coursier n'aura pas de numéro à appeler. Écrivez-en un seul, sans autre mot, sur la fiche du fournisseur.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "lieu.quartier",
+    "fr": "Quartier de la boutique",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "lieu.repere",
+    "fr": "Repère",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "lieu.repere_aide",
+    "fr": "Ce qu'on voit en arrivant : une pharmacie, une école, la couleur du portail.",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "lieu.point",
+    "fr": "Point sur la carte (facultatif)",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "lieu.point_aide",
+    "fr": "Dans Google Maps ou Plans, copiez les deux nombres du point. Exemple : 12.3714, -1.5197",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "lieu.point_lien",
+    "fr": "Ce lien ne donne pas le point. Ouvrez-le, puis copiez les deux nombres du point.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "lieu.point_illisible",
+    "fr": "Écrivez deux nombres, comme dans l'exemple.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "lieu.point_hors_pays",
+    "fr": "Ce point n'est pas au Burkina Faso. Vérifiez les deux nombres et leur ordre.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "lieu.point_loin",
+    "fr": "Ce point est loin de Ouagadougou. Vérifiez les deux nombres, et le signe - devant le deuxième.",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "lieu.enregistrer",
+    "fr": "Enregistrer le lieu",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "lieu.manque",
+    "fr": "Écrivez le quartier et le repère.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "lieu.ok",
+    "fr": "Lieu enregistré pour les prochaines courses. Celles déjà créées ne changent pas.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "lieu.refuse",
+    "fr": "Le lieu n'a pas été accepté. Écrivez un quartier et un repère plus courts.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "lieu.inconnu",
+    "fr": "Pas de réponse. Réessayez : enregistrer deux fois ne change rien.",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "lieu.absent",
+    "fr": "Le lieu de la boutique n'est pas écrit. Le coursier ne saura pas où aller, et n'aura pas de numéro à appeler.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "lieu.pas_lu",
+    "fr": "La fiche du fournisseur n'a pas pu être lue.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "lieu.sans_fiche",
+    "fr": "Écrivez d'abord sa fiche, sur sa page dans « Fournisseurs ».",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "lieu.sans_fiche_ici",
+    "fr": "Écrivez d'abord sa fiche, ci-dessus.",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "lieu.ecrire",
+    "fr": "Écrire le lieu",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "lieu.corriger",
+    "fr": "Corriger le lieu",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "lieu.creer_sans",
+    "fr": "Créer sans le lieu",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "lieu.creer_sans_photo",
+    "fr": "Créer sans la photo ni le lieu",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "lieu.course_existait",
+    "fr": "Cette course existait déjà. Si vous avez écrit ou corrigé le lieu depuis, dites-le au coursier : la course ne l'a pas.",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
     "key": "listes.illisibles_une",
     "fr": "Une ligne n'a pas pu être lue : elle n'est pas dans cette liste.",
     "register": "neutral",

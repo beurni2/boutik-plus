@@ -26,6 +26,7 @@
  */
 
 import { fetchBorne, LECTURE_MS, PHOTO_MS } from '../reseau';
+import type { AdresseTache } from '../commandes/sera-service';
 
 /**
  * CONSOLE-2 — the operator's own chase mark, merged onto the row by the book.
@@ -357,6 +358,20 @@ export interface SupplierContact {
   readonly supplierId: string;
   readonly name: string;
   readonly phone: string;
+  /** LIEU-BOUTIQUE-1 — where the rider collects; absent until he writes it. */
+  readonly lieu?: AdresseTache;
+}
+
+/** The place as the book keeps it, or undefined: a half place is no place, and never costs the card. */
+function lieuLu(brut: unknown): AdresseTache | undefined {
+  if (brut === null || typeof brut !== 'object') return undefined;
+  const { zone, landmark, directions, maskedRelay, pin } = brut as Record<string, unknown>;
+  if (typeof zone !== 'string' || zone === '' || typeof landmark !== 'string' || landmark === '') return undefined;
+  if (typeof directions !== 'string' || typeof maskedRelay !== 'string') return undefined;
+  if (pin === undefined) return { zone, landmark, directions, maskedRelay };
+  const { lat, lng } = (pin ?? {}) as Record<string, unknown>;
+  if (typeof lat !== 'number' || typeof lng !== 'number') return undefined;
+  return { pin: { lat, lng }, zone, landmark, directions, maskedRelay };
 }
 
 export type ContactsResult =
@@ -397,6 +412,8 @@ export interface OperationsServicePort {
   /** INVENTAIRE-COMPLET — every offer, whoever it belongs to. His key only. */
   listInventaire(opsKey: string): Promise<InventaireResult>;
   saveSupplierContact(opsKey: string, card: SupplierContact): Promise<SaveContactResult>;
+  /** LIEU-BOUTIQUE-1 — the shop's place on that card, its own act: it never carries the name or the number. */
+  saveSupplierLieu(opsKey: string, supplierId: string, lieu: AdresseTache): Promise<SaveContactResult>;
   orderEvidence(opsKey: string, orderId: string): Promise<EvidenceResult>;
   /** MESSAGES-EN-RETARD — every message his acts left for Shop+ or Séra and
    *  still not taken past one hour, across the whole book. His key only. */
@@ -523,6 +540,29 @@ export function resolveOperationsService(): OperationsServicePort | null {
   const base = process.env.EXPO_PUBLIC_OFFER_BASE;
   if (base === undefined || base === '') return null;
   const trimmed = base.replace(/\/$/, '');
+
+  /** RB-1, LIEU-BOUTIQUE-1 — one write on his card for a supplier: its name and number, or its place. */
+  async function ecrireCarte(opsKey: string, porte: string, corps: unknown): Promise<SaveContactResult> {
+    let res: Response;
+    try {
+      res = await fetchBorne(`${trimmed}/fulfillment/${porte}`, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${opsKey}`,
+        },
+        body: JSON.stringify(corps),
+      }, LECTURE_MS);
+    } catch {
+      return { ok: false, reason: 'unreachable' };
+    }
+    if (res.status === 401) return { ok: false, reason: 'bad_key' };
+    if (res.status === 400) return { ok: false, reason: 'malformed' };
+    if (res.status === 409) return { ok: false, reason: 'inconnu' };
+    if (!res.ok) return { ok: false, reason: 'unreachable' };
+    return { ok: true };
+  }
 
   /** CATALOGUE-PAGES-1 — one page of a cut's (or a re-mint's) product walk;
    *  no cursor = from the start (« Finir »). */
@@ -847,36 +887,19 @@ export function resolveOperationsService(): OperationsServicePort | null {
         const c = raw as Record<string, unknown>;
         if (typeof c['supplierId'] !== 'string' || c['supplierId'] === '') continue;
         if (typeof c['name'] !== 'string' || c['name'] === '') continue;
+        const lieu = lieuLu(c['lieu']);
         contacts.push({
           supplierId: c['supplierId'],
           name: c['name'],
           phone: typeof c['phone'] === 'string' ? c['phone'] : '',
+          ...(lieu !== undefined ? { lieu } : {}),
         });
       }
       return { ok: true, contacts };
     },
 
-    async saveSupplierContact(opsKey: string, card: SupplierContact): Promise<SaveContactResult> {
-      let res: Response;
-      try {
-        res = await fetchBorne(`${trimmed}/fulfillment/supplier-contact`, {
-          method: 'POST',
-          headers: {
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${opsKey}`,
-          },
-          body: JSON.stringify(card),
-        }, LECTURE_MS);
-      } catch {
-        return { ok: false, reason: 'unreachable' };
-      }
-      if (res.status === 401) return { ok: false, reason: 'bad_key' };
-      if (res.status === 400) return { ok: false, reason: 'malformed' };
-      if (res.status === 409) return { ok: false, reason: 'inconnu' };
-      if (!res.ok) return { ok: false, reason: 'unreachable' };
-      return { ok: true };
-    },
+    saveSupplierContact: (opsKey: string, card: SupplierContact) => ecrireCarte(opsKey, 'supplier-contact', card),
+    saveSupplierLieu: (opsKey: string, supplierId: string, lieu: AdresseTache) => ecrireCarte(opsKey, 'supplier-lieu', { supplierId, lieu }),
 
     async orderEvidence(opsKey: string, orderId: string): Promise<EvidenceResult> {
       let res: Response;

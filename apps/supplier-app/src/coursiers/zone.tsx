@@ -1490,3 +1490,6 @@ function RangeeCourse({ c, statut, enPause, onOuvrir }: { c: CourseRow; statut: 
  * the first load nothing (measured: 3 213 B left).
  */
 export { ConfierCoursier, SansCoursier } from '../commandes/confier';
+// LIEU-BOUTIQUE-1 — the shop's place is written from « Confier » and from the
+// supplier's own page: one form, in this same file, for the same reason.
+export { LieuBoutique } from '../commandes/lieu-boutique';

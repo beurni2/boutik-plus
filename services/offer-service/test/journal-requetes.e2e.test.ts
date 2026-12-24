@@ -574,6 +574,7 @@ describe('no line ever carries a person’s data', () => {
       ['GET', '/fulfillment/repere-audio', OPS],
       ['POST', '/fulfillment/supplier-contact', OPS],
       ['GET', '/fulfillment/supplier-contacts', OPS],
+      ['POST', '/fulfillment/supplier-lieu', OPS],
       ['POST', '/fulfillment/relance', OPS],
       ['POST', '/fulfillment/order/retirer', OPS],
       ['POST', '/fulfillment/order/annuler', OPS],

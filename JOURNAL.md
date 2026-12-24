@@ -3,6 +3,39 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-24 · LIEU-BOUTIQUE-1 — the founder writes where a supplier's shop is, and each course gives it to its rider
+
+**Why.** The founder's card (2026-12-24 09:36:05 UTC): « Show the rider where the supplier's shop is? » → « Yes, before the first customer » (he enters each shop's landmark, map point and phone once, on this console). Until now the rider's app said « Ramassage chez le fournisseur » and nothing more. Boutik+ spec §7 B+1 asks for « location+landmark » when a supplier joins, and no page took it. This is Boutik+'s half; Séra's delivery service and rider app are its pull request 58.
+
+**What changed.**
+- *Order service.* One new door on the founder's key, `POST /fulfillment/supplier-lieu` `{ supplierId, lieu }`: the place in the canon's own Location (§5.6), each text at most 200 characters, a point on the globe or none. It is kept on his card for that supplier, so it is erased with the supplier; without a card the door says so (409). Its own act, never a field of the card's save: a page left open would write an old number back with the place.
+- *« Fournisseurs ».* The supplier's page has « Le lieu de la boutique »: the quartier, a landmark, the map point, and the number the rider will be able to call. He pastes what his phone copies: the two numbers of Google Maps, the degrees of Plans in English or French, a WhatsApp position, or a long link that names a point. A link that only shows the middle of a screen is refused, because that point looks like the shop and is kilometres away; so is a short link, a sentence, or a point outside the country, each in words. The point is shown on a map before he saves; one far from the city is said under its map and never refused. The list says which open shops have no place yet.
+- *« Confier à un coursier ».* The place, its map and the number are shown exactly as they leave. With none, the page says the rider will not know where to go, and writing it right there is the page's one main act; the course can still leave, on « Créer sans le lieu ». While he writes, only the form is on the page. Cards that could not be read are never told as « not written », and a read that fails takes nothing back from the page.
+- *The course.* It carries `ramassage: { location, telephone }`, a copy taken when it is created: a place corrected later goes to the next courses only. The quartier takes the city, as the buyer's does. The number goes in pairs, or empty when the card holds no single phone number, because Séra refuses a whole course for a number nobody can dial.
+- *A lost answer.* « Créer la course » without an answer looks at Séra's board before it says anything: the course is there and he goes on, or it is not and he is told to try again. When Séra answers that this same request had already made the course, he is told that a place written since is not on it.
+- *A refused key* now says so at the key door of « Commandes », as « Fournisseurs » does.
+- *Guides.* ROLLBACK.md: what an older order service, an older Séra and an older console do about the place. COMMANDE-BLOQUEE.md and PHOTOS.md: the new words of « Confier ».
+
+**Decided here.** Two releases, the reader first, as ROLLBACK.md asks when a stored record changes: LIEU-GARDE-1 is the first, this one writes the place. An order service older than LIEU-GARDE-1 would drop a supplier's place if he saved a name or a number while it was live; the guide says it, and the floor stays where it is.
+
+**Evidence.**
+- Across the real services (`rendu-lieu-boutique.e2e`, 5 tests): the real pages, this order service and Séra's delivery service of its pull request 58. He writes the place on the supplier's page, his order book is asked for it, he creates the course and gives it; the rider reads the quartier alone while it is offered, then the whole place and the number once accepted. A corrected place leaves with the next course while the first rider keeps his copy. « Créer sans le lieu » leaves with none. The answer to « Créer la course » lost, and a request that reaches Séra late, after a corrected place.
+- The order service's own door (8 tests): what it takes and refuses, the card's two acts side by side, the erase, his key alone, and that no supplier's or buyer's page gives the place.
+- Screens walked with their real controls: 44 walks; the readings of the point, the number and the kept place: 64 tests.
+- The whole suites on the batch it stands on: order service 1 075 tests, supplier app 2 652, photo service 453. The full board: every gate green but one count of the order service's doors on his key, which this slice and ARRET-CATEGORIE-1 had each moved by one; corrected, and run again.
+- Broken on purpose, each anchor matched once, every file restored byte for byte: 123 lines of the console and 9 of the order service, one at a time, and each turned a test red. Nine of the console's were seen by no test at first: eight got theirs, and the ninth was a line that could never act, now removed.
+- Page sizes measured the deploy way: console 554 114 B (gzip) of 563 200 B, supplier page 381 102 B of 481 280 B.
+- Looked at in a browser at 360 and 1280 px wide, state by state: nothing leaves the screen.
+- The ONE fresh-context review (read-only, given the order, the rules and the diff): 0 blocker, 10 major, 8 minor, all agreed, handled once and never re-run. Among them: the middle of a map screen read as the shop's point; a lost answer that said « try again » for a course Séra had made; a course that could leave with the older place while he was writing the new one; the cards forgotten when one read failed; a refused key told nowhere; the privacy test that could not fail; the two releases.
+
+**Left as it is.** One place for each supplier. The rider's directions in words and a relay number exist in the shape and go empty: the founder's card names a landmark, a map point and a phone.
+
+**A correction.** The entry of the same day below says « the search on this order service and Shop+'s own (7 tests) »: 2 of those 7 drive the search, the other 5 the take-back and the absent rider.
+
+**Not changed.** Money, custody rules, stock rules, the events between the apps, the canon pin, migrations, dependencies, page limits, floors, workflows.
+
+**Release order.** After the release that carries LIEU-GARDE-1, and after Séra's delivery service with this field is live (its pull request 58 is merged: the checks here run against it). Then offer-deploy first (an older order service has no door for the place), web-deploy and fournisseur-web-deploy, each on the founder's tap; live-watch.
+
 ## 2026-12-24 · MOT-DE-PASSE-REVENDEUSE-1 — the founder can give a seller a way back in when she forgot her password
 
 **Why.** A seller who no longer knows her password was out of her own shop for good. Shop+ now makes a one-time code for one account (its MISE-EN-SERVICE-1); the founder had no button for it.

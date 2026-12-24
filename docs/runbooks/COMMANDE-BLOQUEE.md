@@ -4,7 +4,7 @@ This page says what to do when a paid order does not move, step by step, in plai
 
 - **Trigger:** a supplier does not answer or cannot supply; a parcel is ready and no rider brings it; a rider does not come back; a code is blocked; a parcel is lost; a refund does not arrive; many orders stop at the same step.
 - **Owner:** the founder.
-- **Version:** 2 — 2026-12-24 (CLIENTE-JOIGNABLE-1).
+- **Version:** 3 — 2026-12-24 (LIEU-BOUTIQUE-1: the shop's place on a course).
 
 **Two rules first.**
 
@@ -80,7 +80,7 @@ If the console refuses to cancel, it says why:
 
 The order is under « Prêt à livrer ». Open it: « Confier à un coursier » is on its page.
 
-1. Check the quartier, then press « Créer la course ». The rider also receives the landmark the buyer gave.
+1. Check the buyer's quartier and, under « Le lieu de la boutique », where the rider will collect. Then press « Créer la course ». The rider receives both places, each with its landmark. When the shop's place is not written yet, the page says so and « Créer la course » is not there: press « Écrire le lieu ». If you cannot write it now, « Créer sans le lieu » sends the course all the same: call the rider and tell them the way.
 2. Pick a free rider and press « Confier à » with their name. The course appears on their Séra app.
 
 | It says | Do this |
@@ -90,8 +90,9 @@ The order is under « Prêt à livrer ». Open it: « Confier à un coursier » 
 | « Séra n'a pas encore reçu le… », about the ready parcel | The supplier's ready message is still on its way: Boutik+ sends it again by itself. Try again after a minute. After an hour it shows on the « Incidents » page, under « Messages en retard »: section 8. |
 | « Séra n'a pas reçu le paiement de cette commande… » | Open the order and press « Renvoyer à Séra ». After « C'est noté : Shop+ renvoie cette commande à Séra. » or « Cette commande est déjà en route vers Séra. Rien à refaire. », wait a few minutes and create the course again. After « Pas de réponse. Vous pouvez réessayer… », press it again: nothing goes twice. Any other answer says why nothing was sent. |
 | « Cette commande a déjà une course côté Séra… » | Another rider may already be named. Go to section 5. |
-| « Séra ne répond pas. Réessayez. » | Try again after a few minutes. If it goes on, Séra's service is down: its own watch and its rollback guide are in the `sera` repository. |
-| The supplier's photo cannot be read | « Relire la photo ». If it still does not come, « Créer sans la photo »: the rider then checks the parcel without it. |
+| « Cette course existait déjà. Si vous avez écrit ou corrigé le lieu depuis… » | Your first try had reached Séra late, and Séra keeps that course. If you changed the shop's place in between, call the rider and tell them the new one. |
+| « Séra ne répond pas. Réessayez. » | Try again after a few minutes: the same course is never made twice. If it goes on, Séra's service is down: its own watch and its rollback guide are in the `sera` repository. |
+| The supplier's photo cannot be read | « Relire la photo ». If it still does not come, « Créer sans la photo »: the rider then checks the parcel without it. When the button says « Créer sans la photo ni le lieu », the shop's place is missing too: write it first, with « Écrire le lieu ». |
 
 ---
 

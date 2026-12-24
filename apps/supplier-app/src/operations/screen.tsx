@@ -255,6 +255,8 @@ function SBoard({ zone, versArret, service, opsKey, onBadKeyReset, onOublier, on
   const [codeDraft, setCodeDraft] = useState('');
   /** His contact cards: the name he typed at admission labels each number on his list. */
   const [contacts, setContacts] = useState<readonly SupplierContact[]>([]);
+  /** LIEU-BOUTIQUE-1 — the last read of the cards answered: a missing one is then a fact. */
+  const [cartesLues, setCartesLues] = useState(false);
   // CONSOLE-GT-1 — which zone the founder is looking at, chosen in the
   // console's menu (BOUTIK-R2 phase 2). Pure navigation: no read waits for it
   // (everything loads at mount exactly as before), and no section's STATE
@@ -304,6 +306,7 @@ function SBoard({ zone, versArret, service, opsKey, onBadKeyReset, onOublier, on
     if (relu !== null) setPerdue((x) => (x?.etat === 'inconnu' ? null : x));
     // A card read that failed leaves each number alone on its row — true, only colder.
     if (cartes.ok) setContacts(cartes.contacts);
+    setCartesLues(cartes.ok);
     // ONE door, one sentence: a refused key on the codes read escalates the
     // whole board, exactly as the orders read does.
     if (read.kind === 'bad_key') setRead({ kind: 'bad_key' });
@@ -758,6 +761,24 @@ function SBoard({ zone, versArret, service, opsKey, onBadKeyReset, onOublier, on
             ui={codesUi}
             draft={codeDraft}
             contacts={contacts}
+            cartesLues={cartesLues}
+            lieu={(carte) => service !== null && (
+              <SectionPlusTard charger={sectionCoursiers} attente={<Meta>{t('coursiers.chargement')}</Meta>}>
+                {(m) => (
+                  <m.LieuBoutique
+                    ops={service}
+                    cle={opsKey}
+                    carte={carte}
+                    onEnregistre={(c) => {
+                      // It stands at once: the read that follows may get no answer.
+                      setContacts((l) => l.map((k) => (k.supplierId === c.supplierId ? c : k)));
+                      void loadCodes();
+                    }}
+                    onCleRefusee={() => setRead({ kind: 'bad_key' })}
+                  />
+                )}
+              </SectionPlusTard>
+            )}
             onDraft={setCodeDraft}
             onCreer={() => { void admettre(codeDraft.trim()); }}
             onRedonner={(supplierId) => { void nouveauCode(supplierId); }}

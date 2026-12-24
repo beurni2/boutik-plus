@@ -1,7 +1,7 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route } from './rendu';
-import { confierArrive } from './confier-nav';
+import { carteAvecLieu, confierArrive } from './confier-nav';
 import { SCommandesReel } from '../src/commandes/screen';
 
 /**
@@ -66,7 +66,7 @@ function routes(): { routes: Route[]; admise: { v: boolean } } {
     admise,
     routes: [
       (path) => (path === '/fulfillment/orders' ? { status: 200, json: { ok: true, orders: [C1, C2] } } : null),
-      (path) => (path === '/fulfillment/supplier-contacts' ? { status: 200, json: { ok: true, contacts: [] } } : null),
+      (path) => (path === '/fulfillment/supplier-contacts' ? { status: 200, json: { ok: true, contacts: [carteAvecLieu('sup-1')] } } : null),
       (path) => (path === '/checkout/gains' ? { status: 200, json: { ok: true, gains: [] } } : null),
       (path) => (path === '/checkout/dlq' ? { status: 200, json: { ok: true, held: 0, dropped: 0, oversize: 0 } } : null),
       (path) =>
