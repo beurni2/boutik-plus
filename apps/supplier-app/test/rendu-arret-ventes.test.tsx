@@ -1,4 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import React, { useState } from 'react';
+import { act } from 'react-test-renderer';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route, type Screen, type Wire } from './rendu';
 import { SOperations } from '../src/operations/screen';
 import { RAYONS } from '../src/v2/categorie-details';
@@ -76,11 +78,34 @@ function carnet(o: { arretees?: Arret[]; perdre?: number; apresEcriture?: boolea
   return { etat, route };
 }
 
+/** His desk under the console's frame, which holds the operator key. */
+function Bureau() {
+  const [cle, setCle] = useState<string | null>(OPS);
+  return <SOperations zone="parametres" opsKey={cle} onKeySaved={setCle} onKeyCleared={() => setCle(null)} onVoirCommande={() => {}} />;
+}
 async function monter(): Promise<Screen> {
-  const screen = await mountEcran(<SOperations zone="parametres" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onVoirCommande={() => {}} />);
+  const screen = await mountEcran(<Bureau />);
   await bureauParametres(screen);
   await onglet(screen, 'Arrêter les ventes');
   return screen;
+}
+/** Holds the n-th call of that kind on its way back: the answer is the book's as it was when asked. */
+function tenir(methode: 'GET' | 'POST', laquelle: number): { parties: () => number; lacher: () => Promise<void> } {
+  const dessous = globalThis.fetch;
+  let parties = 0;
+  let ouvrir: () => void = () => {};
+  const tenue = new Promise<void>((r) => { ouvrir = r; });
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    const reponse = dessous(url, init);
+    if (new URL(url).pathname === PORTE && (init?.method ?? 'GET') === methode && (parties += 1) === laquelle) await tenue;
+    return reponse;
+  }) as typeof fetch;
+  return { parties: () => parties, lacher: () => act(async () => { ouvrir(); }) };
+}
+/** A minute goes by while he looks at the page (only the minutes are held: `setInterval`). */
+async function minute(s: Screen): Promise<void> {
+  await act(async () => { vi.advanceTimersByTime(60_000); });
+  await s.settle();
 }
 const actes = (w: Wire) => w.calls.filter((c) => c.path === PORTE && c.method === 'POST');
 const lus = (w: Wire) => w.calls.filter((c) => c.path === PORTE && c.method === 'GET').length;
@@ -91,6 +116,7 @@ beforeEach(() => {
   storage({ [OPS_SLOT]: OPS });
 });
 afterEach(() => {
+  vi.useRealTimers();
   delete (globalThis as { fetch?: unknown }).fetch;
 });
 
@@ -289,6 +315,149 @@ describe('« Arrêter les ventes » — one product category, from his console',
     expect(screen.canPress('Saisir la clé à nouveau')).toBe(true);
     expect(screen.shows(AUCUNE) || screen.shows(DEPUIS), aLEcran(screen)).toBe(false);
     expect(screen.canPress(CHOISIR)).toBe(false);
+    screen.unmount();
+  });
+});
+
+describe('the page left open says what the book says now', () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] }); });
+
+  it('a category stopped from his other device shows at the next minute, and leaves once it is back on sale', async () => {
+    const c = carnet();
+    wire([c.route, ...autour]);
+    const screen = await monter();
+    expect(screen.shows(AUCUNE), aLEcran(screen)).toBe(true);
+    c.etat.arretees = [{ category: 'Vase', since: LE_24 }];
+    await minute(screen);
+    expect(screen.shows(DEPUIS), aLEcran(screen)).toBe(true);
+    expect(screen.shows(AUCUNE), 'the page still says that nothing is stopped').toBe(false);
+    expect(screen.canPress(REMETTRE)).toBe(true);
+    c.etat.arretees = [];
+    await minute(screen);
+    expect(screen.shows(AUCUNE), aLEcran(screen)).toBe(true);
+    expect(screen.shows(DEPUIS), 'a stop that is over is still said').toBe(false);
+    screen.unmount();
+  });
+
+  it('while the shelves or a question are open nothing moves under his finger; once closed, the minutes count again', async () => {
+    const c = carnet();
+    const w = wire([c.route, ...autour]);
+    const screen = await monter();
+    await screen.press(CHOISIR);
+    const avant = lus(w);
+    c.etat.arretees = [{ category: 'Vase', since: LE_24 }];
+    await minute(screen);
+    expect(lus(w), 'read again under the open shelves').toBe(avant);
+    expect(screen.canPress('Vase') && screen.shows(LAQUELLE), aLEcran(screen)).toBe(true);
+    await screen.press('Siège auto');
+    await minute(screen);
+    expect(lus(w), 'read again under the open question').toBe(avant);
+    await screen.laisserPoser();
+    expect(screen.canPress(OUI_ARRETER), aLEcran(screen)).toBe(true);
+    await screen.press('Annuler');
+    await screen.press('Annuler');
+    await minute(screen);
+    expect(lus(w)).toBe(avant + 1);
+    expect(screen.shows(DEPUIS), aLEcran(screen)).toBe(true);
+    // The way back asks its own question, on the stopped category itself.
+    await screen.press(REMETTRE);
+    c.etat.arretees = [];
+    await minute(screen);
+    expect(lus(w), 'read again under the way back').toBe(avant + 1);
+    await screen.laisserPoser();
+    expect(screen.canPress(OUI_REMETTRE), aLEcran(screen)).toBe(true);
+    screen.unmount();
+  });
+
+  it('an answer that lands while he reads a question does not take it away', async () => {
+    const c = carnet({ arretees: [{ category: 'Vase', since: LE_24 }] });
+    wire([c.route, ...autour]);
+    const lecture = tenir('GET', 2);
+    const screen = await monter();
+    c.etat.arretees = []; // put back on sale from his other device
+    await minute(screen);
+    expect(lecture.parties(), 'precondition: the minute\'s read has left').toBe(2);
+    await screen.press(REMETTRE);
+    await lecture.lacher();
+    await screen.settle();
+    await screen.laisserPoser();
+    expect(screen.canPress(OUI_REMETTRE), aLEcran(screen)).toBe(true);
+    await screen.press('Annuler');
+    await minute(screen);
+    expect(screen.shows(AUCUNE), aLEcran(screen)).toBe(true);
+    screen.unmount();
+  });
+
+  it('while his act is on its way the minute asks nothing: only the answer to his act writes the page', async () => {
+    const c = carnet();
+    const w = wire([c.route, ...autour]);
+    const envoi = tenir('POST', 1);
+    const screen = await monter();
+    await screen.press(CHOISIR);
+    await screen.press('Siège auto');
+    await screen.press(OUI_ARRETER);
+    const avant = lus(w);
+    await minute(screen);
+    expect(lus(w), 'a read raced his act').toBe(avant);
+    await envoi.lacher();
+    await screen.settle();
+    expect(screen.shows(DEPUIS), aLEcran(screen)).toBe(true);
+    screen.unmount();
+  });
+
+  it('a minute without an answer claims nothing any more; the next answer says it again, without a tap', async () => {
+    let enPanne = false;
+    const c = carnet({ arretees: [{ category: 'Vase', since: LE_24 }], lecture: () => (enPanne ? { status: 503, json: { ok: false, reason: 'arrets_unavailable' } } : null) });
+    wire([c.route, ...autour]);
+    const screen = await monter();
+    expect(screen.shows(DEPUIS), aLEcran(screen)).toBe(true);
+    enPanne = true;
+    await minute(screen);
+    expect(screen.shows(LECTURE_ECHEC), aLEcran(screen)).toBe(true);
+    expect(screen.shows(DEPUIS) || screen.canPress(CHOISIR), aLEcran(screen)).toBe(false);
+    enPanne = false;
+    await minute(screen);
+    expect(screen.shows(DEPUIS), aLEcran(screen)).toBe(true);
+    expect(screen.shows(LECTURE_ECHEC)).toBe(false);
+    screen.unmount();
+  });
+
+  it('the minute\'s read says nothing until it lands, and one that lands after his act never puts the old list back', async () => {
+    const c = carnet();
+    wire([c.route, ...autour]);
+    const lecture = tenir('GET', 2);
+    const screen = await monter();
+    await minute(screen);
+    expect(lecture.parties(), 'precondition: the minute\'s read has left').toBe(2);
+    expect(screen.shows(AUCUNE) && screen.canPress(CHOISIR), aLEcran(screen)).toBe(true);
+    await screen.press(CHOISIR);
+    await screen.press('Siège auto');
+    await screen.press(OUI_ARRETER);
+    expect(screen.shows(DEPUIS), aLEcran(screen)).toBe(true);
+    await lecture.lacher();
+    await screen.settle();
+    expect(screen.shows(DEPUIS), 'the older list was put back over his stop').toBe(true);
+    expect(screen.shows(AUCUNE)).toBe(false);
+    screen.unmount();
+  });
+
+  it('his key was changed in another window: the refusal says so, and the key he typed there opens the page again', async () => {
+    const appareil = storage({ [OPS_SLOT]: OPS });
+    const c = carnet({ arretees: [{ category: 'Vase', since: LE_24 }] });
+    // The board behind the page reads its orders on the same key.
+    const commandes: Route = (path, _b, _s, headers) =>
+      path === '/fulfillment/orders' && headers['authorization'] !== `Bearer ${c.etat.cle}` ? { status: 401, json: { ok: false, reason: 'unauthorized' } } : null;
+    const w = wire([c.route, commandes, ...autour]);
+    const screen = await monter();
+    c.etat.cle = 'cle-neuve';
+    appareil.set(OPS_SLOT, 'cle-neuve');
+    await minute(screen);
+    expect(screen.shows("Cette clé n'a pas été acceptée. Vérifiez-la et saisissez-la à nouveau."), aLEcran(screen)).toBe(true);
+    expect(screen.shows(DEPUIS), aLEcran(screen)).toBe(false);
+    await screen.press('Saisir la clé à nouveau');
+    await screen.settle();
+    expect(w.calls.filter((x) => x.path === PORTE).at(-1)!.headers['authorization']).toBe('Bearer cle-neuve');
+    expect(screen.shows(DEPUIS), aLEcran(screen)).toBe(true);
     screen.unmount();
   });
 });

@@ -43,7 +43,15 @@ If the console says « Ce coursier a encore une course ou un colis. Son code ne 
 2. **You call them**, at the number on that page, and you read the code to them. Never read it to somebody who calls you, and never to another number, whatever the reason they give: with the code and the email, anybody opens that account.
 3. In the Shop+ app, on the sign-in screen, they press "Mot de passe oublié ?". They type their email (it is under the code on your screen), the code, and a new password of 8 characters or more.
 
-The code works once, for 24 hours, and a new one replaces it. Their shop, their sales and their access do not change: an access you cut stays cut. Every other phone is signed out, so this is also the way for a reseller whose phone was stolen and who does not remember their password.
+The code works once, for 24 hours, and a new one replaces it. Their shop, their sales and their access do not change: an access you cut stays cut. Every other phone is signed out when they use it, not before.
+
+**A reseller whose phone was stolen, and who does not remember their password.** Whoever holds that phone answers that number: do not make a code yet.
+
+1. At once: « Revendeuses », their name, « Couper l'accès », then « Oui, couper l'accès ». Their shop closes too, and their links stop selling.
+2. They get their own number back on a new SIM card. Only then, the three steps above.
+3. « Rouvrir l'accès », then « Oui, rouvrir l'accès ».
+
+If they never get that number back, keep the access cut: they sign up again in the Shop+ app, with another email.
 
 ---
 
@@ -65,7 +73,8 @@ It held the keys of the console. Act as if somebody has read them all.
 3. If GitHub holds a copy of your operator key (`boutik-plus`, **Settings → Environments → production**, `LIVE_CHECK_OPS_KEY`), put the new value there too, or delete it.
 4. These keys also showed codes. Change them too:
    - every supplier's and every rider's code (section 1);
-   - in « Revendeuses », each one marked « Code déjà donné, pas encore utilisé »: « Donner un nouveau code », then « Oui, un nouveau code ».
+   - in « Revendeuses », each one marked « Code déjà donné, pas encore utilisé »: « Donner un nouveau code », then « Oui, un nouveau code »;
+   - in « Revendeuses », every reseller: « Créer un code », then « Oui, créer le code », and give it to nobody. With your Shop+ key, a stranger can make a code that opens their account for 24 hours: yours replaces it. Do it after you changed that key.
 5. Type the new keys on the device you use now, each one where the table says.
 
 **You only give the device away, or lend it.** Before it leaves your hands, make the console forget the keys: « Paramètres », « Accès et sécurité », « Oublier la clé sur cet appareil ». Start from the bottom of the page and finish with your operator key, because that one closes the console. The keys do not change.

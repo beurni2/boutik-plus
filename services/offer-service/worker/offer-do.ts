@@ -641,13 +641,20 @@ const arretsStub = (env: Env): DurableObjectStub =>
   env.OFFER.get(env.OFFER.idFromName('arrets'));
 
 /**
- * The stop list, or null when it cannot be read. Asked twice, each time through
- * a new stub: an object reset by a deploy fails one call and answers the next.
+ * How long a buyer's payment waits for the stop list. Shop+ gives the whole ask
+ * for her unit 2 seconds, then starts her payment with nothing set aside.
  */
-async function lireArrets(env: Env): Promise<readonly CategorieArretee[] | null> {
+const ARRETS_ATTENTE_MS = 500;
+
+/**
+ * The stop list, or null when it cannot be read — before `limite`, when the
+ * caller cannot wait. Asked twice, each time through a new stub: an object reset
+ * by a deploy fails one call and answers the next.
+ */
+async function lireArrets(env: Env, limite: AbortSignal | null = null): Promise<readonly CategorieArretee[] | null> {
   for (let essai = 0; essai < 2; essai += 1) {
     try {
-      const res = await arretsStub(env).fetch(new Request('https://do/arrets'));
+      const res = await arretsStub(env).fetch(new Request('https://do/arrets', { signal: limite }));
       if (res.status === 200) return ((await res.json()) as { categories: CategorieArretee[] }).categories;
     } catch {
       // asked once more
@@ -1405,13 +1412,16 @@ export default {
     const mh = /^\/supply-hold\/([^/]+)$/.exec(pathname);
     if (mh && request.method === 'POST') {
       const productVersionId = decodeURIComponent(mh[1]!);
-      const [ptrRes, arrets] = await Promise.all([pvStub(env, productVersionId).fetch(new Request('https://do/pointer')), lireArrets(env)]);
+      const [ptrRes, arrets] = await Promise.all([
+        pvStub(env, productVersionId).fetch(new Request('https://do/pointer')),
+        lireArrets(env, AbortSignal.timeout(ARRETS_ATTENTE_MS)),
+      ]);
       if (ptrRes.status === 404) return Response.json({ error: 'not_found' }, { status: 404 });
       const ptr = (await ptrRes.json()) as PvPointer;
       // ARRET-CATEGORIE-1 — the object that holds the unit decides, by its own
-      // ladder; the stops ride with the ask. When they cannot be read the ask
-      // goes on without them: Shop+ starts her payment on any answer but a
-      // « no », so a unit left on the shelf could only be sold twice.
+      // ladder; the stops ride with the ask. When they cannot be read, or not in
+      // time, the ask goes on without them: Shop+ starts her payment on any answer
+      // but a « no », so a unit left on the shelf could only be sold twice.
       if (arrets === null) {
         createLogger({ service: SERVICE_NAME, correlationId: crypto.randomUUID() }).warn('category_stops_unread', { productVersionId });
       }

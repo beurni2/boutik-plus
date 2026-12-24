@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { rafraichirQuandVisible } from '../ui/rafraichir';
 import { noterInacheve, oublierInacheve, produitsInacheves, type Inacheve } from './produits-inacheves';
 import { ScrollView, View, useWindowDimensions } from 'react-native';
@@ -329,6 +329,8 @@ function SBoard({ zone, versArret, service, opsKey, onBadKeyReset, onOublier, on
   /** The zone as it is NOW, for an answer that arrives after he moved on. */
   const zoneActuelle = useRef(zone);
   zoneActuelle.current = zone;
+  /** « Actualiser la liste » on « Revendeuses », whose reads are its own desk's. */
+  const relireRevendeuses = useRef<() => void>(() => {});
   const admettre = async (nom: string): Promise<void> => {
     if (service === null) return;
     const started = mintStart(codesUi);
@@ -663,13 +665,25 @@ function SBoard({ zone, versArret, service, opsKey, onBadKeyReset, onOublier, on
       // The fund reads its own book, with its own « Actualiser la liste »;
       // Incidents' reads re-read by themselves and each has its own « Réessayer ».
       outil={zone !== 'parametres' && zone !== 'fonds' && zone !== 'incidents' && (view.kind === 'board' || view.kind === 'empty')
-        ? <Btn kind="quiet" icon="retry" label={t('operations.actualiser')} onPress={() => { void load(); }} />
+        ? (
+          <Btn
+            kind="quiet"
+            icon="retry"
+            label={t('operations.actualiser')}
+            onPress={() => {
+              void load();
+              if (zone === 'revendeuses') relireRevendeuses.current();
+            }}
+          />
+        )
         : undefined}
     >
       {/* One reading column, left under the title: a console reads like a
           bank document, never like text poured across a living-room screen. */}
       <View style={{ width: '100%', maxWidth: LAYOUT.maxReading }}>
-        <Meta>{t('console.auto')}</Meta>
+        {/* The accounts and the sales are read when he asks: the sales cost Shop+
+            too much to be read by the minute, so that page does not claim it. */}
+        {zone !== 'revendeuses' && <Meta>{t('console.auto')}</Meta>}
 
         {/* BOUTIK-R2 phase 5b — Séra's open alerts and « Colis perdu en route »
             live in « Incidents ». The line that counts them is the console
@@ -815,6 +829,7 @@ function SBoard({ zone, versArret, service, opsKey, onBadKeyReset, onOublier, on
             its service, the operator key and the photo key. */}
         <SLivraisons
           zone={zone}
+          relire={relireRevendeuses}
           versArret={versArret}
           service={service}
           opsKey={opsKey}
@@ -854,8 +869,10 @@ function SBoard({ zone, versArret, service, opsKey, onBadKeyReset, onOublier, on
  * and its own re-entry — never an escalation of the BOARD's door, because the
  * two keys are different credentials on different Workers.
  */
-function SLivraisons({ zone, versArret, service, opsKey, clePhotos, onClePhotos, onOpsRefusee, onOublierOps }: {
+function SLivraisons({ zone, relire, versArret, service, opsKey, clePhotos, onClePhotos, onOpsRefusee, onOublierOps }: {
   zone: ZoneConsole;
+  /** What « Actualiser la liste » asks of « Revendeuses »: this component keeps it current. */
+  relire: MutableRefObject<() => void>;
   versArret: boolean;
   service: OperationsServicePort | null;
   opsKey: string;
@@ -865,6 +882,9 @@ function SLivraisons({ zone, versArret, service, opsKey, clePhotos, onClePhotos,
   onOublierOps: () => void;
 }) {
   const [cleC, setCleC] = useState<string | null>(() => readStoredCleC());
+  /** Key C as it is NOW, for a refusal that lands after he moved on. */
+  const cleCActuelle = useRef(cleC);
+  cleCActuelle.current = cleC;
   // What he has typed at key C's door: kept here, so a room change hides
   // the field, never what is in it.
   const [cleDraft, setCleDraft] = useState('');
@@ -1025,6 +1045,14 @@ function SLivraisons({ zone, versArret, service, opsKey, clePhotos, onClePhotos,
   }, []);
 
 
+  // « Actualiser la liste » above « Revendeuses »: its two reads, quietly. Not
+  // under an act on its way, which waits for its own read of the accounts.
+  relire.current = () => {
+    if (cleC === null || comptesUi.busy !== null) return;
+    void loadComptes(cleC);
+    void loadSuivi(cleC);
+  };
+
   // CONSOLE-GT-1 — the zones that are not this component's render NOTHING, but
   // the component itself STAYS MOUNTED (returning null keeps hooks and state):
   // key C, the four reads, and above all a live one-time access code must
@@ -1095,7 +1123,11 @@ function SLivraisons({ zone, versArret, service, opsKey, clePhotos, onClePhotos,
             clePhotos={clePhotos}
             onClePhotos={onClePhotos}
             comptes={comptes}
-            onCleRefusee={(k) => { if (readStoredCleC() === k) setCleRefusee(true); }}
+            // CLE-UNE-SEULE — a newer key typed in another window is taken, not blamed.
+            onCleRefusee={(k) => {
+              if (readStoredCleC() === k) setCleRefusee(true);
+              else if (cleCActuelle.current === k) ressaisirCleC();
+            }}
             comptesRead={comptesRead}
             comptesUi={comptesUi}
             onVu={() => setComptesUi(COMPTES_IDLE)}
@@ -1139,6 +1171,7 @@ function SLivraisons({ zone, versArret, service, opsKey, clePhotos, onClePhotos,
             setComptesRead({ kind: 'loading' });
             void loadComptes(cleC);
           }}
+          onRelireComptes={async () => cleC !== null && (await loadComptes(cleC))?.kind === 'ok'}
           suiviRead={suiviRead}
           onRetrySuivi={() => {
             if (cleC === null) return;

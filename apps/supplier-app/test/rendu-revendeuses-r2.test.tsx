@@ -225,6 +225,24 @@ describe('F-43 — he lands on the accounts: two tabs, one row per account, no a
   });
 });
 
+describe('« Actualiser la liste » reads what the page shows', () => {
+  it('on « Revendeuses » it reads the accounts and the sales again; in another room, neither', async () => {
+    const w = wire(livre(etatDepart()));
+    const screen = await bureau();
+    const lus = () => [envoyes(w, '/reseller/accounts').length, envoyes(w, '/reseller/suivi').length];
+    const [comptes, ventes] = lus() as [number, number];
+    await screen.press('Actualiser la liste');
+    await screen.settle();
+    expect(lus()).toEqual([comptes + 1, ventes + 1]);
+    await screen.rerender(ecran('fournisseurs'));
+    await screen.settle();
+    await screen.press('Actualiser la liste');
+    await screen.settle();
+    expect(lus(), 'the sales cost Shop+ a read for each seller').toEqual([comptes + 1, ventes + 1]);
+    screen.unmount();
+  });
+});
+
 describe('F-46 — « Couper l\'accès » asks once, says what it does, and her page follows the book', () => {
   it('the first tap only asks; « Annuler » sends nothing; « Oui » sends her id on key C; her page then offers « Rouvrir »', async () => {
     const w = wire(livre(etatDepart()));
@@ -457,6 +475,7 @@ describe('one code at a time — hers or a buyer\'s — and one act at a time', 
     const w = wire(livre(etatDepart()));
     const screen = await bureau('parametres');
     await codeCliente(screen);
+    expect(screen.shows('Notez-le avant de changer de page : il ne s’affiche qu’une fois.')).toBe(true);
     await vers(screen, 'revendeuses');
     await pageRevendeuse(screen, 'Awa');
     expect(screen.canPress('Créer un code'), 'no second code while one is on screen').toBe(false);
@@ -497,6 +516,28 @@ describe('one code at a time — hers or a buyer\'s — and one act at a time', 
     await screen.press('Retour');
     await pageRevendeuse(screen, 'Awa');
     expect(screen.shows(ECHEC), 'an old failure does not come back with her page').toBe(false);
+    screen.unmount();
+  });
+
+  it('« Créer un code » reads her row again first: every act waits for that answer, in words, and leaving her page lets the question go', async () => {
+    const etat = etatDepart();
+    const w = wire(livre(etat));
+    const screen = await bureau();
+    await pageRevendeuse(screen, 'Awa');
+    const lus = envoyes(w, '/reseller/accounts').length;
+    const lacher = tenir('/reseller/accounts');
+    await screen.press('Créer un code');
+    expect(screen.shows('Un instant…'), JSON.stringify(screen.texts())).toBe(true);
+    expect(screen.canPress('Créer un code') || screen.canPress("Couper l'accès"), 'an act offered before her row is read').toBe(false);
+    expect(screen.shows('jamais à un autre numéro.'), 'the question asked over the number read before').toBe(false);
+    await screen.press('Retour');
+    lacher();
+    await screen.settle();
+    await screen.settle();
+    expect(envoyes(w, '/reseller/accounts')).toHaveLength(lus + 1);
+    await pageRevendeuse(screen, 'Awa');
+    expect(screen.canPress('Créer un code'), JSON.stringify(screen.texts())).toBe(true);
+    expect(screen.shows('jamais à un autre numéro.'), 'a question he had walked away from').toBe(false);
     screen.unmount();
   });
 

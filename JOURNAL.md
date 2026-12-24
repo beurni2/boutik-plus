@@ -8,17 +8,21 @@ Format per entry:
 **Why.** A seller who no longer knows her password was out of her own shop for good. Shop+ now makes a one-time code for one account (its MISE-EN-SERVICE-1); the founder had no button for it.
 
 **What changed.**
-- *Revendeuses, a seller's page*, whatever the state of her access: the card « Mot de passe oublié », « Créer un code », and one question that names the number to call, the one on her account and no other. The yes waits one second, as elsewhere.
-- *The code* is shown once, with whose it is, her number, her email and what she presses in her app. While it is on screen no other code can be made. It is kept nowhere: « C'est noté » lets it go, and a new one replaces it.
+- *Revendeuses, a seller's page*, whatever the state of her access: the card « Mot de passe oublié », « Créer un code », and one question that names the number to call, the one on her account and no other. Her row is read again before the question comes, so that the number is today's and not the one the desk read when it opened; when it cannot be read, nothing is asked. The yes waits one second, as elsewhere.
+- *The code* is shown once, with whose it is, her number, her email and what she presses in her app. While it is on screen no other code can be made. It is kept nowhere: « C'est noté » lets it go, so does leaving the desk for « Commandes » or « Catalogue », and a new one replaces it. The card says to write it down first; a buyer's code, which goes the same way, now says it too.
 - *An answer that never came* says that the code could not be shown and to try again. An answer that names another account shows no code.
 - *Her access never moves.* One he cut stays cut, and one he has not opened yet stays closed.
-- *The guides.* CLES.md, section 1: a reseller who forgot their password, and why the number is never one given by a caller. README.md names it.
+- *« Actualiser la liste » on « Revendeuses »* reads the accounts and the sales again: it read only the orders. That page no longer says that it updates itself every minute, which was never true of it.
+- *The guides.* CLES.md, section 1: a reseller who forgot their password, why the number is never one given by a caller, and what to do instead when the phone itself was stolen. Section 2, after his own computer is lost: make the codes a stranger may have made die. README.md names it.
 
-**Evidence.** Red first (9 tests).
-- Three tests on the client, one on the decision, two walks of the page, and three walks of the whole console on the built Shop+ service, reached as his browser reaches it (leave asked before the key is sent). There she comes back in with the code on his screen and a new password; the old password, the code used twice and the phone she had before are refused; after a lost answer only the newest code works.
-- 31 deliberate breaks, all caught.
+**Evidence.** Red first (14 tests).
+- Three tests on the client, one on the decision, four walks of the page, and six walks of the desk on the built Shop+ service, reached as his browser reaches it (leave asked before the key is sent). There she comes back in with the code on his screen and a new password; the old password, the code used twice and the phone she had before are refused; after a lost answer only the newest code works; after she changes her number, only the new one is on the page.
+- 44 deliberate breaks, all caught.
 - Pictures at 320, 360 and 1280 px: nothing slides sideways.
-- Sizes, measured the deploy way: console 552 564 B (gzip) of 563 200, supplier page 380 313 B of 481 280.
+- Sizes, measured the deploy way: console 552 718 B (gzip) of 563 200, supplier page 380 367 B of 481 280.
+- One pass by fresh eyes on this slice and on CLIENTE-JOIGNABLE-1, handled once and never re-run: 1 blocker, 1 major, 3 minor, all corrected. The blocker was in the guide (it sent the code to the number of a stolen phone); the major, the number read when the desk opened; the minor ones, the two guides' gaps after a theft, the card that did not say to write the code down, and the voice note without a walk.
+
+**Left as it is.** « Fournisseurs », « Livraisons » and « Limite provisoire » still say that the page updates itself every minute, while part of what they show is read only when it opens or after an act of his.
 
 **Not changed.** Money, custody rules, stock rules, message shapes, the two services, the canon pin, dependencies, page limits, floors, workflows.
 
@@ -31,14 +35,16 @@ Format per entry:
 **What changed.**
 - *Paramètres, « Arrêter les ventes »* opens on « Toutes les commandes »: what Shop+ says now, and one button, « Arrêter les commandes » or « Reprendre les commandes ». Each is asked once, with what goes on: a buyer who has her price keeps 15 minutes, paid orders go on. The yes waits one second, as elsewhere. The stop of one category stands under it and waits for nothing of Shop+.
 - *Shop+ is asked, never guessed.* After an answer that never came, the page asks again, never presses twice, and says it was not sure. An answer that does not hold together is « on ne sait pas », never « open ». When a setting of Shop+'s own holds the orders, the page says so and shows no button, since his could not lift it.
+- *Left open, the page stays true.* It asks Shop+ again every minute while he is looking, never under an open question nor while an act of his is on its way, and only the newest answer writes it: he may stop on his phone and read on his computer. A newer Shop+ key typed in another window is taken by itself.
 - *« Vue d'ensemble »* says at each visit that the orders are stopped, with « Voir l'arrêt ». Without his Shop+ key or without an answer it says nothing; the page of the stop says why.
 - *The guides.* README.md: everything must stop selling now. SERVICE-EN-PANNE.md: the page cannot say, or Shop+'s own setting holds the orders. ROLLBACK.md: an older console can neither show the stop nor end it.
 
-**Evidence.** Red first (12 tests).
-- Four tests on the client. Nine walks of the whole console on the built Shop+ and order services side by side, reached as his browser reaches them (leave asked before the key is sent), the outcome asked of Shop+ as a buyer.
-- 51 deliberate breaks: 43 caught at once, seven got the check they lacked, and one showed a line that served nothing, removed.
+**Evidence.** Red first (17 tests).
+- Four tests on the client. Fourteen walks of the whole console on the built Shop+ and order services side by side, reached as his browser reaches them (leave asked before the key is sent), the outcome asked of Shop+ as a buyer.
+- 59 deliberate breaks: 49 caught at once, nine got the check they lacked, and one showed a line that served nothing, removed.
 - Pictures at 320, 360 and 1280 px: nothing slides sideways.
 - The 42 other tests that open the whole console pass (478 tests): with a Shop+ key on the device, « Vue d'ensemble » now asks one door more.
+- One pass by fresh eyes on the two stops, handled once and never re-run: 0 blocker, 2 major, 7 minor, all corrected, here and in ARRET-CATEGORIE-1. The majors: a page left open that kept saying what was no longer true, and a guide that stopped one product without saying what brings it back. The minor ones: the sentences and the guides' steps that a stop made untrue, the wait of a buyer who is paying, a version line, a key typed in another window.
 
 **Not changed.** Money, custody rules, stock rules, message shapes, the two services, the canon pin, dependencies, page limits, floors, workflows.
 
@@ -50,7 +56,7 @@ Format per entry:
 
 **What changed.** The card « La cliente » (her number in pairs, her voice note) is on « À traiter » too, from the read of Shop+ the tab already makes: nothing more is asked and nothing more is kept. Without the Shop+ key, or with a refused one, the card holds the key's one field; the second field at the foot of that page is gone. An order that ended still shows no number. COMMANDE-BLOQUEE.md, section 3, says where to read it.
 
-**Evidence.** Five walks, four red before; the search's walk on the real Shop+ and order services now opens a waiting order and reads her number from Shop+'s own row; eight deliberate breaks, all caught.
+**Evidence.** Five walks, four red before; the search's walk on the real Shop+ and order services now opens a waiting order and reads her number from Shop+'s own row; one more walk plays her voice note on an order that is not ready; eight deliberate breaks, all caught.
 
 **Not changed.** No service, no message between apps, no text.
 
@@ -61,13 +67,14 @@ Format per entry:
 **What changed.**
 - *The order service.* A door on his key, `GET` and `POST /offers/categories-arretees`: the list of what is stopped with the moment, and the act, exactly `{category, stopped}`. The list lives in an object of its own (`arrets`), with one line per act that changed something, never rewritten. A stopped category is one more rung of the ladder every read already climbs (`category_stopped`, after an offer that is not active): Shop+'s product read answers 409, its catalogue read leaves the product out, no new unit is set aside, and each list says why. Shop+ needs no change: it already treats a 409 as « not on sale ».
 - *What goes on.* Paid orders, and a buyer already paying: her unit stays hers.
-- *A list that cannot be read* is asked twice, then answers 503 on every read of what is on sale, never « nothing is stopped ». Only the buyer who is paying at that second is let through, with one warning line that names nobody: she was shown the product as on sale.
-- *The console.* Paramètres, « Arrêter les ventes »: what is stopped and since when, the shelves of the product form, one question that says what goes on, and the way back on each stopped category. The yes waits one second, as elsewhere. After an answer that never came the list is read again and the page says it was not sure. His Catalogue and the supplier's page each say why in their own words.
-- *The guides.* README.md: what to do when a product is dangerous. ROLLBACK.md: an older order service does not know the list, so every stopped category is on sale again until it moves forward. RESTAURATION.md: the list is one more object that can be rewound.
+- *A list that cannot be read* is asked twice, then answers 503 on every read of what is on sale, never « nothing is stopped ». Only the buyer who is paying at that second is let through, with one warning line that names nobody: she was shown the product as on sale. Her payment waits for the list half a second at most: Shop+ gives the whole ask two, then goes on with no unit set aside.
+- *The console.* Paramètres, « Arrêter les ventes »: what is stopped and since when, the shelves of the product form, one question that says what goes on, and the way back on each stopped category. The yes waits one second, as elsewhere. After an answer that never came the list is read again and the page says it was not sure. Left open, it is read again every minute, never under an open question or shelf. His Catalogue and the supplier's page each say why in their own words.
+- *Sentences a stop would have made untrue.* A unit that comes home « reviendra dans votre stock », a count says what « il en reste à vendre », and a new product is « enregistré »: none of them says « en vente » or « en ligne » any more.
+- *The guides.* README.md: how to stop one product or a whole category, step by step, and why a parcel of that product still on the road puts it back on sale. ROLLBACK.md: an older order service does not know the list, so every stopped category is on sale again until it moves forward. RESTAURATION.md: the list is one more object that can be rewound.
 
 **Evidence.** Red first on both sides.
-- Order service: 14 tests on the stop, 6 on a list that cannot be read, 3 on the decision alone; the six test files and the one helper that count the doors and the reads follow. 33 deliberate breaks, all caught.
-- The page: 9 walks, and 5 on the built order and photo services with Shop+'s own read asked after every act. 48 deliberate breaks: 47 caught by a test, one by the type check. Pictures at 320, 360 and 1280 px: nothing slides sideways.
+- Order service: 14 tests on the stop, 7 on a list that cannot be read or comes too late, 3 on the decision alone; the six test files and the one helper that count the doors and the reads follow. 35 deliberate breaks, all caught.
+- The page: 16 walks, and 5 on the built order and photo services with Shop+'s own read asked after every act. 57 deliberate breaks: 56 caught by a test, one by the type check. Pictures at 320, 360 and 1280 px: nothing slides sideways.
 - Sizes, with CLIENTE-JOIGNABLE-1, measured the deploy way: console 551 362 B (gzip) of 563 200, supplier page 379 805 B of 481 280.
 
 **Left as it is.** The stop takes the category's label, letter for letter, as the canon's shelves write it. « Checkout », the stop of all new orders, is Shop+'s own switch: ARRET-COMMANDES-CONSOLE-1, above, gives him its button.

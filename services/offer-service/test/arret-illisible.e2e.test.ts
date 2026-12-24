@@ -15,11 +15,14 @@ import { gardePhotos } from './doubles/garde-photos.js';
  * « ask again ». A product that is off sale for another reason still says that
  * reason. One road goes on: a unit asked for a buyer who is paying is set
  * aside, with one warn line, because Shop+ starts her payment on any answer
- * but a « no » — a unit left on the shelf could only be sold twice.
+ * but a « no » — a unit left on the shelf could only be sold twice. For the
+ * same reason that road does not wait for a list that answers slowly: Shop+
+ * gives the whole ask two seconds.
  *
- * The real offer Worker under Miniflare. ONE STATED FAULT: the next N reads of
- * the stop list throw, as a call to an object that is being reset does; every
- * other call is the real one. `/__pannes` sets N, or says how many are left.
+ * The real offer Worker under Miniflare. TWO STATED FAULTS: the next N reads of
+ * the stop list throw, as a call to an object that is being reset does; or,
+ * while `lente` is set, each of them answers only after twenty seconds. Every
+ * other call is the real one. `/__pannes` sets them, or says how many are left.
  */
 
 const OPS = 'test-fulfillment-ops-secret-illisible';
@@ -34,11 +37,15 @@ const ENTREE = `
 import worker, { FulfillmentDO, OfferDO } from './worker.mjs';
 export { FulfillmentDO };
 let pannes = 0;
+let lente = false;
 export class OffresAvecPanne extends OfferDO {
   async fetch(request) {
-    if (request.method === 'GET' && new URL(request.url).pathname === '/arrets' && pannes > 0) {
-      pannes -= 1;
-      throw new Error('Durable Object reset because its code was updated.');
+    if (request.method === 'GET' && new URL(request.url).pathname === '/arrets') {
+      if (pannes > 0) {
+        pannes -= 1;
+        throw new Error('Durable Object reset because its code was updated.');
+      }
+      if (lente) await new Promise((r) => setTimeout(r, 20_000));
     }
     return super.fetch(request);
   }
@@ -48,6 +55,7 @@ export default {
     const { pathname, searchParams } = new URL(request.url);
     if (pathname !== '/__pannes') return worker.fetch(request, env, ctx);
     if (searchParams.has('n')) pannes = Number(searchParams.get('n'));
+    if (searchParams.has('lente')) lente = searchParams.get('lente') === '1';
     return Response.json({ restantes: pannes });
   },
 };
@@ -184,6 +192,26 @@ describe('both asks fail: nobody can say what is stopped', () => {
     expect(w[0]).toMatchObject({ level: 'warn', productVersionId: PV_VOISIN });
     expect(JSON.stringify(w[0])).not.toMatch(/res-ill-1|ord-ill-1/);
   });
+
+  it('a list that answers slowly does not hold her payment: her unit is set aside before Shop+ stops waiting', async () => {
+    const lus = avertissements().length;
+    await appel('GET', '/__pannes?lente=1', null, '');
+    const durees: number[] = [];
+    const etats: unknown[] = [];
+    // Three asks for the same unit, the quickest one judged: a busy machine does not decide.
+    for (let i = 0; i < 3; i += 1) {
+      const debut = Date.now();
+      const h = await appel('POST', '/fulfillment/stock-hold', { productVersionId: PV_VOISIN, reservationId: 'res-ill-3', orderId: 'ord-ill-3' }, INTAKE);
+      durees.push(Date.now() - debut);
+      etats.push(h.json['status']);
+    }
+    await appel('GET', '/__pannes?lente=0', null, '');
+    expect(etats).toEqual(['held', 'idempotent', 'idempotent']);
+    expect(Math.min(...durees), `Shop+ gives the whole ask 2 000 ms; it took ${durees.join(', ')}`).toBeLessThan(2_000);
+    expect(((await page(PV_VOISIN)).json['value'] as { available: number }).available).toBe(3);
+    for (let i = 0; i < 40 && avertissements().length < lus + 3; i += 1) await new Promise((r) => setTimeout(r, 50));
+    expect(avertissements(), 'one warn line for each ask that went on without the list').toHaveLength(lus + 3);
+  }, 70_000);
 
   it('the list reads again: the stopped category is still stopped, and nothing was lost', async () => {
     expect(`${(await page(PV_ARRETE)).status}`).toBe('409');

@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { t } from '../i18n';
 import { quandOuaga } from '../sos/view';
 import { dateDite } from '../ui/dates';
+import { rafraichirQuandVisible } from '../ui/rafraichir';
 import { useGardeTape } from '../ui/r2/garde-tape';
 import { Btn, Chip, Meta, Notice, Panel, SectionTitle } from '../ui/r2/kit';
 import { LAYOUT, R, SP, TY, ty } from '../ui/r2/tokens';
@@ -21,7 +22,15 @@ import type { CategorieArretee, OperationsServicePort } from './service';
  * says yes once, and the list the book answers is what he reads. A list that
  * could not be read claims nothing and offers no act, only « Réessayer »: « on
  * ne sait pas » is never « rien n'est arrêté ».
+ *
+ * Left open, both stops ask again every minute, without a word, so the page
+ * never keeps saying what was true an hour ago: he may stop on his phone and
+ * read on his computer. Never under an open question, nor under the shelves: a
+ * line that moves, or an « Oui » that turns into the other one, would take his
+ * finger. And only the newest answer writes the page.
  */
+
+const RELECTURE_MS = 60_000;
 
 const NOM = ty(TY.bodyStrong, R.ink);
 const ALERTE = ty(TY.denseStrong, R.warningText);
@@ -46,9 +55,15 @@ export function ArretCategories({ service, opsKey, onCleRefusee }: {
   const [rate, setRate] = useState(false);
   const vientDeSOuvrir = useGardeTape(question === null ? null : `${String(question.stopped)}:${question.category}`);
 
-  const lire = async (): Promise<void> => {
-    setEtat({ kind: 'lecture' });
+  const tour = useRef(0);
+  const occupe = useRef(false);
+  occupe.current = question !== null || rayons || envoi;
+
+  const lire = async (enSilence = false): Promise<void> => {
+    const mien = (tour.current += 1);
+    if (!enSilence) setEtat({ kind: 'lecture' });
     const r = await service.lireArrets(opsKey).catch(() => ({ ok: false, reason: 'unreachable' } as const));
+    if (mien !== tour.current || (enSilence && occupe.current)) return;
     if (!r.ok && r.reason === 'bad_key') {
       setEtat({ kind: 'refusee' });
       return onCleRefusee();
@@ -57,10 +72,12 @@ export function ArretCategories({ service, opsKey, onCleRefusee }: {
   };
   useEffect(() => {
     void lire();
+    return rafraichirQuandVisible(() => (occupe.current ? undefined : lire(true)), RELECTURE_MS);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const agir = async (category: string, stopped: boolean): Promise<void> => {
+    tour.current += 1; // a read asked before his act no longer writes the page
     setQuestion(null);
     setRayons(false);
     setEnvoi(true);
@@ -169,11 +186,19 @@ export function ArretCommandes({ comptes, cleC, onCleRefusee }: {
   const [rate, setRate] = useState(false);
   const vientDeSOuvrir = useGardeTape(question ? 'question' : null);
 
-  const demander = async (stopped?: boolean): Promise<void> => {
-    setQuestion(false);
-    setEtat(null);
+  const tour = useRef(0);
+  const occupe = useRef(false);
+  occupe.current = question || etat === null;
+
+  const demander = async (stopped?: boolean, enSilence = false): Promise<void> => {
+    const mien = (tour.current += 1);
+    if (!enSilence) {
+      setQuestion(false);
+      setEtat(null);
+    }
     if (stopped !== undefined) setRate(false);
     const r = await comptes.arretCommandes(cleC, stopped).catch(() => ({ ok: false, reason: 'unreachable' } as const));
+    if (mien !== tour.current || (enSilence && occupe.current)) return;
     if (!r.ok && r.reason === 'unreachable' && stopped !== undefined) {
       // No answer is not a « no »: Shop+ may have written it before the answer
       // was lost. It is asked again, and the page says what it says now.
@@ -185,6 +210,7 @@ export function ArretCommandes({ comptes, cleC, onCleRefusee }: {
   };
   useEffect(() => {
     void demander();
+    return rafraichirQuandVisible(() => (occupe.current ? undefined : demander(undefined, true)), RELECTURE_MS);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

@@ -75,6 +75,8 @@ export interface ZoneRevendeusesProps {
   onOubli: (c: CompteRow) => void;
   onVu: () => void;
   onRetryComptes: () => void;
+  /** Reads the accounts again, quietly; true once they are the ones on screen. */
+  onRelireComptes: () => Promise<boolean>;
   suiviRead: SuiviRead;
   onRetrySuivi: () => void;
   /** A buyer's code, created in Paramètres: its card rides above this desk too. */
@@ -152,9 +154,10 @@ export function attenteOubliC(p: { comptesUi: ComptesUi; recupUi: RecupUi }): st
 
 /**
  * The live codes — a reseller's, for her admission or for a forgotten
- * password, and a buyer's way back — sit
- * above whichever page is open, on both desks: never lost to a tab, a room or
- * a « Retour », and every act on key C waits for « C'est noté ».
+ * password, and a buyer's way back — sit above whichever page is open, on both
+ * desks: never lost to a tab, a room of the desk or a « Retour », and every act
+ * on key C waits for « C'est noté ». They leave with the desk, when he opens
+ * « Commandes » or « Catalogue »: the two that cannot be shown again say so.
  */
 export function CartesCodes(p: Pick<ZoneRevendeusesProps, 'comptesRead' | 'comptesUi' | 'onVu' | 'recupUi' | 'onRecupVu'>) {
   const nouveau = p.comptesUi.nouveau;
@@ -331,6 +334,8 @@ function PageCompte(p: ZoneRevendeusesProps & { id: string }) {
   const { id, comptesUi: ui } = p;
   /** Which act is asking before it acts. */
   const [question, setQuestion] = useState<null | 'nouveau' | 'couper' | 'rouvrir' | 'oubli'>(null);
+  /** Her row is on its way, for the question that names her number. */
+  const [relecture, setRelecture] = useState(false);
   const c = p.comptesRead.kind === 'ok' ? p.comptesRead.comptes.find((r) => r.accountId === id) : undefined;
   // An act on the way, a code on screen, or her row moved under him (she typed
   // her code, the book re-read): no question is left waiting for a state that
@@ -369,13 +374,22 @@ function PageCompte(p: ZoneRevendeusesProps & { id: string }) {
     setQuestion(null);
     p.onActe(a, id);
   };
+  /** The number to call is the one on her account TODAY: she may have given up
+   *  the old one with its SIM since this desk read it. Unread, nothing is asked. */
+  const demanderOubli = async (): Promise<void> => {
+    setQuestion(null);
+    setRelecture(true);
+    const lue = await p.onRelireComptes();
+    setRelecture(false);
+    if (lue) setQuestion('oubli');
+  };
 
   /** What the acts say while they cannot act — in words, never a dead tap. */
   // A code on screen — hers or a buyer's — holds every act: one code at a time.
   let attendre: string | null = null;
   if (ui.busy !== null && ui.busy.endsWith(`:${id}`)) attendre = perdue?.etat === 'relecture' ? t('reponse.relecture') : t('comptes.acte_encours');
   else if (ui.nouveau !== null || p.recupUi.nouveau !== null) attendre = t('comptes.noter_dabord');
-  else if (ui.busy !== null || p.recupUi.busy) attendre = t('comptes.acte_encours');
+  else if (ui.busy !== null || p.recupUi.busy || relecture) attendre = t('comptes.acte_encours');
 
   let actes: ReactNode;
   if (attendre !== null) {
@@ -473,7 +487,7 @@ function PageCompte(p: ZoneRevendeusesProps & { id: string }) {
             <Text style={CORPS}>{t('comptes.oubli_sens')}</Text>
             {ui.echec === `oubli:${id}` && <Text style={ALERTE}>{t('comptes.oubli_echec')}</Text>}
             <View style={{ alignItems: 'flex-start' }}>
-              <Btn kind="secondary" label={t('comptes.oubli_creer')} onPress={() => setQuestion('oubli')} />
+              <Btn kind="secondary" label={t('comptes.oubli_creer')} onPress={() => { void demanderOubli(); }} />
             </View>
           </>
         )}

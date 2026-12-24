@@ -313,7 +313,7 @@ describe('STOCK-VRAI-1 (F-03) — the count takes off the parcels waiting for th
     expect(posts[0]?.body?.['enAttente'], 'the app must never say how many are waiting').toBeUndefined();
 
     // THE NEXT STATE: what the count did, in his numbers, and the new stock.
-    expect(screen.shows('Vous avez compté 5. 2 colis vendus attendent le coursier : 3 en vente.')).toBe(true);
+    expect(screen.shows('Vous avez compté 5. 2 colis vendus attendent le coursier : il en reste 3 à vendre.')).toBe(true);
     expect(screen.shows('3')).toBe(true);
     expect(screen.canPress('Confirmer le stock')).toBe(true);
     screen.unmount();
@@ -329,7 +329,7 @@ describe('STOCK-VRAI-1 (F-03) — the count takes off the parcels waiting for th
     await screen.type('1', 'Combien en avez-vous');
     await screen.press('Envoyer');
     expect(svc.state.rangees[0]!.available).toBe(0);
-    expect(screen.shows('Vous avez compté 1. 3 colis vendus attendent le coursier : 0 en vente.')).toBe(true);
+    expect(screen.shows('Vous avez compté 1. 3 colis vendus attendent le coursier : il en reste 0 à vendre.')).toBe(true);
     expect(screen.shows('Attention : il manque 2 articles pour des colis déjà payés. Dans Commandes, vous pouvez annuler et rembourser.')).toBe(true);
     expect(screen.canPress('Confirmer le stock'), 'a recount stays reachable').toBe(true);
     screen.unmount();
@@ -343,7 +343,7 @@ describe('STOCK-VRAI-1 (F-03) — the count takes off the parcels waiting for th
     await screen.press('Confirmer le stock');
     await screen.type('2', 'Combien en avez-vous');
     await screen.press('Envoyer');
-    expect(screen.shows('Vous avez compté 2. 2 colis vendus attendent le coursier : 0 en vente.')).toBe(true);
+    expect(screen.shows('Vous avez compté 2. 2 colis vendus attendent le coursier : il en reste 0 à vendre.')).toBe(true);
     expect(screen.shows('Attention : il manque')).toBe(false);
     screen.unmount();
   });
@@ -374,7 +374,7 @@ describe('STOCK-VRAI-1 (F-03) — the count takes off the parcels waiting for th
     await screen.press('Envoyer');
     expect(w.calls.filter((c) => c.path === '/offers/stock')).toHaveLength(1);
     // the server still took the one waiting parcel off
-    expect(screen.shows('Vous avez compté 4. 1 colis vendu attend le coursier : 3 en vente.')).toBe(true);
+    expect(screen.shows('Vous avez compté 4. 1 colis vendu attend le coursier : il en reste 3 à vendre.')).toBe(true);
     screen.unmount();
   });
 });

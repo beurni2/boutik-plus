@@ -73,7 +73,7 @@ export interface ZoneParametresProps {
   comptes: ComptesServicePort | null;
   cleC: string | null;
   cleRefusee: boolean;
-  /** Key C refused, for the key it was read with (a newer key is not blamed). */
+  /** Key C refused, for the key it was read with: a newer key is not blamed, it is taken. */
   onCleRefusee: (cle: string) => void;
   cleDraft: string;
   onCleDraft: (v: string) => void;
@@ -188,16 +188,17 @@ export function ZoneParametres(p: ZoneParametresProps) {
   let corps: ReactNode;
   if (p.onglet === 'arret') {
     const { comptes, cleC, service } = p;
+    // Each stop on its own key: a new key is a new page, read again from the start.
     corps = (
       <>
         <SectionTitle>{t('arret.tout_titre')}</SectionTitle>
         {comptes === null
           ? <Notice tone="info">{t('parametres.pas_relie')}</Notice>
-          : porteShop(p) ?? (cleC !== null && <ArretCommandes comptes={comptes} cleC={cleC} onCleRefusee={() => p.onCleRefusee(cleC)} />)}
+          : porteShop(p) ?? (cleC !== null && <ArretCommandes key={cleC} comptes={comptes} cleC={cleC} onCleRefusee={() => p.onCleRefusee(cleC)} />)}
         <SectionTitle>{t('arret.categorie_titre')}</SectionTitle>
         {service === null
           ? <Notice tone="info">{t('parametres.pas_relie')}</Notice>
-          : <ArretCategories service={service} opsKey={p.opsKey} onCleRefusee={p.onOpsRefusee} />}
+          : <ArretCategories key={p.opsKey} service={service} opsKey={p.opsKey} onCleRefusee={p.onOpsRefusee} />}
       </>
     );
   } else if (p.onglet === 'clientes') {

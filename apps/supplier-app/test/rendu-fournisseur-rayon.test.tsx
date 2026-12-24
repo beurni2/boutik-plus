@@ -66,9 +66,9 @@ function routes(lignes: Ligne[], opts: { verdict: 'confirme' | 'non_confirme' })
   ];
 }
 
-const AU_RETOUR = 'Tapez son code de retour quand il arrive : l’article sera remis en vente.'.replace('’', "'");
-const EN_COURS = "L'article est en train d'être remis en vente.";
-const FAITE = "L'article est remis en vente.";
+const AU_RETOUR = "Tapez son code de retour quand il arrive : l'article reviendra dans votre stock.";
+const EN_COURS = "L'article revient dans votre stock.";
+const FAITE = "L'article est revenu dans votre stock.";
 
 beforeEach(() => {
   wiredEnv();
@@ -79,7 +79,7 @@ afterEach(() => {
 });
 
 describe('RETOUR-RAYON-1 — refused at the door: his return code is what puts it back on sale', () => {
-  it('pickup never confirmed, refused at the door → it is « En route » back to him, the card says what the code does → the code CALLS the return door → the archive says « en cours », then « remis en vente »', async () => {
+  it('pickup never confirmed, refused at the door → it is « En route » back to him, the card says what the code does → the code CALLS the return door → the archive says « revient dans votre stock », then « est revenu »', async () => {
     const lignes: Ligne[] = [{
       orderId: 'ord-porte-1', productName: 'Bazin',
       fulfillment: { acceptedAt: T, readyAt: T, refuseePorteAt: T, remiseEnVente: 'au_retour' },
@@ -124,7 +124,7 @@ describe('RETOUR-RAYON-1 — refused at the door: his return code is what puts i
     screen.unmount();
   });
 
-  it('a refusal that never sends the unit home (the item itself was wrong): the card says it is coming back, and NEVER « remis en vente »', async () => {
+  it('a refusal that never sends the unit home (the item itself was wrong): the card says it is coming back, and NEVER « dans votre stock »', async () => {
     const lignes: Ligne[] = [{
       orderId: 'ord-porte-2', productName: 'Sandales',
       fulfillment: { acceptedAt: T, readyAt: T, handedOverAt: T, refuseePorteAt: T },
@@ -135,7 +135,7 @@ describe('RETOUR-RAYON-1 — refused at the door: his return code is what puts i
     await screen.press('En route');
     await screen.settle();
     expect(screen.shows("Le client l'a refusé à la porte. Le coursier vous le ramène."), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
-    expect(screen.shows('remis en vente')).toBe(false);
+    expect(screen.shows('dans votre stock')).toBe(false);
     await screen.type(CODE_RETOUR, 'Code de retour du coursier');
     await screen.press('Vérifier le code de retour');
     await screen.settle();
@@ -144,7 +144,7 @@ describe('RETOUR-RAYON-1 — refused at the door: his return code is what puts i
     await screen.press('Historique');
     await screen.settle();
     expect(screen.shows('Vous avez confirmé le code de retour.')).toBe(true);
-    expect(screen.shows('remis en vente')).toBe(false);
+    expect(screen.shows('dans votre stock')).toBe(false);
     screen.unmount();
   });
 

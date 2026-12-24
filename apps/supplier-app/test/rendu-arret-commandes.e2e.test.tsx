@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { act } from 'react-test-renderer';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountEcran, storage, wiredEnv, type Screen } from './rendu';
 import { SHOP, miniflareDuDepot } from './bundle-voisin';
 import { admettre } from './admettre';
@@ -62,14 +62,14 @@ const OUVERT = 'Les clientes peuvent commander sur Shop+.';
 const ARRETER = 'Arrêter les commandes';
 const OUI_ARRETER = 'Oui, tout arrêter';
 const ARRETEES = /^Commandes arrêtées (aujourd'hui|le \d\d\/\d\d) à \d{1,2} h \d\d\.$/;
-const SENS = 'Les clientes voient encore les produits, mais ne peuvent plus commander.';
+const SENS = 'Les clientes voient encore les produits, mais ne peuvent plus commander. Un prix donné avant l’arrêt reste bon 15 minutes.';
 const REPRENDRE = 'Reprendre les commandes';
 const OUI_REPRENDRE = 'Oui, reprendre';
 const RAPPEL = 'Toutes les nouvelles commandes sont arrêtées sur Shop+.';
 const VOIR = 'Voir l’arrêt';
 const INCONNU = 'On ne sait pas si les commandes sont arrêtées : pas de réponse claire. Réessayez.';
 const INCERTAIN = 'Pas de réponse claire : le changement est peut-être passé. Voici ce que dit Shop+ maintenant.';
-const REGLAGE = 'Les commandes sont arrêtées dans les réglages de Shop+. Ce bouton ne peut pas les reprendre.';
+const REGLAGE = 'Les commandes sont arrêtées dans les réglages de Shop+. Vous ne pouvez pas les reprendre d’ici.';
 const REFUSEE = "Cette clé n'est pas la bonne. Vérifiez ce que vous avez tapé.";
 
 let monde!: Monde;
@@ -87,8 +87,10 @@ let demandes: { methode: string; corps: unknown; finie: boolean }[] = [];
 let perdre = 0;
 /** This Shop+ is older than the door. */
 let sansLaPorte = false;
-/** The key was changed at Shop+ since he opened the page: the one the console sends is no longer his. */
-let cleChangee = false;
+/** The key Shop+ takes today: changed there, the one the console held is refused on every door. */
+let cleDuJour = CLE_C;
+/** The next answer of that door waits here, on its way back, until the walk lets it go. */
+let porteTenue: Promise<void> | null = null;
 
 async function porte(nom: 'shop' | 'regle' | 'offre', chemin: string, corps?: unknown, entetes: Record<string, string> = {}): Promise<{ status: number; json: Json; text: string }> {
   const w = await monde.getWorker(nom);
@@ -210,6 +212,15 @@ async function console_(): Promise<Screen> {
   await attendre(screen, () => screen.canPress('Menu') && screen.shows('À faire maintenant'), 'the console');
   return screen;
 }
+/** A minute goes by while he looks at the page (only the minutes are held: `setInterval`). */
+async function minute(screen: Screen): Promise<void> {
+  await act(async () => { vi.advanceTimersByTime(60_000); });
+  await screen.settle();
+}
+/** His other device, on the same key. */
+const ailleurs = async (stopped: boolean): Promise<void> => {
+  expect((await porte('shop', PORTE, { stopped }, porteur(CLE_C))).json['stopped']).toBe(stopped);
+};
 /** « Arrêter les ventes », by the menu. */
 async function pageArret(screen: Screen): Promise<void> {
   await ouvrir(screen, 'Paramètres');
@@ -268,7 +279,8 @@ describe.skipIf(SHOP.raisonSaut !== null)(SHOP.titre('« Arrêter les ventes » 
     shopDuJour = 'shop';
     perdre = 0;
     sansLaPorte = false;
-    cleChangee = false;
+    cleDuJour = CLE_C;
+    porteTenue = null;
     // NOT A FAKE: the console's fetch, routed to the real Worker its host names.
     globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
       const u = new URL(String(url));
@@ -276,12 +288,17 @@ describe.skipIf(SHOP.raisonSaut !== null)(SHOP.titre('« Arrêter les ventes » 
       if (nom === null) throw new Error(`the console called a host it has no business calling: ${u.host}`);
       const w = await monde.getWorker(nom);
       const lire = async (r: Response): Promise<Response> => new Response(await r.text(), { status: r.status, headers: { 'Content-Type': 'application/json' } });
-      if (nom === 'offre' || u.pathname !== PORTE) return lire(await w.fetch(u.toString(), init));
+      if (nom === 'offre') return lire(await w.fetch(u.toString(), init));
+      const sienne = (init?.headers as Record<string, string> | undefined)?.['Authorization'] === `Bearer ${cleDuJour}`;
+      const envoi = { ...init, headers: { ...init?.headers, ...porteur(sienne ? CLE_C : 'une-cle-refusee') } };
+      if (u.pathname !== PORTE) return lire(await w.fetch(u.toString(), envoi));
       const demande = { methode: init?.method ?? 'GET', corps: typeof init?.body === 'string' ? JSON.parse(init.body) as unknown : null, finie: false };
       demandes.push(demande);
       try {
-        const envoi = cleChangee ? { ...init, headers: { ...init?.headers, ...porteur('la-cle-d-avant') } } : init;
         const res = await lire(await parLeNavigateur(w, sansLaPorte ? 'http://shop.test/checkout/porte-inconnue' : u.toString(), envoi));
+        const attente = porteTenue;
+        porteTenue = null;
+        await attente;
         if (perdre > 0) {
           perdre -= 1;
           throw new TypeError('the answer was lost on the way back');
@@ -296,6 +313,7 @@ describe.skipIf(SHOP.raisonSaut !== null)(SHOP.titre('« Arrêter les ventes » 
     expect(leve.json['stopped'], leve.text).toBe(false);
   });
   afterEach(() => {
+    vi.useRealTimers();
     globalThis.fetch = previous;
     delete process.env['EXPO_PUBLIC_SHOP_CHECKOUT_BASE'];
   });
@@ -466,7 +484,7 @@ describe.skipIf(SHOP.raisonSaut !== null)(SHOP.titre('« Arrêter les ventes » 
     const screen = await console_();
     await pageArret(screen);
     await attendre(screen, () => screen.canPress(ARRETER), 'what Shop+ says');
-    cleChangee = true;
+    cleDuJour = 'la-cle-changee-chez-shop';
     await screen.press(ARRETER);
     await screen.press(OUI_ARRETER);
     await attendre(screen, () => screen.shows(REFUSEE), 'Shop+\'s refusal');
@@ -495,6 +513,125 @@ describe.skipIf(SHOP.raisonSaut !== null)(SHOP.titre('« Arrêter les ventes » 
     expect(screen.texts(), aLEcran(screen)).toContain(OUVERT);
     expect(store.get('boutik.livraisons.cle')).toBe(CLE_C);
     expect(dehors, 'a Worker called the open network').toEqual([]);
+    screen.unmount();
+  }, 60_000);
+
+  it('the page left open: a stop made on his other device shows at the next minute, and so does its end; under an open question nothing is asked', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const screen = await console_();
+    await pageArret(screen);
+    await attendre(screen, () => screen.canPress(ARRETER), 'what Shop+ says');
+    await ailleurs(true);
+    let lues = demandes.length;
+    await minute(screen);
+    await reponse(screen, lues + 1);
+    await attendre(screen, () => arretees(screen), 'the stop he made elsewhere');
+    expect(screen.texts(), 'the page still says that buyers can order').not.toContain(OUVERT);
+    expect(screen.canPress(REPRENDRE), aLEcran(screen)).toBe(true);
+
+    await screen.press(REPRENDRE);
+    lues = demandes.length;
+    await ailleurs(false);
+    await minute(screen);
+    expect(demandes, 'asked again under the open question').toHaveLength(lues);
+    expect(screen.shows('Reprendre les commandes sur Shop+ ?'), aLEcran(screen)).toBe(true);
+    await screen.press('Annuler');
+    await minute(screen);
+    await reponse(screen, lues + 1);
+    await attendre(screen, () => screen.texts().includes(OUVERT), 'the end of the stop');
+    expect(presses(), 'reading pressed something at Shop+').toEqual([]);
+    screen.unmount();
+  }, 60_000);
+
+  it('a minute without an answer claims nothing any more, and the next answer says it again without a tap', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const screen = await console_();
+    await pageArret(screen);
+    await attendre(screen, () => screen.canPress(ARRETER), 'what Shop+ says');
+    const lues = demandes.length;
+    perdre = 1;
+    await minute(screen);
+    await reponse(screen, lues + 1);
+    await attendre(screen, () => screen.shows(INCONNU), 'the page saying it does not know');
+    expect(screen.texts()).not.toContain(OUVERT);
+    await minute(screen);
+    await reponse(screen, lues + 2);
+    await attendre(screen, () => screen.canPress(ARRETER), 'what Shop+ says, once it answers');
+    expect(screen.shows(INCONNU)).toBe(false);
+    screen.unmount();
+  }, 60_000);
+
+  it('the minute\'s answer lands while he reads the question: the question keeps its sense, and his yes stops the orders', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const screen = await console_();
+    await pageArret(screen);
+    await attendre(screen, () => screen.canPress(ARRETER), 'what Shop+ says');
+    const lues = demandes.length;
+    let lacher: () => void = () => {};
+    porteTenue = new Promise<void>((r) => { lacher = r; });
+    await ailleurs(true); // he stopped them from his phone, and forgot
+    await minute(screen);
+    expect(demandes, 'precondition: the minute asked').toHaveLength(lues + 1);
+    expect(screen.texts(), 'the page went blank while it asked').toContain(OUVERT);
+    await screen.press(ARRETER);
+    lacher();
+    await reponse(screen, lues + 1);
+    expect(screen.shows('Arrêter toutes les nouvelles commandes sur Shop+ ?'), aLEcran(screen)).toBe(true);
+    expect(screen.canPress(OUI_REPRENDRE), 'the question turned into the other one under his finger').toBe(false);
+    await screen.press(OUI_ARRETER);
+    await attendre(screen, () => arretees(screen), 'Shop+\'s answer');
+    expect(presses()).toEqual([{ stopped: true }]);
+    expect(await uneCliente(), 'ASK SHOP+').toBe(ARRETEE);
+    screen.unmount();
+  }, 60_000);
+
+  it('while his act is on its way the minute asks nothing; and a read asked before it, landing after it, never says « open » again', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const screen = await console_();
+    await pageArret(screen);
+    await attendre(screen, () => screen.canPress(ARRETER), 'what Shop+ says');
+    let lacher: () => void = () => {};
+    // The minute's read leaves while the orders are open, and is slow to come back.
+    porteTenue = new Promise<void>((r) => { lacher = r; });
+    await minute(screen);
+    await screen.press(ARRETER);
+    await screen.press(OUI_ARRETER);
+    await attendre(screen, () => arretees(screen), 'Shop+\'s answer to his act');
+    let lues = demandes.length;
+    lacher();
+    await reponse(screen, lues);
+    await screen.settle();
+    expect(arretees(screen), 'the older answer was put back over his stop').toBe(true);
+    expect(screen.texts()).not.toContain(OUVERT);
+
+    // His way back, held on the road this time.
+    porteTenue = new Promise<void>((r) => { lacher = r; });
+    await screen.press(REPRENDRE);
+    await screen.press(OUI_REPRENDRE);
+    lues = demandes.length;
+    await minute(screen);
+    expect(demandes, 'a read raced his act').toHaveLength(lues);
+    lacher();
+    await attendre(screen, () => screen.texts().includes(OUVERT), 'Shop+\'s answer to his act');
+    expect(presses()).toEqual([{ stopped: true }, { stopped: false }]);
+    screen.unmount();
+  }, 60_000);
+
+  it('his key was changed, and he typed the new one in another window: the page takes it by itself and goes on', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const appareil = storage({ 'boutik.operateur.cle': CLE_OPS, 'boutik.livraisons.cle': CLE_C });
+    const screen = await console_();
+    await pageArret(screen);
+    await attendre(screen, () => screen.canPress(ARRETER), 'what Shop+ says');
+    cleDuJour = 'la-cle-changee-chez-shop';
+    appareil.set('boutik.livraisons.cle', cleDuJour);
+    const lues = demandes.length;
+    await minute(screen);
+    await reponse(screen, lues + 2);
+    await attendre(screen, () => screen.canPress(ARRETER), 'the page, read with the new key');
+    expect(screen.texts(), aLEcran(screen)).toContain(OUVERT);
+    expect(screen.shows(INCONNU) || screen.shows(REFUSEE), 'a key that is already here was called wrong').toBe(false);
+    expect(appareil.get('boutik.livraisons.cle')).toBe('la-cle-changee-chez-shop');
     screen.unmount();
   }, 60_000);
 });

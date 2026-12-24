@@ -4,7 +4,7 @@ This page says how to bring ONE object of the offer book of `offer-service` back
 
 - **Trigger:** a disaster damaged the offer book — a bad release wrote wrong data into it, or the book no longer holds together — and the damage cannot be fixed forward.
 - **Owner:** the founder. Every run waits for his tap.
-- **Version:** 2 — 2026-12-03 (RESTAURATION-TRACE-3).
+- **Version:** 3 — 2026-12-24 (ARRET-CATEGORIE-1).
 
 **The one rule first.** A rewind is for a disaster that damaged a whole book. It is never a way to change one record, or to undo one thing that happened. « Ops never edits the ledger » still stands, for every single record. Each run is the founder's tap, and each run leaves its record twice: in the run on GitHub, and in the service's own log. The log writes one line for every call to the rewind door, with its answer. For a call that passed the key and every check, the line also says which book, which act, and the object's fingerprint (section 3, « Was this object rewound? »). Never the object's name, never the key.
 

@@ -14,7 +14,7 @@ Find what you see in the first table, then open that guide. Each guide says what
 | What you see or hear | Guide |
 | --- | --- |
 | A rider's SOS, on top of every page | Call them first: their name and number are on the card, and the card leaves once you press « J'ai vu, j'appelle ». If it says « SOS d'un coursier inconnu », call every rider on the road. |
-| A product is dangerous, or a whole kind of product must stop selling now | One product: « Catalogue », its page, « Confirmer le stock », type 0, « Envoyer ». A whole category: « Paramètres », « Arrêter les ventes », « Arrêter une catégorie ». It leaves Shop+ at once (a buyer who is already paying can finish), and « Remettre en vente » brings it back. Orders already paid go on: cancel the ones that must not leave, [COMMANDE-BLOQUEE.md](COMMANDE-BLOQUEE.md), section 3, step 2 |
+| A product is dangerous, or a whole kind of product must stop selling now | [Stop a product, or a whole category](#stop-a-product-or-a-whole-category), just below this table |
 | Everything must stop selling now: nobody can deliver, prices are wrong everywhere, something is odd with the payments | « Paramètres », « Arrêter les ventes », « Arrêter les commandes », then « Oui, tout arrêter ». No buyer gets a new price on Shop+; one who already has hers can still order for 15 minutes. Orders already paid go on: cancel the ones that must not leave, [COMMANDE-BLOQUEE.md](COMMANDE-BLOQUEE.md), section 3, step 2. While it holds, « Vue d'ensemble » says so each time you open it. « Reprendre les commandes », on the same page, ends it. If that page cannot say whether the orders are stopped, or shows no button: [SERVICE-EN-PANNE.md](SERVICE-EN-PANNE.md), section 1 |
 | A new card under « Alertes Séra » | The card says what to do. « J'ai vu » only says that you saw it: nothing is settled by it. [COMMANDE-BLOQUEE.md](COMMANDE-BLOQUEE.md), section 6 |
 | A supplier does not answer, or cannot supply a paid order | [COMMANDE-BLOQUEE.md](COMMANDE-BLOQUEE.md), sections 2 and 3 |
@@ -29,6 +29,22 @@ Find what you see in the first table, then open that guide. Each guide says what
 | A reseller forgot their password | [CLES.md](CLES.md), section 1. For a buyer: « Paramètres », « Aider une cliente » |
 | It went wrong right after a release | [ROLLBACK.md](ROLLBACK.md) |
 | The offer book itself is damaged: many products, suppliers or counts are wrong at once | [RESTAURATION.md](RESTAURATION.md), which also brings back the photos of that moment |
+
+## Stop a product, or a whole category
+
+**A whole category.**
+
+1. « Paramètres », « Arrêter les ventes ». Press « Arrêter une catégorie », pick it, then press « Arrêter la vente ».
+2. Its products leave Shop+ at once. A buyer who is already paying can finish.
+3. « Remettre en vente », on the same page, brings them back.
+
+**One product.**
+
+1. « Catalogue », its page, « Confirmer le stock », type 0, « Envoyer ». Shop+ still shows it, as sold out, and nobody can buy it.
+2. **Is a parcel of it on the road?** If the buyer refuses it at the door, it goes back on sale by itself once it is home. So stop its whole category as well, until no parcel of this product is on the road. Then type 0 again, and only after that press « Remettre en vente ».
+3. To sell it again, type the real count in the same place. If it must never be sold again: « Supprimer ce produit », on its page, once none of its orders is on the way.
+
+Either way, orders already paid go on. Cancel the ones that must not leave: [COMMANDE-BLOQUEE.md](COMMANDE-BLOQUEE.md), section 3, step 2.
 
 ## The rule book's list, case by case
 

@@ -1075,13 +1075,13 @@
   },
   {
     "key": "produits.stock_resultat_un",
-    "fr": "Vous avez compté {compte}. 1 colis vendu attend le coursier : {available} en vente.",
+    "fr": "Vous avez compté {compte}. 1 colis vendu attend le coursier : il en reste {available} à vendre.",
     "register": "neutral",
     "screenClass": "status"
   },
   {
     "key": "produits.stock_resultat_n",
-    "fr": "Vous avez compté {compte}. {n} colis vendus attendent le coursier : {available} en vente.",
+    "fr": "Vous avez compté {compte}. {n} colis vendus attendent le coursier : il en reste {available} à vendre.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -4909,7 +4909,7 @@
   },
   {
     "key": "comptes.oubli_note",
-    "fr": "Appelez-la au {tel}. Dans Shop+ : « Mot de passe oublié ? », son email {email}, puis ce code. Il marche une fois, pendant 24 heures.",
+    "fr": "Appelez-la au {tel}. Dans Shop+ : « Mot de passe oublié ? », son email {email}, puis ce code. Il marche une fois, pendant 24 heures. Notez-le avant de changer de page : il ne s’affiche qu’une fois.",
     "register": "neutral",
     "screenClass": "general"
   },
@@ -5641,19 +5641,19 @@
   },
   {
     "key": "fournisseur.remise_au_retour",
-    "fr": "Tapez son code de retour quand il arrive : l'article sera remis en vente.",
+    "fr": "Tapez son code de retour quand il arrive : l'article reviendra dans votre stock.",
     "register": "neutral",
     "screenClass": "status"
   },
   {
     "key": "fournisseur.remise_en_cours",
-    "fr": "L'article est en train d'être remis en vente.",
+    "fr": "L'article revient dans votre stock.",
     "register": "neutral",
     "screenClass": "status"
   },
   {
     "key": "fournisseur.remise_faite",
-    "fr": "L'article est remis en vente.",
+    "fr": "L'article est revenu dans votre stock.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -5767,7 +5767,7 @@
   },
   {
     "key": "clientes.note",
-    "fr": "Donnez-le seulement à ce numéro : appelez-le. Le code marche une fois, pendant 24 heures.",
+    "fr": "Donnez-le seulement à ce numéro : appelez-le. Le code marche une fois, pendant 24 heures. Notez-le avant de changer de page : il ne s’affiche qu’une fois.",
     "register": "neutral",
     "screenClass": "general"
   },
@@ -5989,13 +5989,13 @@
   },
   {
     "key": "publier.details_perdus_un",
-    "fr": "1 photo de détail n'est pas partie. Le produit est en ligne avec les autres photos.",
+    "fr": "1 photo de détail n'est pas partie. Le produit est enregistré avec les autres photos.",
     "register": "neutral",
     "screenClass": "status"
   },
   {
     "key": "publier.details_perdus_n",
-    "fr": "{n} photos de détail ne sont pas parties. Le produit est en ligne avec les autres photos.",
+    "fr": "{n} photos de détail ne sont pas parties. Le produit est enregistré avec les autres photos.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -8497,7 +8497,7 @@
   },
   {
     "key": "arret.tout_arrete_sens",
-    "fr": "Les clientes voient encore les produits, mais ne peuvent plus commander.",
+    "fr": "Les clientes voient encore les produits, mais ne peuvent plus commander. Un prix donné avant l’arrêt reste bon 15 minutes.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -8521,7 +8521,7 @@
   },
   {
     "key": "arret.tout_reglage",
-    "fr": "Les commandes sont arrêtées dans les réglages de Shop+. Ce bouton ne peut pas les reprendre.",
+    "fr": "Les commandes sont arrêtées dans les réglages de Shop+. Vous ne pouvez pas les reprendre d’ici.",
     "register": "neutral",
     "screenClass": "status"
   },
