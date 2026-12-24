@@ -98,7 +98,7 @@ export function Meta({ children, strong, color }: { children: ReactNode; strong?
   return <Text style={ty(strong === true ? TY.metaStrong : TY.meta, color ?? R.muted)}>{children}</Text>;
 }
 
-export function Field({ label, hint, value, defaultValue, onChangeText, code, secret, chiffres }: {
+export function Field({ label, hint, value, defaultValue, onChangeText, code, secret, chiffres, disabled }: {
   label: string;
   hint?: string;
   value?: string;
@@ -112,6 +112,8 @@ export function Field({ label, hint, value, defaultValue, onChangeText, code, se
   secret?: boolean;
   /** A count: the phone opens its number pad. */
   chiffres?: boolean;
+  /** Closed to typing for a while: its `hint` says why. */
+  disabled?: boolean;
 }) {
   return (
     <View style={{ gap: SP.x1 }}>
@@ -122,6 +124,7 @@ export function Field({ label, hint, value, defaultValue, onChangeText, code, se
         value={value}
         defaultValue={defaultValue}
         onChangeText={onChangeText}
+        editable={disabled !== true}
         autoCapitalize={code === true ? 'characters' : secret === true ? 'none' : undefined}
         autoCorrect={code === true || secret === true ? false : undefined}
         spellCheck={code === true || secret === true ? false : undefined}
@@ -135,6 +138,7 @@ export function Field({ label, hint, value, defaultValue, onChangeText, code, se
           borderRadius: RAD.control,
           paddingHorizontal: SP.x3,
           backgroundColor: R.surface,
+          opacity: disabled === true ? 0.5 : 1,
         }}
       />
     </View>

@@ -603,6 +603,20 @@ printf '\nrogue edit — this consumer copy drifted from canon\n' >> "$DRIFT_TMP
 capture drift-check-negative fail pnpm exec drift-check "$DRIFT_TMP/docs" --pinned-version "$CANON_VERSION"
 rm -rf "$DRIFT_TMP"
 
+# GUIDES-URGENCE-1 — an emergency guide is followed word for word: a button it
+# names must be on a screen, and no case of the Execution Contract §5 may be
+# missing from its list. One planted folder per rule, each refused alone (its
+# own reason is held by fixture-reasons-proof above).
+log "gate: guides — every quoted button is on a screen, every case of §5 is listed (must pass)"
+capture guides-positive pass node scripts/gates/guides.mjs
+for fx in gates/fixtures/negative/guides/*/; do
+  n="$(basename "$fx")"
+  log "gate: guides — NEGATIVE FIXTURE ALONE ($n, must fail)"
+  capture "guides-negative-$n" fail node scripts/gates/guides.mjs "$fx"
+done
+log "gate: guides — a folder with no guide to read (must exit 2: the check could not run)"
+capture guides-nothing-read 2 node scripts/gates/guides.mjs gates/fixtures/web-size-dist
+
 # LIBRARY WARNINGS (founder's card 2026-12-03, « What runs on the servers ») —
 # the libraries the services and the shared packages run carry no published
 # security warning. The same file as canon's. It asks the registry live, and

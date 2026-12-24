@@ -426,6 +426,8 @@ export async function mountEcran(element: React.ReactElement, options: { readonl
       const input = candidates[0]!;
       const onChangeText = input.props['onChangeText'] as ((v: string) => void) | undefined;
       if (typeof onChangeText !== 'function') throw new Error(`${describe(input)} does not accept typing`);
+      // A real field with `editable={false}` takes no key: typing into it here would prove what no thumb can do.
+      if (input.props['editable'] === false) throw new Error(`${describe(input)} is closed to typing`);
       await act(async () => {
         onChangeText(value);
       });

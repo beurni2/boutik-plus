@@ -44,6 +44,8 @@ export const COURSIERS_TIMEOUT_MS = 12_000;
 export interface CoursierRow {
   readonly riderId: string;
   readonly displayName: string;
+  /** COURSIER-JOIGNABLE-1 — the « Téléphone (alias) » he typed at sign-up; absent when none came back. */
+  readonly telephone?: string | undefined;
   /**
    * True iff a live code exists. The plaintext is NEVER here — the server hands
    * it over exactly once, at the mint.
@@ -306,6 +308,7 @@ export function coursierRows(ridersBody: unknown, codesBody: unknown): readonly 
     out.push({
       riderId,
       displayName: typeof r['displayName'] === 'string' && r['displayName'] !== '' ? r['displayName'] : riderId,
+      ...(typeof r['phoneAlias'] === 'string' && r['phoneAlias'].trim() !== '' ? { telephone: r['phoneAlias'].trim() } : {}),
       // Absent from the codes projection is FALSE, never « probably yes » —
       // the « a new code kills the old one » warning depends on this.
       hasCode: at !== undefined,

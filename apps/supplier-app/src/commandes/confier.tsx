@@ -10,7 +10,7 @@ import {
   resolveCoursiersService,
 } from '../coursiers/service';
 import { mintCommandId } from '../offline/commandId';
-import { CoursierAbsent, phraseAbsentFait, phraseRefusRemise } from '../coursiers/coursier-absent';
+import { CoursierAbsent, effacerRemise, livresEnAttente, phraseAbsentFait, phraseRefusRemise, phraseReprise } from '../coursiers/coursier-absent';
 import { CartePin } from './carte-pin';
 import {
   resolveSeraDispatch,
@@ -89,6 +89,74 @@ type Retrait =
  *  course waits for it), or it could not be read (read it again, or the course
  *  leaves without it by his own choice). Null: nothing to wait for. */
 export type PhotoPret = { readonly etat: 'attente' } | { readonly etat: 'illisible'; readonly relire: () => void } | null;
+
+/** The Séra key's door on an order's page: typed once, kept on this device. */
+function PorteSera({ onCle }: { onCle: (cle: string) => void }) {
+  const [saisie, setSaisie] = useState('');
+  return (
+    <View style={{ gap: SP.x2 }}>
+      <Text style={CORPS}>{t('confier.cle_aide')}</Text>
+      <Field label={t('coursiers.cle_placeholder')} value={saisie} onChangeText={setSaisie} secret />
+      <Btn
+        kind="secondary"
+        label={t('commandes.cle_entrer')}
+        onPress={() => {
+          if (saisie.trim() === '') return void 0;
+          storeCleCoursiers(saisie.trim());
+          onCle(saisie.trim());
+        }}
+      />
+    </View>
+  );
+}
+
+/**
+ * COURSE-REPRISE-1 — an order « En route » that Séra's board has no rider for:
+ * the course left its rider elsewhere than on this console, and his order book
+ * still holds the parcel as handed over, so the order could be given to nobody.
+ * Its page says so, with the riders desk's own act. `orderId`: the parcel's
+ * first order, as everywhere the act is offered. What the act said is handed
+ * to the page, which outlives this part: the order leaves « En route ».
+ */
+export function SansCoursier({ orderId, onFait, onRien }: {
+  orderId: string;
+  onFait: (dit: string) => void;
+  /** A rider has it after all: the page reads the board again. */
+  onRien: () => void;
+}) {
+  const [cle, setCle] = useState<string | null>(() => readStoredCleCoursiers());
+  const [refusee, setRefusee] = useState(false);
+  const [fini, setFini] = useState(false);
+  const finir = (dit: string): void => {
+    setFini(true);
+    onFait(dit);
+  };
+  if (fini) return null;
+  return (
+    <Panel style={{ gap: SP.x2 }}>
+      {refusee ? <Notice tone="warning">{t('coursiers.cle_refusee')}</Notice> : null}
+      {cle === null ? (
+        <PorteSera onCle={(k) => { setRefusee(false); setCle(k); }} />
+      ) : (
+        <CoursierAbsent
+          sansCourse
+          cle={cle}
+          orderId={orderId}
+          onFait={(ids) => finir(phraseReprise(ids.length === 0 ? [orderId] : ids))}
+          onRien={onRien}
+          onChangee={(raison, ids) => finir(phraseRefusRemise(raison, ids))}
+          onCleRefusee={() => {
+            // CLE-UNE-SEULE — a key typed in another room meanwhile is taken, never forgotten.
+            if (readStoredCleCoursiers() === cle) clearStoredCleCoursiers();
+            const k = readStoredCleCoursiers();
+            setRefusee(k === null);
+            setCle(k);
+          }}
+        />
+      )}
+    </Panel>
+  );
+}
 
 export function ConfierCoursier({
   row,
@@ -171,7 +239,6 @@ function ConfierAvecService({
   setBusy: (v: boolean) => void;
   onConfiee?: () => void;
 }) {
-  const [cleDraft, setCleDraft] = useState('');
   /**
    * ⚠ PRET-SECTIONS (founder order 2026-08-09) + CONFIER-AUTO (founder,
    * 2026-08-31: « remove the GPS section and the repere section there »):
@@ -369,6 +436,12 @@ function ConfierAvecService({
     setVerifiee(false);
     setAbsentFait(null);
     setAbsentRefus(null);
+    // COURSE-REPRISE-1 — his book's half still owed for this parcel goes before
+    // the course leaves: until the book lets go of the last handover, the
+    // supplier's card has no box for this rider's code. No answer stops nothing:
+    // it stays owed, and the riders desk offers it.
+    const colis = row.colis?.orderIds ?? [row.orderId];
+    for (const du of livresEnAttente().filter((id) => colis.includes(id))) await effacerRemise(du);
     const answer = await service.confier(cle, taskId, riderId);
     setBusy(false);
     if (answer.kind === 'bad_key') {
@@ -573,20 +646,7 @@ function ConfierAvecService({
       ) : null}
 
       {etape.kind === 'porte' ? (
-        <View style={{ gap: SP.x2 }}>
-          <Text style={CORPS}>{t('confier.cle_aide')}</Text>
-          <Field label={t('coursiers.cle_placeholder')} value={cleDraft} onChangeText={setCleDraft} secret />
-          <Btn
-            kind="secondary"
-            label={t('commandes.cle_entrer')}
-            onPress={() => {
-              if (cleDraft.trim() === '') return void 0;
-              storeCleCoursiers(cleDraft.trim());
-              setCle(cleDraft.trim());
-              setEtape({ kind: 'chargement' });
-            }}
-          />
-        </View>
+        <PorteSera onCle={(k) => { setCle(k); setEtape({ kind: 'chargement' }); }} />
       ) : etape.kind === 'chargement' ? (
         <Text style={CORPS}>{t('commandes.chargement')}</Text>
       ) : etape.kind === 'echec' ? (

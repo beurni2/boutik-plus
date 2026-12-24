@@ -211,11 +211,12 @@ describe('the console actually calls the port, and the strings come from the cat
       expect(siens.length, `${cle} is a kit button`).toBeGreaterThan(0);
       for (const b of siens) expect(b, `${cle} is never the primary button`).toMatch(/kind="(?:quiet|danger)"/);
     }
-    // The sweep is mounted AFTER the rows block, and only when rows exist.
+    // The sweep is mounted AFTER the rows block, only when rows exist, and
+    // never on what a search found (COMMANDE-RETROUVEE-1).
     const sweepAt = screen.indexOf('<BalayageEssai');
     const rowsAt = screen.indexOf('<RangeeCommande');
     expect(rowsAt, 'the rows are found').toBeGreaterThan(0);
     expect(sweepAt).toBeGreaterThan(rowsAt);
-    expect(screen).toContain('{rows.length > 0 ? (');
+    expect(screen).toContain('{rows.length > 0 && trouvees === null ? (');
   });
 });

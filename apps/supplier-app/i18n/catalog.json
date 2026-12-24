@@ -3882,6 +3882,108 @@
     "screenClass": "status"
   },
   {
+    "key": "commandes.recherche",
+    "fr": "Rechercher une commande",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "commandes.recherche_aide",
+    "fr": "Référence, téléphone, fournisseur, produit ou quartier",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "commandes.recherche_attendre",
+    "fr": "Retrait en cours : attendez la fin pour chercher.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.trouvee_une",
+    "fr": "Une commande trouvée",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.trouvees_n",
+    "fr": "{n} commandes trouvées",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.recherche_vide",
+    "fr": "Aucune commande trouvée. Vérifiez ce que vous avez tapé.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.recherche_partielle",
+    "fr": "Pas trouvée, mais une partie n’a pas pu être lue.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.recherche_relire",
+    "fr": "Touchez « Actualiser la liste ».",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.recherche_sans_cle",
+    "fr": "Pas trouvée dans votre carnet. Pour chercher aussi chez Shop+, entrez la clé Shop+.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.recherche_numero",
+    "fr": "Une commande terminée ne garde pas le numéro de la cliente. Tapez plutôt sa référence.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.recherche_numero_sans_cle",
+    "fr": "Sans la clé Shop+, le numéro des clientes n’est pas cherché.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.reference",
+    "fr": "Réf. {ref}",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "commandes.commandee",
+    "fr": "Commandée {quand}.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.hors_pas_confirmee",
+    "fr": "Le paiement n’est pas encore confirmé. Dès qu’il l’est, la commande arrive dans votre carnet.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.hors_echec",
+    "fr": "Le paiement n’a pas été confirmé.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.hors_annulee",
+    "fr": "Annulée avant le paiement.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.hors_confirmee",
+    "fr": "Confirmée chez Shop+. Elle n’apparaît pas dans votre carnet.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
     "key": "commandes.instant",
     "fr": "À l’instant",
     "register": "neutral",
@@ -6097,7 +6199,7 @@
   },
   {
     "key": "commandes.a_verifier_hors_carnet",
-    "fr": "Cette commande n'apparaît pas dans le carnet ci-dessous.",
+    "fr": "Cette commande n'apparaît pas dans votre carnet.",
     "register": "money",
     "screenClass": "status"
   },
@@ -8462,6 +8564,18 @@
   {
     "key": "coursiers.absent_refus_parti",
     "fr": "Séra a repris la course. Dans le carnet, le colis a déjà quitté le fournisseur : rien n'y est effacé.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.livre_reste",
+    "fr": "Il reste une étape : noter dans votre carnet que le colis n'est pas parti.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "coursiers.sans_coursier",
+    "fr": "Séra n'a plus de coursier pour cette commande.",
     "register": "neutral",
     "screenClass": "status"
   },

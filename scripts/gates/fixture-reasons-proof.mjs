@@ -130,6 +130,19 @@ const GROUPS = [
       'unlisted-public-name': 'EXPO_PUBLIC_OPS_KEY named in',
     },
   },
+  {
+    gate: ['scripts/gates/guides.mjs'],
+    dir: 'gates/fixtures/negative/guides',
+    reasons: {
+      'bouton-inconnu': 'no screen says « Annuler la vente »',
+      'cas-oublie': 'README.md does not list the case « payout failed »',
+      'citation-imbriquee': 'guide.md:4 a « » inside another, or left open',
+      'debut-inconnu': 'no screen says « La vente est annulée et… »',
+      'debut-trop-court': 'no screen says « Le… »',
+      'mot-invente': 'no screen says « Commande … · chez le fournisseur »',
+      'mot-trop-long': 'no screen says « Commande annulée par 2 coursiers en retard »',
+    },
+  },
 ];
 
 const failures = [];

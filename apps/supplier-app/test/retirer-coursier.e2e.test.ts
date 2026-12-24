@@ -66,7 +66,7 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('RETIRER-COURSIER — the c
 
     // Two real riders on the real roster; one of them will take a course.
     for (const riderId of ['rider-libre-seam', 'rider-porteur-seam']) {
-      await direct('/ops/riders', { riderId, displayName: riderId, phoneAlias: `alias-${riderId}` }, OPS);
+      await direct('/ops/riders', { riderId, displayName: riderId, phoneAlias: '+226 70 11 22 33' }, OPS);
       await direct('/ops/riders/certify', { riderId, certified: true }, OPS);
     }
     const code = ((await (await direct('/ops/rider-code/mint', { riderId: 'rider-porteur-seam' }, OPS)).json()) as Record<string, unknown>)['code'] as string;
@@ -92,6 +92,10 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('RETIRER-COURSIER — the c
     expect(granted.status, await granted.clone().text()).toBe(200);
 
     expect(await roster()).toEqual(expect.arrayContaining(['rider-libre-seam', 'rider-porteur-seam']));
+    // COURSIER-JOIGNABLE — the number typed at sign-up comes back from the REAL
+    // roster under the field this console reads: it is what his page dials.
+    const lus = await port.liste();
+    expect(lus.kind === 'ok' && lus.value.find((c) => c.riderId === 'rider-libre-seam')?.telephone).toBe('+226 70 11 22 33');
 
     // ── THE FREE RIDER GOES, through the console's own port ───────────────
     // ⚠ THIS IS THE FIELD-NAME PROOF. A port that stopped asserting the

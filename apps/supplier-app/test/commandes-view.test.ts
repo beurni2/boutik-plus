@@ -3,14 +3,18 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   attenteDepuis,
+  chercherCommandes,
   nomFournisseur,
   ongletsCommandes,
   pilluleCommande,
   raisonBlocage,
+  raisonHorsCarnet,
+  referenceCourte,
   segmenter,
   stadesParCommande,
   tonAttente,
 } from '../src/commandes/view';
+import type { LivraisonRow } from '../src/operations/dispatch-service';
 import type { PaidOrderRow } from '../src/operations/service';
 
 /**
@@ -194,6 +198,99 @@ describe('REMBOURSEMENT-2 — a refused or refunding order leaves every relay qu
   });
 });
 
+describe('COMMANDE-RETROUVEE-1 — the reference the buyer reads, and what one search finds', () => {
+  const ligne = (orderId: string, over: Partial<LivraisonRow> = {}): LivraisonRow => ({
+    orderId, state: 'confirmed', createdAt: '2026-08-08T10:00:00.000Z', contact: null, productVersionId: 'pv-1',
+    zoneTo: 'Gounghin, Ouagadougou', ...over,
+  });
+  const cartes = [{ supplierId: 'supplier-a', name: 'Chez Aminata', phone: '70 11 22 33 / 76 44 55 66' }];
+  const elle = order('ord-quote-8ef5bb44-41fd-4f73-b751-92db27a7f877');
+  const lignes = new Map([[elle.orderId, ligne(elle.orderId, { contact: { phone: '78 90 12 34', quartier: 'Gounghin', repere: '' } })]]);
+  const ids = (saisie: string, livraisons: ReadonlyMap<string, LivraisonRow> | null = lignes): string[] | null =>
+    chercherCommandes(saisie, [elle], cartes, livraisons)?.commandes.map((o) => o.orderId) ?? null;
+
+  it('the last six letters or digits of the number, in capitals — the founder’s own reported case', () => {
+    expect(referenceCourte('ord-quote-8ef5bb44-41fd-4f73-b751-92db27a7f877')).toBe('A7F877');
+    // dashes are not counted, and a number shorter than six is given whole
+    expect(referenceCourte('ord-1a-2b3')).toBe('D1A2B3');
+    expect(referenceCourte('o-1')).toBe('O1');
+  });
+
+  it('nothing typed is no search; a word nobody knows finds nothing — never the other way round', () => {
+    expect(ids('')).toBeNull();
+    expect(ids('   ')).toBeNull();
+    expect(ids('inconnue')).toEqual([]);
+    // « Réf. » alone, before she gives the letters, is not every order he has.
+    expect(ids('Réf.')).toEqual([]);
+    expect(ids('#')).toEqual([]);
+    expect(ids('+226')).toEqual([]);
+    // What is written in every order's number names none of them.
+    expect(ids('quote')).toEqual([]);
+    // Marks alone, seen or not, are not a word every order would hold.
+    expect(ids('- ? …')).toEqual([]);
+    expect(ids('\u200b\ufeff')).toBeNull();
+  });
+
+  it('three digits are not a phone number yet, four find one; seven are a whole number, and only then is the finished-order line said', () => {
+    expect(ids('789')).toEqual([]);
+    expect(ids('7890')).toEqual([elle.orderId]);
+    // Six digits may be a reference, whole: « type her reference instead » would be wrong.
+    for (const court of ['789', '7890', '789012', 'Réf. 789012']) expect(chercherCommandes(court, [elle], cartes, lignes)?.parNumero, court).toBe(false);
+    for (const entier of ['7890123', '78 90 12 34', '+226 78 90 12 34', '(+226) 78 90 12 34']) expect(chercherCommandes(entier, [elle], cartes, lignes)?.parNumero, entier).toBe(true);
+    expect(chercherCommandes('Chez Aminata', [elle], cartes, lignes)?.parNumero).toBe(false);
+  });
+
+  it('a word is found whatever apostrophe or dash is in it, on his side or in what he types', () => {
+    const oie = order('ord-oie', { zoneTo: 'Patte d’Oie, Ouagadougou', productName: "Sac à main « L'Élégante »" });
+    for (const tape of ["patte d'oie", 'patte d’oie', 'patte doie', 'Patte-d’Oie', "l'elegante", 'l’élégante', 'elegante - oie']) {
+      expect(chercherCommandes(tape, [oie], cartes, null)?.commandes.map((o) => o.orderId), tape).toEqual(['ord-oie']);
+    }
+    expect(chercherCommandes('patte de canard', [oie], cartes, null)?.commandes).toEqual([]);
+  });
+
+  it('an order Shop+ flags outside his book is on his list: the words printed on its card find it; one nobody flagged, never', () => {
+    const flaguee = ligne('ord-flaguee', { zoneTo: 'Karpala, Ouagadougou', aVerifier: { elements: [{ classe: 'stuck_paiement' }], coupees: 0 } });
+    const calme = ligne('ord-calme', { zoneTo: 'Karpala, Ouagadougou' });
+    const deux = new Map([flaguee, calme].map((r) => [r.orderId, r] as const));
+    const hors = (tape: string): string[] | undefined => chercherCommandes(tape, [], cartes, deux)?.horsCarnet.map((r) => r.orderId);
+    expect(hors('karpala')).toEqual(['ord-flaguee']);
+    expect(hors('PV-1 karpala')).toEqual(['ord-flaguee']);
+    // What the card does not print is no word of it: its supplier, its state.
+    expect(hors('aminata')).toEqual([]);
+    expect(hors('confirmed')).toEqual([]);
+  });
+
+  it('before Shop+’s rows are read her number finds nothing, but the supplier’s still does — either of two on the card', () => {
+    expect(ids('78 90 12 34', null)).toEqual([]);
+    expect(ids('70112233', null)).toEqual([elle.orderId]);
+    expect(ids('+22676445566', null)).toEqual([elle.orderId]);
+    expect(chercherCommandes('A7F877', [elle], cartes, null)?.horsCarnet).toEqual([]);
+  });
+
+  it('an order both sides hold is listed once, in his book', () => {
+    const r = chercherCommandes('A7F877', [elle], cartes, lignes);
+    expect(r?.commandes.map((o) => o.orderId)).toEqual([elle.orderId]);
+    expect(r?.horsCarnet).toEqual([]);
+    expect(chercherCommandes('A7F877', [], cartes, lignes)?.horsCarnet.map((o) => o.orderId)).toEqual([elle.orderId]);
+  });
+
+  it('why Shop+ holds an order his book does not: her state’s own sentence, unless a refund or an alert says more', () => {
+    const dit = (state: string, over: Partial<LivraisonRow> = {}): string => raisonHorsCarnet(ligne('ord-x', { state, ...over }));
+    for (const s of ['quote_issued', 'reserved', 'payment_pending']) expect(dit(s), s).toBe('commandes.hors_pas_confirmee');
+    expect(dit('payment_failed')).toBe('commandes.hors_echec');
+    expect(dit('cancelled')).toBe('commandes.hors_annulee');
+    for (const s of ['paid', 'confirmed']) expect(dit(s), s).toBe('commandes.hors_confirmee');
+    // a state this console does not know is never guessed
+    expect(dit('refunded')).toBe('commandes.a_verifier_hors_carnet');
+    expect(dit('un_etat_nouveau')).toBe('commandes.a_verifier_hors_carnet');
+    expect(dit('payment_failed', { remboursement: { etat: 'en_cours' } })).toBe('commandes.a_verifier_hors_carnet');
+    expect(dit('payment_pending', { aVerifier: { elements: [{ classe: 'stuck_paiement' }], coupees: 0 } })).toBe('commandes.a_verifier_hors_carnet');
+    // every sentence it can name is in the catalog
+    const cles = new Set((JSON.parse(readFileSync(join(import.meta.dirname, '..', 'i18n/catalog.json'), 'utf8')) as { key: string }[]).map((e) => e.key));
+    for (const s of ['payment_pending', 'payment_failed', 'cancelled', 'confirmed', 'refunded']) expect(cles.has(dit(s)), dit(s)).toBe(true);
+  });
+});
+
 describe('[source-text checks] the tab’s discipline', () => {
   const screen = readFileSync(join(import.meta.dirname, '..', 'src/commandes/screen.tsx'), 'utf8');
 
@@ -333,7 +430,7 @@ describe('RB-2 — [source-text checks] the dispatch fold’s discipline', () =>
     // sits in « Prêt à livrer » offering the same rider again (the founder's
     // 2026-08-09 report).
     const screen = readFileSync(join(import.meta.dirname, '..', 'src/commandes/screen.tsx'), 'utf8');
-    expect(screen).toContain('onConfiee={onChanged}');
+    expect(screen).toContain('onConfiee={() => { setRepris(null); onChanged(); }}');
     // The recharge is QUIET when the book is already on screen — the move to
     // En route must never read as the screen flashing back to a loader.
     expect(screen).toContain("setRead((prev) => (prev.kind === 'ok' ? prev : { kind: 'chargement' }));");

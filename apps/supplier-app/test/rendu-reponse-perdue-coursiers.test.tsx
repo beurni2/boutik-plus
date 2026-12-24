@@ -48,6 +48,7 @@ const VERIFIE = 'Le coursier a déjà vérifié le colis : la course continue av
 const BOUTON = 'Le coursier ne revient pas';
 const FAIT_ABSENT = "C'est fait : sa vérification est annulée. La course revient dans « Prêt à livrer », vous pouvez la confier à un autre coursier.";
 const NON = 'Non, reprendre la course';
+const RESTE = "Il reste une étape : noter dans votre carnet que le colis n'est pas parti.";
 
 /**
  * How one door answers the next press:
@@ -78,9 +79,10 @@ function affectation(orderId: string, assignmentId: string): Record<string, unkn
  * Séra's board and its course doors as ONE book, in recorded forms. A course
  * on a rider still has its « ramassage » stop (nobody holds the parcel), so
  * « Reprendre » is his to press. `payees`: the retire keeps them by name.
- * `verifie`: the rider checked the parcel at the stall, so the take-back
- * refuses by name and « Le coursier ne revient pas » is the way out. The book
- * of his order book (the handover the supplier's code wrote) answers yes.
+ * `verifie`: the rider checked the parcel at the stall, so the retire and the
+ * take-back refuse by name (the real retire asks it before the payment) and
+ * « Le coursier ne revient pas » is the way out. His order book (the handover
+ * the supplier's code wrote) answers yes.
  */
 function sera(init: { queued?: string[]; confiee?: { orderId: string; assignmentId: string }; payees?: string[]; verifie?: boolean }) {
   const etat = {
@@ -129,6 +131,7 @@ function sera(init: { queued?: string[]; confiee?: { orderId: string; assignment
       const orderId = body?.['orderId'];
       if (typeof body?.['command_id'] !== 'string' || typeof orderId !== 'string') return { status: 400, json: { ok: false, reason: 'malformed' } };
       return repondre(etat.retrait.shift(), () => {
+        if (etat.verifie) return { status: 409, json: { ok: false, reason: 'pickup_verified_not_sealed', orderIds: [orderId] } };
         if (payees.has(orderId)) return { status: 409, json: { ok: false, reason: 'commande_payee_en_cours', orderIds: [orderId] } };
         etat.queued = etat.queued.filter((q) => q['orderId'] !== orderId);
         etat.assignments = etat.assignments.filter((a) => a['orderId'] !== orderId);
@@ -355,14 +358,38 @@ describe('REPONSE-PERDUE — « Reprendre »', () => {
     expect(screen.shows(RELECTURE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows(ECHEC_REPRISE)).toBe(false);
     expect(screen.canPress(NON), 'no second send while the console reads').toBe(false);
+    expect(s.etat.carnet, 'his book waits for the board’s word').toEqual([]);
 
     lacher();
     await screen.settle();
     expect(screen.shows(PASSE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows('Course reprise : ord-p1.'), 'what was done is named').toBe(true);
+    expect(s.etat.carnet, 'then his book’s half, once').toEqual(['ord-p1']);
     expect(screen.shows(VIDE), 'the board read again no longer carries it').toBe(true);
     expect(screen.shows(ECHEC_REPRISE)).toBe(false);
     expect(appels(w, '/ops/assignment/take-back')).toBe(1);
+    screen.unmount();
+  });
+
+  it('lost, Séra DID take it back, and then his book does not answer: what is left is said, never « c’est bien passé », and « Réessayer » asks his book alone', async () => {
+    const s = sera({ confiee: { orderId: 'ord-p5', assignmentId: 'asg-p5' }, payees: ['ord-p5'] });
+    s.etat.reprise.push('fait_perdu');
+    s.etat.carnetEnPanne = true;
+    const w = wire(s.routes);
+    const screen = await monter();
+    await jusquaReprise(screen, 'ord-p5');
+    await screen.press(NON);
+    await screen.settle();
+
+    expect(screen.shows(RESTE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(PASSE), 'one half is not done').toBe(false);
+    expect(screen.shows('Course reprise')).toBe(false);
+    expect(screen.shows(VIDE), 'the board read again no longer carries it').toBe(true);
+    await screen.press('Réessayer');
+    await screen.settle();
+    expect(s.etat.carnet).toEqual(['ord-p5']);
+    expect(screen.shows('Course reprise : ord-p5.'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(appels(w, '/ops/assignment/take-back'), 'Séra is not asked again').toBe(1);
     screen.unmount();
   });
 
@@ -377,10 +404,12 @@ describe('REPONSE-PERDUE — « Reprendre »', () => {
     expect(screen.shows(RIEN), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows(ECHEC_REPRISE)).toBe(false);
     expect(screen.shows(PASSE)).toBe(false);
+    expect(s.etat.carnet, 'nothing was taken back: his book keeps the handover').toEqual([]);
     expect(screen.canPress('Reprendre'), 'the button is there again').toBe(true);
 
     await screen.press('Reprendre');
     await screen.press(NON);
+    expect(s.etat.carnet).toEqual(['ord-p2']);
     expect(appels(w, '/ops/assignment/take-back')).toBe(2);
     expect(s.etat.assignments, 'the retry took it back').toEqual([]);
     expect(screen.shows('Course reprise : ord-p2.')).toBe(true);
@@ -399,6 +428,7 @@ describe('REPONSE-PERDUE — « Reprendre »', () => {
     expect(screen.shows(INCONNU), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows(PASSE)).toBe(false);
     expect(screen.shows(ECHEC_REPRISE)).toBe(false);
+    expect(s.etat.carnet, 'nobody knows: his book is not cleared on a guess').toEqual([]);
     expect(screen.canPress('Reprendre')).toBe(true);
     screen.unmount();
   });
@@ -423,10 +453,11 @@ describe('REPONSE-PERDUE — « Reprendre », then a refusal by name', () => {
   });
 });
 
-/** The course's page down to « déjà vérifié »: retire kept (paid), « Reprendre », his answer, Séra's refusal by name. */
+/** The course's page down to « déjà vérifié »: the retire refused by the stall check, then the first tap of the way out. */
 async function jusquaVerifie(screen: Screen, orderId: string): Promise<void> {
-  await jusquaReprise(screen, orderId);
-  await screen.press(NON);
+  await pageCourse(screen, orderId);
+  await screen.press('Retirer cette course');
+  await screen.press('Oui, retirer');
   expect(screen.shows(VERIFIE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
   await screen.press(BOUTON);
 }

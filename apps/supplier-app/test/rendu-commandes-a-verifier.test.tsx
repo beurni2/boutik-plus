@@ -43,6 +43,13 @@ const R = capture.roles as Record<
   string
 >;
 const PAGE = JSON.parse(capture.pages[0]!) as { ok: true; orders: Record<string, unknown>[] };
+/** What names an order that is not in his book: the reference its buyer reads,
+ *  and when she ordered, from the capture's own time (COMMANDE-RETROUVEE-1). */
+const refDe = (id: string): string => `Réf. ${id.slice(-6).toUpperCase()}`;
+const commandeeLe = (id: string): string => {
+  const quand = String(PAGE.orders.find((r) => r['orderId'] === id)!['createdAt']);
+  return `Commandée le ${quand.slice(8, 10)}/${quand.slice(5, 7)} à ${Number(quand.slice(11, 13))} h ${quand.slice(14, 16)}.`;
+};
 /** The buyer's contact the seam gave the orders that carry one. */
 const CONTACT = { phone: '70 33 44 55', quartier: 'Tampouy', repere: 'Derrière la mosquée' };
 /** The two in-book orders, the seven off-book ones, the eight flagged — from the capture. */
@@ -102,9 +109,10 @@ const surLaCarte = (screen: Screen, orderId: string): string[] => {
   expect(cartes, `one card carries ${orderId}`).toHaveLength(1);
   return cartes[0]!.findAllByType('Text' as never).map(brut).filter((t) => t !== '');
 };
-/** Shop+ gives the console a refund STATE, never a franc: no figure in francs anywhere. */
+/** Shop+ gives the console a refund STATE, never a franc: no figure in francs anywhere.
+ *  A reference that ends with a digit and an F (« Réf. A30F6F ») is a name, not a figure. */
 const sansMontant = (screen: Screen): void => {
-  for (const t of screen.texts()) expect(/\d[\s\u00a0\u202f]?(F|FCFA)\b/.test(t), `an amount on screen: « ${t} »`).toBe(false);
+  for (const t of screen.texts().filter((x) => !/^Réf\. [0-9A-F]{6}$/.test(x))) expect(/\d[\s\u00a0\u202f]?(F|FCFA)\b/.test(t), `an amount on screen: « ${t} »`).toBe(false);
 };
 const BANNIERE_BLOQUE_UN = 'Un remboursement est bloqué. Il est dans « Incidents ».';
 /** His book holds only the clean order: every captured blocked refund is then on
@@ -194,7 +202,7 @@ describe('« À vérifier » — what Shop+ flags, on the founder’s Commandes 
     for (const id of HORS_CARNET) {
       expect(screen.texts(), `${id} missing`).toContain(id);
     }
-    expect(screen.texts().filter((t) => t === 'Cette commande n\'apparaît pas dans le carnet ci-dessous.').length).toBe(7);
+    expect(screen.texts().filter((t) => t === 'Cette commande n\'apparaît pas dans votre carnet.').length).toBe(7);
     // Never her contact: two of these rows carry it (the seam's own input), and
     // not one of its bytes reaches the screen — nor any phone shape at all.
     const jamais = () => {
@@ -251,15 +259,16 @@ describe('« À vérifier » — what Shop+ flags, on the founder’s Commandes 
 
     const SANS_CONFIRMATION =
       "Le service de paiement n'a pas encore confirmé ce remboursement. Appelez le service de paiement avec ce numéro de commande.";
-    const HORS = "Cette commande n'apparaît pas dans le carnet ci-dessous.";
-    // Its card, whole and in order: the refund pill, then « À vérifier » beside it,
-    // then why the refund cannot finish by itself.
+    const HORS = "Cette commande n'apparaît pas dans votre carnet.";
+    // Its card, whole and in order: its number and its reference, the refund pill, then
+    // « À vérifier » beside it, when it was ordered, then why the refund cannot finish by itself.
     expect(surLaCarte(screen, R.paye_apres_echec)).toEqual([
-      R.paye_apres_echec, 'Remboursement bloqué', 'À vérifier', 'pv-rr-1 · Ouagadougou', SANS_CONFIRMATION, HORS,
+      R.paye_apres_echec, refDe(R.paye_apres_echec), 'Remboursement bloqué', 'À vérifier', 'pv-rr-1 · Ouagadougou',
+      commandeeLe(R.paye_apres_echec), SANS_CONFIRMATION, HORS,
     ]);
-    // Every other card not in his book is exactly what it was: no refund pill, no reason.
+    // Every other card not in his book: no refund pill, no reason.
     for (const id of HORS_CARNET.filter((x) => x !== R.paye_apres_echec)) {
-      expect(surLaCarte(screen, id), id).toEqual([id, 'À vérifier', 'pv-rr-1 · Ouagadougou', HORS]);
+      expect(surLaCarte(screen, id), id).toEqual([id, refDe(id), 'À vérifier', 'pv-rr-1 · Ouagadougou', commandeeLe(id), HORS]);
     }
     // One refund pill on the whole « À accepter » view, the one Shop+ gave.
     expect(screen.texts().filter((t) => t === 'Remboursement bloqué')).toHaveLength(1);
@@ -286,7 +295,10 @@ describe('« À vérifier » — what Shop+ flags, on the founder’s Commandes 
     await screen.press(R.montant_faux_apres_echec);
     expect(screen.texts().filter((t) => t === PAYE_APRES_ECHEC)).toHaveLength(1);
     expect(screen.shows('Le remboursement a été demandé')).toBe(false);
-    expect(surLaCarte(screen, R.montant_faux_apres_echec)).toEqual([R.montant_faux_apres_echec, 'À vérifier', 'pv-rr-1 · Ouagadougou', HORS]);
+    expect(surLaCarte(screen, R.montant_faux_apres_echec)).toEqual([
+      R.montant_faux_apres_echec, refDe(R.montant_faux_apres_echec), 'À vérifier', 'pv-rr-1 · Ouagadougou',
+      commandeeLe(R.montant_faux_apres_echec), HORS,
+    ]);
     expect(screen.texts().filter((t) => t === 'Remboursement bloqué')).toHaveLength(1);
     sansMontant(screen);
     screen.unmount();
@@ -314,8 +326,8 @@ describe('« À vérifier » — what Shop+ flags, on the founder’s Commandes 
     await screen.settle();
 
     expect(surLaCarte(screen, R.paye_apres_echec), `On screen: ${JSON.stringify(screen.texts())}`).toEqual([
-      R.paye_apres_echec, 'Remboursement en cours', 'À vérifier', 'pv-rr-1 · Ouagadougou',
-      "Cette commande n'apparaît pas dans le carnet ci-dessous.",
+      R.paye_apres_echec, refDe(R.paye_apres_echec), 'Remboursement en cours', 'À vérifier', 'pv-rr-1 · Ouagadougou',
+      commandeeLe(R.paye_apres_echec), "Cette commande n'apparaît pas dans votre carnet.",
     ]);
     // Under way is not blocked: no red banner, and no « Appelez le service de paiement ».
     expect(screen.shows('Remboursement bloqué')).toBe(false);

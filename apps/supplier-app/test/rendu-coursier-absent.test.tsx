@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route, type Screen } from './rendu';
 import { SZoneCoursiers } from '../src/coursiers/zone';
 import { ConfierCoursier } from '../src/commandes/confier';
+import { livresEnAttente, noterLivre, oublierLivre } from '../src/coursiers/coursier-absent';
 import type { PaidOrderRow } from '../src/operations/service';
 import type { LivraisonRow } from '../src/operations/dispatch-service';
 import { ongletCourses, pageCourse, pageCoursier } from './livraisons-nav';
@@ -11,8 +12,9 @@ import { ongletCourses, pageCourse, pageCoursier } from './livraisons-nav';
  * ═══ RENDU-RÉEL — « Le coursier ne revient pas », driven ═══
  *
  * The first rider checked the parcel at the stall and never came back. Séra
- * keeps the course with him (the take-back answers `pickup_verified_not_sealed`)
- * and Confier cannot give it to another rider (the assign answers the same).
+ * keeps the course with him (the retire and the take-back both answer
+ * `pickup_verified_not_sealed`) and Confier cannot give it to another rider
+ * (the assign answers the same).
  * The founder's way out: « Le coursier ne revient pas », a confirm step that
  * says what it does, then TWO doors in order — Séra annuls the stall check
  * and takes the course back with a fresh pickup code, then his own order
@@ -46,6 +48,11 @@ const CONFIRMER = "Faites-le seulement si le colis est encore chez le fournisseu
 const FAIT = "C'est fait : sa vérification est annulée. La course revient dans « Prêt à livrer », vous pouvez la confier à un autre coursier.";
 const RIEN = "Rien n'a été vérifié chez le fournisseur. Utilisez « Reprendre ».";
 const ECHEC = "Ça n'a pas marché. Réessayez.";
+const ECHEC_RETRAIT = "Cette course n'a pas été retirée. Réessayez.";
+/** The book's half still to do, under words that fit both acts it can follow. */
+const RESTE = "Il reste une étape : noter dans votre carnet que le colis n'est pas parti.";
+/** What is said once that half is done from the desk: where the course is now. */
+const REPRISE = 'Course reprise : ord-paye. Elle revient dans « Prêt à livrer », vous pouvez la confier à un autre coursier.';
 const EN_COURSE = 'Ce coursier a encore une course ou un colis. Son code ne peut pas changer avant la fin.';
 const LEAD = 'Un coursier a déjà vérifié ce colis chez le fournisseur.';
 const PLUS_LIBRE = 'Ce coursier n’est plus libre. Choisissez-en un autre.';
@@ -83,9 +90,10 @@ const RIDER_LIBRE = {
 
 /**
  * Séra's board and its doors as ONE book, answering in recorded forms. The
- * course `ord-paye` is paid (the retire keeps it), its rider checked the
- * parcel at the stall (the take-back and the assign answer
- * `pickup_verified_not_sealed`). `absent`: how its « coursier absent » door
+ * course `ord-paye` is paid and its rider checked the parcel at the stall:
+ * the retire, the take-back and the assign all answer
+ * `pickup_verified_not_sealed`, the retire too because the real door asks
+ * about the stall check before the payment. `absent`: how its « coursier absent » door
  * answers, in turn; `annule` takes the course off the rider, and the same
  * command id again is Séra's duplicate.
  */
@@ -129,7 +137,8 @@ function sera(init: { absent: Absent[]; confiee: boolean }): { routes: Route[] }
       (path, body) => {
         if (path !== '/ops/order/retirer') return null;
         if (typeof body?.['command_id'] !== 'string' || typeof body?.['orderId'] !== 'string') return { status: 400, json: { ok: false, reason: 'malformed' } };
-        return { status: 409, json: { ok: false, reason: 'commande_payee_en_cours', orderIds: [body['orderId'] as string] } };
+        // The real door's order: the stall check first, the payment after.
+        return { status: 409, json: { ok: false, reason: etat.verifie ? 'pickup_verified_not_sealed' : 'commande_payee_en_cours', orderIds: [body['orderId'] as string] } };
       },
       (path, body) => {
         if (path !== '/ops/assignment/take-back') return null;
@@ -217,13 +226,11 @@ afterEach(() => {
   delete (globalThis as { fetch?: unknown }).fetch;
 });
 
-/** The desk's road to the « déjà vérifié » state: the course's page, retire refused (paid), « Reprendre », his answer, Séra's refusal. */
+/** The desk's road to the « déjà vérifié » state: the course's page, and the retire refused by the stall check. */
 async function jusquaVerifie(screen: Screen): Promise<void> {
   await pageCourse(screen, 'ord-paye');
   await screen.press('Retirer cette course');
   await screen.press('Oui, retirer');
-  await screen.press('Reprendre');
-  await screen.press('Non, reprendre la course');
   expect(screen.shows(VERIFIE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
 }
 
@@ -251,6 +258,7 @@ async function plusRienEnAttente(): Promise<void> {
   await ongletCourses(encore);
   await encore.settle();
   expect(encore.shows(ECHEC), `On screen: ${JSON.stringify(encore.texts())}`).toBe(false);
+  expect(encore.shows(RESTE)).toBe(false);
   expect(encore.shows(BOUTON)).toBe(false);
   expect(encore.canPress('Réessayer')).toBe(false);
   encore.unmount();
@@ -266,6 +274,9 @@ describe('« Le coursier ne revient pas » on the riders desk', () => {
     const seraAbs = () => w.calls.filter((c) => c.path === '/ops/course/coursier-absent');
     const livre = () => w.calls.filter((c) => c.path === '/fulfillment/order/coursier-absent');
 
+    expect(screen.shows(ECHEC_RETRAIT), 'a refusal with a name and a way out is never « Réessayez »').toBe(false);
+    expect(screen.shows('La cliente a payé'), 'Séra spoke of the stall check, not of the payment').toBe(false);
+    expect(screen.canPress('Reprendre'), 'an act Séra would refuse is not offered').toBe(false);
     expect(screen.shows(POINTEUR)).toBe(true);
     await screen.press(BOUTON);
     expect(seraAbs().length, 'the first tap asks; it sends nothing').toBe(0);
@@ -319,8 +330,9 @@ describe('« Le coursier ne revient pas » on the riders desk', () => {
     await screen.press('Reprendre');
     await screen.press('Non, reprendre la course');
     await screen.settle();
-    expect(w.calls.filter((c) => c.path === '/ops/assignment/take-back').length, 'the take-back was asked again').toBe(2);
-    expect(screen.shows('Course reprise : ord-paye.'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(w.calls.filter((c) => c.path === '/ops/assignment/take-back').length, 'the take-back was asked').toBe(1);
+    expect(screen.shows(REPRISE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(w.calls.filter((c) => c.path === '/fulfillment/order/coursier-absent').map((c) => c.body), 'the take-back has its own half in his book').toEqual([{ orderId: 'ord-paye' }]);
     expect(screen.shows('Aucune course sur le tableau.'), 'the course is off the rider').toBe(true);
     screen.unmount();
   });
@@ -408,7 +420,7 @@ describe('« Le coursier ne revient pas » on the riders desk', () => {
     screen.unmount();
   });
 
-  it('Séra said yes, his book did not answer, and he left the desk: back on it, the order waits under the name of the act, and « Réessayer » asks his book alone until it is done', async () => {
+  it('Séra said yes, his book did not answer, and he left the desk: back on it, the order waits with what is left to do, and « Réessayer » asks his book alone until it is done', async () => {
     const { routes } = sera({ absent: ['annule'], confiee: true });
     const w = wire([...routes, carnet(['panne', 'panne', 'ok'])]);
     const retour = await retourApresPanne();
@@ -416,8 +428,8 @@ describe('« Le coursier ne revient pas » on the riders desk', () => {
     const livre = () => w.calls.filter((c) => c.path === '/fulfillment/order/coursier-absent');
 
     expect(retour.shows('Aucune course sur le tableau.'), 'Séra took the course back: its row is gone').toBe(true);
-    expect(retour.shows(BOUTON), `On screen: ${JSON.stringify(retour.texts())}`).toBe(true);
-    expect(retour.canPress(BOUTON), 'the act is named, never offered again').toBe(false);
+    expect(retour.shows(RESTE), `On screen: ${JSON.stringify(retour.texts())}`).toBe(true);
+    expect(retour.canPress(BOUTON), 'the act at Séra is never offered again').toBe(false);
     expect(retour.shows('ord-paye')).toBe(true);
     expect(retour.shows(ECHEC)).toBe(true);
     expect(retour.canPress('Réessayer')).toBe(true);
@@ -431,8 +443,8 @@ describe('« Le coursier ne revient pas » on the riders desk', () => {
     expect(seraAbs().length, 'Séra is never asked again').toBe(1);
     expect(livre().map((c) => c.body)).toEqual([{ orderId: 'ord-paye' }, { orderId: 'ord-paye' }, { orderId: 'ord-paye' }]);
     expect(livre()[2]!.headers['authorization'], 'his console key').toBe(`Bearer ${CLE_OPS}`);
-    expect(retour.shows(FAIT), `On screen: ${JSON.stringify(retour.texts())}`).toBe(true);
-    expect(retour.shows(CONCERNEES), 'the orders handed back are named on the later retry too').toBe(true);
+    expect(retour.shows(REPRISE), `the course is named and he is told where it is. On screen: ${JSON.stringify(retour.texts())}`).toBe(true);
+    expect(retour.shows(RESTE), 'nothing is left to do').toBe(false);
     expect(retour.shows(ECHEC)).toBe(false);
     retour.unmount();
     await plusRienEnAttente();
@@ -451,7 +463,7 @@ describe('« Le coursier ne revient pas » on the riders desk', () => {
       expect(retour.shows(REFUS_NOMME[nom]), `${nom}. On screen: ${JSON.stringify(retour.texts())}`).toBe(true);
       expect(retour.shows(CHANGEE), `${nom}: never the vague sentence`).toBe(false);
       expect(retour.shows(ECHEC), nom).toBe(false);
-      expect(retour.shows(FAIT), nom).toBe(false);
+      expect(retour.shows(REPRISE), nom).toBe(false);
       expect(w.calls.filter((c) => c.path === '/ops/board').length, `${nom}: the BOARD is asked again`).toBeGreaterThan(lectures);
       expect(w.calls.filter((c) => c.path === '/ops/course/coursier-absent').length, nom).toBe(1);
       retour.unmount();
@@ -602,9 +614,55 @@ describe('Confier: the course was checked at the supplier and not sealed', () =>
     screen.unmount();
   });
 
-  it('Séra said yes, his book did not answer, and he gave the course to another rider: the riders desk keeps the order waiting, and « Réessayer » there finishes it in his book alone', async () => {
+  it('Séra refuses the key while he had typed the right one in another room: the act is offered again, and goes through with it', async () => {
+    const { routes } = sera({ absent: ['cle', 'annule'], confiee: false });
+    const w = wire([...routes, carnet(['ok'])]);
+    const screen = await mountEcran(<ConfierCoursier row={ROW} buyer={BUYER} />);
+    await screen.settle();
+    await screen.press('Confier à Awa');
+    await screen.settle();
+    await screen.press(BOUTON);
+    (globalThis as unknown as { localStorage: Storage }).localStorage.setItem('boutik.coursiers.cle', 'cle-sera-neuve');
+    await screen.press(BOUTON);
+    await screen.settle();
+    expect(screen.canPress(BOUTON), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(w.calls.filter((c) => c.path === '/fulfillment/order/coursier-absent').length, 'nothing was cancelled yet').toBe(0);
+    await screen.press(BOUTON);
+    await screen.press(BOUTON);
+    await screen.settle();
+    expect(w.calls.filter((c) => c.path === '/ops/course/coursier-absent').map((c) => c.headers['authorization'])).toEqual([`Bearer ${CLE_SERA}`, 'Bearer cle-sera-neuve']);
+    expect(screen.shows(FAIT), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    screen.unmount();
+  });
+
+  it('Séra said yes, his book did not answer, and he gives the course to another rider: his book\'s half goes first, so the next rider\'s code finds its box and nothing is left waiting; another order\'s half stays where it waits', async () => {
     const { routes } = sera({ absent: ['annule'], confiee: false });
-    const w = wire([...routes, carnet(['panne', 'ok'])]);
+    const w = wire([...routes, carnet(['panne', 'ok', 'ok'])]);
+    const screen = await mountEcran(<ConfierCoursier row={ROW} buyer={BUYER} />);
+    await screen.settle();
+    await screen.press('Confier à Awa');
+    await screen.settle();
+    await screen.press(BOUTON);
+    await screen.press(BOUTON);
+    await screen.settle();
+    expect(screen.shows(ECHEC), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    noterLivre('ord-autre');
+    await screen.press('Confier à Awa');
+    await screen.settle();
+    expect(screen.shows('Course confiée à Awa'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    const chemins = w.calls.map((c) => c.path);
+    expect(w.calls.filter((c) => c.path === '/fulfillment/order/coursier-absent').map((c) => c.body), 'his book was asked again, for this parcel alone').toEqual([{ orderId: 'ord-paye' }, { orderId: 'ord-paye' }]);
+    expect(chemins.lastIndexOf('/fulfillment/order/coursier-absent'), 'before the course left with Awa').toBeLessThan(chemins.lastIndexOf('/ops/assign'));
+    expect(chemins.filter((p) => p === '/ops/course/coursier-absent').length, 'Séra is never asked again').toBe(1);
+    screen.unmount();
+    expect(livresEnAttente(), 'the other order still waits, on the riders desk').toEqual(['ord-autre']);
+    oublierLivre('ord-autre');
+    await plusRienEnAttente();
+  });
+
+  it('Séra said yes, his book did not answer twice, and he gave the course to another rider: the riders desk keeps the order waiting, and « Réessayer » there finishes it in his book alone', async () => {
+    const { routes } = sera({ absent: ['annule'], confiee: false });
+    const w = wire([...routes, carnet(['panne', 'panne', 'ok'])]);
     const screen = await mountEcran(<ConfierCoursier row={ROW} buyer={BUYER} />);
     await screen.settle();
     await screen.press('Confier à Awa');
@@ -622,15 +680,14 @@ describe('Confier: the course was checked at the supplier and not sealed', () =>
     await bureau.settle();
     await ongletCourses(bureau);
     await bureau.settle();
-    expect(bureau.shows(BOUTON), `On screen: ${JSON.stringify(bureau.texts())}`).toBe(true);
+    expect(bureau.shows(RESTE), `On screen: ${JSON.stringify(bureau.texts())}`).toBe(true);
     expect(bureau.canPress(BOUTON)).toBe(false);
     expect(bureau.shows(ECHEC)).toBe(true);
     await bureau.press('Réessayer');
     await bureau.settle();
     expect(w.calls.filter((c) => c.path === '/ops/course/coursier-absent').length, 'Séra is never asked again').toBe(1);
-    expect(w.calls.filter((c) => c.path === '/fulfillment/order/coursier-absent').map((c) => c.body)).toEqual([{ orderId: 'ord-paye' }, { orderId: 'ord-paye' }]);
-    expect(bureau.shows(FAIT), `On screen: ${JSON.stringify(bureau.texts())}`).toBe(true);
-    expect(bureau.shows(CONCERNEES), 'the orders handed back are named on the riders desk too').toBe(true);
+    expect(w.calls.filter((c) => c.path === '/fulfillment/order/coursier-absent').map((c) => c.body)).toEqual([{ orderId: 'ord-paye' }, { orderId: 'ord-paye' }, { orderId: 'ord-paye' }]);
+    expect(bureau.shows(REPRISE), `On screen: ${JSON.stringify(bureau.texts())}`).toBe(true);
     bureau.unmount();
     await plusRienEnAttente();
   });

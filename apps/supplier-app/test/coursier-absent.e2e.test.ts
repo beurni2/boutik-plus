@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createElement } from 'react';
 import { act } from 'react-test-renderer';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { SCommandesReel } from '../src/commandes/screen';
 import { resolveCoursiersService } from '../src/coursiers/service';
 import { SZoneCoursiers } from '../src/coursiers/zone';
 import { resolveFournisseurService, type FournisseurServicePort } from '../src/fournisseur/service';
@@ -18,6 +19,14 @@ import { gardePhotos } from '../../../services/offer-service/test/doubles/garde-
 /**
  * THE SEAM: « Le coursier ne revient pas », from the founder's console through
  * the real offer Worker and Séra's real logistics and custody.
+ *
+ * COURSE-REPRISE-1 — and every other way a paid course leaves its rider after
+ * the supplier confirmed his code: the rider checked the parcel before the
+ * founder tapped « Retirer »; the founder takes the course back with
+ * « Reprendre »; the course was taken back at Séra from elsewhere and the
+ * order still reads « En route ». Each ends the same: his book lets go of the
+ * handover, the supplier's card is « prête », and the next rider's code finds
+ * its box.
  *
  * The first rider's code is confirmed at the stall, he checks the parcel, and
  * he never comes back. « Reprendre » is refused (the check spent the order's
@@ -202,6 +211,10 @@ const VERIFIE = 'Le coursier a déjà vérifié le colis : la course continue av
 const BOUTON = 'Le coursier ne revient pas';
 const ECHEC = "Ça n'a pas marché. Réessayez.";
 const FAIT = "C'est fait : sa vérification est annulée. La course revient dans « Prêt à livrer », vous pouvez la confier à un autre coursier.";
+const RESTE = "Il reste une étape : noter dans votre carnet que le colis n'est pas parti.";
+const SANS = "Séra n'a plus de coursier pour cette commande.";
+const reprise = (orderId: string): string =>
+  `Course reprise : ${orderId}. Elle revient dans « Prêt à livrer », vous pouvez la confier à un autre coursier.`;
 
 /** Real I/O runs outside React's microtasks: wait, inside act, until it lands. */
 async function attendre(screen: Screen, fait: () => boolean, quoi: string): Promise<void> {
@@ -216,6 +229,58 @@ const verifier = (orderId: string, codeRider: string, pickup: string, prefix: st
   riderCustody('/rider/verification', codeRider, {
     orderId, command_id: `${prefix}-v`, presentedPickupCode: pickup, checkResults: ALL_PASS, dwellSec: 150, evidenceBundleId: `ev-${prefix}`,
   });
+
+/** A paid order on its road to « prêt »: Shop+ at both doors, the supplier through his own port, Séra listing it as waiting. */
+async function jusquaPret(svc: FournisseurServicePort, orderId: string): Promise<void> {
+  const confirme = await appel(offre, `${OFFER_BASE}/fulfillment/order-confirmed`, INTAKE, {
+    name: 'order.confirmed.v1',
+    envelope: { command_id: `ord-confirm-${orderId}`, correlation_id: `corr-${orderId}`, aggregateVersion: 5, actor: 'shop-plus:order-emitter', serverTime: T0, version: 'v1' },
+    payload: { orderId, productVersionId: PV, offerVersion: 'ov-1', paymentMode: PREPAY, paidAt: T0, zoneTo: 'Gounghin, Ouagadougou', sellerBasePrice: 8_000 },
+  });
+  expect(confirme.status, JSON.stringify(confirme.json)).toBe(200);
+  expect((await appel(logistics, `${SERA_BASE}/intake/funding`, SERA_INTAKE, { orderId, status: 'funded', paymentMode: PREPAY, asOf: T0 })).json).toMatchObject({ ok: true });
+  expect(await svc.accept(code, orderId)).toEqual({ ok: true });
+  const ch = await svc.challenge(code, orderId);
+  if (!ch.ok) throw new Error(JSON.stringify(ch));
+  const pret = await svc.ready(code, { orderId, photoRef: PHOTO_REF, readinessChallenge: ch.challenge, qty: 1, variant: PV, availableConfirmed: true, at: new Date().toISOString() });
+  expect(pret, JSON.stringify(pret)).toMatchObject({ ok: true, status: 'ready' });
+  await patienter(() => enAttenteChezSera(orderId), (v) => v, `Séra never listed ${orderId} as ready`);
+}
+
+/** A rider with this order's course whose code the supplier just confirmed: the book holds the handover. Gives his code back. */
+async function remisA(svc: FournisseurServicePort, orderId: string, riderId: string, codeRider: string, prefix: string): Promise<{ assignmentId: string; dit: string }> {
+  const assignmentId = await course(orderId, riderId, codeRider, prefix);
+  const dit = (await moi(codeRider))['codeRamassage'] as string;
+  expect(await svc.verifierRamassage(code, orderId, dit)).toEqual({ ok: true, verdict: 'confirme' });
+  expect((await marques(orderId))['handedOverAt'], 'his book holds the handover').toEqual(expect.any(String));
+  expect(await saCarte(svc, orderId)).toBe('en_route');
+  await patienter(async () => (await ledger(orderId)).status, (s) => s === 200, `custody never opened the file of ${orderId}`);
+  return { assignmentId, dit };
+}
+
+/** After the course left its rider: his book let go, the supplier's card is « prête », and only the next rider's code is confirmed. */
+async function prochainCoursier(svc: FournisseurServicePort, orderId: string, ancien: string, riderId: string, prefix: string): Promise<void> {
+  expect((await marques(orderId))['handedOverAt'], 'the offer ledger let go of the handover').toBeUndefined();
+  expect(await saCarte(svc, orderId), 'his card leaves « En route »: the code box is back').toBe('prete');
+  expect(await enAttenteChezSera(orderId), 'the order waits for a course at Séra').toBe(true);
+  const codeRider = await coursier(riderId, prefix);
+  await course(orderId, riderId, codeRider, prefix);
+  const dit = (await moi(codeRider))['codeRamassage'] as string;
+  expect(await svc.verifierRamassage(code, orderId, ancien), 'the first rider\'s code').toEqual({ ok: true, verdict: 'non_confirme' });
+  expect(await svc.verifierRamassage(code, orderId, dit), 'the next rider\'s code').toEqual({ ok: true, verdict: 'confirme' });
+  expect((await marques(orderId))['handedOverAt'], 'handed over to the next rider').toEqual(expect.any(String));
+}
+
+/** The riders desk on the page of this course: his own taps, the « Courses » tab then the row. */
+async function bureauSur(orderId: string): Promise<Screen> {
+  const bureau = await mountEcran(createElement(SZoneCoursiers));
+  await attendre(bureau, () => bureau.canPress('Courses'), 'the desk opened');
+  await bureau.press('Courses');
+  await attendre(bureau, () => bureau.canPress(orderId), 'the desk read the board');
+  await bureau.press(orderId);
+  await attendre(bureau, () => bureau.canPress('Retirer cette course'), 'the course has its own page');
+  return bureau;
+}
 
 describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
   SERA.titre(CUSTODY.titre('« Le coursier ne revient pas », from the founder\'s console through the real offer Worker to the real Séra')),
@@ -296,7 +361,7 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
           eligibleVariants: [], zones: [],
           effective: '2026-07-10T00:00:00.000Z', expiry: '2027-12-31T00:00:00.000Z',
         },
-        available: 5,
+        available: 9,
         asOf: T0,
       });
       expect(seeded.status, JSON.stringify(seeded.json)).toBe(200);
@@ -387,11 +452,11 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
         await retour.press('Courses');
         await attendre(retour, () => retour.shows('Aucune course sur le tableau.'), 'the desk read the board again: Séra took the course back, its row is gone');
         await attendre(retour, () => retour.canPress('Réessayer'), 'the order waiting for his book was offered again');
-        expect(retour.shows(BOUTON), 'named by its act').toBe(true);
+        expect(retour.shows(RESTE), 'what is left to do is named').toBe(true);
         expect(retour.canPress(BOUTON), 'the act is never offered again').toBe(false);
         expect(retour.shows(ECHEC)).toBe(true);
         await retour.press('Réessayer');
-        await attendre(retour, () => retour.shows(FAIT), 'his book answered');
+        await attendre(retour, () => retour.shows(reprise(O)), 'his book answered');
         expect(seraAbsent(), 'Séra is never asked again').toBe(1);
         expect((await marques(O))['handedOverAt'], 'the offer ledger let go of the handover').toBeUndefined();
         expect(await saCarte(svc, O), 'his card leaves « En route »: the code box is back').toBe('prete');
@@ -402,12 +467,94 @@ describe.skipIf(SERA.raisonSaut !== null || CUSTODY.raisonSaut !== null)(
         await encore.press('Courses');
         await attendre(encore, () => encore.shows('Aucune course sur le tableau.'), 'the desk read the board');
         expect(encore.shows(ECHEC), 'nothing waits any more').toBe(false);
-        expect(encore.shows(BOUTON)).toBe(false);
+        expect(encore.shows(RESTE)).toBe(false);
         encore.unmount();
       } finally {
         globalThis.fetch = routage;
         delete (globalThis as { localStorage?: unknown }).localStorage;
       }
+    }, 180_000);
+
+    it('COURSE-REPRISE-1 — the rider checked the parcel before the founder tapped « Retirer »: Séra names it at once, the page offers « Le coursier ne revient pas », his book lets go, and the next rider\'s code finds its box', async () => {
+      const O = 'ord-reprise-verifie-1';
+      const svc = resolveFournisseurService();
+      if (svc === null) throw new Error('the supplier port did not resolve on a wired build');
+      await jusquaPret(svc, O);
+      const codeX = await coursier('rider-verifie-x', 'vx');
+      const x = await remisA(svc, O, 'rider-verifie-x', codeX, 'vx');
+      const codes = await codesDe(codeX);
+      expect((await verifier(O, codeX, codes.pickup, 'vx')).json, 'his check at the stall').toMatchObject({ ok: true, kind: 'accepted' });
+
+      storage({ 'boutik.coursiers.cle': SERA_OPS, 'boutik.operateur.cle': OPS });
+      try {
+        const bureau = await bureauSur(O);
+        await bureau.press('Retirer cette course');
+        await bureau.press('Oui, retirer');
+        await attendre(bureau, () => bureau.shows(VERIFIE), 'Séra refused the retire by the stall check');
+        expect(bureau.shows("Cette course n'a pas été retirée. Réessayez."), 'never a retry that cannot work').toBe(false);
+        await bureau.press(BOUTON);
+        await bureau.press(BOUTON);
+        await attendre(bureau, () => bureau.shows(FAIT), 'Séra and his book both answered');
+        expect(bureau.shows('Aucune course sur le tableau.')).toBe(true);
+        bureau.unmount();
+      } finally {
+        delete (globalThis as { localStorage?: unknown }).localStorage;
+      }
+      await prochainCoursier(svc, O, x.dit, 'rider-verifie-y', 'vy');
+    }, 180_000);
+
+    it('COURSE-REPRISE-1 — the supplier confirmed the rider\'s code, the rider left before checking, and the founder takes the course back with « Reprendre »: Séra gives it back, his book lets go, and the next rider\'s code finds its box', async () => {
+      const O = 'ord-reprise-code-1';
+      const svc = resolveFournisseurService();
+      if (svc === null) throw new Error('the supplier port did not resolve on a wired build');
+      await jusquaPret(svc, O);
+      const codeX = await coursier('rider-code-x', 'cx');
+      const x = await remisA(svc, O, 'rider-code-x', codeX, 'cx');
+
+      storage({ 'boutik.coursiers.cle': SERA_OPS, 'boutik.operateur.cle': OPS });
+      try {
+        const bureau = await bureauSur(O);
+        await bureau.press('Retirer cette course');
+        await bureau.press('Oui, retirer');
+        await attendre(bureau, () => bureau.canPress('Reprendre'), 'Séra kept the paid course and the desk offered « Reprendre »');
+        await bureau.press('Reprendre');
+        await bureau.press('Non, reprendre la course');
+        await attendre(bureau, () => bureau.shows(reprise(O)), 'Séra and his book both answered');
+        expect(bureau.canPress(O), 'the course is off the board').toBe(false);
+        bureau.unmount();
+      } finally {
+        delete (globalThis as { localStorage?: unknown }).localStorage;
+      }
+      await prochainCoursier(svc, O, x.dit, 'rider-code-y', 'cy');
+    }, 180_000);
+
+    it('COURSE-REPRISE-1 — the course was taken back at Séra from elsewhere: his « Commandes » still reads « En route », the order\'s page says Séra has no rider for it, and the act there puts it back in « Prêt à livrer »', async () => {
+      const O = 'ord-reprise-ailleurs-1';
+      const svc = resolveFournisseurService();
+      if (svc === null) throw new Error('the supplier port did not resolve on a wired build');
+      await jusquaPret(svc, O);
+      const codeX = await coursier('rider-ailleurs-x', 'ex');
+      const x = await remisA(svc, O, 'rider-ailleurs-x', codeX, 'ex');
+      const pris = await opsSera('/ops/assignment/take-back', { command_id: 'ailleurs-1', assignmentId: x.assignmentId, custodyNotBegun: true });
+      expect(pris.status, JSON.stringify(pris.json)).toBe(200);
+      expect(await saCarte(svc, O), 'his book still holds the handover').toBe('en_route');
+
+      storage({ 'boutik.coursiers.cle': SERA_OPS, 'boutik.operateur.cle': OPS });
+      try {
+        const commandes = await mountEcran(createElement(SCommandesReel));
+        await attendre(commandes, () => commandes.canPress('Prêt à livrer'), 'his book was read');
+        await commandes.press('En route', 0);
+        await commandes.press(O);
+        await attendre(commandes, () => commandes.shows(SANS) && commandes.canPress(BOUTON), 'the page says Séra has no rider for it');
+        await commandes.press(BOUTON);
+        await commandes.press(BOUTON);
+        await attendre(commandes, () => commandes.shows(reprise(O)), 'Séra and his book both answered');
+        await attendre(commandes, () => commandes.canPress('Créer la course'), 'the same page is « Prêt à livrer » and gives it to a rider');
+        commandes.unmount();
+      } finally {
+        delete (globalThis as { localStorage?: unknown }).localStorage;
+      }
+      await prochainCoursier(svc, O, x.dit, 'rider-ailleurs-y', 'ey');
     }, 180_000);
 
     it('the first rider checks and never comes back; the founder cancels at Séra, then in his book; the supplier\'s card is « prête » again; the second rider\'s code is confirmed at the stall and the first one\'s no longer is; the ledger names the second rider', async () => {

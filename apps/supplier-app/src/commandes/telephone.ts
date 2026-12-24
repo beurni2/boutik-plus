@@ -14,3 +14,14 @@ export function telEnPaires(brut: string): string {
   const chiffres = brut.replace(/\D/g, '').slice(0, 15);
   return plus + chiffres.replace(/(\d{2})(?=\d)/g, '$1 ');
 }
+
+/**
+ * COURSIER-JOIGNABLE-1 — what a call button dials for a number typed by hand,
+ * or '' when the text is not ONE number: two in one field, or a name beside it,
+ * would dial nothing. The country code written without its « + » gets it back:
+ * without it, the phone dials eleven digits nobody answers.
+ */
+export function numeroAAppeler(brut: string): string {
+  if (!/^[\s(]*\+?(?:[\s().-]*\d){6,15}[\s().-]*$/.test(brut)) return '';
+  return brut.replace(/[^+\d]/g, '').replace(/^226(?=\d{8}$)/, '+226');
+}

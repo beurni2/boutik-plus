@@ -325,3 +325,99 @@ export function aVerifierCommandes(
   const avec = [...livraisons.values()].filter((r) => r.aVerifier !== undefined);
   return { total: avec.length, horsCarnet: avec.filter((r) => !bookOrderIds.has(r.orderId)) };
 }
+
+/**
+ * COMMANDE-RETROUVEE-1 — an order as the buyer reads it out: « Réf. A7F877 »,
+ * the last six letters or digits of its number, in capitals. Shop+'s own rule
+ * (its buyer pages, `referenceCourte`), copied, so both sides say one word for
+ * one order. Six characters are not unique: shown and searched with, never a key.
+ */
+export function referenceCourte(orderId: string): string {
+  return orderId.replace(/[^A-Za-z0-9]/g, '').slice(-6).toUpperCase();
+}
+
+/** Accents and capitals folded, as the Catalogue's search folds them. */
+const plier = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/** Letters and digits only: a reference is read out in pairs, a number is pasted with its dashes, and « Patte d’Oie »
+ *  is typed with the other apostrophe, or with none. */
+const colle = (s: string): string => plier(s).replace(/[^a-z0-9]/g, '');
+/** Marks nobody sees, that a phone puts around a number or a text it copies. */
+const INVISIBLES = /[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g;
+
+export interface CommandesTrouvees {
+  readonly commandes: readonly PaidOrderRow[];
+  /** Orders Shop+ holds that his book does not (unpaid, failed, or retired from it). */
+  readonly horsCarnet: readonly LivraisonRow[];
+  /** He typed a phone number, whole or nearly — a reference has six characters, and six digits may be one. */
+  readonly parNumero: boolean;
+}
+
+/**
+ * COMMANDE-RETROUVEE-1 — the orders one search finds, `null` when nothing is
+ * typed. What a buyer can say is her reference or her phone; what he knows is
+ * the supplier, the product or the quartier: every word he types must be in
+ * them. An order out of his book answers to her reference or her phone alone,
+ * so a search by product or place never fills with orders nobody paid; one
+ * Shop+ flags is on his list already, and the words on its card find it too.
+ */
+export function chercherCommandes(
+  saisie: string,
+  orders: readonly PaidOrderRow[],
+  contacts: readonly SupplierContact[],
+  /** The key-C rows, `null` while they are not read: they alone hold her phone. */
+  livraisons: ReadonlyMap<string, LivraisonRow> | null,
+): CommandesTrouvees | null {
+  const texte = plier(saisie.replace(INVISIBLES, '').trim());
+  if (texte === '') return null;
+  // Her screens say « Numéro de commande : A7F877 » once she has ordered, « Réf. A7F877 » from then on.
+  const ref = colle(texte.replace(/^(?:(?:numero de commande|ref(?:erence)?)[\s.:]+|#)/, ''));
+  // Eight digits are a whole number here; the country code in front is not part of what is compared.
+  const chiffres = /^[\d\s+().\u2010-\u2015\u2212-]+$/.test(texte)
+    ? texte.replace(/^[\s(]*(?:\+|00)\s*226/, '').replace(/\D/g, '').slice(-8)
+    : '';
+  const mots = texte.split(/\s+/).map(colle).filter((m) => m !== '');
+  /** Every word he typed is in these ones. */
+  const parMots = (...connus: readonly string[]): boolean => {
+    const connu = colle(connus.join(' '));
+    return mots.length > 0 && mots.every((m) => connu.includes(m));
+  };
+  const parReference = (orderId: string): boolean =>
+    ref !== '' && (colle(referenceCourte(orderId)).includes(ref) || (ref.length > 6 && colle(orderId).includes(ref)));
+  const parTelephone = (tel: string | undefined): boolean => chiffres.length >= 4 && (tel ?? '').replace(/\D/g, '').includes(chiffres);
+  const rows = [...(livraisons?.values() ?? [])];
+  const commandes = orders.filter((o) => {
+    const qui = nomFournisseur(o.supplierId, contacts);
+    return (
+      parReference(o.orderId) || parTelephone(qui.telephone) || parTelephone(livraisons?.get(o.orderId)?.contact?.phone) ||
+      parMots(o.productName !== '' ? o.productName : o.productVersionId, qui.nom, o.supplierId, o.zoneTo)
+    );
+  });
+  const carnet = new Set(orders.map((o) => o.orderId));
+  return {
+    commandes,
+    horsCarnet: rows.filter((r) => !carnet.has(r.orderId) && (
+      parReference(r.orderId) || parTelephone(r.contact?.phone) || (r.aVerifier !== undefined && parMots(r.productVersionId, r.zoneTo))
+    )),
+    parNumero: chiffres.length > 6,
+  };
+}
+
+const HORS_CARNET: Readonly<Record<string, string>> = {
+  quote_issued: 'commandes.hors_pas_confirmee',
+  reserved: 'commandes.hors_pas_confirmee',
+  payment_pending: 'commandes.hors_pas_confirmee',
+  payment_failed: 'commandes.hors_echec',
+  cancelled: 'commandes.hors_annulee',
+  paid: 'commandes.hors_confirmee',
+  confirmed: 'commandes.hors_confirmee',
+};
+
+/**
+ * Why an order Shop+ holds is not in his book, in Shop+'s own state (a catalog
+ * key). A refund or an alert already says more, and a state this console does
+ * not know is not guessed: both keep the plain « not in the book ».
+ */
+export function raisonHorsCarnet(r: LivraisonRow): string {
+  const dit = r.aVerifier === undefined && r.remboursement === undefined ? HORS_CARNET[r.state] : undefined;
+  return dit ?? 'commandes.a_verifier_hors_carnet';
+}

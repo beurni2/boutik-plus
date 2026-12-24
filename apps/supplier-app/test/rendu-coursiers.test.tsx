@@ -1,6 +1,7 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route } from './rendu';
+import { Linking } from './doubles/react-native';
 import { SZoneCoursiers } from '../src/coursiers/zone';
 import { pageCoursier } from './livraisons-nav';
 
@@ -247,5 +248,61 @@ describe('RETIRER-COURSIER — the founder removes a rider from the desk', () =>
     expect(screen.shows("Ce coursier n'est plus dans la liste.")).toBe(true);
     expect(screen.shows('Ce coursier a un colis. Terminez la course avant de le retirer.')).toBe(false);
     screen.unmount();
+  });
+});
+
+/**
+ * COURSIER-JOIGNABLE-1 — « Appelez le coursier » is what this console tells the
+ * founder when a code is blocked or a course must be taken back. The number he
+ * typed at sign-up has always come back with the roster: his page now shows it
+ * and dials it.
+ */
+describe('COURSIER-JOIGNABLE — the founder can call a rider from the rider\'s own page', () => {
+  const page = async (phoneAlias: string) => {
+    Linking.opened.length = 0;
+    wire(roster([{ ...RIDER, phoneAlias }]));
+    const screen = await mountEcran(<SZoneCoursiers />);
+    await screen.settle();
+    await pageCoursier(screen, 'Boss');
+    return screen;
+  };
+
+  it('shows the number as he typed it, and one tap dials it', async () => {
+    const screen = await page('+226 70 11 22 33');
+    expect(screen.shows('+226 70 11 22 33')).toBe(true);
+    expect(screen.canPress('Appeler Boss')).toBe(true);
+    await screen.press('Appeler Boss');
+    expect(Linking.opened).toEqual(['tel:+22670112233']);
+    expect(screen.shows('Retirer ce coursier'), 'the page did not survive the call').toBe(true);
+    screen.unmount();
+  });
+
+  it('however he wrote it, the button dials one whole number — the country code keeps its « + », or gets it back', async () => {
+    const formes: [string, string][] = [
+      ['70 11 22 33', '70112233'],
+      ['70.11.22.33', '70112233'],
+      ['(+226) 70 11 22 33', '+22670112233'],
+      ['226 70 11 22 33', '+22670112233'],
+      ['00226 70-11-22-33', '0022670112233'],
+      ['(70) 11 22 33.', '70112233'],
+      ['+33 6 12 34 56 78', '+33612345678'],
+      ['123456789012345', '123456789012345'],
+    ];
+    for (const [ecrit, compose] of formes) {
+      const screen = await page(ecrit);
+      expect(screen.shows(ecrit), ecrit).toBe(true);
+      await screen.press('Appeler Boss');
+      expect(Linking.opened, ecrit).toEqual([`tel:${compose}`]);
+      screen.unmount();
+    }
+  });
+
+  it('two numbers, or a name, are shown as he typed them, with no button that would dial nothing', async () => {
+    for (const alias of ['70 11 22 33 / 76 44 55 66', 'Boss du marché', '12345', '1234567890123456', '70 11 22 33 (Awa)']) {
+      const screen = await page(alias);
+      expect(screen.shows(alias), alias).toBe(true);
+      expect(screen.canPress('Appeler Boss'), alias).toBe(false);
+      screen.unmount();
+    }
   });
 });

@@ -4,7 +4,7 @@ import { t } from '../i18n';
 import { Btn, Meta } from '../ui/r2/kit';
 import { R, SP, TY, ty } from '../ui/r2/tokens';
 import { mintCommandId } from '../offline/commandId';
-import { readStoredOpsKey, resolveOperationsService, type RemiseRefusNomme } from '../operations/service';
+import { readStoredOpsKey, resolveOperationsService, type RemiseAnnuleeResult, type RemiseRefusNomme } from '../operations/service';
 import { resolveCoursiersService } from './service';
 import { rangeeRelue, reponsePerdue } from './view';
 
@@ -24,19 +24,21 @@ const CORPS = ty(TY.dense, R.ink);
  * answer, the same id again is Séra's duplicate, never a second act whose
  * « nothing was checked » would hide the book's half.
  *
- * Shared by the riders desk and Confier; each says what follows in its place.
+ * Shared by the riders desk, Confier and an order « En route » that Séra has no
+ * rider for (`sansCourse`); each says what follows in its place.
  */
-type Etat = 'pret' | 'confirmer' | 'encours' | 'echec' | 'livre_echec' | 'scelle' | 'relecture' | 'rien' | 'inconnu';
+type Etat = 'pret' | 'confirmer' | 'encours' | 'livre_encours' | 'echec' | 'livre_echec' | 'scelle' | 'relecture' | 'rien' | 'inconnu';
 
 /**
  * THE BOOK'S HALF STILL TO DO, remembered by the DEVICE, not by a screen.
  *
- * Once Séra said yes, the stall check is annulled and only his book's half is
- * left. That half must outlive the row or the fold that started it, so the
- * order is kept in his browser storage (a page-lifetime copy where the browser
- * refuses storage), the way the photos still to destroy are, and the riders
- * desk offers it until his book answers for good: cleared, or a refusal by
- * name. Each read-modify-write runs with no await inside it.
+ * Once Séra said yes (the stall check annulled, or the course taken back with
+ * « Reprendre »), only his book's half is left. That half must outlive the row
+ * or the fold that started it, so the order is kept in his browser storage (a
+ * page-lifetime copy where the browser refuses storage), the way the photos
+ * still to destroy are, and the riders desk offers it until his book answers
+ * for good: cleared, or a refusal by name. Each read-modify-write runs with no
+ * await inside it.
  */
 const LIVRES_STORAGE = 'boutik.coursiers.livres_en_attente';
 let livresSecours: readonly string[] = [];
@@ -82,6 +84,11 @@ export function oublierLivre(orderId: string): readonly string[] {
   return ecrireLivres(lireLivres().filter((o) => o !== orderId));
 }
 
+/** « Course reprise », with the orders that are « Prêt à livrer » again named. */
+export function phraseReprise(orderIds: readonly string[]): string {
+  return t('coursiers.course_reprise').replace('{id}', orderIds.join(' · '));
+}
+
 /** « C'est fait », with the orders Séra handed back named. */
 export function phraseAbsentFait(orderIds: readonly string[]): string {
   const fait = t('coursiers.absent_fait');
@@ -117,7 +124,7 @@ const DEFINITIVES = new Set(['pickup_not_verified', 'custody_begun', 'custody_re
  * with the id its retry must carry. A screen that opens again reads it, and
  * every screen showing the order hears each answer.
  */
-type SurLeFil = { readonly id: string | null; readonly etat: 'encours' | 'echec' | 'relecture' | 'rien' | 'inconnu' };
+type SurLeFil = { readonly id: string | null; readonly etat: 'encours' | 'livre_encours' | 'echec' | 'relecture' | 'rien' | 'inconnu' };
 const fils = new Map<string, SurLeFil>();
 const ecoutes = new Set<(orderId: string, etat: Etat | null) => void>();
 
@@ -134,9 +141,29 @@ function surLaPage(orderId: string): Etat | null {
   return fils.get(orderId)?.etat ?? (livresEnAttente().includes(orderId) ? 'livre_echec' : null);
 }
 
+/**
+ * HIS BOOK'S HALF for one order Séra gave back, whichever act Séra answered:
+ * the book lets go of the handover the supplier's confirmed code wrote, so the
+ * order is « Prêt à livrer » again and the supplier's card takes the next
+ * rider's code. Gives his book's answer, or null while it is still owed.
+ */
+export async function effacerRemise(orderId: string): Promise<RemiseAnnuleeResult | null> {
+  noterLivre(orderId);
+  poser(orderId, { id: null, etat: 'livre_encours' });
+  const ops = resolveOperationsService();
+  const cleOps = readStoredOpsKey();
+  const r = ops !== null && cleOps !== null ? await ops.annulerRemise(cleOps, orderId) : null;
+  const du = r === null || (!r.ok && (r.reason === 'unreachable' || r.reason === 'bad_key'));
+  if (!du) oublierLivre(orderId);
+  // Still owed: every screen on this order offers the book's half again.
+  poser(orderId, null);
+  return du ? null : r;
+}
+
 export function CoursierAbsent({
   cle,
   orderId,
+  sansCourse = false,
   onFait,
   onRien,
   onChangee,
@@ -144,6 +171,8 @@ export function CoursierAbsent({
 }: {
   cle: string;
   orderId: string;
+  /** Séra's board has no rider for this order: the board is read again before anything is sent. */
+  sansCourse?: boolean;
   /** Both halves answered: the orders Séra handed back (the book's own list when Séra's is not known here).
    *  `sansReponse`: Séra's answer was lost and its board, read again, said yes. */
   onFait: (orderIds: readonly string[], sansReponse?: boolean) => void;
@@ -165,21 +194,12 @@ export function CoursierAbsent({
   }, [orderId]);
 
   const livre = async (sansReponse = false): Promise<void> => {
-    poser(orderId, { id: null, etat: 'encours' });
-    const ops = resolveOperationsService();
-    const cleOps = readStoredOpsKey();
-    const r = ops !== null && cleOps !== null ? await ops.annulerRemise(cleOps, orderId) : null;
-    if (r === null || (!r.ok && (r.reason === 'unreachable' || r.reason === 'bad_key'))) {
-      // Still owed: every screen on this order offers the book's half again.
-      poser(orderId, null);
-      return;
-    }
-    oublierLivre(orderId);
-    poser(orderId, null);
+    const r = await effacerRemise(orderId);
+    if (r === null) return;
     const rendus = rendusParSera.get(orderId);
     rendusParSera.delete(orderId);
     if (r.ok) onFait(rendus ?? r.orderIds, sansReponse);
-    // The two unnamed reasons returned above; what is left is the book's refusal by name.
+    // The two unnamed reasons are « still owed »; what is left is the book's refusal by name.
     else onChangee(r.reason as RemiseRefusNomme, rendus ?? []);
   };
 
@@ -191,13 +211,27 @@ export function CoursierAbsent({
     }
     const id = fils.get(orderId)?.id ?? mintCommandId();
     poser(orderId, { id, etat: 'encours' });
-    const a = await service.coursierAbsent(orderId, id);
-    if (a.kind === 'bad_key') {
-      // Refused at the door: Séra did nothing with this id.
-      poser(orderId, null);
+    /** Refused at the door: Séra did nothing with this id. */
+    const refusee = (): void => {
+      poser(orderId, null, 'pret');
       onCleRefusee();
-      return;
+    };
+    if (sansCourse) {
+      // The page may be a minute old: a rider who got this order since keeps his check and his handover.
+      const board = await service.tableau();
+      if (board.kind === 'bad_key') return refusee();
+      const rangee = board.kind === 'ok' ? rangeeRelue(board.value, orderId) : null;
+      if (rangee === null) return poser(orderId, { id, etat: 'echec' });
+      if (rangee?.confiee === true) {
+        poser(orderId, null, 'pret');
+        onRien();
+        return;
+      }
     }
+    const a = await service.coursierAbsent(orderId, id);
+    if (a.kind === 'bad_key') return refusee();
+    // No rider had it before the act, so the board cannot say whether it went through; the same act again does.
+    if (sansCourse && reponsePerdue(a)) return poser(orderId, { id, etat: 'echec' });
     // REPONSE-PERDUE — no answer is not a failure: Séra's board, read again,
     // says whether the course left its rider. The id is kept whatever it says,
     // so a retry stays the same act.
@@ -212,18 +246,16 @@ export function CoursierAbsent({
       const rangee = board.kind === 'ok' ? rangeeRelue(board.value, orderId) : null;
       if (rangee === null) poser(orderId, { id, etat: 'inconnu' });
       else if (rangee?.confiee === true) poser(orderId, { id, etat: 'rien' });
-      else {
-        // Off the rider: Séra's half is done, so his book's half is owed now.
-        noterLivre(orderId);
-        await livre(true);
-      }
+      // Off the rider: Séra's half is done, so his book's half is owed now.
+      else await livre(true);
       return;
     }
     if (a.kind === 'ok') {
-      noterLivre(orderId);
       rendusParSera.set(orderId, a.value.orderIds);
       await livre();
     } else if (a.kind === 'refused' && a.reason === 'pickup_not_verified') {
+      // No rider and nothing checked: only his book still holds the parcel as handed over.
+      if (sansCourse) return livre();
       poser(orderId, null);
       onRien();
     }
@@ -234,11 +266,16 @@ export function CoursierAbsent({
     else poser(orderId, { id, etat: 'echec' });
   };
 
-  if (etat === 'scelle') return null;
+  if (etat === 'scelle') return sansCourse ? <Text style={CORPS}>{t('coursiers.course_reprise_chez_lui')}</Text> : null;
+  if (etat === 'livre_encours') return <Meta>{t('coursiers.course_reprise_encours')}</Meta>;
   return (
     <View style={{ gap: SP.x2 }}>
-      {/* After Séra's yes the check is annulled already: only the book's half is left to offer. */}
-      {etat === 'livre_echec' ? null : <Meta>{t('coursiers.absent_pointeur')}</Meta>}
+      {/* After Séra's yes only the book's half is left: said for what it is. */}
+      {etat === 'livre_echec' || sansCourse ? (
+        <Text style={CORPS}>{t(etat === 'livre_echec' ? 'coursiers.livre_reste' : 'coursiers.sans_coursier')}</Text>
+      ) : (
+        <Meta>{t('coursiers.absent_pointeur')}</Meta>
+      )}
       {etat === 'echec' || etat === 'livre_echec' ? <Meta>{t('coursiers.acte_echoue')}</Meta> : null}
       {etat === 'relecture' || etat === 'rien' || etat === 'inconnu' ? (
         <Meta>{t(etat === 'relecture' ? 'reponse.relecture' : etat === 'rien' ? 'reponse.rien' : 'reponse.inconnu')}</Meta>
