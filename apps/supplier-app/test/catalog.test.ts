@@ -12,6 +12,11 @@ const catalog = CatalogSchema.parse(
   JSON.parse(readFileSync(join(appDir, 'i18n/catalog.json'), 'utf8')),
 );
 
+const fichiers = (dir: string): string[] =>
+  readdirSync(join(appDir, dir), { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? fichiers(`${dir}/${e.name}`) : /\.(ts|tsx)$/.test(e.name) ? [`${dir}/${e.name}`] : [],
+  );
+
 describe('supplier-app catalog', () => {
   it('is a valid catalog with register + screenClass on every entry', () => {
     for (const entry of catalog) {
@@ -20,14 +25,20 @@ describe('supplier-app catalog', () => {
     }
   });
 
+  // TEXTES-LEGERS-1 — this file checks the catalog with its schema; a phone
+  // never does: the library behind it was a fifth of the supplier's first load.
+  it('no screen loads the schema library behind the catalog: @platform/i18n is imported for its types only', () => {
+    const lignes = fichiers('src').flatMap((f) =>
+      readFileSync(join(appDir, f), 'utf8').split('\n').filter((l) => l.includes("'@platform/i18n'")),
+    );
+    expect(lignes.length).toBeGreaterThan(0);
+    for (const l of lignes) expect(l).toMatch(/^import type /);
+  });
+
   // AUDIT-B+2 F-60 — the E1 shell this read is retired; the key check now
   // reads every live file (inline French is `i18n-no-inline-strings`' job).
   it('covers every literal key the live code asks for', () => {
     const keys = new Set(catalog.map((e) => e.key));
-    const fichiers = (dir: string): string[] =>
-      readdirSync(join(appDir, dir), { withFileTypes: true }).flatMap((e) =>
-        e.isDirectory() ? fichiers(`${dir}/${e.name}`) : /\.(ts|tsx)$/.test(e.name) ? [`${dir}/${e.name}`] : [],
-      );
     const used = fichiers('src').flatMap((f) =>
       [...readFileSync(join(appDir, f), 'utf8').matchAll(/\bt\('([a-z_]+\.[a-z0-9_.]+)'\)/g)].map((m) => ({ f, key: m[1]! })),
     );

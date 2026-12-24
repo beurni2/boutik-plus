@@ -3,6 +3,18 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-24 · TEXTES-LEGERS-1 — the texts no longer bring a checking library to the supplier's phone
+
+**Why.** Founder, 2026-12-24 09:12 UTC: « now in a new lanes i want to make sure that shop+ and boutik+ are all production ready ». The check of Boutik+ measured what a first visit downloads: a fifth of the supplier's page was a library whose only work, on her phone, was to check that our own texts are well formed. Our checks do that on every change, before anything is released.
+
+**What changed.** `apps/supplier-app/src/i18n.ts` takes `@platform/i18n` for its types only and reads the catalog as it is. `test/catalog.test.ts` keeps checking the catalog with that library's schema, the copy-lint gate too, and a new test refuses any source file that would load the library again.
+
+**Evidence.**
+- Page sizes measured the deploy way, both limits unchanged: supplier page 379 387 B (gzip) instead of 477 722 B (98 335 B less, limit 481 280 B); console 561 109 B instead of 562 336 B (limit 563 200 B): other parts of the console still use that library, so little leaves there.
+- Broken on purpose: the library loaded again, then a text without its register, with an unknown register, without its French, with an empty French, without its key: each one is refused.
+
+**Not changed.** Not one text, no screen, no service, no message between apps, no limit.
+
 ## 2026-12-24 · COMMANDE-RETROUVEE-1 · COURSIER-JOIGNABLE-1 · COURSE-REPRISE-1 · GUIDES-URGENCE-1 — an order is found by what the buyer can say, a rider can be called from their page, a course taken back can be given again, and the emergency guides exist
 
 **Why.** Founder, 2026-12-24 09:12 UTC: « now in a new lanes i want to make sure that shop+ and boutik+ are all production ready ». The check of Boutik+ found what a first real week needs and the console did not have: a buyer calls with the reference on her screen, a rider must be reached, and a page to follow on a bad day. While the guide for a rider who does not come back was being checked step by step against the code, one of its steps turned out not to finish: hence COURSE-REPRISE-1.
