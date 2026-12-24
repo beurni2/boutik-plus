@@ -806,7 +806,17 @@ export type CodeRecuperationResult =
   | { readonly ok: true; readonly code: string; readonly expiresAt: string }
   | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' | 'no_account' | 'bad_phone' };
 
+/** ARRET-COMMANDES-CONSOLE-1 — what keeps new orders back at Shop+: his button,
+ *  by the time he pressed it (null when it is not on), and a setting of Shop+'s
+ *  own, which his button cannot lift. */
+export type ArretCommandesResult =
+  | { readonly ok: true; readonly depuis: string | null; readonly reglage: boolean }
+  | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' };
+
 export interface ComptesServicePort {
+  /** Reads the stop of every new order, or turns it with `stopped`: Shop+
+   *  answers what its buyers meet now, either way. */
+  arretCommandes(cleC: string, stopped?: boolean): Promise<ArretCommandesResult>;
   /** COMPTE-CLIENTE-2 — a buyer forgot her password, or her number was taken:
    *  he mints a code for the NUMBER and gives it by calling that number. */
   codeRecuperationCliente(cleC: string, phone: string): Promise<CodeRecuperationResult>;
@@ -901,6 +911,20 @@ export function resolveComptesService(): ComptesServicePort | null {
   };
 
   return {
+    async arretCommandes(cleC: string, stopped?: boolean): Promise<ArretCommandesResult> {
+      const res = await appel('/checkout/arret', cleC, stopped === undefined ? {} : { method: 'POST', body: JSON.stringify({ stopped }) });
+      if (res?.status === 401) return { ok: false, reason: 'bad_key' };
+      const { ok, stopped: arrete, byButton, byCommandLine, since } = (res?.status === 200 ? res.body : null) ?? {};
+      // `stopped` is what a buyer meets. When neither stop explains it, or his
+      // own names no time, this console does not know: it guesses neither way.
+      if (ok !== true || typeof byButton !== 'boolean' || typeof byCommandLine !== 'boolean' || arrete !== (byButton || byCommandLine)) {
+        return { ok: false, reason: 'unreachable' };
+      }
+      if (!byButton) return { ok: true, depuis: null, reglage: byCommandLine };
+      if (typeof since !== 'string' || !ISO_SHOP.test(since)) return { ok: false, reason: 'unreachable' };
+      return { ok: true, depuis: since, reglage: byCommandLine };
+    },
+
     async codeRecuperationCliente(cleC: string, phone: string): Promise<CodeRecuperationResult> {
       const res = await appel('/buyer/accounts/recovery-code', cleC, { method: 'POST', body: JSON.stringify({ phone }) });
       if (res === null) return { ok: false, reason: 'unreachable' };

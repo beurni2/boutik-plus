@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { t } from '../i18n';
+import { quandOuaga } from '../sos/view';
 import { dateDite } from '../ui/dates';
 import { useGardeTape } from '../ui/r2/garde-tape';
 import { Btn, Chip, Meta, Notice, Panel, SectionTitle } from '../ui/r2/kit';
 import { LAYOUT, R, SP, TY, ty } from '../ui/r2/tokens';
 import { RAYONS } from '../v2/categorie-details';
 import { Choix, ChoixListe } from '../v2/formulaire-r2';
+import type { ArretCommandesResult, ComptesServicePort } from './dispatch-service';
 import { Question } from './revendeuses';
 import type { CategorieArretee, OperationsServicePort } from './service';
 
@@ -144,5 +146,89 @@ export function ArretCategories({ service, opsKey, onCleRefusee }: {
         </View>
       )}
     </>
+  );
+}
+
+/**
+ * ARRET-COMMANDES-CONSOLE-1 — on the same page, every new order at once,
+ * stopped at Shop+ itself: its buyers get no new price. On its own key and its
+ * own read, so neither stop waits for the other.
+ *
+ * The page says what SHOP+ says, and since when. An answer that did not come
+ * claims nothing and offers no act, only « Réessayer »: « on ne sait pas » is
+ * never « les clientes peuvent commander ». A stop held by Shop+'s own settings
+ * is said as such, without a button: this one could not lift it.
+ */
+export function ArretCommandes({ comptes, cleC, onCleRefusee }: {
+  comptes: ComptesServicePort;
+  cleC: string;
+  onCleRefusee: () => void;
+}) {
+  const [etat, setEtat] = useState<ArretCommandesResult | null>(null);
+  const [question, setQuestion] = useState(false);
+  const [rate, setRate] = useState(false);
+  const vientDeSOuvrir = useGardeTape(question ? 'question' : null);
+
+  const demander = async (stopped?: boolean): Promise<void> => {
+    setQuestion(false);
+    setEtat(null);
+    if (stopped !== undefined) setRate(false);
+    const r = await comptes.arretCommandes(cleC, stopped).catch(() => ({ ok: false, reason: 'unreachable' } as const));
+    if (!r.ok && r.reason === 'unreachable' && stopped !== undefined) {
+      // No answer is not a « no »: Shop+ may have written it before the answer
+      // was lost. It is asked again, and the page says what it says now.
+      setRate(true);
+      return demander();
+    }
+    setEtat(r);
+    if (!r.ok && r.reason === 'bad_key') onCleRefusee();
+  };
+  useEffect(() => {
+    void demander();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (etat === null) return <Meta>{t('coursiers.chargement')}</Meta>;
+  if (!etat.ok) {
+    return (
+      <View style={{ gap: SP.x2, alignItems: 'flex-start' }}>
+        <Notice tone="warning">{t('arret.tout_lecture_echec')}</Notice>
+        <Btn kind="secondary" icon="retry" label={t('operations.reessayer')} onPress={() => { void demander(); }} />
+      </View>
+    );
+  }
+  const arretees = etat.depuis !== null;
+  return (
+    <Panel style={COLONNE}>
+      {rate && <Text style={ALERTE}>{t('arret.tout_incertain')}</Text>}
+      {etat.reglage ? (
+        <Text style={ALERTE}>{t('arret.tout_reglage')}</Text>
+      ) : (
+        <>
+          {etat.depuis === null ? (
+            <Text style={NOM}>{t('arret.tout_ouvert')}</Text>
+          ) : (
+            <>
+              <Text style={ALERTE}>{t('arret.tout_arrete').replace('{quand}', quandOuaga(etat.depuis, new Date()))}</Text>
+              <Meta>{t('arret.tout_arrete_sens')}</Meta>
+            </>
+          )}
+          {question ? (
+            <Question
+              texte={t(arretees ? 'arret.tout_reprendre_question' : 'arret.tout_question')}
+              oui={t(arretees ? 'arret.tout_reprendre_oui' : 'arret.tout_oui')}
+              sur={arretees}
+              attend={vientDeSOuvrir}
+              onOui={() => { void demander(!arretees); }}
+              onNon={() => setQuestion(false)}
+            />
+          ) : (
+            <View style={{ alignItems: 'flex-start' }}>
+              <Btn kind="secondary" label={t(arretees ? 'arret.tout_reprendre' : 'arret.tout_choisir')} onPress={() => setQuestion(true)} />
+            </View>
+          )}
+        </>
+      )}
+    </Panel>
   );
 }

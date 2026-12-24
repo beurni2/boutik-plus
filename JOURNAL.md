@@ -3,6 +3,26 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-24 · ARRET-COMMANDES-CONSOLE-1 — the founder can stop every new order, and start them again
+
+**Why.** Execution Contract §7.2, the first of the kill switches: « checkout ». Shop+ keeps that stop (its MISE-EN-SERVICE-1); the founder had no button for it.
+
+**What changed.**
+- *Paramètres, « Arrêter les ventes »* opens on « Toutes les commandes »: what Shop+ says now, and one button, « Arrêter les commandes » or « Reprendre les commandes ». Each is asked once, with what goes on: a buyer who has her price keeps 15 minutes, paid orders go on. The yes waits one second, as elsewhere. The stop of one category stands under it and waits for nothing of Shop+.
+- *Shop+ is asked, never guessed.* After an answer that never came, the page asks again, never presses twice, and says it was not sure. An answer that does not hold together is « on ne sait pas », never « open ». When a setting of Shop+'s own holds the orders, the page says so and shows no button, since his could not lift it.
+- *« Vue d'ensemble »* says at each visit that the orders are stopped, with « Voir l'arrêt ». Without his Shop+ key or without an answer it says nothing; the page of the stop says why.
+- *The guides.* README.md: everything must stop selling now. SERVICE-EN-PANNE.md: the page cannot say, or Shop+'s own setting holds the orders. ROLLBACK.md: an older console can neither show the stop nor end it.
+
+**Evidence.** Red first (12 tests).
+- Four tests on the client. Nine walks of the whole console on the built Shop+ and order services side by side, reached as his browser reaches them (leave asked before the key is sent), the outcome asked of Shop+ as a buyer.
+- 51 deliberate breaks: 43 caught at once, seven got the check they lacked, and one showed a line that served nothing, removed.
+- Pictures at 320, 360 and 1280 px: nothing slides sideways.
+- The 42 other tests that open the whole console pass (478 tests): with a Shop+ key on the device, « Vue d'ensemble » now asks one door more.
+
+**Not changed.** Money, custody rules, stock rules, message shapes, the two services, the canon pin, dependencies, page limits, floors, workflows.
+
+**Release order.** After Shop+'s release that has the door. Before it, a browser is given no leave and the page says that it does not know.
+
 ## 2026-12-24 · CLIENTE-JOIGNABLE-1 — the buyer's number is on her order's page before the parcel is ready
 
 **Why.** A supplier cannot supply a paid order, and the founder wants to call the buyer before he cancels it. Her number stood on the page of a ready order only.
@@ -25,11 +45,11 @@ Format per entry:
 - *The guides.* README.md: what to do when a product is dangerous. ROLLBACK.md: an older order service does not know the list, so every stopped category is on sale again until it moves forward. RESTAURATION.md: the list is one more object that can be rewound.
 
 **Evidence.** Red first on both sides.
-- Order service: 14 tests on the stop, 6 on a list that cannot be read, 3 on the decision alone; the four files that count the doors and the reads follow. 33 deliberate breaks, all caught.
+- Order service: 14 tests on the stop, 6 on a list that cannot be read, 3 on the decision alone; the six test files and the one helper that count the doors and the reads follow. 33 deliberate breaks, all caught.
 - The page: 9 walks, and 5 on the built order and photo services with Shop+'s own read asked after every act. 48 deliberate breaks: 47 caught by a test, one by the type check. Pictures at 320, 360 and 1280 px: nothing slides sideways.
 - Sizes, with CLIENTE-JOIGNABLE-1, measured the deploy way: console 551 362 B (gzip) of 563 200, supplier page 379 805 B of 481 280.
 
-**Left as it is.** The stop takes the category's label, letter for letter, as the canon's shelves write it. « Checkout », the stop of all new orders, is Shop+'s own switch.
+**Left as it is.** The stop takes the category's label, letter for letter, as the canon's shelves write it. « Checkout », the stop of all new orders, is Shop+'s own switch: ARRET-COMMANDES-CONSOLE-1, above, gives him its button.
 
 **Not changed.** Money, custody rules, stock rules, message shapes, the canon pin, dependencies, page limits, floors, workflows.
 
@@ -41,7 +61,7 @@ Format per entry:
 
 **What changed.** Those four imports name their exact file (`@platform/contracts/dist/…`), which the package's own exports allow and Séra's rider app already does. A test refuses the package's main entry in a page, and checks that the exact files bring no node module and no tooling. The walk on fee rates swaps the same file.
 
-**Evidence.** Console 10 368 B lighter (gzip), measured the deploy way before and after. Four deliberate breaks, all caught; the suite of the supplier app stayed green but for the two files that quoted the old import, corrected.
+**Evidence.** Console 10 368 B lighter (gzip), measured the deploy way before and after. Four deliberate breaks, all caught. The two tests that quoted the old import follow.
 
 **Not changed.** The canon pin, not one rule, no text, no screen.
 

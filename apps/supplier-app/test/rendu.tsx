@@ -105,6 +105,15 @@ afterEach(() => {
 });
 
 /**
+ * ARRET-COMMANDES-CONSOLE-1 — with the Shop+ key on the device, « Vue
+ * d'ensemble » asks this door at every visit, and Shop+ has not recorded its
+ * answers yet. A walk about something else meets its outage, on which the
+ * overview says nothing; the door's own answers are walked on the real Shop+
+ * (rendu-arret-commandes.e2e.test.tsx).
+ */
+const ARRET_SHOP = '/checkout/arret';
+
+/**
  * Install a fake `fetch` built from routes. Anything unrouted answers 404 and
  * is RECORDED — an unexpected call is a finding, never a silent pass.
  */
@@ -121,7 +130,8 @@ export function wire(routes: readonly Route[]): Wire {
     }
     const method = init?.method ?? 'GET';
     calls.push({ path, method, body, headers });
-    let answer: { status: number; json: Record<string, unknown> } = { status: 404, json: { error: 'no_route', path } };
+    let answer: { status: number; json: Record<string, unknown> } =
+      path === ARRET_SHOP ? { status: 503, json: {} } : { status: 404, json: { error: 'no_route', path } };
     for (const r of routes) {
       const a = r(path, body, url.searchParams, headers);
       if (a !== null) {

@@ -8418,6 +8418,102 @@
     "screenClass": "status"
   },
   {
+    "key": "arret.tout_titre",
+    "fr": "Toutes les commandes",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "arret.tout_ouvert",
+    "fr": "Les clientes peuvent commander sur Shop+.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "arret.tout_choisir",
+    "fr": "Arrêter les commandes",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "arret.tout_question",
+    "fr": "Arrêter toutes les nouvelles commandes sur Shop+ ? Une cliente qui a déjà son prix a encore 15 minutes pour commander. Les commandes déjà payées continuent.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "arret.tout_oui",
+    "fr": "Oui, tout arrêter",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "arret.tout_arrete",
+    "fr": "Commandes arrêtées {quand}.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "arret.tout_arrete_sens",
+    "fr": "Les clientes voient encore les produits, mais ne peuvent plus commander.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "arret.tout_reprendre",
+    "fr": "Reprendre les commandes",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "arret.tout_reprendre_question",
+    "fr": "Reprendre les commandes sur Shop+ ? Les clientes pourront commander tout de suite. Une catégorie arrêtée le reste.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "arret.tout_reprendre_oui",
+    "fr": "Oui, reprendre",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "arret.tout_reglage",
+    "fr": "Les commandes sont arrêtées dans les réglages de Shop+. Ce bouton ne peut pas les reprendre.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "arret.tout_lecture_echec",
+    "fr": "On ne sait pas si les commandes sont arrêtées : pas de réponse claire. Réessayez.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "arret.tout_incertain",
+    "fr": "Pas de réponse claire : le changement est peut-être passé. Voici ce que dit Shop+ maintenant.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "arret.categorie_titre",
+    "fr": "Une seule catégorie",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "accueil.arret",
+    "fr": "Toutes les nouvelles commandes sont arrêtées sur Shop+.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "accueil.arret_voir",
+    "fr": "Voir l’arrêt",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
     "key": "clientes.question",
     "fr": "Créer un code pour le {tel} ?",
     "register": "neutral",

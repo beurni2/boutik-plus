@@ -1,14 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import { t } from '../i18n';
-import { Btn, Chip, Field, Meta, Notice, Panel } from '../ui/r2/kit';
+import { Btn, Chip, Field, Meta, Notice, Panel, SectionTitle } from '../ui/r2/kit';
 import { LAYOUT, R, SP, TY, ty } from '../ui/r2/tokens';
 import { Onglets } from '../v2/formulaire-r2';
 import { clearStoredCleCoursiers, readStoredCleCoursiers, resolveCoursiersService } from '../coursiers/service';
 import { clearStoredCleFonds, readStoredCleFonds, resolveFondsService } from '../fonds/service';
 import type { ComptesServicePort } from './dispatch-service';
 import type { OperationsServicePort } from './service';
-import { ArretCategories } from './arrets';
+import { ArretCategories, ArretCommandes } from './arrets';
 import { CartesCodes, Question, porteShop, attenteOubliC, type RecupUi } from './revendeuses';
 import type { ComptesRead, ComptesUi } from './view';
 
@@ -22,8 +22,9 @@ import type { ComptesRead, ComptesUi } from './view';
  *     combined with another. The photo key is typed here now (it used to sit
  *     under the suppliers' list); it cannot be checked from here, because the
  *     photo service's only door erases.
- *   · « Arrêter les ventes » (ARRET-CATEGORIE-1) — for a bad day: he stops one
- *     product category, and puts it back on sale (`arrets.tsx`). Second in the
+ *   · « Arrêter les ventes » — for a bad day: he stops every new order at
+ *     Shop+, or one product category, and starts it again (`arrets.tsx`). Two
+ *     services, two keys: each part stands without the other. Second in the
  *     row, so that a narrow phone shows it without sliding the tabs.
  *   · « Aider une cliente » — a Shop+ buyer's one-time way back, moved here
  *     from Revendeuses, now asked once before the code is made.
@@ -186,9 +187,19 @@ export function ZoneParametres(p: ZoneParametresProps) {
 
   let corps: ReactNode;
   if (p.onglet === 'arret') {
-    corps = p.service === null
-      ? <Notice tone="info">{t('parametres.pas_relie')}</Notice>
-      : <ArretCategories service={p.service} opsKey={p.opsKey} onCleRefusee={p.onOpsRefusee} />;
+    const { comptes, cleC, service } = p;
+    corps = (
+      <>
+        <SectionTitle>{t('arret.tout_titre')}</SectionTitle>
+        {comptes === null
+          ? <Notice tone="info">{t('parametres.pas_relie')}</Notice>
+          : porteShop(p) ?? (cleC !== null && <ArretCommandes comptes={comptes} cleC={cleC} onCleRefusee={() => p.onCleRefusee(cleC)} />)}
+        <SectionTitle>{t('arret.categorie_titre')}</SectionTitle>
+        {service === null
+          ? <Notice tone="info">{t('parametres.pas_relie')}</Notice>
+          : <ArretCategories service={service} opsKey={p.opsKey} onCleRefusee={p.onOpsRefusee} />}
+      </>
+    );
   } else if (p.onglet === 'clientes') {
     corps = porteShop(p) ?? <AiderCliente {...p} />;
   } else if (p.onglet === 'limite') {

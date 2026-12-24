@@ -4,7 +4,7 @@ This page says what to do when a part of Boutik+ is down, step by step, in plain
 
 - **Trigger:** the console or the supplier's page does not open; a screen says it cannot read; the daily watch is red; Boutik+ and Shop+ or Séra do not hear each other.
 - **Owner:** the founder. A rollback, a release and a key wait for his tap.
-- **Version:** 1 — 2026-12-24 (GUIDES-URGENCE-1).
+- **Version:** 2 — 2026-12-24 (ARRET-COMMANDES-CONSOLE-1).
 
 **The rule first.** Paid orders are not lost when something is down. Shop+ keeps each paid order and sends it again by itself, and Boutik+ does the same with its own messages. So do not cancel orders, do not list products again, and do not change a key just to see if it helps. Find the part that is down, put it right, and the rest moves again.
 
@@ -27,6 +27,8 @@ Boutik+ is four parts: two pages, the console (`boutik-plus-web`) and the suppli
 | Everything works except the photos | `media-service` | [PHOTOS.md](PHOTOS.md), section 3 |
 | Only « Livraisons » does not answer: « Le tableau Séra ne répond pas. Réessayez. » or « La liste n'est pas arrivée. » | Séra | The `sera` repository: its watch, **Actions → live-watch**, and its guide `docs/runbooks/ROLLBACK.md` |
 | Only « Revendeuses » and « Finances » do not answer | Shop+ | The `shop-plus` repository: its watch, **Actions → service-canon-drift**, and its guide `docs/runbooks/ROLLBACK.md` |
+| « On ne sait pas si les commandes sont arrêtées… », on the page « Arrêter les ventes » | Shop+: it does not answer, or it was rolled back below the release that brought this stop | Press « Réessayer ». If it stays, the row above. **Shop+ rolled back that far takes new orders again**, whatever you had pressed |
+| « Les commandes sont arrêtées dans les réglages de Shop+… », on the same page | Nothing is down: `CHECKOUT_KILL` is set on Shop+'s service | To let the orders start again: in Cloudflare, **Workers & Pages** → `storefront-service` → **Settings** → **Variables and Secrets** → **Edit** → the **X** beside `CHECKOUT_KILL` → **Deploy** |
 | Only the fund does not answer, in « Finances »: « Le registre ne répond pas — réessayez dans un moment. » | The fund's service, `protection-service` | The `platform` repository: its watch, **Actions → live-watch**, and its guide `docs/runbooks/ROLLBACK.md` |
 | Everything answers, but orders do not pass from one app to the other | The road between them | Section 5 |
 
