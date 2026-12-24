@@ -19,7 +19,7 @@ Format per entry:
 - 16 new tests. The page walked with its real controls: 11. The same card at the specs' target rate (5 %): 10 000 − 1 000 − 500 reads 8 500, and a commission of 9 600, which leaves 400 at rate zero, leaves the price alone. The reader and the figure: 3.
 - Across the real services (`rendu-lister-publier.e2e`): the founder publishes at 12 000 with 1 000 of commission in the real form; the supplier's own page, on their own code, reads 12 000, −1 000 and 11 000 back from the same order service.
 - 19 deliberate breaks, one at a time, all caught.
-- The supplier app's whole suite: 2 668 tests. Sizes, measured the deploy way: console 554 187 B (gzip) of 563 200, supplier page 382 516 B of 481 280.
+- The full board on both slices together: every gate green (order service 1 075 tests, supplier app 2 668, photo service 453). Sizes, measured the deploy way: console 554 187 B (gzip) of 563 200, supplier page 382 516 B of 481 280.
 - Looked at in a browser at 320, 360 and 1280 px, with amounts over a million: nothing slides sideways.
 - The ONE fresh-context review (read-only, given the order, the rules and the diff): no defect in the change. One minor gap that was there before it, below.
 
@@ -44,7 +44,9 @@ Format per entry:
 - *A refused key* now says so at the key door of « Commandes », as « Fournisseurs » does.
 - *Guides.* ROLLBACK.md: what an older order service, an older Séra and an older console do about the place. COMMANDE-BLOQUEE.md and PHOTOS.md: the new words of « Confier ».
 
-**Decided here.** Two releases, the reader first, as ROLLBACK.md asks when a stored record changes: LIEU-GARDE-1 is the first, this one writes the place. An order service older than LIEU-GARDE-1 would drop a supplier's place if he saved a name or a number while it was live; the guide says it, and the floor stays where it is.
+**Decided here.** Two releases, the reader first, as ROLLBACK.md asks when a stored record changes: LIEU-GARDE-1 is the first, this one writes the place. An order service older than LIEU-GARDE-1 would drop a supplier's place if he saved a name or a number while it was live; the guide says it.
+
+**The rollback floor, the founder's choice with this release.** Contract §7.1: when a release starts saving something new, its floor goes up in that same release, to the first release that can read it, or the founder keeps the floor where it is and the notes list what waits. Both are true of the order service here: this release starts saving a shop's place, and pull request 58 already saves the list of stopped categories, whose release card did not put the floor to him. The first release that reads both is the one built from `e3f3c3b` or later (pull request 58's). Both go to him on this release's card; until he answers, the floor stays at `7c27393` and ROLLBACK.md lists the two.
 
 **Evidence.**
 - Across the real services (`rendu-lieu-boutique.e2e`, 5 tests): the real pages, this order service and Séra's delivery service of its pull request 58. He writes the place on the supplier's page, his order book is asked for it, he creates the course and gives it; the rider reads the quartier alone while it is offered, then the whole place and the number once accepted. A corrected place leaves with the next course while the first rider keeps his copy. « Créer sans le lieu » leaves with none. The answer to « Créer la course » lost, and a request that reaches Séra late, after a corrected place.
