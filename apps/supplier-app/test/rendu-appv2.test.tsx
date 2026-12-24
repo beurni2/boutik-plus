@@ -191,7 +191,8 @@ describe('BOUTIK-R2 phase 2 — his key on this device: the operator rooms', () 
     for (const [d, ici] of pages) {
       await ouvrir(screen, d);
       await attendre(screen, () => screen.shows(ici), `« ${d} » reached and itself`);
-      expect(screen.shows('La page se met à jour toute seule, chaque minute.'), `« ${d} »: the desk's masthead`).toBe(true);
+      // The accounts and their sales are read when he asks, not by the minute: that page does not say otherwise.
+      expect(screen.shows('La page se met à jour toute seule, chaque minute.'), `« ${d} »: the desk's masthead`).toBe(d !== 'Revendeuses');
       // The header and the page's own title both name the room he chose.
       expect(screen.texts().filter((x) => x === d).length, `« ${d} » named by the header and the page`).toBeGreaterThanOrEqual(2);
       await screen.press('Menu');

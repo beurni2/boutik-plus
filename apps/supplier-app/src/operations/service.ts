@@ -193,6 +193,16 @@ export type LimiteProvisoireResult =
   | { readonly ok: true; readonly actif: boolean }
   | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' };
 
+/** ARRET-CATEGORIE-1 — one product category he stopped selling, and since when (server clock). */
+export interface CategorieArretee {
+  readonly category: string;
+  readonly since: string;
+}
+/** The whole list, after a read as after an act. */
+export type ArretsResult =
+  | { readonly ok: true; readonly categories: readonly CategorieArretee[] }
+  | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' };
+
 /** « Le coursier ne revient pas », the book's half: the articles whose handover went. */
 export type RemiseAnnuleeResult =
   | { readonly ok: true; readonly orderIds: readonly string[] }
@@ -419,6 +429,9 @@ export interface OperationsServicePort {
   /** Founder choice 1 (batch 21) — read his « one order at a time » switch, and turn it. His key only. */
   lireLimiteProvisoire(opsKey: string): Promise<LimiteProvisoireResult>;
   tournerLimiteProvisoire(opsKey: string, actif: boolean): Promise<LimiteProvisoireResult>;
+  /** ARRET-CATEGORIE-1 — the categories he stopped selling, and the act that stops one or puts it back on sale. His key only. */
+  lireArrets(opsKey: string): Promise<ArretsResult>;
+  arreterCategorie(opsKey: string, category: string, stopped: boolean): Promise<ArretsResult>;
   /** Cut a supplier off. Idempotent — `no_code` is an honest answer. */
   revokeCode(opsKey: string, supplierId: string): Promise<RevokeResult>;
   /** CATALOGUE-PAGES-1 — finish the product half of a cut (`revoke`) or a
@@ -584,6 +597,35 @@ export function resolveOperationsService(): OperationsServicePort | null {
     const body = (await res.json().catch(() => null)) as { ok?: unknown; actif?: unknown } | null;
     if (!res.ok || body?.ok !== true || typeof body.actif !== 'boolean') return { ok: false, reason: 'unreachable' };
     return { ok: true, actif: body.actif };
+  }
+
+  /**
+   * The categories he stopped: read them (`null`), or stop or reopen one —
+   * EXACTLY `{category, stopped}`. A line that cannot be read whole makes the
+   * whole answer unreadable: dropping it would say « on sale » of a category he stopped.
+   */
+  async function arrets(opsKey: string, acte: { readonly category: string; readonly stopped: boolean } | null): Promise<ArretsResult> {
+    let res: Response;
+    try {
+      res = await fetchBorne(`${trimmed}/offers/categories-arretees`, {
+        ...(acte === null ? {} : { method: 'POST', body: JSON.stringify(acte) }),
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${opsKey}` },
+      }, LECTURE_MS);
+    } catch {
+      return { ok: false, reason: 'unreachable' };
+    }
+    if (res.status === 401) return { ok: false, reason: 'bad_key' };
+    const body = (await res.json().catch(() => null)) as { ok?: unknown; categories?: unknown } | null;
+    if (!res.ok || body?.ok !== true || !Array.isArray(body.categories)) return { ok: false, reason: 'unreachable' };
+    const categories: CategorieArretee[] = [];
+    for (const raw of body.categories as unknown[]) {
+      const r = (raw ?? {}) as Record<string, unknown>;
+      if (typeof r['category'] !== 'string' || r['category'] === '' || typeof r['since'] !== 'string' || Number.isNaN(Date.parse(r['since']))) {
+        return { ok: false, reason: 'unreachable' };
+      }
+      categories.push({ category: r['category'], since: r['since'] });
+    }
+    return { ok: true, categories };
   }
 
   /** The code door, for an admission (`{nom}`) or a number already given (`{supplierId}`). */
@@ -1043,6 +1085,14 @@ export function resolveOperationsService(): OperationsServicePort | null {
 
     async tournerLimiteProvisoire(opsKey: string, actif: boolean): Promise<LimiteProvisoireResult> {
       return limiteProvisoire(opsKey, actif);
+    },
+
+    async lireArrets(opsKey: string): Promise<ArretsResult> {
+      return arrets(opsKey, null);
+    },
+
+    async arreterCategorie(opsKey: string, category: string, stopped: boolean): Promise<ArretsResult> {
+      return arrets(opsKey, { category, stopped });
     },
 
     async admettreFournisseur(opsKey: string, nom: string, commandId: string): Promise<MintResult> {

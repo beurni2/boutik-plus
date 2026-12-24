@@ -1,7 +1,8 @@
-import { SupplierRefSchema } from '@platform/contracts';
+import { SupplierRefSchema } from '@platform/contracts/dist/shapes/common.js';
 import type { CodeRow, CodesResult, FinirProduitsResult, MintResult, PaidOrderRow, RetraitResult, RevealResult, RevokeResult } from './service';
 import type {
   CodeAccesResult,
+  CodeOubliResult,
   CompteActeResult,
   CompteRow,
   ComptesResult,
@@ -432,15 +433,20 @@ export function comptesVue(read: ComptesRead): ComptesVue | null {
 }
 
 export type ActeCompte = `code:${string}` | `voir:${string}` | `pause:${string}` | `resume:${string}`;
+/** MOT-DE-PASSE-REVENDEUSE-1 — a forgotten password: it holds the others and
+ *  is held by them, but it is no act on her access and never travels as one. */
+export type ActeOubli = `oubli:${string}`;
 /** The echec vocabulary is the acts + `anterieur:` — the honest « ce code ne
  *  peut plus s'afficher » sentence, which a mere network failure must never
  *  wear (its remedy destroys a working code — CODE-REVU verifier BLOCKER-1). */
-export type EchecCompte = ActeCompte | `anterieur:${string}`;
+export type EchecCompte = ActeCompte | ActeOubli | `anterieur:${string}`;
 
 export interface ComptesUi {
-  readonly busy: ActeCompte | null;
-  /** The one-time admission code, until he says he has written it down. */
-  readonly nouveau: { readonly accountId: string; readonly code: string; readonly revele?: boolean } | null;
+  readonly busy: ActeCompte | ActeOubli | null;
+  /** The one-time code, until he says he has written it down: her admission's,
+   *  or a forgotten password's (`oubli`: her row, for the number to call and
+   *  the email she types with it). */
+  readonly nouveau: { readonly accountId: string; readonly code: string; readonly revele?: boolean; readonly oubli?: CompteRow } | null;
   readonly echec: EchecCompte | null;
   /** REPONSE-PERDUE — an act whose answer was lost, and what her row read again says of it. */
   readonly perdue?: { readonly acte: ActeCompte; readonly etat: 'relecture' | IssueRelue } | null;
@@ -471,7 +477,7 @@ export const COMPTES_IDLE: ComptesUi = { busy: null, nouveau: null, echec: null 
 
 /** A LIVE one-time code blocks every other act — the plaintext exists nowhere
  *  but that card, and a re-render mid-handover destroys it. */
-export function acteStart(ui: ComptesUi, acte: ActeCompte): ComptesUi | null {
+export function acteStart(ui: ComptesUi, acte: ActeCompte | ActeOubli): ComptesUi | null {
   if (ui.busy !== null || ui.nouveau !== null) return null;
   return { busy: acte, nouveau: null, echec: null };
 }
@@ -511,6 +517,14 @@ export function codeAccesSettled(accountId: string, result: CodeAccesResult): Co
     return { ui: { busy: null, nouveau: null, echec: `code:${accountId}` }, then: 'refresh' };
   }
   return { ui: { busy: null, nouveau: null, echec: `code:${accountId}` }, then: 'none' };
+}
+
+/** MOT-DE-PASSE-REVENDEUSE-1 — her row never shows this code, so an answer
+ *  that was lost leaves nothing to read again: the next code replaces it. */
+export function codeOubliSettled(c: CompteRow, result: CodeOubliResult): ComptesSettlement {
+  if (result.ok) return { ui: { busy: null, nouveau: { accountId: c.accountId, code: result.code, oubli: c }, echec: null }, then: 'none' };
+  if (result.reason === 'bad_key') return { ui: COMPTES_IDLE, then: 'bad_key' };
+  return { ui: { busy: null, nouveau: null, echec: `oubli:${c.accountId}` }, then: result.reason === 'not_found' ? 'refresh' : 'none' };
 }
 
 export function acteSettled(acte: ActeCompte, result: CompteActeResult): ComptesSettlement {

@@ -4,7 +4,7 @@ This page says how to bring ONE object of the offer book of `offer-service` back
 
 - **Trigger:** a disaster damaged the offer book — a bad release wrote wrong data into it, or the book no longer holds together — and the damage cannot be fixed forward.
 - **Owner:** the founder. Every run waits for his tap.
-- **Version:** 2 — 2026-12-03 (RESTAURATION-TRACE-3).
+- **Version:** 3 — 2026-12-24 (ARRET-CATEGORIE-1).
 
 **The one rule first.** A rewind is for a disaster that damaged a whole book. It is never a way to change one record, or to undo one thing that happened. « Ops never edits the ledger » still stands, for every single record. Each run is the founder's tap, and each run leaves its record twice: in the run on GitHub, and in the service's own log. The log writes one line for every call to the rewind door, with its answer. For a call that passed the key and every check, the line also says which book, which act, and the object's fingerprint (section 3, « Was this object rewound? »). Never the object's name, never the key.
 
@@ -22,7 +22,7 @@ Cloudflare keeps 30 days of every stored book of a live service. A rewind brings
 
 ### The offer book, and what a rewind brings back
 
-**OFFER — the offers.** Each offer is three objects: the offer itself (named by its offer id), its product version (`pv:` and the product version id, which points to the offer), and one index for the whole service (`index`, which lists every offer).
+**OFFER — the offers.** Each offer is three objects: the offer itself (named by its offer id), its product version (`pv:` and the product version id, which points to the offer), and one index for the whole service (`index`, which lists every offer). One more object holds the product categories you stopped (`arrets`).
 
 A rewind of **one offer** brings back:
 
@@ -48,6 +48,8 @@ A rewind of **`index`** forgets the offers created after the moment and brings b
 
 **Never rewind `index` while an offer created after the moment still exists.**
 
+A rewind of **`arrets`** brings back the list of stopped categories as it was. A category you stopped after the moment is on sale again, and one you put back on sale after it is stopped again. You should never need it: one button on the console stops a category or puts it back on sale. No other rewind touches this list.
+
 **The paid-order book is never rewound on this road.** It holds the paid orders, the supplier codes and the count behind the supplier numbers Boutik+ gives. Rewinding it would forget every paid order registered after the moment: Boutik+ would no longer know those orders, Shop+ would not send them again, and nobody could prepare them or refund them from Boutik+. It would also bring back as live an order a supplier refused, whose buyer Shop+ has already refunded; open again every code you cut, and every old code you replaced, since the moment; bring back every supplier you erased; forget every first code you gave since then; and give again a supplier number it already gave since then. The service refuses it: that is your choice (batch 9). You can open it later.
 
 ### So, after a rewind, before anyone works again
@@ -65,7 +67,8 @@ If you cut a supplier off after the moment, their product is on sale again: take
 - You need the object's **exact name**:
   - one offer: its offer id, as the console shows it;
   - its product version: `pv:` then the product version id;
-  - the offer index: `index`.
+  - the offer index: `index`;
+  - the categories you stopped: `arrets`.
 - **Paste the name exactly as it is. Nothing trims it for you.** A space too many, or one wrong letter, names a different object — an empty one that never existed — and the run answers for that empty object instead. The name is hidden in the run's log.
 - A moment is written in UTC, like `2026-11-20T10:00:00Z`, and must be within the last 30 days. Older than that, there is nothing to go back to.
 - **When a bad release did the damage and you need both a rollback and a rewind,** go in this order: roll back the bad release first (ROLLBACK.md), so it stops writing into the book; then release the fix from main; only then rewind. While a rolled-back version is live, Cloudflare refuses every key change on `offer-service`, so a run can neither put its key on nor take it off (it stops with « The key could not be put »). Never release the bad version again just to get the key on.

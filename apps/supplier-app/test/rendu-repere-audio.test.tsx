@@ -50,6 +50,9 @@ const PRETE = {
   registeredAt: '2026-11-27T07:00:01.000Z',
   fulfillment: { acceptedAt: '2026-11-27T07:10:00.000Z', readyAt: '2026-11-27T07:40:00.000Z' },
 };
+type Commande = Omit<typeof PRETE, 'fulfillment'> & { fulfillment?: Record<string, string> };
+const { fulfillment: _prete, ...EN_ATTENTE } = PRETE;
+const ACCEPTEE: Commande = { ...EN_ATTENTE, fulfillment: { acceptedAt: '2026-11-27T07:10:00.000Z' } };
 
 const ligne = (contact: unknown) => ({
   ok: true,
@@ -67,8 +70,8 @@ const ligne = (contact: unknown) => ({
   signalement: null,
 });
 
-const routes = (contact: unknown): Route[] => [
-  (path) => (path === '/fulfillment/orders' ? { status: 200, json: { ok: true, orders: [PRETE] } } : null),
+const routes = (contact: unknown, commande: Commande): Route[] => [
+  (path) => (path === '/fulfillment/orders' ? { status: 200, json: { ok: true, orders: [commande] } } : null),
   (path) => (path === '/fulfillment/supplier-contacts' ? { status: 200, json: { ok: true, contacts: [] } } : null),
   (path) => (path === '/checkout/gains' ? { status: 200, json: { ok: true, gains: [] } } : null),
   (path) => (path === '/checkout/dlq' ? { status: 200, json: { ok: true, held: 0, dropped: 0, oversize: 0 } } : null),
@@ -161,12 +164,12 @@ afterEach(() => {
 });
 
 const ECOUTER = 'Écouter le repère (sa voix)';
-async function ouvrirCommande(contact: unknown, suite: Reponse[]) {
-  const fil = wire(routes(contact));
+async function ouvrirCommande(contact: unknown, suite: Reponse[], commande: Commande = PRETE) {
+  const fil = wire(routes(contact, commande));
   const note = porteNote(fil, suite);
   const screen = await mountEcran(<SCommandesReel />);
   await screen.settle();
-  await screen.press('Prêt à livrer');
+  if (commande === PRETE) await screen.press('Prêt à livrer'); // the others are on « À traiter », where he lands
   await screen.press('Pagne tissé');
   await screen.settle();
   return { fil, note, screen };
@@ -206,6 +209,21 @@ describe('the order card plays her note through his own door', () => {
     const blob = lecteur.src;
     screen.unmount();
     expect(liberees, 'the blob: address is released when the card goes away').toContain(blob);
+  });
+
+  it('her note plays on an order that is not ready too, beside her number and the way to cancel', async () => {
+    for (const commande of [EN_ATTENTE, ACCEPTEE]) {
+      FauxAudio.crees = [];
+      const { note, screen } = await ouvrirCommande(AVEC_NOTE, ['note'], commande);
+      expect(screen.shows('70 11 22 33'), JSON.stringify(screen.texts())).toBe(true);
+      expect(screen.canPress('Annuler et rembourser')).toBe(true);
+      await screen.press(ECOUTER);
+      await screen.settle();
+      expect(note.appels.map((a) => a.auth), 'his door, on his own key').toEqual(['Bearer cle-ops']);
+      expect(FauxAudio.crees).toHaveLength(1);
+      expect(screen.canPress('Pause'), JSON.stringify(screen.texts())).toBe(true);
+      screen.unmount();
+    }
   });
 
   it('while her note is on its way the label says so, a second tap asks nothing more, and it plays when it lands', async () => {

@@ -4,7 +4,7 @@ This page says what to do when a paid order does not move, step by step, in plai
 
 - **Trigger:** a supplier does not answer or cannot supply; a parcel is ready and no rider brings it; a rider does not come back; a code is blocked; a parcel is lost; a refund does not arrive; many orders stop at the same step.
 - **Owner:** the founder.
-- **Version:** 1 — 2026-12-24 (GUIDES-URGENCE-1).
+- **Version:** 2 — 2026-12-24 (CLIENTE-JOIGNABLE-1).
 
 **Two rules first.**
 
@@ -62,7 +62,7 @@ An order waits under « À accepter », or under « En préparation ». Open it:
 ## 3. The supplier cannot supply it
 
 1. **The supplier says so on their own page.** On the order they press « Je ne peux pas fournir », then « Oui, refuser la commande ». This works until they have sent the photo of the ready parcel.
-2. **Or you cancel it.** Open the order in « Commandes », press « Annuler et rembourser », read the question, then press « Oui, annuler et rembourser ». This works after the photo too, until the supplier hands the parcel to a rider. If the parcel was ready and you want to call the buyer, note her number first: it is under « La cliente », and it leaves the page once the order is cancelled.
+2. **Or you cancel it.** Open the order in « Commandes », press « Annuler et rembourser », read the question, then press « Oui, annuler et rembourser ». This works after the photo too, until the supplier hands the parcel to a rider. If you want to call the buyer, note her number first: it is on the order's page, under « La cliente », and it leaves the page once the order is cancelled.
 3. Either way Shop+ refunds her in full, and her own order page on Shop+ says so. Follow it in section 7.
 4. **Then correct the count, or the next buyer pays for something that is not there.** Open « Catalogue », the product, « Confirmer le stock ». Type how many the supplier has in hand, packed parcels included, and press « Envoyer ». 0 stops the sale. A unit that comes free this way does not go back on sale by itself.
 

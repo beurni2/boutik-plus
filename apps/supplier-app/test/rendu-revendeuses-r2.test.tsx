@@ -96,6 +96,9 @@ function livre(etat: Etat): Route[] {
       etat.comptes = etat.comptes.map((r) => (r['accountId'] === id ? { ...r, state: 'paused' } : r));
       return { status: 200, json: { ok: true, accountId: id, state: 'paused' } };
     },
+    // A forgotten password: Shop+ has not recorded that door's answers, so it
+    // is only ever out of order here (walked for real in the e2e beside this).
+    (path) => (path === '/reseller/accounts/recovery-code' ? { status: 503, json: {} } : null),
     // A buyer's way back (COMPTE-CLIENTE-2), by the Worker's recorded answer.
     (path, _b, _s, h) => {
       if (path !== '/buyer/accounts/recovery-code') return null;
@@ -218,6 +221,24 @@ describe('F-43 — he lands on the accounts: two tabs, one row per account, no a
     await screen.settle();
     expect(envoyes(w, '/reseller/accounts').length).toBe(avant + 1);
     expect(screen.canPress('Awa')).toBe(true);
+    screen.unmount();
+  });
+});
+
+describe('« Actualiser la liste » reads what the page shows', () => {
+  it('on « Revendeuses » it reads the accounts and the sales again; in another room, neither', async () => {
+    const w = wire(livre(etatDepart()));
+    const screen = await bureau();
+    const lus = () => [envoyes(w, '/reseller/accounts').length, envoyes(w, '/reseller/suivi').length];
+    const [comptes, ventes] = lus() as [number, number];
+    await screen.press('Actualiser la liste');
+    await screen.settle();
+    expect(lus()).toEqual([comptes + 1, ventes + 1]);
+    await screen.rerender(ecran('fournisseurs'));
+    await screen.settle();
+    await screen.press('Actualiser la liste');
+    await screen.settle();
+    expect(lus(), 'the sales cost Shop+ a read for each seller').toEqual([comptes + 1, ventes + 1]);
     screen.unmount();
   });
 });
@@ -447,6 +468,76 @@ describe('one code at a time — hers or a buyer\'s — and one act at a time', 
     expect(envoyes(w, '/buyer/accounts/recovery-code')).toEqual([]);
     await screen.press("C'est noté");
     expect(screen.canPress('Créer le code')).toBe(true);
+    screen.unmount();
+  });
+
+  it('a buyer\'s code on screen holds a seller\'s forgotten password too', async () => {
+    const w = wire(livre(etatDepart()));
+    const screen = await bureau('parametres');
+    await codeCliente(screen);
+    expect(screen.shows('Notez-le avant de changer de page : il ne s’affiche qu’une fois.')).toBe(true);
+    await vers(screen, 'revendeuses');
+    await pageRevendeuse(screen, 'Awa');
+    expect(screen.canPress('Créer un code'), 'no second code while one is on screen').toBe(false);
+    await screen.press('C’est fait');
+    expect(screen.canPress('Créer un code')).toBe(true);
+    expect(envoyes(w, '/reseller/accounts/recovery-code')).toEqual([]);
+    screen.unmount();
+  });
+
+  it('a forgotten password: a second tap already on its way is not his yes; one yes sends her id once; no answer says to try again, and is let go once he leaves', async () => {
+    const w = wire(livre(etatDepart()));
+    const screen = await bureau();
+    await pageRevendeuse(screen, 'Awa');
+    const ECHEC = 'Le code n’a pas pu s’afficher. Réessayez : un nouveau code remplace l’ancien.';
+    await screen.tapeAveugle('Créer un code');
+    await screen.tapeAveugle('Oui, créer le code');
+    await screen.settle();
+    expect(envoyes(w, '/reseller/accounts/recovery-code'), 'the end of a double tap made a code').toEqual([]);
+    expect(screen.canPress('Annuler')).toBe(true);
+    // Another act's question takes this one's place: one question at a time.
+    await screen.press("Couper l'accès");
+    expect(screen.canPress('Oui, créer le code')).toBe(false);
+    await screen.press('Annuler');
+    const lacher = tenir('/reseller/accounts/recovery-code');
+    await screen.press('Créer un code');
+    await screen.press('Oui, créer le code');
+    await screen.settle();
+    expect(screen.shows('Un instant…')).toBe(true);
+    expect(screen.canPress('Créer un code') || screen.canPress("Couper l'accès"), 'an act on its way holds the others').toBe(false);
+    lacher();
+    await screen.settle();
+    await screen.settle();
+    expect(envoyes(w, '/reseller/accounts/recovery-code')).toEqual([{ accountId: 'rs-0001' }]);
+    expect(screen.texts()).toContain(ECHEC);
+    // Its own words under its own act: her access was not touched.
+    expect(screen.shows("Ça n'a pas abouti. Réessayez.")).toBe(false);
+    expect(screen.canPress('Créer un code')).toBe(true);
+    await screen.press('Retour');
+    await pageRevendeuse(screen, 'Awa');
+    expect(screen.shows(ECHEC), 'an old failure does not come back with her page').toBe(false);
+    screen.unmount();
+  });
+
+  it('« Créer un code » reads her row again first: every act waits for that answer, in words, and leaving her page lets the question go', async () => {
+    const etat = etatDepart();
+    const w = wire(livre(etat));
+    const screen = await bureau();
+    await pageRevendeuse(screen, 'Awa');
+    const lus = envoyes(w, '/reseller/accounts').length;
+    const lacher = tenir('/reseller/accounts');
+    await screen.press('Créer un code');
+    expect(screen.shows('Un instant…'), JSON.stringify(screen.texts())).toBe(true);
+    expect(screen.canPress('Créer un code') || screen.canPress("Couper l'accès"), 'an act offered before her row is read').toBe(false);
+    expect(screen.shows('jamais à un autre numéro.'), 'the question asked over the number read before').toBe(false);
+    await screen.press('Retour');
+    lacher();
+    await screen.settle();
+    await screen.settle();
+    expect(envoyes(w, '/reseller/accounts')).toHaveLength(lus + 1);
+    await pageRevendeuse(screen, 'Awa');
+    expect(screen.canPress('Créer un code'), JSON.stringify(screen.texts())).toBe(true);
+    expect(screen.shows('jamais à un autre numéro.'), 'a question he had walked away from').toBe(false);
     screen.unmount();
   });
 

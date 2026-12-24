@@ -196,5 +196,19 @@ if (isMainModule) runScanGate({
     { file: 'apps/supplier-app/test/rendu-commandes-recherche.test.tsx', pattern: 'checkout-route', ruling: 'the Commandes screen’s search walk over the dispatch/gains/dlq wires, certified stand-ins (COMMANDE-RETROUVEE-1)' },
     { file: 'apps/supplier-app/test/rendu-commandes-recherche.e2e.test.tsx', pattern: 'checkout-route', ruling: 'Shop+’s own Worker routes and binding names, seeded as Shop+’s suite seeds them, in the Commandes search on both real Workers (COMMANDE-RETROUVEE-1)' },
     { file: 'apps/supplier-app/test/rendu-commandes-recherche.e2e.test.tsx', pattern: 'storefront', ruling: 'Shop+’s own Worker routes and binding names, wired as its config declares them, in the Commandes search on both real Workers (COMMANDE-RETROUVEE-1)' },
+    { file: 'apps/supplier-app/test/rendu-cliente-joignable.test.tsx', pattern: 'checkout-route', ruling: 'the Commandes screen’s walk over the dispatch/gains/dlq wires, certified stand-ins: the buyer’s number on an order that is not ready (CLIENTE-JOIGNABLE-1)' },
+    /**
+     * ARRET-COMMANDES-CONSOLE-1 (Execution Contract §7.2, the kill switches):
+     * the founder stops every new order of Shop+, and starts them again, from
+     * his console. One founder-only door of Shop+, on the key C the reads above
+     * use. No buyer surface, no order created, no money moves in Boutik+; the
+     * buyers of the walk are Shop+'s own, asked at Shop+'s Worker.
+     */
+    { file: 'apps/supplier-app/test/arret-commandes-port.test.ts', pattern: 'checkout-route', ruling: 'the stop client’s own wire pins: Shop+’s founder-only door (ARRET-COMMANDES-CONSOLE-1)' },
+    { file: 'apps/supplier-app/test/arret-commandes-port.test.ts', pattern: 'storefront', ruling: 'names the Shop+ storefront Worker as the certification source (ARRET-COMMANDES-CONSOLE-1)' },
+    { file: 'apps/supplier-app/test/rendu-arret-commandes.e2e.test.tsx', pattern: 'checkout-route', ruling: 'Shop+’s own Worker routes and binding names, seeded as Shop+’s suite seeds them, in the walk of the stop on both real Workers (ARRET-COMMANDES-CONSOLE-1)' },
+    { file: 'apps/supplier-app/test/rendu-arret-commandes.e2e.test.tsx', pattern: 'storefront', ruling: 'Shop+’s own Worker routes and binding names, wired as its config declares them, in the walk of the stop on both real Workers (ARRET-COMMANDES-CONSOLE-1)' },
+    { file: 'apps/supplier-app/test/rendu.tsx', pattern: 'checkout-route', ruling: 'the harness’s default outage on Shop+’s stop door, which the overview asks at every visit (ARRET-COMMANDES-CONSOLE-1)' },
+    { file: 'apps/supplier-app/test/code-oubli-port.test.ts', pattern: 'storefront', ruling: 'names the Shop+ storefront Worker as the certification source (MOT-DE-PASSE-REVENDEUSE-1)' },
   ],
 });

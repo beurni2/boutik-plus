@@ -18,6 +18,7 @@ import {
   type OrderConfirmedEvent,
   type PackageReadinessConfirmation,
   type PickupStateAskV1,
+  type PickupTask,
   type ReadinessMessageV1,
 } from '@platform/contracts';
 import { createLogger, provenance } from '@boutik/observability';
@@ -183,6 +184,11 @@ export interface SupplierContactRecord {
   readonly name: string;
   /** May be '' — a card with a name and no number is honest, not malformed. */
   readonly phone: string;
+  /** LIEU-GARDE-1 — where the shop is, in the canon's own words for the place of
+   *  a pickup (§5.6 Location). No door of this release writes it: it only keeps
+   *  it, so that the release that does can be rolled back to this one and lose
+   *  nothing (ROLLBACK.md, « the reader first »). */
+  readonly lieu?: PickupTask['location'];
 }
 /** READINESS-RETURN-1 — one outbox row per (order, fact). */
 const PROGRESS_OUTBOX_PREFIX = 'progressoutbox:';
@@ -2092,10 +2098,13 @@ export class FulfillmentDO {
       }
       // Phone may be '' — a name without a number is a valid card (the call
       // button then shows its honest « numéro non renseigné » state).
-      await this.state.storage.put(`${SUPPLIERCONTACT_PREFIX}${supplierId}`, {
+      const cle = `${SUPPLIERCONTACT_PREFIX}${supplierId}`;
+      const lieu = (await this.state.storage.get<SupplierContactRecord>(cle))?.lieu;
+      await this.state.storage.put(cle, {
         supplierId,
         name: name.trim(),
         phone: phone.trim(),
+        ...(lieu !== undefined ? { lieu } : {}),
       } satisfies SupplierContactRecord);
       return Response.json({ ok: true, status: 'saved' });
     }

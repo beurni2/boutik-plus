@@ -38,6 +38,11 @@ export interface OfferStore {
    */
   listEntries(): Promise<OfferEntry[]>;
   /**
+   * ARRET-CATEGORIE-1 — the categories the founder has stopped selling. Null
+   * when the list cannot be read, which is never the same as « none ».
+   */
+  categoriesArretees(): Promise<ReadonlySet<string> | null>;
+  /**
    * STOCK-VENDU-1 — a provider-confirmed order consumed one unit of this
    * product. Idempotent per `orderId` (the wire is at-least-once); floors at
    * zero with the oversell flagged; `no_offer` when the product is unknown
@@ -95,6 +100,11 @@ export class InMemoryOfferStore implements OfferStore {
   /** Insertion order — the Map preserves it, which keeps CI output deterministic. */
   async listEntries(): Promise<OfferEntry[]> {
     return [...this.offers.values()];
+  }
+
+  /** Nothing is ever stopped here: his door is the Worker's, and this store has none. */
+  async categoriesArretees(): Promise<ReadonlySet<string>> {
+    return new Set();
   }
 
   /** Mirrors the DO exactly: per-(offer, order) markers make redelivery free —
@@ -178,6 +188,12 @@ export class DurableOfferStore implements OfferStore {
     const res = await this.worker.fetch(new Request('https://offer-do/supply-entries'));
     if (!res.ok) return [];
     return (await res.json()) as OfferEntry[];
+  }
+
+  async categoriesArretees(): Promise<ReadonlySet<string> | null> {
+    const res = await this.worker.fetch(new Request('https://offer-do/offers/categories-arretees'));
+    if (!res.ok) return null;
+    return new Set(((await res.json()) as { categories: { category: string }[] }).categories.map((c) => c.category));
   }
 
   /** The router resolves the pointer and the per-offer DO holds the marker —

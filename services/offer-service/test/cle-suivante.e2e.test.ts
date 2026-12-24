@@ -82,6 +82,8 @@ const PORTES: Record<NomCle, readonly Porte[]> = {
     { methode: 'POST', chemin: '/fulfillment/supplier-code/reveal' },
     { methode: 'GET', chemin: '/fulfillment/limite-provisoire' },
     { methode: 'POST', chemin: '/fulfillment/limite-provisoire' },
+    { methode: 'GET', chemin: '/offers/categories-arretees' },
+    { methode: 'POST', chemin: '/offers/categories-arretees' },
     // The write gate in front of every remaining write:
     { methode: 'POST', chemin: '/offers' },
     { methode: 'POST', chemin: '/offers/assets' },

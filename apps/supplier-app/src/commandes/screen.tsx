@@ -1175,6 +1175,9 @@ function PageCommande({
               onPasse={onPasse}
               onCleRefusee={onCleRefusee}
             />
+            {segment === 'a_traiter' ? (
+              <CarteCliente service={service} cle={cle} buyer={livraison} cleCRefusee={cleCRefusee} onCleC={onCleC} onCleRefusee={onCleRefusee} />
+            ) : null}
             {/* REMBOURSABLE-1 (F-02) — HIS « Annuler et rembourser », while the
                 order can still be cancelled and before any refund has begun.
                 After « prêt » it is offered on the ready card (above). */}
@@ -1206,13 +1209,12 @@ function PageCommande({
           </>
         )}
       {/* RESTAURATION-TRACE-3 — « Renvoyer à Séra », on every opened card Shop+
-          listed with key C: Shop+ decides what goes again. On « À traiter », and
-          on an Incidents card the supplier or the rider refused, no other act
-          offers key C's door, so a refused key shows it here. */}
+          listed with key C: Shop+ decides what goes again. On an Incidents card
+          the supplier or the rider refused, no other act offers key C's door, so
+          a refused key shows it here. */}
       {typeof livraison === 'object' ? (
         <RenvoyerSera orderId={row.orderId} cleC={readStoredCleC()} onCleCRefusee={onCleCRefusee} />
-      ) : (segment === 'a_traiter' ||
-          (segment === 'incidents' && (row.fulfillment?.refusedAt !== undefined || row.fulfillment?.pickupRefusedAt !== undefined))) &&
+      ) : segment === 'incidents' && (row.fulfillment?.refusedAt !== undefined || row.fulfillment?.pickupRefusedAt !== undefined) &&
         livraison === 'cle_c_absente' && cleCRefusee ? (
         <PorteCleC refusee={cleCRefusee} onCleC={onCleC} />
       ) : null}
@@ -1750,40 +1752,7 @@ function DetailTerminee({
           />
         )}
       </Panel>
-      <Panel style={{ gap: SP.x2 }}>
-        <Text style={TITRE}>{t('commandes.cliente_titre')}</Text>
-        {buyer === 'chargement' ? (
-          <Text style={CORPS}>{t('commandes.chargement')}</Text>
-        ) : buyer === 'cle_c_absente' ? (
-          // The key C DOOR lives here now — the Livraisons zone that used to
-          // hold it retires in this slice. Typed once, kept on his device,
-          // cleared if the Shop+ Worker refuses it.
-          <PorteCleC refusee={cleCRefusee} onCleC={onCleC} />
-        ) : buyer === 'echec' ? (
-          <Text style={CORPS}>{t('commandes.cliente_echec')}</Text>
-        ) : (
-          <View>
-            {buyer.contact !== null ? (
-              <>
-                {/* TEL-PAIRES (founder 2026-08-09): « 70 12 34 56 » — pairs,
-                    exactly as he reads a number to a rider over the phone.
-                    PRET-SECTIONS-2 (founder 2026-08-09): the phone and her
-                    voice note stay; quartier/repère/zone left this block —
-                    they live in their own labelled sections in the compose
-                    fold now, and one fact on one card lives in one place. */}
-                <Text style={NOM_FORT}>{telEnPaires(buyer.contact.phone)}</Text>
-                {buyer.contact.audioRef !== undefined ? (
-                  <EcouterRepere service={service} cle={cle} audioRef={buyer.contact.audioRef} onCleRefusee={onCleRefusee} />
-                ) : null}
-              </>
-            ) : (
-              // CONTACT-MASQUE — Shop+ holds a finished order's contact back and says so;
-              // « she left none » would then be untrue.
-              <Text style={CORPS}>{t(buyer.contactMasque === true ? 'commandes.contact_masque' : 'commandes.cliente_sans_contact')}</Text>
-            )}
-          </View>
-        )}
-      </Panel>
+      <CarteCliente service={service} cle={cle} buyer={buyer} cleCRefusee={cleCRefusee} onCleC={onCleC} onCleRefusee={onCleRefusee} />
       {etape === 'en_route' ? (
         /* The carrier, named off the Séra board — the same join the Gains
            tab reads. A board gap degrades to the honest pill, never a guess.
@@ -1861,8 +1830,59 @@ function DetailTerminee({
 }
 
 /**
+ * « La cliente » — her number and her voice note, on an order the supplier has
+ * not finished (CLIENTE-JOIGNABLE-1: he may call her before he cancels it) as
+ * on one that is ready, from the tab's ONE key-C read.
+ */
+function CarteCliente({ service, cle, buyer, cleCRefusee, onCleC, onCleRefusee }: {
+  service: OperationsServicePort;
+  cle: string;
+  buyer: LivraisonRow | 'chargement' | 'cle_c_absente' | 'echec';
+  cleCRefusee: boolean;
+  onCleC: (cle: string) => void;
+  onCleRefusee: () => void;
+}) {
+  return (
+    <Panel style={{ gap: SP.x2 }}>
+      <Text style={TITRE}>{t('commandes.cliente_titre')}</Text>
+      {buyer === 'chargement' ? (
+        <Text style={CORPS}>{t('commandes.chargement')}</Text>
+      ) : buyer === 'cle_c_absente' ? (
+        // The key C DOOR lives here now — the Livraisons zone that used to
+        // hold it retires in this slice. Typed once, kept on his device,
+        // cleared if the Shop+ Worker refuses it.
+        <PorteCleC refusee={cleCRefusee} onCleC={onCleC} />
+      ) : buyer === 'echec' ? (
+        <Text style={CORPS}>{t('commandes.cliente_echec')}</Text>
+      ) : (
+        <View>
+          {buyer.contact !== null ? (
+            <>
+              {/* TEL-PAIRES (founder 2026-08-09): « 70 12 34 56 » — pairs,
+                  exactly as he reads a number to a rider over the phone.
+                  PRET-SECTIONS-2 (founder 2026-08-09): the phone and her
+                  voice note stay; quartier/repère/zone left this block —
+                  they live in their own labelled sections in the compose
+                  fold now, and one fact on one card lives in one place. */}
+              <Text style={NOM_FORT}>{telEnPaires(buyer.contact.phone)}</Text>
+              {buyer.contact.audioRef !== undefined ? (
+                <EcouterRepere service={service} cle={cle} audioRef={buyer.contact.audioRef} onCleRefusee={onCleRefusee} />
+              ) : null}
+            </>
+          ) : (
+            // CONTACT-MASQUE — Shop+ holds a finished order's contact back and says so;
+            // « she left none » would then be untrue.
+            <Text style={CORPS}>{t(buyer.contactMasque === true ? 'commandes.contact_masque' : 'commandes.cliente_sans_contact')}</Text>
+          )}
+        </View>
+      )}
+    </Panel>
+  );
+}
+
+/**
  * The key C door (« Clé Shop+ »), wherever a card needs Shop+: the buyer's
- * number on « Prêt à livrer », « Signaler » on Incidents. Typed once, kept on
+ * number on an order under way, « Signaler » on Incidents. Typed once, kept on
  * his device; a refused key comes back here, said as refused.
  */
 function PorteCleC({ refusee, onCleC }: { refusee: boolean; onCleC: (cle: string) => void }) {

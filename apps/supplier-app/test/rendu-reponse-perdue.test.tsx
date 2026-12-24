@@ -730,6 +730,10 @@ describe('REPONSE-PERDUE — a reseller act: « Couper l’accès », « Rouvrir
     await s.press("Oui, couper l'accès");
     await attendre(s, () => s.shows(RELECTURE), 'the read again said');
     expect(s.shows(ACTE_ECHEC), 'a lost answer told as a failure').toBe(false);
+    // « Actualiser la liste » meanwhile never takes the read his act waits for.
+    const comptesLus = lus(w, '/reseller/accounts');
+    await s.press('Actualiser la liste');
+    expect(lus(w, '/reseller/accounts'), 'a second read put the act\'s own aside').toBe(comptesLus);
     h.lacher();
     await attendre(s, () => s.shows(PASSE), '« c’est bien passé »');
     expect(s.shows('Accès coupé'), 'her page shows her access cut').toBe(true);

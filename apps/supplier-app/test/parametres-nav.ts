@@ -15,7 +15,7 @@ export async function bureauParametres(screen: Screen): Promise<void> {
   throw new Error(`the Paramètres desk never arrived: ${JSON.stringify(screen.texts())}`);
 }
 
-export async function onglet(screen: Screen, nom: 'Accès et sécurité' | 'Aider une cliente' | 'Limite provisoire' | 'État des services'): Promise<void> {
+export async function onglet(screen: Screen, nom: 'Accès et sécurité' | 'Arrêter les ventes' | 'Aider une cliente' | 'Limite provisoire' | 'État des services'): Promise<void> {
   await screen.press(nom);
   await screen.settle();
 }

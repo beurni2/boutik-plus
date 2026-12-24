@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
  */
 export const PORTES_FONDATEUR: readonly string[] = [
   'GET /fulfillment/limite-provisoire', 'POST /fulfillment/limite-provisoire',
+  'GET /offers/categories-arretees', 'POST /offers/categories-arretees',
   'GET /fulfillment/orders', 'GET /fulfillment/retards', 'GET /fulfillment/order-evidence', 'GET /fulfillment/repere-audio',
   'POST /fulfillment/supplier-contact', 'GET /fulfillment/supplier-contacts', 'POST /fulfillment/relance',
   'POST /fulfillment/order/retirer', 'POST /fulfillment/order/annuler', 'POST /fulfillment/order/coursier-absent',

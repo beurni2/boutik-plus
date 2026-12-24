@@ -43,11 +43,13 @@ export type ProjectionOutcome =
  *  (B5.2 « reconfirmation freeze »): nobody has vouched for the stock within
  *  the window, so Shop+ must not sell on it. `commission_leaves_no_net`: at the
  *  fee rates in force, B − C − fee leaves him nothing (B+I-12, the publish
- *  door's own rule, decided again at every read). */
+ *  door's own rule, decided again at every read). `category_stopped`: the
+ *  founder has stopped selling this category (`arrets.ts`). */
 export type ProjectionRefusal =
   | 'product_not_active'
   | 'product_not_approved'
   | 'offer_not_active'
+  | 'category_stopped'
   | 'offer_not_effective'
   | 'commission_leaves_no_net'
   | 'no_photo'
@@ -113,10 +115,17 @@ export function buildSupplyProjection(
    * « never confirmed », which is shown, not frozen — see the entry field).
    */
   stock?: { readonly confirmedAt: string | undefined; readonly dueMs?: number },
+  /**
+   * ARRET-CATEGORIE-1 — the categories the founder has stopped selling,
+   * resolved by the CALLER like every other input. Every road that sells or
+   * says « on sale » passes it.
+   */
+  arretees?: ReadonlySet<string>,
 ): ProjectionOutcome {
   if (product.status !== 'active') return { ok: false, reason: 'product_not_active' };
   if (!product.moderationState.startsWith('approved')) return { ok: false, reason: 'product_not_approved' };
   if (offer.status !== 'active') return { ok: false, reason: 'offer_not_active' };
+  if (arretees?.has(product.category)) return { ok: false, reason: 'category_stopped' };
   if (nowIso < offer.effective || nowIso > offer.expiry) return { ok: false, reason: 'offer_not_effective' };
   // He never pays to sell: an offer published at one rate leaves sale the
   // moment the rate in force leaves him no net, with no data step.

@@ -33,6 +33,7 @@ import { CadreConsole, SegmentFinances, cheminDe, destinationDe, type Destinatio
 import { S01 } from './screens1';
 import { SCommandesReel } from '../commandes/screen';
 import { SGainsReel, type VueFinances } from '../gains/screen';
+import { RappelArret } from '../accueil/arret';
 import { SAccueilReel } from '../accueil/screen';
 import { SListerReal, type ListingSession } from './lister-real';
 import { SProduitsReal, type ProduitsCache } from './produits-real';
@@ -142,8 +143,12 @@ export function AppV2({ startTab, startView }: { startTab?: Tab; startView?: Mac
   // own tab; and the order a Finances page asked Commandes to open.
   const [vueFinances, setVueFinances] = useState<VueFinances>('ventes');
   const [commandeDemandee, setCommandeDemandee] = useState<string | null>(null);
+  // ARRET-COMMANDES-CONSOLE-1 — « Voir l'arrêt » opens Paramètres on the page
+  // of the stop; from the menu, Paramètres opens where it always does.
+  const [versArret, setVersArret] = useState(false);
   const aller = (dest: Destination): void => {
     setCommandeDemandee(null);
+    setVersArret(false);
     // Finances from the menu opens on its first view, the paid sales.
     if (dest === 'finances') setVueFinances('ventes');
     // From a room of the desk, Finances opens « Fonds », itself a room of the
@@ -196,6 +201,14 @@ export function AppV2({ startTab, startView }: { startTab?: Tab; startView?: Mac
                 not on « Incidents » itself, nor over the product form or the
                 Studio, which « Voir dans Incidents » would close. */}
             {operateurDoor && v === null && ou !== 'incidents' && <LigneAlertesOuvertes onVoir={() => aller('incidents')} />}
+            {v === null && ou === 'ensemble' && (
+              <RappelArret
+                onVoir={() => {
+                  aller('parametres');
+                  setVersArret(true);
+                }}
+              />
+            )}
           </>
         )}
       >
@@ -236,6 +249,7 @@ export function AppV2({ startTab, startView }: { startTab?: Tab; startView?: Mac
           ) : st.tab === 'operations' ? (
             <SOperations
               zone={zoneOps}
+              versArret={versArret}
               opsKey={opsKey}
               onKeySaved={setOpsKey}
               // Stays ON the operations tab: with the key null, SOperations

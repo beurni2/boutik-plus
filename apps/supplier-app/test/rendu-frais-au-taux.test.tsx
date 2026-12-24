@@ -26,8 +26,8 @@ import { t } from '../src/i18n';
  * `@platform/contracts` keeps its rates; nothing outside this file changes.
  * The test builds a COPY of the pinned package in a temporary folder, swaps the
  * two numbers in its `money/fee-rates.js` (that file exists on its own for
- * exactly this), and the mock below hands the app either the pinned module or
- * the copy, per test, through `taux.cible`. The first test is the anchor: it
+ * exactly this), and the mock below hands the app either the pinned waterfall
+ * or the copy's, per test, through `taux.cible`. The first test is the anchor: it
  * proves the swap applied and that the pinned file still charges nothing — a
  * swap that did not apply would make every walk below prove nothing.
  *
@@ -48,7 +48,7 @@ const taux = vi.hoisted(() => ({
   dossier: null as string | null,
 }));
 
-vi.mock('@platform/contracts', async (importOriginal) => {
+vi.mock('@platform/contracts/dist/money/waterfall.js', async (importOriginal) => {
   const vrai = await importOriginal<Record<string, unknown>>();
   const fs = await import('node:fs');
   const os = await import('node:os');
@@ -84,7 +84,7 @@ vi.mock('@platform/contracts', async (importOriginal) => {
       throw new Error(`the rate swap did not apply to ${fichier}:\n${avant}`);
     }
     fs.writeFileSync(fichier, apres);
-    return (await import(pathToFileURL(path.join(copie, 'dist', 'index.js')).href)) as Record<string, unknown>;
+    return (await import(pathToFileURL(path.join(copie, 'dist', 'money', 'waterfall.js')).href)) as Record<string, unknown>;
   };
   let cible: Record<string, unknown>;
   try {
@@ -162,7 +162,7 @@ afterAll(() => {
 
 describe('the rate swap is real, and the pinned canon is untouched', () => {
   it('the test-built copy charges the target rates; the pinned package still charges nothing', async () => {
-    const contrats = await import('@platform/contracts');
+    const contrats = await import('@platform/contracts/dist/money/waterfall.js');
     const entree = {
       sellerBasePrice: 10_000, sellerFundedCommission: 1_000, resellerMarkup: 0, deliveryFee: 0, paymentMode: 'FULL_PREPAY',
     } as const;

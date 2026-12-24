@@ -984,6 +984,12 @@
     "screenClass": "status"
   },
   {
+    "key": "produits.categorie_arretee",
+    "fr": "Vous avez arrêté la vente de cette catégorie. Pour la rouvrir : Paramètres, onglet Arrêter les ventes.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
     "key": "produits.nom_numero",
     "fr": "Les revendeuses ne voient pas ce produit : son nom ressemble à un numéro de téléphone.",
     "register": "neutral",
@@ -1069,13 +1075,13 @@
   },
   {
     "key": "produits.stock_resultat_un",
-    "fr": "Vous avez compté {compte}. 1 colis vendu attend le coursier : {available} en vente.",
+    "fr": "Vous avez compté {compte}. 1 colis vendu attend le coursier : il en reste {available} à vendre.",
     "register": "neutral",
     "screenClass": "status"
   },
   {
     "key": "produits.stock_resultat_n",
-    "fr": "Vous avez compté {compte}. {n} colis vendus attendent le coursier : {available} en vente.",
+    "fr": "Vous avez compté {compte}. {n} colis vendus attendent le coursier : il en reste {available} à vendre.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -2234,6 +2240,12 @@
   {
     "key": "fournisseur.produit_sans_photo",
     "fr": "Pas en vente pour le moment : l'équipe Boutik+ doit ajouter une photo de l'article.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "fournisseur.produit_categorie_arretee",
+    "fr": "Pas en vente pour le moment : l'équipe Boutik+ a arrêté la vente de cette catégorie.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -4866,6 +4878,48 @@
     "screenClass": "status"
   },
   {
+    "key": "comptes.oubli_titre",
+    "fr": "Mot de passe oublié",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "comptes.oubli_sens",
+    "fr": "Créez un code : elle l’entre dans Shop+ et choisit un nouveau mot de passe.",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "comptes.oubli_creer",
+    "fr": "Créer un code",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "comptes.oubli_question",
+    "fr": "Créer un code pour elle ? Appelez-la au {tel} pour le donner, jamais à un autre numéro.",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "comptes.oubli_pour",
+    "fr": "Nouveau mot de passe pour {id}",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "comptes.oubli_note",
+    "fr": "Appelez-la au {tel}. Dans Shop+ : « Mot de passe oublié ? », son email {email}, puis ce code. Il marche une fois, pendant 24 heures. Notez-le avant de changer de page : il ne s’affiche qu’une fois.",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "comptes.oubli_echec",
+    "fr": "Le code n’a pas pu s’afficher. Réessayez : un nouveau code remplace l’ancien.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
     "key": "ramassage.titre",
     "fr": "Code de ramassage",
     "register": "neutral",
@@ -5587,19 +5641,19 @@
   },
   {
     "key": "fournisseur.remise_au_retour",
-    "fr": "Tapez son code de retour quand il arrive : l'article sera remis en vente.",
+    "fr": "Tapez son code de retour quand il arrive : l'article reviendra dans votre stock.",
     "register": "neutral",
     "screenClass": "status"
   },
   {
     "key": "fournisseur.remise_en_cours",
-    "fr": "L'article est en train d'être remis en vente.",
+    "fr": "L'article revient dans votre stock.",
     "register": "neutral",
     "screenClass": "status"
   },
   {
     "key": "fournisseur.remise_faite",
-    "fr": "L'article est remis en vente.",
+    "fr": "L'article est revenu dans votre stock.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -5713,7 +5767,7 @@
   },
   {
     "key": "clientes.note",
-    "fr": "Donnez-le seulement à ce numéro : appelez-le. Le code marche une fois, pendant 24 heures.",
+    "fr": "Donnez-le seulement à ce numéro : appelez-le. Le code marche une fois, pendant 24 heures. Notez-le avant de changer de page : il ne s’affiche qu’une fois.",
     "register": "neutral",
     "screenClass": "general"
   },
@@ -5935,13 +5989,13 @@
   },
   {
     "key": "publier.details_perdus_un",
-    "fr": "1 photo de détail n'est pas partie. Le produit est en ligne avec les autres photos.",
+    "fr": "1 photo de détail n'est pas partie. Le produit est enregistré avec les autres photos.",
     "register": "neutral",
     "screenClass": "status"
   },
   {
     "key": "publier.details_perdus_n",
-    "fr": "{n} photos de détail ne sont pas parties. Le produit est en ligne avec les autres photos.",
+    "fr": "{n} photos de détail ne sont pas parties. Le produit est enregistré avec les autres photos.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -8324,6 +8378,180 @@
   {
     "key": "parametres.sera",
     "fr": "Séra",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "arret.onglet",
+    "fr": "Arrêter les ventes",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "arret.sens",
+    "fr": "Pour un problème grave avec un produit. Les commandes déjà payées continuent.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "arret.aucune",
+    "fr": "Pour le moment, aucune catégorie n’est arrêtée.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "arret.depuis",
+    "fr": "Vente arrêtée depuis le {date}",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "arret.choisir",
+    "fr": "Arrêter une catégorie",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "arret.laquelle",
+    "fr": "Quelle catégorie arrêter ?",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "arret.question",
+    "fr": "Arrêter la vente de « {categorie} » ? Personne ne pourra plus en acheter sur Shop+. Une cliente déjà en train de payer peut finir.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "arret.oui",
+    "fr": "Arrêter la vente",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "arret.remettre",
+    "fr": "Remettre en vente",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "arret.remettre_question",
+    "fr": "Remettre « {categorie} » en vente sur Shop+ ? Ses produits y reviennent. Ceux cachés pour une autre raison le restent.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "arret.remettre_oui",
+    "fr": "Oui, remettre en vente",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "arret.lecture_echec",
+    "fr": "On ne sait pas ce qui est arrêté : pas de réponse claire. Réessayez.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "arret.incertain",
+    "fr": "Pas de réponse claire : le changement est peut-être passé. Voici la liste lue à l’instant.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "arret.tout_titre",
+    "fr": "Toutes les commandes",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "arret.tout_ouvert",
+    "fr": "Les clientes peuvent commander sur Shop+.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "arret.tout_choisir",
+    "fr": "Arrêter les commandes",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "arret.tout_question",
+    "fr": "Arrêter toutes les nouvelles commandes sur Shop+ ? Une cliente qui a déjà son prix a encore 15 minutes pour commander. Les commandes déjà payées continuent.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "arret.tout_oui",
+    "fr": "Oui, tout arrêter",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "arret.tout_arrete",
+    "fr": "Commandes arrêtées {quand}.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "arret.tout_arrete_sens",
+    "fr": "Les clientes voient encore les produits, mais ne peuvent plus commander. Un prix donné avant l’arrêt reste bon 15 minutes.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "arret.tout_reprendre",
+    "fr": "Reprendre les commandes",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "arret.tout_reprendre_question",
+    "fr": "Reprendre les commandes sur Shop+ ? Les clientes pourront commander tout de suite. Une catégorie arrêtée le reste.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "arret.tout_reprendre_oui",
+    "fr": "Oui, reprendre",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "arret.tout_reglage",
+    "fr": "Les commandes sont arrêtées dans les réglages de Shop+. Vous ne pouvez pas les reprendre d’ici.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "arret.tout_lecture_echec",
+    "fr": "On ne sait pas si les commandes sont arrêtées : pas de réponse claire. Réessayez.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "arret.tout_incertain",
+    "fr": "Pas de réponse claire : le changement est peut-être passé. Voici ce que dit Shop+ maintenant.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "arret.categorie_titre",
+    "fr": "Une seule catégorie",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "accueil.arret",
+    "fr": "Toutes les nouvelles commandes sont arrêtées sur Shop+.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "accueil.arret_voir",
+    "fr": "Voir l’arrêt",
     "register": "neutral",
     "screenClass": "label"
   },

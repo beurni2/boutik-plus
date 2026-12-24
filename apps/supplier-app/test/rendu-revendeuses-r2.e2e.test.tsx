@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wiredEnv, type Screen } from './rendu';
 import { SOperations } from '../src/operations/screen';
 import { SHOP, miniflareDuDepot } from './bundle-voisin';
+import { parLeNavigateur } from './par-le-navigateur';
 import { bureauRevendeuses, ongletVentes, pageRevendeuse } from './revendeuses-nav';
 
 /**
@@ -17,8 +18,9 @@ import { bureauRevendeuses, ongletVentes, pageRevendeuse } from './revendeuses-n
  * outcome is asked of the BOOK — the roster his key C reads, and her own
  * admission — never believed from the screen.
  *
- * « Rouvrir l'accès » and « Voir le code » have no recorded Shop+ form, so the
- * stand-in walks cannot reach them; here they meet the real door. The board
+ * « Rouvrir l'accès », « Voir le code » and the code of a forgotten password
+ * have no recorded Shop+ form, so the stand-in walks cannot reach them; here
+ * they meet the real door, asked as his browser asks it. The board
  * reads of the console's other rooms (Boutik+'s own offer service) are not
  * under test and answer empty.
  *
@@ -34,12 +36,20 @@ const OPS = 'cle-ops';
 const CLE_C = 'test-cle-c-revendeuses-r2';
 const BASE = 'http://shop.test';
 const MOT_DE_PASSE = 'grain-de-nere-77';
+const NOUVEAU_MOT_DE_PASSE = 'beurre-de-karite-88';
+const PORTE_OUBLI = '/reseller/accounts/recovery-code';
 type Json = Record<string, unknown>;
 
 const dirs: string[] = [];
 let mf: Mf | null = null;
 /** The codes the real door handed to the console, in order — read off the wire, never off the screen. */
 let codesDonnes: string[] = [];
+/** The same, for a forgotten password. */
+let codesOubli: string[] = [];
+/** The next answers of that door to lose on the way back, once Shop+ has written. */
+let perdreOubli = 0;
+/** The next reads of the accounts that find no line. */
+let perdreComptes = 0;
 /** Every call the desk made to Shop+, as « METHOD /path ». */
 let envoisShop: string[] = [];
 
@@ -86,15 +96,23 @@ async function shop(chemin: string, o: { bearer?: string; body?: unknown } = {})
 
 /** She signs up in her own app: the account exists, closed until his code. */
 let n = 0;
-async function inscrire(prenom: string): Promise<{ accountId: string; session: string }> {
+async function inscrire(prenom: string): Promise<{ accountId: string; session: string; email: string; phone: string }> {
   n += 1;
   const i = String(n).padStart(2, '0');
-  const r = await shop('/reseller/signup', {
-    body: { name: prenom, email: `${prenom.toLowerCase()}${i}@exemple.bf`, phone: `+226 70 11 22 ${i}`, password: MOT_DE_PASSE },
-  });
+  const email = `${prenom.toLowerCase()}${i}@exemple.bf`;
+  const phone = `+226 70 11 22 ${i}`;
+  const r = await shop('/reseller/signup', { body: { name: prenom, email, phone, password: MOT_DE_PASSE } });
   expect(r.status, JSON.stringify(r.json)).toBeLessThan(300);
-  return { accountId: String(r.json['accountId']), session: String(r.json['session']) };
+  return { accountId: String(r.json['accountId']), session: String(r.json['session']), email, phone };
 }
+/** His code, typed in her app: her account is open. */
+async function admise(elle: { accountId: string; session: string }): Promise<void> {
+  const r = await shop('/reseller/accounts/access-code', { bearer: CLE_C, body: { accountId: elle.accountId } });
+  expect((await shop('/reseller/admission', { bearer: elle.session, body: { code: r.json['code'] } })).status).toBe(200);
+}
+/** Her app, on « Mot de passe oublié ? »: her email, his code, the password she chooses. */
+const retrouver = (email: string, code: string) => shop('/reseller/recover', { body: { email, code, newPassword: NOUVEAU_MOT_DE_PASSE } });
+const connexion = async (email: string, password: string): Promise<number> => (await shop('/reseller/login', { body: { email, password } })).status;
 
 /** THE LEDGER — her row as his key C reads it from Shop+'s book. */
 async function livre(accountId: string): Promise<Json> {
@@ -108,13 +126,20 @@ function brancher(): void {
   (globalThis as { fetch: unknown }).fetch = async (input: string, init?: RequestInit): Promise<Response> => {
     const url = new URL(String(input));
     if (url.origin === BASE) {
-      const res = await livreShop().dispatchFetch(url.toString(), {
-        method: init?.method ?? 'GET',
-        headers: init?.headers as Record<string, string>,
-        ...(typeof init?.body === 'string' ? { body: init.body } : {}),
-      });
+      if (url.pathname === '/reseller/accounts' && perdreComptes > 0) {
+        perdreComptes -= 1;
+        throw new TypeError('Failed to fetch');
+      }
+      const res = await parLeNavigateur({ fetch: (u, i) => livreShop().dispatchFetch(u, i) }, url.toString(), init);
       const text = await res.text();
       envoisShop.push(`${init?.method ?? 'GET'} ${url.pathname}`);
+      if (url.pathname === PORTE_OUBLI && res.status === 200) {
+        codesOubli.push(String((JSON.parse(text) as Json)['code']));
+        if (perdreOubli > 0) {
+          perdreOubli -= 1;
+          throw new TypeError('the answer was lost on the way back');
+        }
+      }
       if (url.pathname === '/reseller/accounts/access-code' && res.status === 200) {
         codesDonnes.push(String((JSON.parse(text) as Json)['code']));
       }
@@ -148,11 +173,20 @@ async function laisser(screen: Screen, jusqua: () => boolean): Promise<void> {
   }
 }
 
+/** « Créer un code »: her row is read again, then the question comes. */
+async function demanderCode(screen: Screen): Promise<void> {
+  await screen.press('Créer un code');
+  await laisser(screen, () => screen.shows('pour le donner, jamais à un autre numéro.'));
+}
+
 beforeEach(() => {
   wiredEnv();
   process.env['EXPO_PUBLIC_SHOP_CHECKOUT_BASE'] = BASE;
   storage({ 'boutik.operateur.cle': OPS, 'boutik.livraisons.cle': CLE_C });
   codesDonnes = [];
+  codesOubli = [];
+  perdreOubli = 0;
+  perdreComptes = 0;
   envoisShop = [];
   brancher();
 });
@@ -252,6 +286,138 @@ describe.skipIf(SHOP.raisonSaut !== null)(SHOP.titre('BOUTIK-R2 phase 4b — the
     expect((await livre(fati.accountId))['state']).toBe('pending_access');
     expect((await shop('/reseller/admission', { bearer: fati.session, body: { code: nouveau } })).status).toBe(200);
     expect((await livre(fati.accountId))['state']).toBe('active');
+  });
+
+  it('she forgot her password: one question names the only number to call, « Annuler » makes nothing, and with the code on his screen she is back in', async () => {
+    const aline = await inscrire('Aline');
+    await admise(aline);
+    const screen = await bureau();
+    await pageRevendeuse(screen, 'Aline');
+    await demanderCode(screen);
+    expect(screen.shows(`Appelez-la au ${aline.phone} pour le donner, jamais à un autre numéro.`), JSON.stringify(screen.texts())).toBe(true);
+    await screen.press('Annuler');
+    expect(envoisShop, '« Annuler » made a code').not.toContain(`POST ${PORTE_OUBLI}`);
+
+    await demanderCode(screen);
+    await screen.press('Oui, créer le code');
+    await laisser(screen, () => codesOubli.length === 1 && screen.shows(codesOubli[0]!));
+    const code = codesOubli[0]!;
+    expect(screen.texts(), 'the code the book made is the one on his screen').toContain(code);
+    expect(screen.texts(), 'whose it is').toContain(`Nouveau mot de passe pour Aline · ${aline.accountId}`);
+    expect(screen.shows(`Appelez-la au ${aline.phone}.`), 'the number to call').toBe(true);
+    expect(screen.shows(`son email ${aline.email}, puis ce code`), 'what she types with it').toBe(true);
+    expect(screen.shows('Notez-le avant de changer de page : il ne s’affiche qu’une fois.')).toBe(true);
+    // One code at a time: no other act until he has written this one down.
+    expect(screen.canPress("Couper l'accès") || screen.canPress('Créer un code')).toBe(false);
+    expect(screen.shows("Notez d'abord le code")).toBe(true);
+    await screen.press("C'est noté");
+    expect(screen.shows(code)).toBe(false);
+    expect(screen.canPress('Créer un code'), 'the way to another one').toBe(true);
+
+    // Nothing has moved for her until she uses it.
+    expect(await connexion(aline.email, MOT_DE_PASSE), 'the code alone shut her out').toBe(200);
+    const retour = await retrouver(aline.email, code);
+    expect(retour.status, JSON.stringify(retour.json)).toBe(200);
+    expect(await connexion(aline.email, NOUVEAU_MOT_DE_PASSE), 'her new password').toBe(200);
+    expect(await connexion(aline.email, MOT_DE_PASSE), 'the old one').toBe(401);
+    expect((await shop('/reseller/session', { bearer: aline.session })).status, 'the phone she had before').toBe(401);
+    expect((await retrouver(aline.email, code)).status, 'one code, one return').toBe(401);
+    expect((await livre(aline.accountId))['state']).toBe('active');
+    screen.unmount();
+  });
+
+  it('she changed her number while his console was open: the question and the code name today\'s number, never the one she gave up', async () => {
+    const zalissa = await inscrire('Zalissa');
+    await admise(zalissa);
+    const screen = await bureau();
+    await pageRevendeuse(screen, 'Zalissa');
+    expect(screen.shows(`${zalissa.accountId} · ${zalissa.phone}`), JSON.stringify(screen.texts())).toBe(true);
+    const NOUVEAU = '+226 76 55 44 33';
+    const change = await shop('/reseller/profile', { bearer: zalissa.session, body: { phone: NOUVEAU, currentPassword: MOT_DE_PASSE } });
+    expect(change.status, JSON.stringify(change.json)).toBe(200);
+
+    await demanderCode(screen);
+    expect(screen.shows(`Appelez-la au ${NOUVEAU} pour le donner, jamais à un autre numéro.`), JSON.stringify(screen.texts())).toBe(true);
+    expect(screen.shows(zalissa.phone), 'the number she gave up is still on the page').toBe(false);
+    await screen.press('Oui, créer le code');
+    await laisser(screen, () => codesOubli.length === 1 && screen.shows(codesOubli[0]!));
+    expect(screen.shows(`Appelez-la au ${NOUVEAU}.`), JSON.stringify(screen.texts())).toBe(true);
+    expect(screen.shows(zalissa.phone)).toBe(false);
+    screen.unmount();
+  });
+
+  it('her row cannot be read again when he asks: no question and no code, the reason said, and « Réessayer » leads back to it', async () => {
+    const habibou = await inscrire('Habibou');
+    await admise(habibou);
+    const screen = await bureau();
+    await pageRevendeuse(screen, 'Habibou');
+    await screen.press("Couper l'accès"); // a question he leaves for this one
+    perdreComptes = 1;
+    await screen.press('Créer un code');
+    await laisser(screen, () => screen.shows('Comptes illisibles pour le moment.'));
+    expect(screen.shows('Comptes illisibles pour le moment.'), JSON.stringify(screen.texts())).toBe(true);
+    expect(screen.canPress('Oui, créer le code'), 'a question over a number nobody could check').toBe(false);
+    await screen.press('Réessayer');
+    await laisser(screen, () => screen.canPress('Créer un code'));
+    expect(screen.shows('jamais à un autre numéro.') || screen.canPress('Annuler'), 'a question came back by itself').toBe(false);
+    await demanderCode(screen);
+    expect(screen.shows(`Appelez-la au ${habibou.phone} pour le donner`), JSON.stringify(screen.texts())).toBe(true);
+    expect(envoisShop, 'a code was made without his yes').not.toContain(`POST ${PORTE_OUBLI}`);
+    screen.unmount();
+  });
+
+  it('« Actualiser la liste » brings the seller who signed up since, and her line of the sales', async () => {
+    const screen = await bureau();
+    const lineda = await inscrire('Lineda');
+    await admise(lineda);
+    expect(screen.canPress('Lineda'), 'precondition: she signed up after he opened the page').toBe(false);
+    await screen.press('Actualiser la liste');
+    await laisser(screen, () => screen.canPress('Lineda'));
+    expect(screen.canPress('Lineda'), JSON.stringify(screen.texts())).toBe(true);
+    await ongletVentes(screen);
+    await laisser(screen, () => screen.canPress('Lineda'));
+    expect(screen.canPress('Lineda'), JSON.stringify(screen.texts())).toBe(true);
+    screen.unmount();
+  });
+
+  it('the answer was lost after Shop+ made the code: the page says to try again, and the new code is the one that works', async () => {
+    const rasmata = await inscrire('Rasmata');
+    const screen = await bureau();
+    await pageRevendeuse(screen, 'Rasmata');
+    const ECHEC = 'Le code n’a pas pu s’afficher. Réessayez : un nouveau code remplace l’ancien.';
+    perdreOubli = 1;
+    // Before he has let her in at all: she can have forgotten it already.
+    await demanderCode(screen);
+    await screen.press('Oui, créer le code');
+    await laisser(screen, () => screen.shows(ECHEC));
+    expect(screen.texts()).toContain(ECHEC);
+    expect(screen.shows(codesOubli[0]!), 'a code nobody received').toBe(false);
+    expect(screen.canPress('Donner son code'), 'her other acts are free again').toBe(true);
+    await demanderCode(screen);
+    await screen.press('Oui, créer le code');
+    await laisser(screen, () => codesOubli.length === 2 && screen.shows(codesOubli[1]!));
+    expect(screen.shows(ECHEC), 'a failure that is over is still said').toBe(false);
+    expect((await retrouver(rasmata.email, codesOubli[0]!)).status, 'the lost code').toBe(401);
+    expect((await retrouver(rasmata.email, codesOubli[1]!)).status, 'the code on his screen').toBe(200);
+    expect((await livre(rasmata.accountId))['state'], 'a password lets nobody in').toBe('pending_access');
+    screen.unmount();
+  });
+
+  it('a seller whose access he cut can have her password back, and her access stays cut', async () => {
+    const korotimi = await inscrire('Korotimi');
+    await admise(korotimi);
+    expect((await shop('/reseller/accounts/pause', { bearer: CLE_C, body: { accountId: korotimi.accountId } })).status).toBe(200);
+    const screen = await bureau();
+    await pageRevendeuse(screen, 'Korotimi');
+    await demanderCode(screen);
+    await screen.press('Oui, créer le code');
+    await laisser(screen, () => codesOubli.length === 1 && screen.shows(codesOubli[0]!));
+    expect(screen.shows('Accès coupé')).toBe(true);
+    await screen.press("C'est noté");
+    expect(screen.canPress("Rouvrir l'accès")).toBe(true);
+    screen.unmount();
+    expect((await retrouver(korotimi.email, codesOubli[0]!)).status).toBe(200);
+    expect((await livre(korotimi.accountId))['state'], 'a new password opened what he had cut').toBe('paused');
   });
 
   it('« Ventes » shows the board Shop+ read, and her line opens her page', async () => {

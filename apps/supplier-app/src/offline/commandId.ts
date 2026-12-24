@@ -19,7 +19,7 @@
  * « en attente ». Same honesty contract as the queue's id-collision path.
  */
 import * as Crypto from 'expo-crypto';
-import { mintCommandId as canonMintCommandId, type CommandId } from '@platform/contracts';
+import { mintCommandId as canonMintCommandId, type CommandId } from '@platform/contracts/dist/command-id.js';
 
 // Wire expo-crypto's randomUUID (the OS CSPRNG) into the Web Crypto shape canon
 // reads — once, as a module side-effect, before any mint. No-op when the runtime

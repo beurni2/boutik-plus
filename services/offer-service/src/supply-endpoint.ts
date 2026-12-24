@@ -182,6 +182,8 @@ export function serveProjection(
   /** STOCK-JOURNAL-1 — the reconfirmation window (the composition root's
    *  lower-only knob); omitted ⇒ the constant. */
   dueMs?: number,
+  /** ARRET-CATEGORIE-1 — the categories the founder has stopped selling. */
+  arretees?: ReadonlySet<string>,
 ): ServeOutcome {
   if (!entry) {
     return { ok: false, status: 404, body: { service, status: 'not_found', reason: 'unknown_product_version' } };
@@ -197,7 +199,7 @@ export function serveProjection(
   const built = buildSupplyProjection(entry.product, entry.offer, entry.available, nowIso, entry.assets, tier, {
     confirmedAt: entry.stockConfirmedAt,
     ...(dueMs !== undefined ? { dueMs } : {}),
-  });
+  }, arretees);
   if (!built.ok) {
     // the projection.ts refusal ladder surfaces verbatim — never a 200-empty
     return { ok: false, status: 409, body: { service, status: 'unavailable', reason: built.reason } };
@@ -268,6 +270,7 @@ export function serveProjections(
   nowIso: string,
   attested?: AttestedSuppliersEnv,
   dueMs?: number,
+  arretees?: ReadonlySet<string>,
 ): SupplyCollection {
   const items: SupplyReadModel[] = [];
   for (const entry of entries) {
@@ -276,7 +279,7 @@ export function serveProjections(
     // The single read still throws for it. Logged by the error's class only.
     let outcome: ServeOutcome;
     try {
-      outcome = serveProjection(service, entry, nowIso, attested, dueMs);
+      outcome = serveProjection(service, entry, nowIso, attested, dueMs, arretees);
     } catch (err) {
       createLogger({ service, correlationId: crypto.randomUUID() }).warn('projection_omitted', { error: err instanceof Error ? err.name : 'error' });
       continue;
@@ -320,10 +323,17 @@ export function makeSupplyFetch(
       );
     }
 
+    // ARRET-CATEGORIE-1 — when nobody can say which categories he stopped,
+    // nothing is said to be on sale: 503, « ask again ». Shop+ then leaves the
+    // product out of what it shows and never takes it for gone.
+    const arretsIllisibles = (): Response =>
+      Response.json({ service, status: 'unreadable', reason: 'category_stops_unread' }, { status: 503, headers });
+
     // DISCOVERY — every servable offer, one serve clock for all of them.
     if (isCollection) {
-      const entries = await store.listEntries();
-      return Response.json(serveProjections(service, entries, now(), attested, dueMs), { status: 200, headers });
+      const [entries, arretees] = await Promise.all([store.listEntries(), store.categoriesArretees()]);
+      if (arretees === null) return arretsIllisibles();
+      return Response.json(serveProjections(service, entries, now(), attested, dueMs, arretees), { status: 200, headers });
     }
     // MEDIA-PORTE-1 (AUDIT-B+2 F-44) — a malformed escape names no product this
     // service could hold: the unknown-product 404, never an uncaught URIError.
@@ -333,8 +343,13 @@ export function makeSupplyFetch(
     } catch {
       productVersionId = null;
     }
-    const entry = productVersionId === null ? undefined : await store.getEntryByProductVersion(productVersionId);
-    const outcome = serveProjection(service, entry, now(), attested, dueMs);
+    const [entry, arretees] = await Promise.all([
+      productVersionId === null ? undefined : store.getEntryByProductVersion(productVersionId),
+      store.categoriesArretees(),
+    ]);
+    const outcome = serveProjection(service, entry, now(), attested, dueMs, arretees ?? undefined);
+    // Any other refusal stands without the list: only a « yes » needs it.
+    if (outcome.ok && arretees === null) return arretsIllisibles();
     return Response.json(outcome.body, { status: outcome.status, headers });
   };
 }

@@ -1,4 +1,4 @@
-import { assertQuoteReconciles, computeWaterfall } from '@platform/contracts';
+import { assertQuoteReconciles, computeWaterfall } from '@platform/contracts/dist/money/waterfall.js';
 
 /**
  * THE SELLER-NET PREVIEW ON THE REAL FLOW — canon rounding, founder ruling

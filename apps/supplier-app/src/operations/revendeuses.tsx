@@ -3,6 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { t } from '../i18n';
 import { Btn, Chip, Field, Meta, Notice, Panel, SectionTitle } from '../ui/r2/kit';
 import { LAYOUT, R, SP, TY, ty, type Tone } from '../ui/r2/tokens';
+import { useGardeTape } from '../ui/r2/garde-tape';
 import { Onglets } from '../v2/formulaire-r2';
 import { formatF } from '../v2/money';
 import type { CompteRow, EtatCompte, SuiviLigne } from './dispatch-service';
@@ -25,7 +26,8 @@ import { dateDite } from '../ui/dates';
  *     a code waits for her; one tap opens her page;
  *   · her own page: her state and number, her access with its acts — the two
  *     that cannot be taken back quietly (a new code kills the old one, « Couper
- *     l'accès » closes her boutique) and its way back each ask once — then her
+ *     l'accès » closes her boutique) and its way back each ask once — then a
+ *     way back for a forgotten password (MOT-DE-PASSE-REVENDEUSE-1), then her
  *     sales as the board read them.
  *
  * PURE PRESENTATION. The key, the four reads, the one-act-at-a-time law and the
@@ -69,8 +71,12 @@ export interface ZoneRevendeusesProps {
   comptesRead: ComptesRead;
   comptesUi: ComptesUi;
   onActe: (acte: ActeCompte, accountId: string) => void;
+  /** She forgot her password: a code for her row. */
+  onOubli: (c: CompteRow) => void;
   onVu: () => void;
   onRetryComptes: () => void;
+  /** Reads the accounts again, quietly; true once they are the ones on screen. */
+  onRelireComptes: () => Promise<boolean>;
   suiviRead: SuiviRead;
   onRetrySuivi: () => void;
   /** A buyer's code, created in Paramètres: its card rides above this desk too. */
@@ -147,20 +153,27 @@ export function attenteOubliC(p: { comptesUi: ComptesUi; recupUi: RecupUi }): st
 }
 
 /**
- * The live codes — a reseller's admission code and a buyer's way back — sit
- * above whichever page is open, on both desks: never lost to a tab, a room or
- * a « Retour », and every act on key C waits for « C'est noté ».
+ * The live codes — a reseller's, for her admission or for a forgotten
+ * password, and a buyer's way back — sit above whichever page is open, on both
+ * desks: never lost to a tab, a room of the desk or a « Retour », and every act
+ * on key C waits for « C'est noté ». They leave with the desk, when he opens
+ * « Commandes » or « Catalogue »: the two that cannot be shown again say so.
  */
 export function CartesCodes(p: Pick<ZoneRevendeusesProps, 'comptesRead' | 'comptesUi' | 'onVu' | 'recupUi' | 'onRecupVu'>) {
   const nouveau = p.comptesUi.nouveau;
+  const oubli = nouveau?.oubli;
   const titulaire = nouveau === null || p.comptesRead.kind !== 'ok' ? undefined : p.comptesRead.comptes.find((c) => c.accountId === nouveau.accountId);
   return (
     <>
       {nouveau !== null && (
         <CodeAffiche
-          titre={t('comptes.code_pour').replace('{id}', titulaire === undefined ? nouveau.accountId : `${titulaire.name} · ${nouveau.accountId}`)}
+          titre={oubli !== undefined
+            ? t('comptes.oubli_pour').replace('{id}', () => `${oubli.name} · ${oubli.accountId}`)
+            : t('comptes.code_pour').replace('{id}', titulaire === undefined ? nouveau.accountId : `${titulaire.name} · ${nouveau.accountId}`)}
           code={nouveau.code}
-          note={t(nouveau.revele === true ? 'comptes.code_revu_note' : 'comptes.code_note')}
+          note={oubli !== undefined
+            ? t('comptes.oubli_note').replace('{tel}', () => oubli.phone).replace('{email}', () => oubli.email)
+            : t(nouveau.revele === true ? 'comptes.code_revu_note' : 'comptes.code_note')}
           vu={t('comptes.vu')}
           onVu={p.onVu}
         />
@@ -320,19 +333,22 @@ function RangeeCompte({ c, onOuvrir }: { c: CompteRow; onOuvrir: () => void }) {
 function PageCompte(p: ZoneRevendeusesProps & { id: string }) {
   const { id, comptesUi: ui } = p;
   /** Which act is asking before it acts. */
-  const [question, setQuestion] = useState<null | 'nouveau' | 'couper' | 'rouvrir'>(null);
+  const [question, setQuestion] = useState<null | 'nouveau' | 'couper' | 'rouvrir' | 'oubli'>(null);
+  /** Her row is on its way, for the question that names her number. */
+  const [relecture, setRelecture] = useState(false);
   const c = p.comptesRead.kind === 'ok' ? p.comptesRead.comptes.find((r) => r.accountId === id) : undefined;
   // An act on the way, a code on screen, or her row moved under him (she typed
   // her code, the book re-read): no question is left waiting for a state that
   // is no longer hers.
   const encore =
-    question === null || c === undefined ||
+    question === null || question === 'oubli' || c === undefined ||
     (question === 'nouveau' ? c.state === 'pending_access' && c.accessCodePending : question === 'couper' ? c.state === 'active' : c.state === 'paused');
   useEffect(() => {
     if (ui.busy !== null || ui.nouveau !== null || !encore) setQuestion(null);
   }, [ui.busy, ui.nouveau, encore]);
   // Drawn from what still fits her state, so no frame shows a stale « Oui ».
   const q = encore ? question : null;
+  const vientDeSOuvrir = useGardeTape(q === 'oubli' ? q : null);
   const retour = (): void => p.onPage({ onglet: p.page.onglet, compte: null });
   const ligne = p.suiviRead.kind === 'ok' ? p.suiviRead.lignes.find((l) => l.accountId === id) : undefined;
   /** REPONSE-PERDUE — her act whose answer was lost, and what the roster read again says of it. */
@@ -358,13 +374,22 @@ function PageCompte(p: ZoneRevendeusesProps & { id: string }) {
     setQuestion(null);
     p.onActe(a, id);
   };
+  /** The number to call is the one on her account TODAY: she may have given up
+   *  the old one with its SIM since this desk read it. Unread, nothing is asked. */
+  const demanderOubli = async (): Promise<void> => {
+    setQuestion(null);
+    setRelecture(true);
+    const lue = await p.onRelireComptes();
+    setRelecture(false);
+    if (lue) setQuestion('oubli');
+  };
 
   /** What the acts say while they cannot act — in words, never a dead tap. */
   // A code on screen — hers or a buyer's — holds every act: one code at a time.
   let attendre: string | null = null;
   if (ui.busy !== null && ui.busy.endsWith(`:${id}`)) attendre = perdue?.etat === 'relecture' ? t('reponse.relecture') : t('comptes.acte_encours');
   else if (ui.nouveau !== null || p.recupUi.nouveau !== null) attendre = t('comptes.noter_dabord');
-  else if (ui.busy !== null || p.recupUi.busy) attendre = t('comptes.acte_encours');
+  else if (ui.busy !== null || p.recupUi.busy || relecture) attendre = t('comptes.acte_encours');
 
   let actes: ReactNode;
   if (attendre !== null) {
@@ -438,6 +463,36 @@ function PageCompte(p: ZoneRevendeusesProps & { id: string }) {
         {ui.echec === `anterieur:${id}` && <Meta>{t('comptes.code_anterieur')}</Meta>}
       </Panel>
 
+      {/* MOT-DE-PASSE-REVENDEUSE-1 — in every state of her access, which it
+          never moves. The number to call is the one on her account: a voice
+          that gives another one may not be hers. */}
+      <Panel style={COLONNE}>
+        <SectionTitle>{t('comptes.oubli_titre')}</SectionTitle>
+        {attendre !== null ? (
+          <Meta>{attendre}</Meta>
+        ) : q === 'oubli' ? (
+          <Question
+            texte={t('comptes.oubli_question').replace('{tel}', () => c.phone)}
+            oui={t('clientes.oui')}
+            sur
+            attend={vientDeSOuvrir}
+            onOui={() => {
+              setQuestion(null);
+              p.onOubli(c);
+            }}
+            onNon={() => setQuestion(null)}
+          />
+        ) : (
+          <>
+            <Text style={CORPS}>{t('comptes.oubli_sens')}</Text>
+            {ui.echec === `oubli:${id}` && <Text style={ALERTE}>{t('comptes.oubli_echec')}</Text>}
+            <View style={{ alignItems: 'flex-start' }}>
+              <Btn kind="secondary" label={t('comptes.oubli_creer')} onPress={() => { void demanderOubli(); }} />
+            </View>
+          </>
+        )}
+      </Panel>
+
       <Panel style={COLONNE}>
         <SectionTitle>{t('revendeuses.ventes')}</SectionTitle>
         <SesVentes read={p.suiviRead} ligne={ligne} onRetry={p.onRetrySuivi} />
@@ -447,13 +502,15 @@ function PageCompte(p: ZoneRevendeusesProps & { id: string }) {
 }
 
 /** A question asked once, its cost said before the tap, and the way out beside it. */
-export function Question({ texte, oui, onOui, onNon, sur, children }: {
+export function Question({ texte, oui, onOui, onNon, sur, attend, children }: {
   texte: string;
   oui: string;
   onOui: () => void;
   onNon: () => void;
   /** The way back (« Rouvrir »): nothing is lost, so the yes is not dressed as danger. */
   sur?: boolean;
+  /** SECOND-TAP-1 — the yes has just arrived under his finger: it waits a moment. */
+  attend?: boolean;
   children?: ReactNode;
 }) {
   return (
@@ -461,7 +518,7 @@ export function Question({ texte, oui, onOui, onNon, sur, children }: {
       <Text style={CORPS}>{texte}</Text>
       {children}
       <View style={ACTES}>
-        <Btn kind={sur === true ? 'primary' : 'danger'} label={oui} onPress={onOui} />
+        <Btn kind={sur === true ? 'primary' : 'danger'} label={oui} disabled={attend === true} onPress={onOui} />
         <Btn kind="quiet" label={t('comptes.annuler')} onPress={onNon} />
       </View>
     </View>
