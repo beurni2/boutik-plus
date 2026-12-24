@@ -3,6 +3,34 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-24 · RECOIT-PAR-VENTE-1 — on each product, the supplier reads what one sale leaves them
+
+**Why.** Boutik+ Build-Spec B+4: « supplier sets B + C; sees `sellerNet` and receivable examples using the 5.4 waterfall ». « Mes produits » showed one bare amount, the base price, and never the reseller's commission it pays for: a supplier could believe that a product at 10 000 brings them 10 000.
+
+**What changed.** The supplier's page only.
+- *Each product* reads as a subtraction on paper: « Votre prix », less « Commission de la revendeuse », gives « Vous recevez par vente ». The label names whose commission it is, because the same page says that Boutik+ costs nothing (founder choice 5). A commission of zero has no line; the platform fee has none either, since its rate is 0, and gets its own the day it is not.
+- *The figure is the canon's.* The page calls the same function as the founder's listing form (`previewSellerNet`, the canon's waterfall and its rounding law); it reckons nothing itself.
+- *What cannot be told is not guessed.* A commission that did not arrive, or is not a whole amount, leaves « Votre prix » alone and keeps the product on the list. So does a commission that leaves nothing. A price below zero, which the canon refuses to reckon, never blanks the page.
+- *`Ligne`*, the label-and-amount row of the console's forms, moved unchanged to the shared kit: the supplier's page must not load a console file for it.
+
+**Read against the canon.** The note over `order.confirmed.v1` (« commission never leaks toward a seller-facing surface ») is about that message, which goes to every order's reader; the Build-Spec's B+4 asks for this screen and outranks a comment. Orders are untouched: B+I-05 wants the locked `sellerNet` there, never a figure reckoned on the page.
+
+**Evidence.** Red first (11 walks).
+- 16 new tests. The page walked with its real controls: 11. The same card at the specs' target rate (5 %): 10 000 − 1 000 − 500 reads 8 500, and a commission of 9 600, which leaves 400 at rate zero, leaves the price alone. The reader and the figure: 3.
+- Across the real services (`rendu-lister-publier.e2e`): the founder publishes at 12 000 with 1 000 of commission in the real form; the supplier's own page, on their own code, reads 12 000, −1 000 and 11 000 back from the same order service.
+- 19 deliberate breaks, one at a time, all caught.
+- The supplier app's whole suite: 2 668 tests. Sizes, measured the deploy way: console 554 187 B (gzip) of 563 200, supplier page 382 516 B of 481 280.
+- Looked at in a browser at 320, 360 and 1280 px, with amounts over a million: nothing slides sideways.
+- The ONE fresh-context review (read-only, given the order, the rules and the diff): no defect in the change. One minor gap that was there before it, below.
+
+**Left for the day a fee rate is named.** Neither the supplier's page nor the founder's Catalogue knows the reason `commission_leaves_no_net`: the supplier reads « Retiré de la vente pour le moment. »; at rate zero the listing form refuses such a commission, so nobody can meet it today. The fee's line borrows the console's words, « Frais côté fournisseur ». Both belong with the founder's fee design.
+
+**Open, the founder's.** On an ORDER the supplier still reads the base price: `order.confirmed.v1` carries neither the commission nor the locked net, so that screen needs a canon change, best decided with the payouts.
+
+**Not changed.** The services, stored records, message shapes, money rules, the canon pin, dependencies, page limits, floors, workflows.
+
+**Release order.** The supplier's page alone (fournisseur-web-deploy); `GET /offers/mine` has always carried the commission.
+
 ## 2026-12-24 · LIEU-BOUTIQUE-1 — the founder writes where a supplier's shop is, and each course gives it to its rider
 
 **Why.** The founder's card (2026-12-24 09:36:05 UTC): « Show the rider where the supplier's shop is? » → « Yes, before the first customer » (he enters each shop's landmark, map point and phone once, on this console). Until now the rider's app said « Ramassage chez le fournisseur » and nothing more. Boutik+ spec §7 B+1 asks for « location+landmark » when a supplier joins, and no page took it. This is Boutik+'s half; Séra's delivery service and rider app are its pull request 58.

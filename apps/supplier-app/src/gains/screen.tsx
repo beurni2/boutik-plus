@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { t } from '../i18n';
 import { LAYOUT, R, SP, TY, ty } from '../ui/r2/tokens';
-import { Btn, Chip, Field, Meta, Notice, PageHead, Panel } from '../ui/r2/kit';
-import { Ligne, PageRetour } from '../v2/formulaire-r2';
+import { Btn, Chip, Field, Ligne, Meta, Notice, PageHead, Panel } from '../ui/r2/kit';
+import { PageRetour } from '../v2/formulaire-r2';
 import { useCouche } from '../ui/retour-web';
 import { formatF } from '../v2/money';
 import {

@@ -132,16 +132,6 @@ export function Compteur({ label, value, onMinus, onPlus, onChangeText }: {
   );
 }
 
-/** One fact of the full statement: its label, and what he typed or chose, in full. */
-export function Ligne({ label, valeur, fort }: { label: string; valeur: string; fort?: boolean }) {
-  return (
-    <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: SP.x3, paddingVertical: SP.x1 }}>
-      <Text style={ty(TY.dense, R.muted)}>{label}</Text>
-      <Text style={[ty(fort === true ? TY.bodyStrong : TY.denseStrong, fort === true ? R.brand : R.ink), { flexShrink: 1, textAlign: 'right' }]}>{valeur}</Text>
-    </View>
-  );
-}
-
 /**
  * A row of tabs over one list (pack C05, phase 3a « Commandes »): the open one
  * stated, each with the count of what it holds when the count is known. It

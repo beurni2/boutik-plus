@@ -9,6 +9,7 @@ import { useCouche } from '../src/ui/retour-web';
 import { SListerReal, type ListingSession } from '../src/v2/lister-real';
 import type { CaptureSet } from '../src/v2/studio-real';
 import { ETAPE, initialState, reduce, type A, type S } from '../src/v2/machine';
+import { FournisseurApp } from '../src/fournisseur/FournisseurApp';
 import { formatF } from '../src/v2/money';
 import { t } from '../src/i18n';
 
@@ -30,6 +31,9 @@ import { t } from '../src/i18n';
  * or the copy's, per test, through `taux.cible`. The first test is the anchor: it
  * proves the swap applied and that the pinned file still charges nothing — a
  * swap that did not apply would make every walk below prove nothing.
+ *
+ * RECOIT-PAR-VENTE-1: the supplier's own page states the same subtraction on
+ * each product, so it is walked here too.
  *
  * Only the canon package is redirected, and only to a byte copy of itself with
  * two numbers changed. No app code is stubbed: the wizard, its predicate and
@@ -236,6 +240,52 @@ describe('the recap: the fee is stated there too', () => {
     const screen = await mountEcran(<Coquille depart={auRecap(10_000, 1_000)} />);
     expect(screen.shows(formatF(9_000))).toBe(true);
     expect(ligneFrais(screen)).toBeNull();
+    screen.unmount();
+  });
+});
+
+describe('the supplier\'s « Mes produits »: the fee is taken off what he receives there too', () => {
+  const mesProduits = async (resellerCommission: number): Promise<Screen> => {
+    storage({ 'boutik.fournisseur.code': 'BF-QZHG-XAUP-B7QL-UCRK' });
+    wire([
+      (path) => (path === '/fulfillment/mine' ? { status: 200, json: { ok: true, orders: [] } } : null),
+      (path) => (path === '/offers/mine'
+        ? { status: 200, json: { items: [{
+            offerId: 'o1', productVersionId: 'pv-o1', name: 'Sac en raphia', category: 'fashion_bags_fabrics',
+            basePrice: 10_000, resellerCommission, available: 3, assetRefs: [],
+          }] } }
+        : null),
+    ]);
+    const screen = await mountEcran(<FournisseurApp />);
+    await screen.press('Produits');
+    return screen;
+  };
+  /** Everything from « Votre prix » to the end of the card. */
+  const compte = (screen: Screen): string[] => {
+    const textes = screen.texts();
+    return textes.slice(textes.indexOf(t('fournisseur.produit_prix')), textes.indexOf('Actualiser'));
+  };
+
+  it('at the target rate: 10 000 − 1 000 − 500 reads 8 500, the fee on its own line', async () => {
+    taux.cible = true;
+    const screen = await mesProduits(1_000);
+    expect(compte(screen)).toEqual([
+      t('fournisseur.produit_prix'), formatF(10_000),
+      t('fournisseur.produit_commission'), `−${formatF(1_000)}`,
+      FRAIS, `−${formatF(500)}`,
+      t('fournisseur.produit_recoit'), formatF(8_500),
+    ]);
+    screen.unmount();
+  });
+
+  it('at the target rate, a commission that left 400 at rate zero leaves nothing after the fee: only his price is said', async () => {
+    const avant = await mesProduits(9_600);
+    expect(compte(avant).slice(-2), 'the anchor: at rate zero it still leaves 400').toEqual([t('fournisseur.produit_recoit'), formatF(400)]);
+    avant.unmount();
+    taux.cible = true;
+    const screen = await mesProduits(9_600);
+    expect(compte(screen)).toEqual([t('fournisseur.produit_prix'), formatF(10_000)]);
+    expect(screen.canPress('Actualiser'), 'his list still stands').toBe(true);
     screen.unmount();
   });
 });

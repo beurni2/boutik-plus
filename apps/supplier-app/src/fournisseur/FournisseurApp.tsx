@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { rafraichirQuandVisible } from '../ui/rafraichir';
 import { Image, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { LAYOUT, R, RAD, SP, TY, ty, type Tone } from '../ui/r2/tokens';
-import { Btn, Chip, Field, Meta, Notice, PageHead, Panel, SectionTitle, StatTile } from '../ui/r2/kit';
+import { Btn, Chip, Field, Ligne, Meta, Notice, PageHead, Panel, SectionTitle, StatTile } from '../ui/r2/kit';
 import { useGardeTape } from '../ui/r2/garde-tape';
 import { t } from '../i18n';
 import { Icon, PhotoViewer, type IconName } from '../v2/components';
@@ -645,8 +645,8 @@ function CarteProduit({ produit, mediaBase }: { produit: ProduitVue; mediaBase: 
   return (
     <Panel style={{ marginTop: SP.x3 }}>
       {/* VIDEO-PARTOUT — his own clip, on his own surface. Under the row so the
-          photo/name/price line he already reads keeps its shape; the poster is
-          the same photograph the thumbnail shows, so nothing flashes. */}
+          photo and name he already reads keep their shape; the poster is the
+          same photograph the thumbnail shows, so nothing flashes. */}
       <View style={{ flexDirection: 'row', gap: SP.x3 }}>
         {slot.kind === 'photo' ? (
           // The identity thumbnail is now the tap target onto the first photo.
@@ -665,7 +665,6 @@ function CarteProduit({ produit, mediaBase }: { produit: ProduitVue; mediaBase: 
         )}
         <View style={{ flex: 1 }}>
           <Text style={ty(TY.bodyStrong, R.ink)}>{produit.name}</Text>
-          <Text style={[ty(TY.denseStrong, R.ink), { marginTop: SP.x1 }]}>{formatF(produit.basePrice)}</Text>
           <Text style={[ty(TY.meta, R.muted), { marginTop: SP.x1 }]}>
             {t('fournisseur.produit_stock').replace('{n}', String(produit.available))}
           </Text>
@@ -679,6 +678,19 @@ function CarteProduit({ produit, mediaBase }: { produit: ProduitVue; mediaBase: 
             </Text>
           )}
         </View>
+      </View>
+      {/* RECOIT-PAR-VENTE-1 — one subtraction, as on paper: his price, what it
+          pays for, what is left to him. A line of zero is left out, and with
+          no net to tell his price stands alone. */}
+      <View style={{ marginTop: SP.x2 }}>
+        <Ligne label={t('fournisseur.produit_prix')} valeur={formatF(produit.basePrice)} />
+        {produit.recoit !== null && (
+          <>
+            {produit.recoit.commission > 0 && <Ligne label={t('fournisseur.produit_commission')} valeur={`−${formatF(produit.recoit.commission)}`} />}
+            {produit.recoit.frais > 0 && <Ligne label={t('gains.frais_fournisseur')} valeur={`−${formatF(produit.recoit.frais)}`} />}
+            <Ligne label={t('fournisseur.produit_recoit')} valeur={formatF(produit.recoit.net)} fort />
+          </>
+        )}
       </View>
       {/* …and EVERY OTHER capture, so « other photos » is not a promise the
           identity thumbnail alone cannot keep. Only when there is more than

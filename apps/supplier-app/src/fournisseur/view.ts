@@ -1,4 +1,5 @@
 import type { CommandeRow, ProduitRow, ReadyResult } from './service';
+import { previewSellerNet } from '../supply/preview';
 import { fenetreVente } from '../supply/produits-view';
 
 /**
@@ -519,6 +520,15 @@ export interface ProduitVue extends ProduitRow {
   readonly etatDate: string;
   /** STOCK-VRAI-1 (F-12) — « En ligne jusqu'au … » under a live product; null otherwise. */
   readonly jusqu: string | null;
+  /** RECOIT-PAR-VENTE-1 — what one sale leaves him; null when it cannot be told. */
+  readonly recoit: RecoitVente | null;
+}
+
+/** RECOIT-PAR-VENTE-1 — price − commission − fee = net, each term the canon's own. */
+export interface RecoitVente {
+  readonly commission: number;
+  readonly frais: number;
+  readonly net: number;
 }
 
 export type ProduitsVue =
@@ -573,6 +583,21 @@ export function produitEtat(row: ProduitRow, nowMs: number): { readonly etatKey:
   return { etatKey: produitEtatKey(row.hiddenReason), etatDate: '', jusqu: f?.kind === 'en_ligne' ? f.date : null };
 }
 
+/**
+ * RECOIT-PAR-VENTE-1 (Boutik+ Build-Spec B+4: the supplier « sees `sellerNet`
+ * and receivable examples using the 5.4 waterfall ») — reckoned by the canon's
+ * waterfall, through the same call the founder's listing form makes.
+ *
+ * Null, and only his price is said, when the commission did not arrive, when
+ * the price is negative (the canon throws on it, and a throw here would blank
+ * his whole page), and when nothing would be left: that product is off sale.
+ */
+export function recoitParVente({ basePrice, resellerCommission }: ProduitRow): RecoitVente | null {
+  if (resellerCommission === undefined || basePrice < 0) return null;
+  const { sellerPlatformFeeFcfa: frais, sellerNetFcfa: net } = previewSellerNet(basePrice, resellerCommission);
+  return net > 0 ? { commission: resellerCommission, frais, net } : null;
+}
+
 export function produitsVue(read: ProduitsRead, nowMs: number = Date.now()): ProduitsVue {
   if (read.kind === 'loading') return { kind: 'loading', message: 'fournisseur.chargement' };
   if (read.kind === 'not_configured') return { kind: 'not_configured', message: 'fournisseur.non_configure' };
@@ -583,7 +608,7 @@ export function produitsVue(read: ProduitsRead, nowMs: number = Date.now()): Pro
   // shown, each with its reason: « SHOW THEM, MARKED » is the standing ruling
   // this list inherits from the founder's own produits screen.
   const produits = read.rows
-    .map((r) => ({ ...r, ...produitEtat(r, nowMs) }))
+    .map((r) => ({ ...r, ...produitEtat(r, nowMs), recoit: recoitParVente(r) }))
     .sort((a, b) => {
       const av = a.hiddenReason === undefined ? 0 : 1;
       const bv = b.hiddenReason === undefined ? 0 : 1;

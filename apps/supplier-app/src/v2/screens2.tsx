@@ -13,7 +13,7 @@
 import { useState, type ReactNode } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
 import { LAYOUT, R, RAD, SP, TY, ty } from '../ui/r2/tokens';
-import { Btn, Field, Meta, Notice, Panel, SectionTitle } from '../ui/r2/kit';
+import { Btn, Field, Ligne, Meta, Notice, Panel, SectionTitle } from '../ui/r2/kit';
 import { formatF, montantSaisi } from './money';
 import { RAYONS, detailChamps } from './categorie-details';
 import { chipChoisi, pourFournisseurHintKey, type ChoixFournisseur, type FournisseursRead } from './lister-pour-choix';
@@ -23,7 +23,7 @@ import { t as tr } from '../i18n';
 import { looksLikeContactNumber } from '@platform/contracts/dist/contact-number.js';
 import { PhotoViewer } from './components';
 import { CartePhotos, CochePhotos } from './carte-photos';
-import { Choix, ChoixListe, Compteur, Ligne, PageRetour } from './formulaire-r2';
+import { Choix, ChoixListe, Compteur, PageRetour } from './formulaire-r2';
 
 type D = (a: A) => void;
 

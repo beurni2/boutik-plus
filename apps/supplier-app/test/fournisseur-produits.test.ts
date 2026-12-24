@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveFournisseurService, type ProduitRow } from '../src/fournisseur/service';
-import { produitEtatKey, produitsVue } from '../src/fournisseur/view';
+import { produitEtatKey, produitsVue, recoitParVente } from '../src/fournisseur/view';
 import { catalog } from '../src/i18n';
 
 /**
@@ -233,5 +233,39 @@ describe('PAS DE PHOTO — no photo, not on sale: his row says so, and a reason 
     const vue = produitsVue({ kind: 'ok', rows: res.produits });
     if (vue.kind !== 'liste') throw new Error('expected a list');
     expect(vue.enLigne).toBe(1);
+  });
+});
+
+describe('RECOIT-PAR-VENTE-1 — what one sale leaves him: the canon\'s figure, or none', () => {
+  it('price − commission − fee = net, on his list as on its own', () => {
+    const row = prod('o1', 'Bogolan', { basePrice: 10_000, resellerCommission: 1_000 });
+    expect(recoitParVente(row)).toEqual({ commission: 1_000, frais: 0, net: 9_000 });
+    const vue = produitsVue({ kind: 'ok', rows: [row, prod('o2', 'Panier')] });
+    if (vue.kind !== 'liste') throw new Error('expected liste');
+    expect(vue.produits.map((p) => p.recoit), 'a row with no commission has no net to tell').toEqual([{ commission: 1_000, frais: 0, net: 9_000 }, null]);
+  });
+
+  it('one franc left is told; none, less than none, and a price below zero are not', () => {
+    const net = (basePrice: number, resellerCommission: number) => recoitParVente(prod('o', 'x', { basePrice, resellerCommission }))?.net ?? null;
+    expect(net(10_000, 9_999)).toBe(1);
+    expect(net(10_000, 10_000)).toBeNull();
+    expect(net(10_000, 10_001)).toBeNull();
+    expect(net(0, 0)).toBeNull();
+    expect(net(-1, 0), 'the canon throws on it: asking would blank his page').toBeNull();
+  });
+
+  it('the reader keeps a whole commission of zero or more, and leaves any other out without dropping the row', async () => {
+    vi.stubEnv('EXPO_PUBLIC_OFFER_BASE', 'https://offer.example');
+    const lues: [unknown, number | undefined][] = [
+      [0, 0], [1_000, 1_000], [undefined, undefined], [null, undefined], ['1000', undefined],
+      [-1, undefined], [0.5, undefined], [Number.MAX_SAFE_INTEGER + 1, undefined],
+    ];
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+      items: lues.map(([resellerCommission], i) => ({ offerId: `o${i}`, productVersionId: `pv${i}`, name: 'Bogolan', category: 'c', basePrice: 8_000, available: 3, assetRefs: [], resellerCommission })),
+    })));
+    const res = await resolveFournisseurService()!.listProduits('BF-XXXX');
+    if (!res.ok) throw new Error('expected ok');
+    expect(res.produits.map((p) => p.resellerCommission)).toEqual(lues.map(([, lue]) => lue));
+    expect(res.produits.filter((p) => 'resellerCommission' in p), 'unreadable is ABSENT, not a key holding nothing').toHaveLength(2);
   });
 });

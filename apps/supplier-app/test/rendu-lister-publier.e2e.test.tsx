@@ -22,6 +22,8 @@ import { bytesToBase64 } from '../src/studio/normalization';
 import { decideVideoChoisie, videoEchecKey } from '../src/supply/video';
 import { resolveMediaService } from '../src/supply/media';
 import { SOperations } from '../src/operations/screen';
+import { FournisseurApp } from '../src/fournisseur/FournisseurApp';
+import { formatF } from '../src/v2/money';
 import { t } from '../src/i18n';
 
 /**
@@ -257,6 +259,25 @@ describe('F-15 — « Publier » on the real wizard reaches the real product ser
     expect(Object.keys(etat.st?.products ?? {}).filter((k) => k.startsWith('np')), 'the demo publish ran').toEqual([]);
     expect(screen.texts().join(' ')).not.toMatch(/modération/i);
     screen.unmount();
+
+    // RECOIT-PAR-VENTE-1 — the supplier's own page, on its own code, reads that
+    // product back from the same Worker: his price, the commission, what is left.
+    if (!code.ok) throw new Error('asserted above');
+    storage({ 'boutik.fournisseur.code': code.code });
+    appels.length = 0;
+    const sien = await mountEcran(<FournisseurApp />);
+    await attendre(sien, () => sien.canPress('Produits'), 'his page opening on his code');
+    await sien.press('Produits');
+    await attendre(sien, () => sien.shows(NOM), 'his product on his own list');
+    const textes = sien.texts();
+    const prix = textes.indexOf(t('fournisseur.produit_prix'));
+    expect(textes.slice(prix, prix + 6), `on his card: ${JSON.stringify(textes)}`).toEqual([
+      t('fournisseur.produit_prix'), formatF(12_000),
+      t('fournisseur.produit_commission'), `−${formatF(1_000)}`,
+      t('fournisseur.produit_recoit'), formatF(11_000),
+    ]);
+    expect(appels.filter((a) => a.path === '/offers/mine').length, 'read from the real service').toBeGreaterThan(0);
+    sien.unmount();
   }, 30_000);
 
   /** The complement the audit named: the one prop that routes the tap. */

@@ -95,6 +95,10 @@ export interface ProduitRow {
   readonly name: string;
   readonly category: string;
   readonly basePrice: number;
+  /** RECOIT-PAR-VENTE-1 — the reseller's commission his price pays for, the
+   *  offer's own figure. Absent when the wire did not say it as a whole amount:
+   *  what one sale leaves him is then not said either, never guessed. */
+  readonly resellerCommission?: number;
   readonly available: number;
   readonly assetRefs: readonly string[];
   /**
@@ -416,6 +420,10 @@ function readProduitRow(value: unknown): ProduitRow | null {
     name: r['name'] as string,
     category: r['category'] as string,
     basePrice: r['basePrice'] as number,
+    // Never a reason to drop his product from his own list.
+    ...(typeof r['resellerCommission'] === 'number' && Number.isSafeInteger(r['resellerCommission']) && r['resellerCommission'] >= 0
+      ? { resellerCommission: r['resellerCommission'] }
+      : {}),
     available: r['available'] as number,
     assetRefs: r['assetRefs'] as readonly string[],
     // Boundary-validated like every other field: a non-string or a blank is NO
