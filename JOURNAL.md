@@ -3,6 +3,27 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-24 · MOT-DE-PASSE-REVENDEUSE-1 — the founder can give a seller a way back in when she forgot her password
+
+**Why.** A seller who no longer knows her password was out of her own shop for good. Shop+ now makes a one-time code for one account (its MISE-EN-SERVICE-1); the founder had no button for it.
+
+**What changed.**
+- *Revendeuses, a seller's page*, whatever the state of her access: the card « Mot de passe oublié », « Créer un code », and one question that names the number to call, the one on her account and no other. The yes waits one second, as elsewhere.
+- *The code* is shown once, with whose it is, her number, her email and what she presses in her app. While it is on screen no other code can be made. It is kept nowhere: « C'est noté » lets it go, and a new one replaces it.
+- *An answer that never came* says that the code could not be shown and to try again. An answer that names another account shows no code.
+- *Her access never moves.* One he cut stays cut, and one he has not opened yet stays closed.
+- *The guides.* CLES.md, section 1: a reseller who forgot their password, and why the number is never one given by a caller. README.md names it.
+
+**Evidence.** Red first (9 tests).
+- Three tests on the client, one on the decision, two walks of the page, and three walks of the whole console on the built Shop+ service, reached as his browser reaches it (leave asked before the key is sent). There she comes back in with the code on his screen and a new password; the old password, the code used twice and the phone she had before are refused; after a lost answer only the newest code works.
+- 31 deliberate breaks, all caught.
+- Pictures at 320, 360 and 1280 px: nothing slides sideways.
+- Sizes, measured the deploy way: console 552 564 B (gzip) of 563 200, supplier page 380 313 B of 481 280.
+
+**Not changed.** Money, custody rules, stock rules, message shapes, the two services, the canon pin, dependencies, page limits, floors, workflows.
+
+**Release order.** After Shop+'s release that has the door. Before it, a browser is given no leave and the page says that the code could not be shown.
+
 ## 2026-12-24 · ARRET-COMMANDES-CONSOLE-1 — the founder can stop every new order, and start them again
 
 **Why.** Execution Contract §7.2, the first of the kill switches: « checkout ». Shop+ keeps that stop (its MISE-EN-SERVICE-1); the founder had no button for it.

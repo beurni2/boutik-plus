@@ -22,6 +22,7 @@ import {
   acteSettled,
   acteStart,
   codeAccesSettled,
+  codeOubliSettled,
   compteVoirSettled,
   comptesVue,
   type ComptesUi,
@@ -1111,6 +1112,22 @@ describe('RESELLER-ACCOUNTS — the roster decides, one act at a time, and the c
     expect(acteSettled('pause:rs-1', { ok: false, reason: 'unreachable' }).then).toBe('none');
     // and the failure marker is namespaced to the exact act
     expect(acteSettled('pause:rs-1', { ok: false, reason: 'unreachable' }).ui.echec).toBe('pause:rs-1');
+  });
+
+  it('MOT-DE-PASSE-REVENDEUSE-1 — the code of a forgotten password carries whose it is; a lost answer only asks for another try', () => {
+    // Her number and email ride with the code: a roster that cannot be read
+    // again must not leave a code on screen with nobody to call.
+    expect(codeOubliSettled(ROW, { ok: true, code: 'SPM-AAAA' })).toEqual({
+      ui: { busy: null, nouveau: { accountId: 'rs-1234', code: 'SPM-AAAA', oubli: ROW }, echec: null }, then: 'none',
+    });
+    expect(codeOubliSettled(ROW, { ok: false, reason: 'unreachable' })).toEqual({
+      ui: { busy: null, nouveau: null, echec: 'oubli:rs-1234' }, then: 'none',
+    });
+    // The book does not know her: the list was stale, and is read again.
+    expect(codeOubliSettled(ROW, { ok: false, reason: 'not_found' })).toEqual({
+      ui: { busy: null, nouveau: null, echec: 'oubli:rs-1234' }, then: 'refresh',
+    });
+    expect(codeOubliSettled(ROW, { ok: false, reason: 'bad_key' })).toEqual({ ui: COMPTES_IDLE, then: 'bad_key' });
   });
 
   it('a refused key on any act escalates the SECTION, never a local sentence', () => {

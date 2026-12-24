@@ -2,15 +2,15 @@
 
 This page says which keys and codes Boutik+ uses, and how to change one, step by step, in plain words. Read it before you need it.
 
-- **Trigger:** someone may know a key or a code; a phone or a computer that held one is lost, stolen or given away; two services no longer hold the same key; a key must change.
+- **Trigger:** someone may know a key or a code; a phone or a computer that held one is lost, stolen or given away; a reseller forgot their password; two services no longer hold the same key; a key must change.
 - **Owner:** the founder. Only he makes a key, types it, or deletes it.
-- **Version:** 1 — 2026-12-24 (GUIDES-URGENCE-1).
+- **Version:** 2 — 2026-12-24 (MOT-DE-PASSE-REVENDEUSE-1).
 
 **Rules first.**
 
 - A key is never written in a message, a file, a picture or a page of GitHub. This page gives the names of the keys, never their values. Nobody who asks you for a key needs it, not even to help you.
 - A new key is at least 32 letters and digits, with no space, made by a password manager, and never used before. On Boutik+, a founder's key shorter than 32 characters opens nothing.
-- A **code** (a supplier's, a rider's, a reseller's first one) is short and given by voice. A **key** is long and is yours, or belongs to a service.
+- A **code** (a supplier's, a rider's, a reseller's) is short and given by voice. A **key** is long and is yours, or belongs to a service.
 - Boutik+ signs nothing, so it has no signing key to lose.
 
 The words between « » are the exact words on the console.
@@ -36,6 +36,14 @@ If the console says « Ce coursier a encore une course ou un colis. Son code ne 
 1. They sign in to Shop+ on a phone they trust, and change their password in their profile. The new one signs out every other phone.
 2. If they cannot do it at once, close the door for them: « Revendeuses », their name, « Couper l'accès ». Their shop closes too, and their links stop selling.
 3. When they are ready: « Rouvrir l'accès », then « Oui, rouvrir l'accès ». They change their password straight after.
+
+**A reseller who forgot their password.**
+
+1. « Revendeuses », their name. Under « Mot de passe oublié », press « Créer un code », then « Oui, créer le code ».
+2. **You call them**, at the number on that page, and you read the code to them. Never read it to somebody who calls you, and never to another number, whatever the reason they give: with the code and the email, anybody opens that account.
+3. In the Shop+ app, on the sign-in screen, they press "Mot de passe oublié ?". They type their email (it is under the code on your screen), the code, and a new password of 8 characters or more.
+
+The code works once, for 24 hours, and a new one replaces it. Their shop, their sales and their access do not change: an access you cut stays cut. Every other phone is signed out, so this is also the way for a reseller whose phone was stolen and who does not remember their password.
 
 ---
 

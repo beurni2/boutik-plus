@@ -10,6 +10,7 @@ import { SHOP, miniflareDuDepot } from './bundle-voisin';
 import { admettre } from './admettre';
 import { ouvrir } from './console-nav';
 import { bureauParametres, onglet } from './parametres-nav';
+import { parLeNavigateur, type Porte } from './par-le-navigateur';
 import { AppV2 } from '../src/v2/AppV2';
 import { gardePhotos } from '../../../services/offer-service/test/doubles/garde-photos';
 
@@ -35,7 +36,6 @@ import { gardePhotos } from '../../../services/offer-service/test/doubles/garde-
  */
 
 const Miniflare = miniflareDuDepot();
-type Porte = { fetch(url: string, init?: unknown): Promise<Response> };
 type Monde = InstanceType<typeof Miniflare> & { getWorker(nom: string): Promise<Porte> };
 type Json = Record<string, unknown>;
 
@@ -53,8 +53,6 @@ const CLE_C = 'test-cle-c-arret-commandes';
 const LIVRAISON = 'test-fulfillment-write-arret-cmd';
 const LECTURE = 'test-supply-read-arret-commandes';
 const PORTE = '/checkout/arret';
-/** The console's own address: the only page Shop+ lets carry his key to its doors. */
-const PAGE = 'https://boutik-plus-web.pages.dev';
 const PV = 'pv-arret-commandes';
 const ZONE = 'Gounghin, Ouagadougou';
 
@@ -187,31 +185,6 @@ async function commander(quoteId: string): Promise<{ status: number; text: strin
 }
 
 /* ── his console ── */
-
-/**
- * WHAT HIS BROWSER DOES before it carries his key to another site: it asks that
- * site for leave, and without a clear yes for this page and these headers the
- * call never leaves (Fetch standard, CORS-preflight fetch: an ok status, this
- * page's address, `authorization` named by name). The answer too must name this
- * page. The page's own address is not sent along: the local runner refuses a
- * call that carries another site's, and Shop+ names the one page it lets in
- * whoever asks.
- */
-async function parLeNavigateur(w: Porte, url: string, init: RequestInit | undefined): Promise<Response> {
-  const avec = Object.keys((init?.headers ?? {}) as Record<string, string>).map((h) => h.toLowerCase()).filter((h) => h !== 'accept');
-  const accord = await w.fetch(url, {
-    method: 'OPTIONS',
-    headers: { 'Access-Control-Request-Method': init?.method ?? 'GET', 'Access-Control-Request-Headers': avec.join(',') },
-  });
-  const permis = (accord.headers.get('Access-Control-Allow-Headers') ?? '').toLowerCase().split(/,\s*/);
-  await accord.text();
-  if (!accord.ok || accord.headers.get('Access-Control-Allow-Origin') !== PAGE || !avec.every((h) => permis.includes(h))) {
-    throw new TypeError('Failed to fetch');
-  }
-  const res = await w.fetch(url, init);
-  if (res.headers.get('Access-Control-Allow-Origin') !== PAGE) throw new TypeError('Failed to fetch');
-  return res;
-}
 
 async function attendre(screen: Screen, fait: () => boolean, quoi: string): Promise<void> {
   for (let i = 0; i < 200 && !fait(); i += 1) {

@@ -49,6 +49,7 @@ import {
   acteSettled,
   acteStart,
   codeAccesSettled,
+  codeOubliSettled,
   codeDonne,
   compteVoirSettled,
   comptesReadOf,
@@ -994,6 +995,17 @@ function SLivraisons({ zone, versArret, service, opsKey, clePhotos, onClePhotos,
     }
   };
 
+  /** MOT-DE-PASSE-REVENDEUSE-1 — a seller forgot her password: one code for
+   *  HER row, under the one-code-at-a-time law of every act above. */
+  const creerCodeOubli = async (c: CompteRow, key: string): Promise<void> => {
+    if (comptes === null || recupUi.busy || recupUi.nouveau !== null) return;
+    const started = acteStart(comptesUi, `oubli:${c.accountId}`);
+    if (started === null) return;
+    setComptesUi(started);
+    const res = await comptes.codeOubli(key, c.accountId).catch(() => ({ ok: false, reason: 'unreachable' } as const));
+    await settleCompte(codeOubliSettled(c, res), key);
+  };
+
   /**
    * MOUNT ONLY — and every later read is an EXPLICIT call, never a state
    * change this effect has to notice. The `[cleC]` dependency it replaces was
@@ -1120,6 +1132,7 @@ function SLivraisons({ zone, versArret, service, opsKey, clePhotos, onClePhotos,
           comptesRead={comptesRead}
           comptesUi={comptesUi}
           onActe={(acte, id) => { if (cleC !== null) void agirCompte(acte, id, cleC); }}
+          onOubli={(c) => { if (cleC !== null) void creerCodeOubli(c, cleC); }}
           onVu={() => setComptesUi(COMPTES_IDLE)}
           onRetryComptes={() => {
             if (cleC === null) return;

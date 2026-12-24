@@ -806,6 +806,12 @@ export type CodeRecuperationResult =
   | { readonly ok: true; readonly code: string; readonly expiresAt: string }
   | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' | 'no_account' | 'bad_phone' };
 
+/** MOT-DE-PASSE-REVENDEUSE-1 — the one-time code for ONE seller's account,
+ *  from the only answer that will ever show it. */
+export type CodeOubliResult =
+  | { readonly ok: true; readonly code: string }
+  | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' | 'not_found' };
+
 /** ARRET-COMMANDES-CONSOLE-1 — what keeps new orders back at Shop+: his button,
  *  by the time he pressed it (null when it is not on), and a setting of Shop+'s
  *  own, which his button cannot lift. */
@@ -824,6 +830,9 @@ export interface ComptesServicePort {
   codeAcces(cleC: string, accountId: string): Promise<CodeAccesResult>;
   /** CODE-REVU — reread the UNCONSUMED admission code (spent = gone). */
   revoirCodeAcces(cleC: string, accountId: string): Promise<CodeAccesRevealResult>;
+  /** A seller forgot her password: a code for her account, whatever its state,
+   *  that he gives by calling the number on it. A new one replaces the last. */
+  codeOubli(cleC: string, accountId: string): Promise<CodeOubliResult>;
   pause(cleC: string, accountId: string): Promise<CompteActeResult>;
   resume(cleC: string, accountId: string): Promise<CompteActeResult>;
   listSuivi(cleC: string): Promise<SuiviResult>;
@@ -987,6 +996,16 @@ export function resolveComptesService(): ComptesServicePort | null {
         return { ok: false, reason: 'unreachable' };
       }
       return { ok: true, accountId: id, code };
+    },
+
+    async codeOubli(cleC: string, accountId: string): Promise<CodeOubliResult> {
+      const res = await appel('/reseller/accounts/recovery-code', cleC, { method: 'POST', body: JSON.stringify({ accountId }) });
+      if (res?.status === 401) return { ok: false, reason: 'bad_key' };
+      if (res?.status === 404) return { ok: false, reason: 'not_found' };
+      const code = res?.body?.['code'];
+      // It opens the account it names: said for hers, or not at all.
+      if (res?.body?.['ok'] !== true || res.body['accountId'] !== accountId || typeof code !== 'string') return { ok: false, reason: 'unreachable' };
+      return { ok: true, code };
     },
 
     pause: (cleC, accountId) => acte('/reseller/accounts/pause', cleC, accountId),

@@ -4878,6 +4878,48 @@
     "screenClass": "status"
   },
   {
+    "key": "comptes.oubli_titre",
+    "fr": "Mot de passe oublié",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "comptes.oubli_sens",
+    "fr": "Créez un code : elle l’entre dans Shop+ et choisit un nouveau mot de passe.",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "comptes.oubli_creer",
+    "fr": "Créer un code",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "comptes.oubli_question",
+    "fr": "Créer un code pour elle ? Appelez-la au {tel} pour le donner, jamais à un autre numéro.",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "comptes.oubli_pour",
+    "fr": "Nouveau mot de passe pour {id}",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "comptes.oubli_note",
+    "fr": "Appelez-la au {tel}. Dans Shop+ : « Mot de passe oublié ? », son email {email}, puis ce code. Il marche une fois, pendant 24 heures.",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "comptes.oubli_echec",
+    "fr": "Le code n’a pas pu s’afficher. Réessayez : un nouveau code remplace l’ancien.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
     "key": "ramassage.titre",
     "fr": "Code de ramassage",
     "register": "neutral",
