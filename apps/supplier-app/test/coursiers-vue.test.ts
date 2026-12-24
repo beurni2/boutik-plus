@@ -109,6 +109,13 @@ describe('THE DESK IS A JOIN OF TWO ROUTES (the bug the seam test caught)', () =
     ]);
   });
 
+  it('carries the number he typed at sign-up, and nothing when there is none', () => {
+    const lu = (phoneAlias: unknown): unknown =>
+      coursierRows({ riders: [{ riderId: 'r', phoneAlias }] }, { codes: [] })[0]?.telephone;
+    expect(lu(' 70 11 22 33 ')).toBe('70 11 22 33');
+    for (const rien of [undefined, null, 7, '', '   ']) expect(lu(rien), String(rien)).toBeUndefined();
+  });
+
   it('drops rows that name no rider rather than rendering ghosts', () => {
     const out = coursierRows({ riders: [{ displayName: 'sans id' }, { riderId: '' }] }, { codes: [] });
     expect(out).toEqual([]);

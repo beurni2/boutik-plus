@@ -13,7 +13,7 @@ import { cheminResolu as cheminSelecteur } from './doubles/expo-image-picker';
 import { createRequire } from 'node:module';
 import { ENREGISTREMENTS } from '@platform/recorded-answers';
 import { createElement, useState } from 'react';
-import { Pressable, Text } from 'react-native';
+import { Pressable, Text, TextInput } from 'react-native';
 import { mountEcran, substitutsRefuses, wire } from './rendu';
 import { avecLimite } from '../src/ui/limite-erreur';
 import { metricsActions, stripJpegMetadata } from '../src/studio/normalization';
@@ -351,6 +351,20 @@ describe('sansNom — the harness can tell a nameless control from a named one',
     const trouves = screen.sansNom();
     expect(trouves, 'the picture-only button must be reported — else every « every control has a name » walk is blind').toHaveLength(1);
     expect(trouves[0]).toMatch(/Pressable.*Image/);
+    screen.unmount();
+  });
+});
+
+describe('type — a field closed to typing takes no key', () => {
+  it('refuses to type into it, and types into the open one beside it', async () => {
+    const recus: string[] = [];
+    const champ = (nom: string, editable?: boolean) =>
+      createElement(TextInput, { accessibilityLabel: nom, onChangeText: (v: string) => { recus.push(`${nom} ${v}`); }, ...(editable === undefined ? {} : { editable }) });
+    const screen = await mountEcran(createElement('View' as never, null, champ('Fermé', false), champ('Ouvert'), champ('Rouvert', true)));
+    await expect(screen.type('a', 'Fermé')).rejects.toThrow(/closed to typing/);
+    await screen.type('b', 'Ouvert');
+    await screen.type('c', 'Rouvert');
+    expect(recus).toEqual(['Ouvert b', 'Rouvert c']);
     screen.unmount();
   });
 });
