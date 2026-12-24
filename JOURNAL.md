@@ -3,6 +3,48 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-24 · CLIENTE-JOIGNABLE-1 — the buyer's number is on her order's page before the parcel is ready
+
+**Why.** A supplier cannot supply a paid order, and the founder wants to call the buyer before he cancels it. Her number stood on the page of a ready order only.
+
+**What changed.** The card « La cliente » (her number in pairs, her voice note) is on « À traiter » too, from the read of Shop+ the tab already makes: nothing more is asked and nothing more is kept. Without the Shop+ key, or with a refused one, the card holds the key's one field; the second field at the foot of that page is gone. An order that ended still shows no number. COMMANDE-BLOQUEE.md, section 3, says where to read it.
+
+**Evidence.** Five walks, four red before; the search's walk on the real Shop+ and order services now opens a waiting order and reads her number from Shop+'s own row; eight deliberate breaks, all caught.
+
+**Not changed.** No service, no message between apps, no text.
+
+## 2026-12-24 · ARRET-CATEGORIE-1 — the founder can stop the sale of one product category
+
+**Why.** Execution Contract §7.2: « Kill switches: checkout · dispatch · payout · any single product category. » Nothing stopped a category: on a bad day he would have set each product's stock to zero, one by one.
+
+**What changed.**
+- *The order service.* A door on his key, `GET` and `POST /offers/categories-arretees`: the list of what is stopped with the moment, and the act, exactly `{category, stopped}`. The list lives in an object of its own (`arrets`), with one line per act that changed something, never rewritten. A stopped category is one more rung of the ladder every read already climbs (`category_stopped`, after an offer that is not active): Shop+'s product read answers 409, its catalogue read leaves the product out, no new unit is set aside, and each list says why. Shop+ needs no change: it already treats a 409 as « not on sale ».
+- *What goes on.* Paid orders, and a buyer already paying: her unit stays hers.
+- *A list that cannot be read* is asked twice, then answers 503 on every read of what is on sale, never « nothing is stopped ». Only the buyer who is paying at that second is let through, with one warning line that names nobody: she was shown the product as on sale.
+- *The console.* Paramètres, « Arrêter les ventes »: what is stopped and since when, the shelves of the product form, one question that says what goes on, and the way back on each stopped category. The yes waits one second, as elsewhere. After an answer that never came the list is read again and the page says it was not sure. His Catalogue and the supplier's page each say why in their own words.
+- *The guides.* README.md: what to do when a product is dangerous. ROLLBACK.md: an older order service does not know the list, so every stopped category is on sale again until it moves forward. RESTAURATION.md: the list is one more object that can be rewound.
+
+**Evidence.** Red first on both sides.
+- Order service: 14 tests on the stop, 6 on a list that cannot be read, 3 on the decision alone; the four files that count the doors and the reads follow. 33 deliberate breaks, all caught.
+- The page: 9 walks, and 5 on the built order and photo services with Shop+'s own read asked after every act. 48 deliberate breaks: 47 caught by a test, one by the type check. Pictures at 320, 360 and 1280 px: nothing slides sideways.
+- Sizes, with CLIENTE-JOIGNABLE-1, measured the deploy way: console 551 362 B (gzip) of 563 200, supplier page 379 805 B of 481 280.
+
+**Left as it is.** The stop takes the category's label, letter for letter, as the canon's shelves write it. « Checkout », the stop of all new orders, is Shop+'s own switch.
+
+**Not changed.** Money, custody rules, stock rules, message shapes, the canon pin, dependencies, page limits, floors, workflows.
+
+**Release order.** offer-deploy first, then web-deploy and fournisseur-web-deploy: before the service knows the door, the new page says that it cannot read the list, and claims nothing.
+
+## 2026-12-24 · CANON-EXACT-1 — the console downloads only the parts of the canon it uses
+
+**Why.** The console was 864 B under the limit the founder signed: no room for the buttons that come next. It downloaded every shape and event of the three apps to use four small functions.
+
+**What changed.** Those four imports name their exact file (`@platform/contracts/dist/…`), which the package's own exports allow and Séra's rider app already does. A test refuses the package's main entry in a page, and checks that the exact files bring no node module and no tooling. The walk on fee rates swaps the same file.
+
+**Evidence.** Console 10 368 B lighter (gzip), measured the deploy way before and after. Four deliberate breaks, all caught; the suite of the supplier app stayed green but for the two files that quoted the old import, corrected.
+
+**Not changed.** The canon pin, not one rule, no text, no screen.
+
 ## 2026-12-24 · LIEU-GARDE-1 — a supplier's card keeps the shop's place it may hold
 
 **Why.** The founder's card (2026-12-24 09:36:05 UTC): « Show the rider where the supplier's shop is? » → « Yes, before the first customer ». The place will live on his card for that supplier, beside the name and the number. ROLLBACK.md asks for two releases when a stored record changes, the reader first: this is the first one. Nothing writes a place yet.

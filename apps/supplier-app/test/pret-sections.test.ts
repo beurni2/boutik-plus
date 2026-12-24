@@ -61,7 +61,8 @@ describe('PRET-SECTIONS — the buyer’s words reach their sections, read-only,
   it('PRET-SECTIONS-2 (founder 2026-08-09) — the Cliente block keeps the phone and her voice note ONLY', () => {
     // quartier/repère/zoneTo left the block: they live in their own labelled
     // sections in the compose fold; one fact on one card lives in one place.
-    const bloc = screen.slice(screen.indexOf("t('commandes.cliente_titre')"), screen.indexOf("etape === 'en_route'"));
+    const bloc = screen.slice(screen.indexOf('function CarteCliente('), screen.indexOf('function PorteCleC('));
+    expect(bloc).toContain("t('commandes.cliente_titre')");
     expect(bloc).toContain('telEnPaires(buyer.contact.phone)');
     expect(bloc).toContain('EcouterRepere');
     expect(bloc).not.toContain('buyer.contact.quartier');

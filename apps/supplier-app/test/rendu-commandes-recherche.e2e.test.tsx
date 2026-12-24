@@ -321,6 +321,11 @@ describe.skipIf(SHOP.raisonSaut !== null)(SHOP.titre('Commandes on the REAL Shop
     await s.type('+226 78 90 12 34', CHAMP);
     await attendre(s, () => numeros(s).length === 1, 'her order by her phone');
     expect(numeros(s)).toEqual([payee]);
+    // CLIENTE-JOIGNABLE-1 — her supplier has not even accepted it, and he can call her from its page.
+    await s.press('Bazin brodé');
+    expect(s.texts(), JSON.stringify(s.texts())).toContain('La cliente');
+    expect(s.texts()).toContain(TEL_PAYEE);
+    await s.press('Retour');
 
     for (const tape of [surSonTelephone(impayee), TEL_IMPAYEE]) {
       await s.type(tape, CHAMP);
