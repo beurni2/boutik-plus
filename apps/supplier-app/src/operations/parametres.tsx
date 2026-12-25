@@ -540,6 +540,7 @@ function LimiteProvisoire({ service, opsKey, onCleRefusee }: {
       <Text style={ty(TY.denseStrong, R.ink)}>
         {t('operations.limite_ligne').replace('{etat}', t(etat.actif ? 'operations.limite_actif' : 'operations.limite_inactif'))}
       </Text>
+      <Meta>{t('parametres.limite_ou_voir')}</Meta>
       {envoi ? (
         <Meta>{t('coursiers.chargement')}</Meta>
       ) : question ? (

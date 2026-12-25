@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { act } from 'react-test-renderer';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wiredEnv, type Screen } from './rendu';
-import { pageAjout, pageFournisseur, retourListe } from './fournisseurs-nav';
+import { ajouterFournisseur, pageAjout, pageFournisseur, retourListe } from './fournisseurs-nav';
 import { miniflareDuDepot } from './bundle-voisin';
 import { SOperations } from '../src/operations/screen';
 
@@ -25,6 +25,9 @@ import { SOperations } from '../src/operations/screen';
  *   4. « Redonner un code »: the book holds a live code again.
  *   5. « Changer son code » asks; « Oui » gives a new code: the old one is dead
  *      at the book's own door.
+ *   6. VERIFIE-VU-1: « Vérifié par vous » stands beside the supplier whose number
+ *      is on his list of checked suppliers, and not beside the one whose number
+ *      he typed wrong there.
  *
  * Only `fetch` routing and the browser storage are doubled (rendu.tsx). No app
  * code is stubbed. ⚠ WHAT IT MAY NEVER CLAIM: appearance.
@@ -44,6 +47,9 @@ const OPS = 'seam-ops-secret-fournisseurs-r2-kk';
 const FULFILL = 'seam-fulfillment-write-fournisseurs-r2';
 const OPS_SLOT = 'boutik.operateur.cle';
 const AWA = 'Awa Ouédraogo';
+const ISSA = 'Issa Kaboré';
+/** His list of checked suppliers, as a release gives it to the service: the second number typed in small letters. */
+const LISTE_VERIFIES = 'F-0001\nf-0002';
 
 let livre!: Porte;
 const dirs: string[] = [];
@@ -63,7 +69,7 @@ async function lire<T>(path: string): Promise<T> {
   expect(res.status, text).toBe(200);
   return JSON.parse(text) as T;
 }
-type Code = { supplierId: string; revokedAt?: string };
+type Code = { supplierId: string; revokedAt?: string; verifie: boolean };
 const codes = async (): Promise<Code[]> => (await lire<{ codes: Code[] }>('/fulfillment/supplier-codes')).codes;
 type Carte = { supplierId: string; name: string; phone: string };
 const cartes = async (): Promise<Carte[]> => (await lire<{ contacts: Carte[] }>('/fulfillment/supplier-contacts')).contacts;
@@ -73,6 +79,8 @@ async function ouvre(code: string): Promise<boolean> {
   const res = await livre.dispatchFetch('http://offer/fulfillment/mine', { headers: { Authorization: `Bearer ${code}` } });
   return res.status === 200;
 }
+
+const marques = (screen: Screen): number => screen.texts().filter((x) => x === 'Vérifié par vous').length;
 
 async function attendre(screen: Screen, fait: () => boolean, quoi: string): Promise<void> {
   for (let i = 0; i < 200 && !fait(); i += 1) {
@@ -99,7 +107,7 @@ beforeAll(async () => {
     durableObjects: { OFFER: 'OfferDO', FULFILLMENT: 'FulfillmentDO' },
     durableObjectsPersist: d,
     // No Shop+ binding: these acts move no order, so nothing is told to the buyer's side.
-    bindings: { FULFILLMENT_OPS_SECRET: OPS, FULFILLMENT_WRITE_SECRET: FULFILL },
+    bindings: { FULFILLMENT_OPS_SECRET: OPS, FULFILLMENT_WRITE_SECRET: FULFILL, VERIFIED_SUPPLIERS: LISTE_VERIFIES },
   });
 }, 120_000);
 
@@ -158,6 +166,9 @@ describe('the new supplier pages, on the built offer Worker — the book is aske
     await screen.press("Oui, couper l'accès");
     await attendre(screen, () => screen.canPress('Redonner un code'), 'the cut page');
     expect((await codes())[0]!.revokedAt, 'ASK THE BOOK: his access is cut').toEqual(expect.any(String));
+    // VERIFIE-VU-1 — cut, and still on the list of checked suppliers: the book says so, and so does the page.
+    expect((await codes())[0]!.verifie).toBe(true);
+    expect(marques(screen)).toBe(1);
     expect(await ouvre(premier), 'ASK THE DOOR: his old code opens nothing now').toBe(false);
 
     // 4. His way back.
@@ -186,6 +197,19 @@ describe('the new supplier pages, on the built offer Worker — the book is aske
     expect(screen.shows('Accès actif')).toBe(true);
     await pageFournisseur(screen, AWA);
     expect(screen.canPress("Couper l'accès")).toBe(true);
+
+    // 6. His list holds the first number as it stands, the second typed wrong:
+    //    only the first is marked, so he sees that the second does not count.
+    expect(marques(screen), 'the mark on the page of the supplier on his list').toBe(1);
+    await retourListe(screen);
+    await ajouterFournisseur(screen, ISSA);
+    await attendre(screen, () => screen.shows(`Nouveau code pour F-0002 · ${ISSA}`), 'the second supplier admitted');
+    expect((await codes()).map((c) => [c.supplierId, c.verifie]), 'ASK THE BOOK: who his list counts').toEqual([['F-0001', true], ['F-0002', false]]);
+    await screen.press("C'est noté");
+    expect(marques(screen), 'no mark on the page of the number typed wrong').toBe(0);
+    await retourListe(screen);
+    expect(screen.shows(ISSA)).toBe(true);
+    expect(marques(screen), 'one mark on the whole list').toBe(1);
     screen.unmount();
   }, 90_000);
 });

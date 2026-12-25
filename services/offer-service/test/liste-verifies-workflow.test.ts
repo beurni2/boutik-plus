@@ -1,9 +1,9 @@
 import { execFile } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { parseAttestedSuppliers } from '../src/attested-suppliers.js';
+import { attestedTier, parseAttestedSuppliers } from '../src/attested-suppliers.js';
 
 /**
  * ═══ THE FOUNDER'S SUPPLIER LIST IS CHECKED BEFORE THE NEW CODE GOES LIVE ═══
@@ -19,8 +19,8 @@ import { parseAttestedSuppliers } from '../src/attested-suppliers.js';
  * is a red test) and RUN under the real bash and node. Only `pnpm` is stood
  * in, for the attestation step's one call: `pnpm exec wrangler secret put
  * VERIFIED_SUPPLIERS`, which reads the value on its standard input; its call
- * is written down, and any other call is written down as NOT EXPECTED. It
- * models nothing else.
+ * and that value are written down, and any other call is written down as NOT
+ * EXPECTED. It models nothing else.
  */
 
 const RACINE = join(import.meta.dirname, '../../..');
@@ -74,7 +74,7 @@ function envDe(pas: string[]): string[] {
 
 const FAUX_PNPM = `#!/usr/bin/env bash
 if [ "$*" = "exec wrangler secret put VERIFIED_SUPPLIERS" ]; then
-  cat > /dev/null
+  cat > "$FAUX_RECU"
   echo "pnpm $*" >> "$FAUX_JOURNAL"
   exit 0
 fi
@@ -82,7 +82,8 @@ echo "pnpm $* (NOT EXPECTED)" >> "$FAUX_JOURNAL"
 exit 1
 `;
 
-interface Jeu { code: number; sortie: string; journal: string[] }
+/** `recu`: the value handed to Cloudflare, byte for byte; undefined when nothing was. */
+interface Jeu { code: number; sortie: string; journal: string[]; recu: string | undefined }
 const JETON = 'test-jeton-cloudflare-b21';
 
 /** Runs a step's own script under bash, the pnpm stand-in first on PATH. */
@@ -95,6 +96,7 @@ async function jouer(pas: string[], liste: string | undefined): Promise<Jeu> {
     mkdirSync(join(ici, 'services/offer-service'), { recursive: true });
     const journal = join(ici, 'journal');
     writeFileSync(journal, '');
+    const recu = join(ici, 'recu');
     const dossier = pas.map((l) => /^ {8}working-directory:\s*(.*?)\s*$/.exec(l)).find((m) => m !== null)?.[1];
     const { code, sortie } = await new Promise<{ code: number; sortie: string }>((resolve) => {
       const enfant = execFile(
@@ -103,7 +105,7 @@ async function jouer(pas: string[], liste: string | undefined): Promise<Jeu> {
         {
           cwd: dossier === undefined ? ici : join(ici, dossier),
           env: {
-            PATH: `${bin}:${process.env['PATH'] ?? ''}`, HOME: ici, FAUX_JOURNAL: journal,
+            PATH: `${bin}:${process.env['PATH'] ?? ''}`, HOME: ici, FAUX_JOURNAL: journal, FAUX_RECU: recu,
             CLOUDFLARE_API_TOKEN: JETON,
             // GitHub hands an unset secret to the step as an empty string.
             VERIFIED_SUPPLIERS: liste ?? '',
@@ -116,7 +118,7 @@ async function jouer(pas: string[], liste: string | undefined): Promise<Jeu> {
       );
       enfant.stdin?.end();
     });
-    return { code, sortie, journal: readFileSync(journal, 'utf8').split('\n').filter(Boolean) };
+    return { code, sortie, journal: readFileSync(journal, 'utf8').split('\n').filter(Boolean), recu: existsSync(recu) ? readFileSync(recu, 'utf8') : undefined };
   } finally {
     rmSync(ici, { recursive: true, force: true });
   }
@@ -223,6 +225,38 @@ describe('the founder\'s supplier list, checked before the release', () => {
       expect(j.sortie).not.toContain(JETON);
       for (const id of parseAttestedSuppliers(liste)) expect(j.sortie, id).not.toContain(id);
       expect(j.journal).toEqual(['pnpm exec wrangler secret put VERIFIED_SUPPLIERS']);
+      expect(j.recu, 'the service is given his list, whole').toBe(liste);
+    }
+  });
+
+  /**
+   * VERIFIE-VU-1 — a deploy never deletes a Worker's secret (Cloudflare,
+   * `wrangler deploy`: « Secrets are never deleted by a deployment »). With no
+   * list on GitHub the service therefore goes on with the last one it was
+   * given: the run must not tell him that nobody is counted as checked.
+   */
+  it('unset writes nothing, and says that the service keeps the last list it was given', async () => {
+    for (const vide of [undefined, '']) {
+      const j = await jouer(etape(ATTESTATION), vide);
+      expect(j.code, JSON.stringify(vide)).toBe(0);
+      expect(j.journal, 'nothing is written on the Worker').toEqual([]);
+      expect(j.sortie).toContain('::warning title=Supplier list::VERIFIED_SUPPLIERS is not set on GitHub: this release writes no list, and the service keeps the last one it was given.');
+      expect(j.sortie).not.toMatch(/no supplier is|provisional|Option B/i);
+    }
+  });
+
+  it('the guide’s way to empty the list, one line that is nobody’s number: the release takes it, writes it, and nobody is counted as checked', async () => {
+    const guide = readFileSync(join(RACINE, 'docs/runbooks/FOURNISSEURS-VERIFIES.md'), 'utf8');
+    const mot = 'personne';
+    expect(guide).toContain(`Write a list of one line, \`${mot}\`, and release it.`);
+    const controle = await jouer(etape(CONTROLE), mot);
+    expect(controle.code).toBe(0);
+    expect(controle.sortie).toContain('the list holds 1 supplier number(s)');
+    const ecrit = await jouer(etape(ATTESTATION), mot);
+    expect(ecrit.journal).toEqual(['pnpm exec wrangler secret put VERIFIED_SUPPLIERS']);
+    expect(ecrit.recu, 'the word itself reaches the service').toBe(mot);
+    for (const id of ['F-0001', 'F-0002', 'supplier-founder-001']) {
+      expect(attestedTier(id, { VERIFIED_SUPPLIERS: mot }), id).toBe('provisional');
     }
   });
 });

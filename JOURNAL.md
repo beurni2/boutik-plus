@@ -3,6 +3,37 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-25 · VERIFIE-VU-1 — his console says which suppliers he has checked
+
+**Why.** The founder, 2026-12-24: « now in a new lanes i want to make sure that shop+ and boutik+ are all production ready ». The rule book (Boutik+ Build Spec, provisional suppliers; founder, 2026-12-07) lets him turn on « one active order at a time » « only after every supplier he has already checked is marked verified ». That mark is a list he types on GitHub and a release hands to the order service. No screen said what the service had read: a number typed wrong vouched for somebody else, or for nobody, without a word. And no guide said how to write the list.
+
+**What changed.**
+- *« Vérifié par vous »* stands beside each supplier on his list, on their row in « Fournisseurs » and on their page, whether their access is open or cut. The service says it (`verifie`, one yes or no on each row of `GET /fulfillment/supplier-codes`, his key), read by the very function the one-order limit reads: what he sees marked is what the limit lets through. A service that does not say it, or says it badly, marks nobody. The list itself never leaves.
+- *« Paramètres », « Limite provisoire »* says where to look, before he turns it on: « Ceux que vous avez vérifiés portent « Vérifié par vous » dans Fournisseurs. »
+- *The guide*, `docs/runbooks/FOURNISSEURS-VERIFIES.md`, one line for it in the guides' index: how to write the list, how to see that it was read right, how to take a supplier off it, how to turn the limit on, what a buyer then sees.
+- *What the release says when GitHub holds no list.* It said « NO supplier is attested » and that paying at the door was refused for every product. Neither is true: a deploy never deletes a Worker's secret (https://developers.cloudflare.com/workers/wrangler/commands/workers/: « Secrets are never deleted by a deployment »), so the service goes on with the last list it was given; and since his order of 2026-08-12 the list does not decide who is paid at the door. It now says that it writes no list and that the service keeps the last one.
+
+**Decided here.**
+- The console repeats his list and never writes it: his ruling of 2026-08-01 keeps it in the deployment's settings, out of reach of anyone holding a key.
+- Nothing decides who IS checked: « Verification tiers evidence + progression thresholds » stays open (⏳).
+
+**Evidence.**
+- Red first, each for its own reason: the order service's test, the walks on « Fournisseurs » and « Limite provisoire », the release's words.
+- Across the seam: his console on the BUILT order service, with a list whose second number is typed in small letters. The first supplier is marked on the list and on their page, cut and open again; the second never is; the book is asked each time.
+- The release's own two steps run under the real bash, with a stand-in for Cloudflare's command that keeps what it is handed: the list arrives whole, byte for byte, and with no list nothing is written.
+- Seen in a real browser, on the page as a release builds it, at 360 and 1 280 px.
+- Broken on purpose, each anchor matched: 36 of 36 caught (the console 19, the order service 9, the release 8).
+- Page sizes, measured the deploy way: the console 558 545 B of the 563 200 he signed (+106); the supplier's page 386 571 of 481 280 (+59, the shared texts).
+- The ONE fresh-context review (read-only, given the rules, the diff and what it must do): no blocker, 2 majors, 6 minors, every one in the guide or in a test, all corrected once and never re-run. The majors: the guide gave a buyer's words for one product alone and not for a basket, and a test said « written » without looking at what was handed over.
+
+**Known bounds, accepted.**
+- His own products may have no line in « Fournisseurs »: then the count in the run is the only sign that his number was read. The guide says so.
+- A console open since before the release shows the old marks until « Actualiser la liste ». The guide has him press it.
+
+**Not changed.** The limit itself, money, stored records, message shapes, the canon pin, dependencies, page limits, floors, the supplier's page (but for the shared texts).
+
+**Release order.** The order service (offer-deploy), then the console page (web-deploy), with the rest of its batch. A console released first marks nobody until the service says it.
+
 ## 2026-12-25 · PAGE-EN-HAUT-1 — a page opens at its top, and his list comes back where he left it
 
 **Why.** The founder, 2026-12-24: « now in a new lanes i want to make sure that shop+ and boutik+ are all production ready ». The entry below had seen this and left it. His console draws a list, then the page of one row, in the same scroller, and a scroller keeps its height whatever it holds. Measured in a real browser on the code before this slice (360 × 640, forty rows in each list, a tap on the thirtieth):

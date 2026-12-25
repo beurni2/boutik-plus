@@ -257,6 +257,9 @@ export interface CodeRow {
    * say (one built before the count) — never a zero nobody measured.
    */
   readonly commandesOuvertes?: number;
+  /** VERIFIE-VU-1 — on the list of suppliers he has checked, as the service
+   *  read it. Absent: not on it, or a service that did not say. */
+  readonly verifie?: true;
 }
 
 /**
@@ -1406,6 +1409,7 @@ function readCodeRow(value: unknown): CodeRow | null {
     ...(Number.isSafeInteger(r['commandesOuvertes']) && (r['commandesOuvertes'] as number) >= 0
       ? { commandesOuvertes: r['commandesOuvertes'] as number }
       : {}),
+    ...(r['verifie'] === true ? { verifie: true } : {}),
   };
 }
 

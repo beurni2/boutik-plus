@@ -28,6 +28,7 @@ const ACTIF = `${LIGNE} : activé.`;
 const INACTIF = `${LIGNE} : désactivé.`;
 const ECHEC = 'Pas de réponse claire : le changement est peut-être passé. Voici le réglage lu à l’instant.';
 const LECTURE_ECHEC = 'Impossible de lire ce réglage. Réessayez.';
+const OU_VOIR = 'Ceux que vous avez vérifiés portent « Vérifié par vous » dans Fournisseurs.';
 const CONFIRMER = 'Confirmer ce changement';
 const SERA_ACTIF = 'Après ce changement, ce réglage sera activé.';
 const SERA_INACTIF = 'Après ce changement, ce réglage sera désactivé.';
@@ -94,6 +95,7 @@ describe('the one-order-at-a-time switch on his console', () => {
     // The first press only asks: the new state said, nothing sent.
     await screen.press('Activer');
     expect(screen.shows(SERA_ACTIF), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(OU_VOIR), 'where he sees who is checked, before he confirms').toBe(true);
     expect(screen.canPress(CONFIRMER)).toBe(true);
     expect(tours(w), 'the question sent nothing').toHaveLength(0);
     // « Annuler » goes back, still nothing sent.

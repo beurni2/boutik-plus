@@ -178,10 +178,14 @@ describe('switched on', () => {
     expect(ensuite.status, `an ended order still blocked him: ${ensuite.text}`).toBe(200);
   });
 
-  it('a supplier he checked is never limited', async () => {
+  it('a supplier he checked is never limited, and his list of suppliers marks that one alone', async () => {
     expect((await retenir('pv-v-a', 'res-v-1', 'ord-v-1')).status).toBe(200);
     const deuxieme = await retenir('pv-v-b', 'res-v-2', 'ord-v-2');
     expect(deuxieme.status, deuxieme.text).toBe(200);
+    const liste = await appel('GET', '/fulfillment/supplier-codes', null, OPS);
+    expect((liste.json['codes'] as { supplierId: string; verifie: boolean }[]).map((c) => [c.supplierId, c.verifie])).toEqual([
+      ['F-0001', false], ['F-0002', true], ['F-0003', false], ['F-0004', false], ['F-0005', false],
+    ]);
   });
 
   it('six asks at the same moment for one new supplier: exactly one is set aside', async () => {

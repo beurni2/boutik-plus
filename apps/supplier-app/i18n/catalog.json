@@ -1758,6 +1758,12 @@
     "screenClass": "label"
   },
   {
+    "key": "fournisseurs.verifie",
+    "fr": "Vérifié par vous",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
     "key": "fournisseurs.coordonnees",
     "fr": "Coordonnées",
     "register": "neutral",
@@ -8440,6 +8446,12 @@
     "fr": "Après ce changement, ce réglage sera {etat}.",
     "register": "neutral",
     "screenClass": "status"
+  },
+  {
+    "key": "parametres.limite_ou_voir",
+    "fr": "Ceux que vous avez vérifiés portent « Vérifié par vous » dans Fournisseurs.",
+    "register": "neutral",
+    "screenClass": "general"
   },
   {
     "key": "parametres.limite_incertain",

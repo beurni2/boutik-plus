@@ -26,6 +26,7 @@ import { createLogger, provenance } from '@boutik/observability';
 import { restockOnRefusal } from '../src/offer-core.js';
 import { FOUNDER_001_SUPPLIER_ID, OPAQUE_MEDIA_REF, SERVICE_NAME } from '../src/supply-endpoint.js';
 import { resolveOfferStore, type OfferStore } from '../src/offer-store.js';
+import { parseAttestedSuppliers } from '../src/attested-suppliers.js';
 import offerRouter from './offer-do.js';
 import { estRestauration, repondreRestauration } from './restauration.js';
 import { fabriquerCle, lireAdresse, passePour, sonnerTelephone, telephoneDit, type CleSonnerie } from './sonnerie.js';
@@ -1031,6 +1032,8 @@ export class FulfillmentDO {
        * can be made, and the act keeps nothing (`not_saved`).
        */
       readonly MEDIA_PHOTO?: MediaPhoto;
+      /** VERIFIE-VU-1 — the suppliers he has checked, as `attested-suppliers.ts` reads them. */
+      readonly VERIFIED_SUPPLIERS?: string;
     },
   ) {
     this.state = surveillerLesCommandes(state, (commandes) => {
@@ -2276,6 +2279,9 @@ export class FulfillmentDO {
        * count only — never an order id, never a buyer detail.
        */
       const ouvertes = await this.compterOuvertes();
+      // VERIFIE-VU-1 — read as the one-order limit reads it: what his screen
+      // marks is what the rule does, a mistyped number included.
+      const verifies = new Set(parseAttestedSuppliers(this.env?.VERIFIED_SUPPLIERS));
       const codes = [...entries.entries()]
         .map(([key, v]) => ({
           supplierId: key.slice(SUPPLIERCODE_PREFIX.length),
@@ -2292,6 +2298,7 @@ export class FulfillmentDO {
           // false for codes minted before the plaintext was kept.
           revelable: v.code !== undefined,
           commandesOuvertes: ouvertes.get(key.slice(SUPPLIERCODE_PREFIX.length)) ?? 0,
+          verifie: verifies.has(key.slice(SUPPLIERCODE_PREFIX.length)),
         }))
         .sort((a, b) => (a.supplierId < b.supplierId ? -1 : 1));
       return Response.json({ ok: true, codes });

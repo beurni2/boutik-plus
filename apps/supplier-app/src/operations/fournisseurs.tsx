@@ -115,6 +115,17 @@ function ouvertes(c: CodeRow): string | null {
     : t('operations.code_ouvertes_n').replace('{n}', String(c.commandesOuvertes));
 }
 
+/** Whether he can get in, and whether the founder has checked him (VERIFIE-VU-1: the service's word on his own list). */
+function Marques({ c }: { c: CodeRow }) {
+  const ouvert = c.revokedAt === undefined;
+  return (
+    <View style={ACTES}>
+      <Chip tone={ouvert ? 'success' : 'neutral'} label={t(ouvert ? 'fournisseurs.acces_actif' : 'fournisseurs.acces_coupe')} />
+      {c.verifie === true && <Chip tone="info" label={t('fournisseurs.verifie')} />}
+    </View>
+  );
+}
+
 const inacheveDe = (inacheves: readonly Inacheve[], supplierId: string): Inacheve | undefined =>
   inacheves.find((e) => e.supplierId === supplierId);
 
@@ -285,7 +296,7 @@ function RangeeFournisseur({ c, contacts, cartesLues, inacheve, onOuvrir }: { c:
         <Panel style={[{ gap: SP.x1 }, pressed ? { backgroundColor: R.brandSoft } : null]}>
           <Text style={NOM} numberOfLines={1}>{nomDe(c.supplierId, contacts)}</Text>
           {sousNom(c.supplierId, contacts) !== undefined && <Meta>{c.supplierId}</Meta>}
-          <Chip tone={ouvert ? 'success' : 'neutral'} label={t(ouvert ? 'fournisseurs.acces_actif' : 'fournisseurs.acces_coupe')} />
+          <Marques c={c} />
           <Text style={CORPS}>
             {ouvert
               ? t('operations.code_cree_le').replace('{d}', dateDite(c.mintedAt))
@@ -455,7 +466,7 @@ function PageFournisseur(p: ZoneFournisseursProps & { id: string; onRetour: () =
 
       <Panel style={{ gap: SP.x3, maxWidth: LAYOUT.maxReading }}>
         <SectionTitle>{t('fournisseurs.acces')}</SectionTitle>
-        <Chip tone={ouvert ? 'success' : 'neutral'} label={t(ouvert ? 'fournisseurs.acces_actif' : 'fournisseurs.acces_coupe')} />
+        <Marques c={c} />
         <Text style={CORPS}>
           {ouvert
             ? t('operations.code_cree_le').replace('{d}', dateDite(c.mintedAt))
