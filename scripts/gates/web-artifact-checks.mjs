@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mesurerWeb } from './web-size.mjs';
 
@@ -22,6 +22,10 @@ import { mesurerWeb } from './web-size.mjs';
  *     calls `navigator.serviceWorker.register('/sw.js')`. A worker that is
  *     written but never registered is a shell nobody opens: the CALL SITE is
  *     asserted in the shipped script, not the presence of the helper.
+ *   · ECRAN-ARRETE-1 — a supplier's page that stops tells Boutik+ where in its
+ *     own files: the telling is in the page, and it knows those files by the
+ *     names they have today. No test sees a built file's name, and a message
+ *     without a place still arrives: only this would say the places are gone.
  *
  * Run directly — `web-artifact-checks.mjs <distDir> <surface>` — by both web
  * deploy workflows on the exact dist they upload; that run also leaves the
@@ -85,6 +89,18 @@ export function verifierPageWeb(out, surface) {
   } else {
     failed = true;
     lines.push(`  ✘ [OFFLINE SHELL] the ${surface} page never registers /sw.js — the shell would be written and never used`);
+  }
+
+  if (surface === 'fournisseur') {
+    // The start of the reporter's own pattern (src/fournisseur/ecran-arrete.ts).
+    const FICHIER = /[\w-]{1,51}-[0-9a-f]{8,64}\.js/;
+    const inconnus = scripts.map((p) => basename(p)).filter((f) => f.endsWith('.js') && FICHIER.exec(f)?.[0] !== f);
+    if (text.includes(FICHIER.source) && inconnus.length === 0) {
+      lines.push(`  ✔ [STOPPED PAGE] the ${surface} page tells where it stopped, and knows its own files by name`);
+    } else {
+      failed = true;
+      lines.push(`  ✘ [STOPPED PAGE] the ${surface} page ${text.includes(FICHIER.source) ? `does not know its own ${inconnus.join(', ')}` : 'tells nobody where it stopped'}`);
+    }
   }
 
   const size = mesurerWeb(out, surface, join(root, 'gates', 'web-budgets.json'));

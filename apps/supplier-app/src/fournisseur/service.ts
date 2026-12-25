@@ -181,6 +181,12 @@ export type SonnerieRefus = 'bad_code' | 'cle_changee' | 'trop_de_telephones' | 
 export type SonnerieResult = { readonly ok: true } | { readonly ok: false; readonly reason: SonnerieRefus };
 export type CleResult = { readonly ok: true; readonly cle: string } | { readonly ok: false; readonly reason: SonnerieRefus };
 
+/** ECRAN-ARRETE-1 — what a stopped page says of itself: the error's name, and `file:line:column` in the page's own code. */
+export interface ArretEcran {
+  readonly erreur: string;
+  readonly ou: readonly string[];
+}
+
 export interface FournisseurServicePort {
   /** One page of his orders: the first (no cursor) carries every order still
    *  on the road; a cursor asks for the older finished ones after it. */
@@ -213,6 +219,8 @@ export interface FournisseurServicePort {
   poserSonnerie(code: string, endpoint: string, cle: string): Promise<SonnerieResult>;
   /** True once the book says it forgot this phone. */
   arreterSonnerie(code: string, endpoint: string): Promise<boolean>;
+  /** ECRAN-ARRETE-1 — true once the book has it. */
+  direArret(code: string, arret: ArretEcran): Promise<boolean>;
 }
 
 const READY_REFUSALS: readonly ReadyRefusal[] = [
@@ -425,6 +433,21 @@ export function resolveFournisseurService(): FournisseurServicePort | null {
 
     async arreterSonnerie(code: string, endpoint: string): Promise<boolean> {
       return (await post('/fulfillment/sonnerie/arreter', code, { endpoint }))?.json['ok'] === true;
+    },
+
+    async direArret(code: string, arret: ArretEcran): Promise<boolean> {
+      try {
+        const res = await fetchBorne(`${trimmed}/fulfillment/ecran-arrete`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: enTete(code) },
+          body: JSON.stringify(arret),
+          // « Recharger » is under the thumb: the browser finishes this for a page already gone.
+          keepalive: true,
+        }, LECTURE_MS);
+        return res.ok;
+      } catch {
+        return false;
+      }
     },
   };
 }

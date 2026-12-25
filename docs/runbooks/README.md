@@ -3,11 +3,11 @@
 Find what you see in the first table, then open that guide. Each guide says what sets it off, who acts, and what to do, step by step. Read them once before you need them.
 
 - **Owner of every guide:** the founder. Whatever changes a live service waits for his tap.
-- **Version:** 5 — 2026-12-24 (SONNERIE-1).
+- **Version:** 6 — 2026-12-25 (ECRAN-ARRETE-1).
 
 **How to read them.** Words between « » are the exact words on the founder's console or on the supplier's page. The checks refuse a guide that quotes words the app does not have. Words in **bold** on a path are what you press on GitHub or Cloudflare.
 
-**« Incidents » is in two places on the console.** In the menu it is a page: alerts, late messages, lost parcels. In « Commandes » it is a tab: the orders that will not be delivered. The guides say the page or the tab.
+**« Incidents » is in two places on the console.** In the menu it is a page: alerts, suppliers' pages that stopped, late messages, lost parcels. In « Commandes » it is a tab: the orders that will not be delivered. The guides say the page or the tab.
 
 ## What you see, and which guide
 
@@ -25,6 +25,7 @@ Find what you see in the first table, then open that guide. Each guide says what
 | Many orders stop at the same step | [COMMANDE-BLOQUEE.md](COMMANDE-BLOQUEE.md), section 8 |
 | A supplier cannot send the photo of a ready parcel; a photo does not show, or shows the wrong thing | [PHOTOS.md](PHOTOS.md) |
 | A product was deleted by mistake | [PHOTOS.md](PHOTOS.md), section 5 |
+| « La page d'un fournisseur s'est arrêtée. », or of several, above the pages of the console | [SERVICE-EN-PANNE.md](SERVICE-EN-PANNE.md), section 2, step 3 |
 | The console or the supplier's page does not open, or a service does not answer; the daily watch is red | [SERVICE-EN-PANNE.md](SERVICE-EN-PANNE.md) |
 | Someone may know a key or a code; a phone or a computer that held one is lost | [CLES.md](CLES.md) |
 | A reseller forgot their password | [CLES.md](CLES.md), section 1. For a buyer: « Paramètres », « Aider une cliente » |

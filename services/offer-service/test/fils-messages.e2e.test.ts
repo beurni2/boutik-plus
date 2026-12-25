@@ -981,6 +981,7 @@ describe('MESSAGES-SHOP-ECHELLE — GET /fulfillment/retards lists every message
           { orderId: LS, to: 'sera', fact: 'ready', since: depuis(maintenant - 61 * MINUTE), retrying: true },
         ],
         total: 3,
+        ecrans: [],
       });
       // Each entry is its order's board line, word for word.
       for (const e of r.json['retards'] as Json[]) {

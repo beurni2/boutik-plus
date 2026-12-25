@@ -20,7 +20,7 @@ import { portePret } from './sera-pret.js';
  * read from the file by wrangler itself, so a name the Worker does not read
  * fails here — at a small ceiling a walk can cross. What must be true:
  *
- *   · within the ceiling his twelve doors answer as they always did; past it
+ *   · within the ceiling his thirteen doors answer as they always did; past it
  *     each answers `429 too_many_requests` with a `Retry-After` and the CORS
  *     a browser needs to read it;
  *   · past the ceiling NOTHING reaches the book: an accept and a refusal asked
@@ -263,12 +263,12 @@ async function fenetreFraiche(): Promise<number> {
 const vu = (r: Reponse) => ({ status: r.status, corps: r.json, retryAfter: r.retryAfter, cors: r.cors });
 const REFUS = { status: 429, corps: { ok: false, reason: 'too_many_requests' }, retryAfter: '60', cors: '*' };
 
-/** Her twelve doors, by method and path: the only asks the ceiling may count (SONNERIE-1 added the three that make her phone ring). */
+/** Her thirteen doors, by method and path: the only asks the ceiling may count (SONNERIE-1 added the three that make her phone ring, ECRAN-ARRETE-1 the one a stopped page speaks through). */
 const SES_PORTES = [
   'GET /fulfillment/mine', 'GET /offers/mine',
   'POST /fulfillment/accept', 'POST /fulfillment/refuse', 'POST /fulfillment/ready/challenge', 'POST /fulfillment/ready',
   'POST /fulfillment/ramassage/verify', 'POST /fulfillment/retour/verify', 'POST /fulfillment/media',
-  'GET /fulfillment/sonnerie', 'POST /fulfillment/sonnerie', 'POST /fulfillment/sonnerie/arreter',
+  'GET /fulfillment/sonnerie', 'POST /fulfillment/sonnerie', 'POST /fulfillment/sonnerie/arreter', 'POST /fulfillment/ecran-arrete',
 ];
 
 /**
@@ -301,7 +301,7 @@ describe('PLAFONDS-PORTES-1 — the supplier doors meet one ceiling per address,
     code = await semer(mf);
   }, LIMITE);
 
-  it('past the ceiling each of his twelve doors answers 429 by name; the ledger and Séra hear none of them; another address is served in the same minute', async () => {
+  it('past the ceiling each of his thirteen doors answers 429 by name; the ledger and Séra hear none of them; another address is served in the same minute', async () => {
     const debut = await fenetreFraiche();
     const dans: number[] = [];
     for (let i = 0; i < PLAFOND; i += 1) dans.push((await appel(mf, ELLE, 'GET', '/fulfillment/mine', { bearer: code })).status);
@@ -320,6 +320,7 @@ describe('PLAFONDS-PORTES-1 — the supplier doors meet one ceiling per address,
       cleSonnerie: vu(await appel(mf, ELLE, 'GET', '/fulfillment/sonnerie', { bearer: code })),
       sonnerie: vu(await appel(mf, ELLE, 'POST', '/fulfillment/sonnerie', { bearer: code, body: { endpoint: 'https://fcm.googleapis.com/a', cle: 'k' } })),
       silence: vu(await appel(mf, ELLE, 'POST', '/fulfillment/sonnerie/arreter', { bearer: code, body: { endpoint: 'https://fcm.googleapis.com/a' } })),
+      ecran: vu(await appel(mf, ELLE, 'POST', '/fulfillment/ecran-arrete', { bearer: code, body: { erreur: 'Error', ou: [] } })),
     };
     const seraEntendu = seraRecu.length - seraAvant;
     const acceptee = (await marques(ORDER_ACC))['acceptedAt'] !== undefined;
@@ -338,7 +339,7 @@ describe('PLAFONDS-PORTES-1 — the supplier doors meet one ceiling per address,
       auDela: {
         commandes: REFUS, produits: REFUS, accepter: REFUS, refuser: REFUS,
         defi: REFUS, pret: REFUS, ramassage: REFUS, retour: REFUS, photo: REFUS,
-        cleSonnerie: REFUS, sonnerie: REFUS, silence: REFUS,
+        cleSonnerie: REFUS, sonnerie: REFUS, silence: REFUS, ecran: REFUS,
       },
       seraEntendu: 0,
       acceptee: false,
@@ -404,7 +405,7 @@ describe('PLAFONDS-PORTES-1 — the supplier doors meet one ceiling per address,
     });
   }, LIMITE);
 
-  it('over EVERY route in the Worker’s own table, by GET and by POST, from an address past the ceiling: exactly her twelve doors answer 429, and every other route answers as it does from a fresh address', async () => {
+  it('over EVERY route in the Worker’s own table, by GET and by POST, from an address past the ceiling: exactly her thirteen doors answer 429, and every other route answers as it does from a fresh address', async () => {
     const routes = routesDuWorker();
     for (const porte of SES_PORTES) expect(routes, `${porte} is not in the route table read`).toContain(porte.split(' ')[1]);
     expect(routes.length, 'the route table read is too short to be the table').toBeGreaterThan(SES_PORTES.length * 4);

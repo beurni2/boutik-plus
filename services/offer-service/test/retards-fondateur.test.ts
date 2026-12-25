@@ -78,7 +78,7 @@ describe('GET /retards — his alerts', () => {
     await vide.book.fetch(new Request('https://do/retards'));
     const plein = livre(3_000);
     await plein.book.fetch(new Request('https://do/retards'));
-    expect(plein.listes, 'what it listed').toEqual(['progresspending:']);
+    expect(plein.listes, 'what it listed').toEqual(['progresspending:', 'ecran:']);
     expect(plein.storage.rowsRead, `${plein.storage.rowsRead} rows read over 3 000 delivered messages, ${vide.storage.rowsRead} over none`).toBe(vide.storage.rowsRead);
     // The release marker, 66 pointers listed, the 65 rows they name for the board's facts, the refusals of the 50 listed.
     expect(plein.storage.rowsRead).toBeLessThanOrEqual(1 + 66 + 65 + 50);
@@ -121,6 +121,7 @@ describe('GET /retards — the first read of a new release', () => {
     expect(await res.json()).toEqual({
       retards: [{ orderId: 'ord-ancienne', to: 'shop-plus', fact: 'accepted', since: new Date(premier).toISOString(), retrying: true }],
       total: 1,
+      ecrans: [],
     });
     expect(storage.data.get('progressoutbox:ord-ancienne:accepted'), 'not filed again').toMatchObject({ status: 'pending', nextAttemptAt: 0 });
     expect(storage.data.get('progresspending:ord-ancienne:accepted'), 'no pointer').toBe(1);
@@ -135,6 +136,6 @@ describe('GET /retards — the first read of a new release', () => {
     listes.length = 0;
     const res = await book.fetch(new Request('https://do/retards'));
     expect(((await res.json()) as { total: number }).total).toBe(1);
-    expect(listes, 'a later read walked the book again').toEqual(['progresspending:']);
+    expect(listes, 'a later read walked the book again').toEqual(['progresspending:', 'ecran:']);
   });
 });

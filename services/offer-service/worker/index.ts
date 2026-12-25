@@ -1,5 +1,5 @@
 import offerRouter, { OfferDO } from './offer-do.js';
-import { BOOK_NAME, FulfillmentDO, ORDER_ID_MINTED, champRefuse, nomDErreur, forwardOpsCodeAdmin, forwardSupplierAct, handleDeliveredIntake, handleOrderConfirmedIntake, handlePackageLostIntake, handleRefusedIntake, handleOrderAnnuler, handleOrderCoursierAbsent, handleOrderEvidence, handleOrderRetirer, handlePaidOrdersList, handleRelance, handleRetards, handleSupplierCodesList, handleSupplierContactSet, handleSupplierContactsList, handleSupplierLieuSet, resolveSupplierIdByCode, supplierHasActiveCode, supplierPeutEtreNomme, garderLesPhotos, lireBorne, type MediaPhoto } from './fulfillment-do.js';
+import { BOOK_NAME, FulfillmentDO, ORDER_ID_MINTED, champRefuse, nomDErreur, forwardOpsCodeAdmin, forwardSupplierAct, handleDeliveredIntake, handleEcranArreteVu, handleOrderConfirmedIntake, handlePackageLostIntake, handleRefusedIntake, handleOrderAnnuler, handleOrderCoursierAbsent, handleOrderEvidence, handleOrderRetirer, handlePaidOrdersList, handleRelance, handleRetards, handleSupplierCodesList, handleSupplierContactSet, handleSupplierContactsList, handleSupplierLieuSet, resolveSupplierIdByCode, supplierHasActiveCode, supplierPeutEtreNomme, garderLesPhotos, lireBorne, type MediaPhoto } from './fulfillment-do.js';
 import { StockHoldMessageV1Schema, StockReleaseMessageV1Schema } from '@platform/contracts';
 import { CORRELATION_HEADER, createLogger, makeHealthFetch, type LogSink } from '@boutik/observability';
 import { makeSupplyFetch, OPAQUE_MEDIA_REF, SERVICE_NAME } from '../src/supply-endpoint.js';
@@ -662,7 +662,7 @@ const ROUTES = new Set([
   '/fulfillment/mine', '/offers/mine',
   '/fulfillment/accept', '/fulfillment/refuse', '/fulfillment/ready/challenge', '/fulfillment/ready',
   '/fulfillment/ramassage/verify', '/fulfillment/retour/verify', '/fulfillment/media',
-  '/fulfillment/sonnerie', '/fulfillment/sonnerie/arreter',
+  '/fulfillment/sonnerie', '/fulfillment/sonnerie/arreter', '/fulfillment/ecran-arrete', '/fulfillment/ecran-arrete/vu',
   '/offers', '/offers/assets', '/offers/delete', '/offers/media', '/offers/media/video', '/offers/media/thumb',
   '/ops/restauration',
   '/health',
@@ -839,12 +839,12 @@ export default {
   },
 };
 
-/** PLAFONDS-PORTES-1 — the twelve doors his personal code opens: the only ones the ceiling counts. */
+/** PLAFONDS-PORTES-1 — the thirteen doors his personal code opens: the only ones the ceiling counts. */
 const PORTES_FOURNISSEUR = new Set([
   'GET /fulfillment/mine', 'GET /offers/mine',
   'POST /fulfillment/accept', 'POST /fulfillment/refuse', 'POST /fulfillment/ready/challenge', 'POST /fulfillment/ready',
   'POST /fulfillment/ramassage/verify', 'POST /fulfillment/retour/verify', 'POST /fulfillment/media',
-  'GET /fulfillment/sonnerie', 'POST /fulfillment/sonnerie', 'POST /fulfillment/sonnerie/arreter',
+  'GET /fulfillment/sonnerie', 'POST /fulfillment/sonnerie', 'POST /fulfillment/sonnerie/arreter', 'POST /fulfillment/ecran-arrete',
 ]);
 
 /**
@@ -1040,6 +1040,12 @@ async function handle(request: Request, env: Env): Promise<Response> {
       const refused = await porteFondateur(request, env);
       if (refused) return refused;
       return handleSupplierLieuSet(request, env);
+    }
+    // ECRAN-ARRETE-1 — « J'ai vu » on a supplier's stopped page, as his alerts name it.
+    if (request.method === 'POST' && fp === '/fulfillment/ecran-arrete/vu') {
+      const refused = await porteFondateur(request, env);
+      if (refused) return refused;
+      return handleEcranArreteVu(request, env);
     }
     if (request.method === 'GET' && fp === '/fulfillment/supplier-contacts') {
       const refused = await porteFondateur(request, env);
@@ -1283,6 +1289,10 @@ async function handle(request: Request, env: Env): Promise<Response> {
     }
     if (request.method === 'POST' && fp === '/fulfillment/sonnerie/arreter') {
       return forwardSupplierAct(request, env, '/sonnerie/arreter');
+    }
+    // ECRAN-ARRETE-1 — the supplier's page stopped, and says so.
+    if (request.method === 'POST' && fp === '/fulfillment/ecran-arrete') {
+      return forwardSupplierAct(request, env, '/ecran-arrete');
     }
     // PHOTO-PORTE-2 — his « prêt » photograph, through his own door: the book
     // says whether his code is live BEFORE a byte is read or relayed, and

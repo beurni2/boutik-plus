@@ -3,6 +3,51 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-25 · ECRAN-ARRETE-1 — a supplier's page that stopped is told to the founder, by the page itself
+
+**Why.** The founder, 2026-12-24: « now in a new lanes i want to make sure that shop+ and boutik+ are all production ready ». Since LISTER-VRAI-1 a page that throws shows « L'écran s'est arrêté » and « Recharger », and logs the error on that phone alone. A supplier could give up there, their paid orders waiting, and nobody at Boutik+ would ever know.
+
+**What changed.**
+- *The supplier's page.* When its crash screen shows, it tells the order service by itself, under the supplier's code: the error's name, and up to five places in the page's own files (`index-1a2b3c4d:12:3456`; the eight letters name the build). Once the service has it, the screen says « L'équipe Boutik+ est prévenue. ». « Recharger » stays the one act.
+- *The founder's console.* One line above every page (« La page d'un fournisseur s'est arrêtée. », or how many), beside the late messages and from the same read. In « Incidents », « Pages de fournisseurs arrêtées »: who, « Appeler … », how many times and when in Ouagadougou, and the line to hand to whoever repairs Boutik+. « J'ai vu » takes it away. « Incidents », left open, reads them and the late messages again each minute, and says when a read fails without hiding what it showed.
+- *The order service.* One row per supplier, in the order book. `POST /fulfillment/ecran-arrete` on the supplier's code, under the same ceiling as their twelve others; `GET /fulfillment/retards` also answers `ecrans`; `POST /fulfillment/ecran-arrete/vu` on his key, naming the stop he read: one that came after it stays, and his console says so. A supplier erased takes the row with them.
+- *A button never wider than its row* (`Btn`): « Appeler » and a long name ran off the card on a 320 px phone, here and on « Livraisons ».
+- *The release's page check.* The uploaded supplier page must carry the telling, and know its own files by the names they have today.
+- *Guides.* SERVICE-EN-PANNE.md (section 2, step 3), COMMANDE-BLOQUEE.md, README.md, ROLLBACK.md.
+
+**Decided here.**
+- The error's words never leave the phone: they can hold what was on the screen, a buyer's name among it. The page sends its name and places only, and the service refuses anything else.
+- In the founder's own console, no outside crash service: no account, no library, no company more to name in the suppliers' data table.
+- Said beside « Messages en retard », on the read his console already makes each minute: no new door.
+- One stop is told once, by its first error, however many errors it raised.
+- The message is marked to outlive its page (`keepalive`): « Recharger » is under the thumb.
+- The line's place is kept free on the crash screen from the start, so that nothing moves when it comes.
+
+**Evidence.**
+- Red first, on each side of the seam.
+- The order service, built and driven by its own doors: 9 cases, « Vous » without a card among them; the ceiling on the thirteenth door; the founder's floor on his twenty-sixth. The log test now also checks that every door's line names the door: two new ones could have been left « unmatched » with no test the wiser.
+- The page, walked with its real crash screen: 17 cases. The console: 28.
+- One walk crosses the seam (`rendu-ecran-arrete.e2e`): the real page stops, the real order service keeps it, the whole console says it, a second stop comes while he reads, « J'ai vu » twice, and the book is empty.
+- Broken on purpose, one line at a time, each anchor matched: 39 in the order service, 27 on the page, 53 on the console. Nine survived the first run; the tests were made stronger, and every one is caught. Then 25 on the lines corrected after the review: one survived, the walk was made stronger, and every one is caught.
+- In a real Chromium 159, on the release builds: with the network slow and « Recharger » touched at once, the message arrives after the page is gone, on a first visit and under the offline shell. Without `keepalive`, the same case leaves nothing in the book.
+- Looked at in a browser at 320, 360 and 1280 px, the crash screen before and after the answer (« Recharger » does not move) and the console in every state. « Incidents » left open in the release build of the console: a page that stops shows within the minute, and again after the tab was hidden and shown.
+- Page sizes, measured the deploy way: console 557 503 B (gzip) of 563 200 B, supplier page 386 456 B of 481 280 B.
+- The ONE fresh-context review (read-only, given the order, the rules and the diff): 0 blocker, 1 major, 0 minor, handled once and never re-run. The one: « Incidents » read its late messages once, at its opening, and the line above every page is not drawn there; left open, it never showed a page that stopped, under a sentence that says it reads by itself each minute. Six walks were red first for it. Of its doubts, two were taken (one stop told several times; three sentences of the guides), the others are bounds, below.
+
+**Known bounds, accepted.**
+- Nobody signed in, no network at that moment, or a road so slow that the call passes twelve seconds: nothing is said, and nothing is kept for later. The same for a browser that refuses to keep the code. No line is never a proof that every page works; the guide says so.
+- One row per supplier, with the detail of the last stop only.
+- Only what stops the page is told: a button that does nothing is not.
+- The founder's console does not report itself: he is in front of it.
+- A browser too old to read the page's file at all shows nothing and says nothing. Neither does a fault in a piece the crash screen itself is drawn with (its button, its icon).
+- Safari and Firefox were not run. Firefox before 133 does not know `keepalive`: « Recharger » touched at once may lose the message there.
+
+**For the founder, on this release's card (Contract §7.1).** The order service starts saving something new, the stopped pages: raise its rollback floor to this release, or keep it where it is. One question for this and the ring. ROLLBACK.md says what pauses if it goes back.
+
+**Not changed.** Message shapes, money, custody rules, stock rules, the canon pin, dependencies, page limits, floors, workflows.
+
+**Release order.** The order service first (offer-deploy), then the two pages (web-deploy, fournisseur-web-deploy), each on the founder's tap.
+
 ## 2026-12-24 · SONNERIE-1 — a new order rings on the supplier's phone, page open or not
 
 **Why.** The founder, 2026-12-24: « now in a new lanes i want to make sure that shop+ and boutik+ are all production ready ». The Build-Spec gives the supplier obligations (§4: « accept order / confirm package ready / fix ») and no clock (B6.1); until now the page alone told of them. A supplier at a market stall learnt of a paid order when they next looked, or when the founder called. The Web North Star's W6 also asks for « installability ».

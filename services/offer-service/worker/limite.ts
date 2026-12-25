@@ -1,13 +1,14 @@
 /**
  * ═══ PLAFONDS-PORTES-1 — ONE CEILING PER CALLER ADDRESS ON THE SUPPLIER'S OWN DOORS ═══
  *
- * WHY: twelve doors on this Worker open on the supplier's personal code and
+ * WHY: thirteen doors on this Worker open on the supplier's personal code and
  * nothing else — his orders, his products, accept, refuse, the readiness
- * challenge, its photograph and proof, the pickup and return checks, and the
- * three that make his phone ring. Every ask makes the order book read a code
- * (and, on the acts, a body), and the two checks also ask Séra. So the asks
- * one address may make in a minute are held to one count shared by the twelve
- * doors, asked HERE, before the book is reached.
+ * challenge, its photograph and proof, the pickup and return checks, the three
+ * that make his phone ring, and the one a stopped page speaks through. Every
+ * ask makes the order book read a code (and, on the acts, a body), and the two
+ * checks also ask Séra. So the asks one address may make in a minute are held
+ * to one count shared by the thirteen doors, asked HERE, before the book is
+ * reached.
  * The founder's doors (his own key) have a count of their own at the same
  * ceiling (`admisFondateur`); the machine doors (Shop+, Séra) are never
  * counted.

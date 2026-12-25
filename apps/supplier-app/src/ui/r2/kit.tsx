@@ -30,7 +30,10 @@ export function Btn({ label, onPress, kind = 'primary', icon, disabled, a11y }: 
       accessibilityLabel={a11y ?? label}
       style={({ pressed }) => ({
         minHeight: LAYOUT.minTarget,
+        // A long name folds: in a row, the button would run off the card.
+        maxWidth: '100%',
         borderRadius: RAD.control,
+        paddingVertical: SP.x2,
         paddingHorizontal: kind === 'quiet' ? SP.x2 : SP.x5,
         flexDirection: 'row',
         alignItems: 'center',

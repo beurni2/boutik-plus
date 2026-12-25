@@ -8,11 +8,14 @@ import { TeteDePage } from '../operations/fournisseurs';
 import { clearStoredCleC, readStoredCleC, resolveDispatchService, type LivraisonRow } from '../operations/dispatch-service';
 import { NomCommande } from '../commandes/reference';
 import { lignesDUnRetard, phraseAlerte, phraseCoupees, pilluleAVerifier, pilluleRemboursement, raisonBlocage } from '../commandes/view';
-import { readStoredOpsKey, resolveOperationsService, type RetardCommande } from '../operations/service';
+import { readStoredOpsKey, resolveOperationsService, type EcranArrete, type RetardCommande } from '../operations/service';
+import { ALERTES_RELECTURE_MS } from '../alertes/service';
 import { SAlertesSera } from '../alertes/section';
 import { SHistoriqueAlertes } from '../alertes/historique';
 import { SColisPerdu } from '../colis-perdu/section';
 import { abonnerActe, lireActe } from '../colis-perdu/acte';
+import { rafraichirQuandVisible } from '../ui/rafraichir';
+import { SEcransArretes } from './ecrans-arretes';
 
 /**
  * ═══ INCIDENTS — the founder's room of what went wrong (BOUTIK-R2 phase 5b) ═══
@@ -22,7 +25,8 @@ import { abonnerActe, lireActe } from '../colis-perdu/acte';
  * page, with its answers), Séra's open alerts (each on its own page, and the
  * ones already seen), « Colis perdu en route » (each step on a page), what
  * Shop+ flags on his orders (« À vérifier »), and the messages his acts left
- * for Shop+ or Séra that have not arrived (« Messages en retard »). No
+ * for Shop+ or Séra that have not arrived (« Messages en retard »), read
+ * together with the suppliers' pages that stopped (ecrans-arretes.tsx). No
  * incident book of its own: every row is what its service says, and « J'ai
  * vu » closes an alert, never the problem.
  *
@@ -237,67 +241,93 @@ function RangeeAVerifier({ row, nowMs, onVoir }: { row: LivraisonRow; nowMs: num
 
 /* ─────────────── MESSAGES-EN-RETARD — what Shop+ or Séra has not received yet ─────────────── */
 
-type LectureRetards =
-  | { readonly kind: 'sans_cle' }
-  | { readonly kind: 'lecture' }
-  | { readonly kind: 'echec' }
-  | { readonly kind: 'pret'; readonly retards: readonly RetardCommande[]; readonly total: number };
+/** What the book last said: it stays on screen while a later read is on its way, or fails. */
+interface LuRetards {
+  readonly retards: readonly RetardCommande[];
+  readonly total: number;
+  readonly ecrans: readonly EcranArrete[];
+}
 
 /**
- * Read in the book on his operator key, once when the room opens and again on
- * « Réessayer »: each late message under its order, in the words its order
- * page says, and its way there. The book lists the fifty oldest and counts
- * them all. Read only: Boutik+ retries by itself, nothing here sends. No key
- * on this device: nothing is said about them, and nothing is asked. A refused
- * key is a failed read here: the desk's own read says the key, and only the
- * desk forgets it.
+ * Read in the book on his operator key when the room opens, each minute while
+ * he looks at it, and on « Réessayer »: each late message under its order, in
+ * the words its order page says, and its way there. The book lists the fifty
+ * oldest and counts them all. Read only: Boutik+ retries by itself, nothing
+ * here sends. No key on this device: nothing is said about them, and nothing
+ * is asked. A refused key is a failed read here: the desk's own read says the
+ * key, and only the desk forgets it.
+ *
+ * ECRAN-ARRETE-1 — the same read names the suppliers' pages that stopped: they
+ * stand first, for someone may be waiting in front of one. The line that says
+ * them above every page is not drawn over this room, so a room left open must
+ * read by the minute itself.
  */
 function SRetards({ visible, onVoirCommande }: { visible: boolean; onVoirCommande: (orderId: string) => void }) {
-  const [lecture, setLecture] = useState<LectureRetards>({ kind: 'lecture' });
+  const [lu, setLu] = useState<LuRetards | null>(null);
+  const [etat, setEtat] = useState<'sans_cle' | 'lecture' | 'echec' | 'lu'>('lecture');
   const monte = useRef(true);
   const derniere = useRef(0);
+  const enRoute = useRef(0);
 
-  const lire = useCallback(async (): Promise<void> => {
+  const lire = useCallback(async (pour: 'lui' | 'vu' | 'minute' = 'lui'): Promise<void> => {
+    // The minute never takes the place of a read he waits for.
+    if (pour === 'minute' && enRoute.current > 0) return;
     const n = ++derniere.current;
     const cle = readStoredOpsKey();
     if (cle === null) {
-      setLecture({ kind: 'sans_cle' });
+      setEtat('sans_cle');
       return;
     }
-    setLecture({ kind: 'lecture' });
+    if (pour === 'lui') setEtat('lecture');
     const ops = resolveOperationsService();
+    enRoute.current += 1;
     const r = ops === null ? null : await ops.listRetards(cle);
+    enRoute.current -= 1;
     if (!monte.current || n !== derniere.current) return;
-    setLecture(r !== null && r.ok ? { kind: 'pret', retards: r.retards, total: r.total } : { kind: 'echec' });
+    if (r !== null && r.ok) {
+      setLu(r);
+      setEtat('lu');
+      return;
+    }
+    // After his « J'ai vu » what was shown is no longer true: it does not stay over a failed read.
+    if (pour === 'vu') setLu(null);
+    setEtat('echec');
   }, []);
 
   useEffect(() => {
     monte.current = true;
     void lire();
-    return () => { monte.current = false; };
+    const arreter = rafraichirQuandVisible(() => lire('minute'), ALERTES_RELECTURE_MS);
+    return () => {
+      monte.current = false;
+      arreter();
+    };
   }, [lire]);
 
-  if (!visible || lecture.kind === 'sans_cle') return null;
+  if (!visible || etat === 'sans_cle') return null;
   const maintenant = new Date();
   return (
-    <View style={{ marginTop: SP.x6, gap: SP.x3 }}>
-      <SectionTitle>{t('incidents.retards_titre')}</SectionTitle>
-      <Meta>{t('incidents.retards_sous')}</Meta>
-      {lecture.kind === 'lecture' && <Meta>{t('incidents.retards_lecture')}</Meta>}
-      {lecture.kind === 'echec' && (
-        <View style={{ gap: SP.x2, alignItems: 'flex-start' }}>
-          <Notice tone="warning">{t('incidents.retards_echec')}</Notice>
-          <Btn kind="secondary" icon="retry" label={t('perdu.reessayer')} onPress={() => { void lire(); }} />
-        </View>
-      )}
-      {lecture.kind === 'pret' && lecture.total === 0 && <Meta>{t('incidents.retards_vide')}</Meta>}
-      {lecture.kind === 'pret' && lecture.retards.map((m, i) => (
-        <RangeeRetard key={`${i}:${m.orderId}`} m={m} maintenant={maintenant} onVoir={() => onVoirCommande(m.orderId)} />
-      ))}
-      {lecture.kind === 'pret' && lecture.total > lecture.retards.length && (
-        <Meta>{t('incidents.retards_plus').replace('{n}', String(lecture.total - lecture.retards.length))}</Meta>
-      )}
-    </View>
+    <>
+      {lu !== null && <SEcransArretes ecrans={lu.ecrans} onRelire={() => lire('vu')} />}
+      <View style={{ marginTop: SP.x6, gap: SP.x3 }}>
+        <SectionTitle>{t('incidents.retards_titre')}</SectionTitle>
+        <Meta>{t('incidents.retards_sous')}</Meta>
+        {etat === 'lecture' && <Meta>{t('incidents.retards_lecture')}</Meta>}
+        {etat === 'echec' && (
+          <View style={{ gap: SP.x2, alignItems: 'flex-start' }}>
+            <Notice tone="warning">{t('incidents.retards_echec')}</Notice>
+            <Btn kind="secondary" icon="retry" label={t('perdu.reessayer')} onPress={() => { void lire(); }} />
+          </View>
+        )}
+        {etat === 'lu' && lu?.total === 0 && <Meta>{t('incidents.retards_vide')}</Meta>}
+        {lu?.retards.map((m, i) => (
+          <RangeeRetard key={`${i}:${m.orderId}`} m={m} maintenant={maintenant} onVoir={() => onVoirCommande(m.orderId)} />
+        ))}
+        {lu !== null && lu.total > lu.retards.length && (
+          <Meta>{t('incidents.retards_plus').replace('{n}', String(lu.total - lu.retards.length))}</Meta>
+        )}
+      </View>
+    </>
   );
 }
 

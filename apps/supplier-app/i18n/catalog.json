@@ -6102,6 +6102,12 @@
     "screenClass": "label"
   },
   {
+    "key": "limite.dit",
+    "fr": "L'équipe Boutik+ est prévenue.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
     "key": "publier.ligne_stock",
     "fr": "Stock disponible",
     "register": "neutral",
@@ -9385,7 +9391,7 @@
   },
   {
     "key": "incidents.retards_echec",
-    "fr": "Les messages en retard n’ont pas pu être lus. Réessayez.",
+    "fr": "Les messages en retard et les pages arrêtées n’ont pas pu être lus. Réessayez.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -9404,6 +9410,60 @@
   {
     "key": "incidents.ligne_retards_n",
     "fr": "{n} messages ne sont pas encore arrivés chez Shop+ ou Séra.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "incidents.ligne_ecran_un",
+    "fr": "La page d’un fournisseur s’est arrêtée.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "incidents.ligne_ecrans_n",
+    "fr": "Les pages de {n} fournisseurs se sont arrêtées.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "incidents.ecrans_titre",
+    "fr": "Pages de fournisseurs arrêtées",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "incidents.ecrans_sous",
+    "fr": "Ces fournisseurs ont vu « L’écran s’est arrêté ». Appelez pour savoir si leur page remarche.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "incidents.ecran_un",
+    "fr": "Arrêtée {quand}, heure de Ouagadougou.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "incidents.ecran_n",
+    "fr": "Arrêtée {n} fois, la dernière {quand}, heure de Ouagadougou.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "incidents.ecran_quoi",
+    "fr": "Pour la personne qui répare Boutik+ : {quoi}",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "incidents.ecran_sans_numero",
+    "fr": "Pas de numéro à appeler sur la fiche de ce fournisseur.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "incidents.ecran_encore",
+    "fr": "Sa page s’est encore arrêtée entre-temps.",
     "register": "neutral",
     "screenClass": "status"
   },

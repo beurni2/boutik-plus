@@ -208,6 +208,26 @@ export interface SupplierContactRecord {
 const PROGRESS_OUTBOX_PREFIX = 'progressoutbox:';
 
 /**
+ * ECRAN-ARRETE-1 — a supplier's page that stopped (« L'écran s'est arrêté »),
+ * said by the page itself: one row per supplier, kept until the founder has
+ * seen it. The page says an error's name and places in its own code, held to
+ * these two shapes: the words of an error can carry what was on the screen.
+ */
+const ECRAN_PREFIX = 'ecran:';
+const NOM_ERREUR = /^\w{1,40}$/;
+/** `{file}:{line}:{column}`: enough to find the line again in that release's own build. */
+const PLACE_DU_CODE = /^[\w-]{1,60}:\d{1,7}:\d{1,7}$/;
+const PLACES_MAX = 5;
+interface EcranArreteRecord {
+  /** How many since the founder last looked, and when the last one was, by this book's clock. */
+  readonly fois: number;
+  readonly dernier: string;
+  /** The last one's. */
+  readonly erreur: string;
+  readonly ou: readonly string[];
+}
+
+/**
  * SONNERIE-1 — A NEW ORDER RINGS ON THE SUPPLIER'S PHONE. Three rows, never an
  * outbox row: a release that does not know the ring would send one to Shop+.
  *   · `sonnerie:{supplierId}` — the phones that asked to be warned, and the code
@@ -2025,6 +2045,9 @@ export class FulfillmentDO {
      * and only the rows they name: the book keeps every delivered message for
      * ever, and a read that walked it would grow with every sale. The router
      * gates it behind his key, like the board read below.
+     *
+     * ECRAN-ARRETE-1 — and the suppliers' pages that stopped, the last one
+     * first, each with the name and the number he wrote on that supplier's card.
      */
     if (request.method === 'GET' && pathname === '/retards') {
       // A message an older build set aside has no pointer until this
@@ -2045,11 +2068,38 @@ export class FulfillmentDO {
       retards.sort((a, b) => (a.since === b.since ? (a.orderId < b.orderId ? -1 : 1) : a.since < b.since ? -1 : 1));
       const listes = retards.slice(0, RETARDS_MAX);
       const refus = await this.lireParCles(listes.map((e) => `${REFUS_PREFIX}${e.orderId}`));
+      const ecrans = [...(await this.state.storage.list<EcranArreteRecord>({ prefix: ECRAN_PREFIX }))]
+        .map(([k, ecran]) => ({ supplierId: k.slice(ECRAN_PREFIX.length), ...ecran }))
+        .sort((a, b) => (a.dernier < b.dernier ? 1 : -1));
+      const cartes = await this.lireParCles(ecrans.map((e) => `${SUPPLIERCONTACT_PREFIX}${e.supplierId}`));
       return Response.json({
         retards: listes.map((e) =>
           (refus.get(`${REFUS_PREFIX}${e.orderId}`) as RefusRecord | undefined)?.par === 'fondateur' ? { ...e, refusPar: 'fondateur' as const } : e),
         total: retards.length,
+        ecrans: ecrans.map((e) => {
+          const carte = cartes.get(`${SUPPLIERCONTACT_PREFIX}${e.supplierId}`) as SupplierContactRecord | undefined;
+          return { ...e, nom: carte?.name ?? '', telephone: carte?.phone ?? '' };
+        }),
       });
+    }
+
+    /**
+     * ECRAN-ARRETE-1 — « J'ai vu », for one supplier's page. He names the stop
+     * he read: one that came after it stays, for he has not seen it. Nothing
+     * left to take away is what he asked for.
+     */
+    if (request.method === 'POST' && pathname === '/ecran-arrete/vu') {
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      const supplierId = body?.['supplierId'];
+      const dernier = body?.['dernier'];
+      if (typeof supplierId !== 'string' || supplierId === '' || typeof dernier !== 'string' || Object.keys(body ?? {}).length !== 2) {
+        return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
+      }
+      const cle = `${ECRAN_PREFIX}${supplierId}`;
+      const ecran = await this.state.storage.get<EcranArreteRecord>(cle);
+      if (ecran !== undefined && ecran.dernier !== dernier) return Response.json({ ok: false, reason: 'autre_arret' }, { status: 409 });
+      await this.state.storage.delete(cle);
+      return Response.json({ ok: true });
     }
 
     /** THE OPS READ — every paid order, supplier ids included. The ROUTER
@@ -2425,7 +2475,7 @@ export class FulfillmentDO {
       await this.state.storage.delete([...(existing.hash !== undefined ? [`${CODEHASH_PREFIX}${existing.hash}`] : []), ...lignesSonnerie(supplierId)]);
       // His contact card (name + phone) goes in the SAME delete as his row: one
       // write, so the console can never keep his number for a supplier who is gone.
-      await this.state.storage.delete([`${SUPPLIERCODE_PREFIX}${supplierId}`, `${SUPPLIERCONTACT_PREFIX}${supplierId}`]);
+      await this.state.storage.delete([`${SUPPLIERCODE_PREFIX}${supplierId}`, `${SUPPLIERCONTACT_PREFIX}${supplierId}`, `${ECRAN_PREFIX}${supplierId}`]);
       return Response.json({ ok: true, status: 'efface' });
     }
 
@@ -2545,6 +2595,24 @@ export class FulfillmentDO {
       // Never one pushed out in silence: the seventh phone is told, and one stopped makes room.
       if (!arret && autres.length >= TELEPHONES_MAX) return Response.json({ ok: false, reason: 'trop_de_telephones' }, { status: 409 });
       await this.garderTelephones(resolved.supplierId, codeHash, arret ? autres : [...autres, lue.adresse]);
+      return Response.json({ ok: true });
+    }
+
+    /** ECRAN-ARRETE-1 — the supplier's page stopped, and says so under their code. */
+    if (request.method === 'POST' && pathname === '/ecran-arrete') {
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      const resolved = await this.resolveCode(body?.['code']);
+      if (body === null || resolved === null) return Response.json({ ok: false, reason: 'unauthorized' }, { status: 401 });
+      const { erreur, ou } = body;
+      if (
+        Object.keys(body).length !== 3 || typeof erreur !== 'string' || !NOM_ERREUR.test(erreur) ||
+        !Array.isArray(ou) || ou.length > PLACES_MAX || !ou.every((p) => typeof p === 'string' && PLACE_DU_CODE.test(p))
+      ) {
+        return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
+      }
+      const cle = `${ECRAN_PREFIX}${resolved.supplierId}`;
+      const avant = await this.state.storage.get<EcranArreteRecord>(cle);
+      await this.state.storage.put(cle, { fois: (avant?.fois ?? 0) + 1, dernier: new Date().toISOString(), erreur, ou } satisfies EcranArreteRecord);
       return Response.json({ ok: true });
     }
 
@@ -3974,6 +4042,11 @@ export async function handleSupplierLieuSet(request: Request, env: FulfillmentEn
   const stub = env.FULFILLMENT.get(env.FULFILLMENT.idFromName(BOOK_NAME));
   return stub.fetch(new Request('https://do/supplier-lieu', { method: 'POST', body: await request.text() }));
 }
+/** ECRAN-ARRETE-1 — « J'ai vu » on a supplier's stopped page (ops-gated). */
+export async function handleEcranArreteVu(request: Request, env: FulfillmentEnv): Promise<Response> {
+  const stub = env.FULFILLMENT.get(env.FULFILLMENT.idFromName(BOOK_NAME));
+  return stub.fetch(new Request('https://do/ecran-arrete/vu', { method: 'POST', body: await request.text() }));
+}
 export async function handleSupplierContactsList(env: FulfillmentEnv): Promise<Response> {
   const stub = env.FULFILLMENT.get(env.FULFILLMENT.idFromName(BOOK_NAME));
   return stub.fetch(new Request('https://do/supplier-contacts'));
@@ -4071,7 +4144,7 @@ export async function forwardSupplierAct(
   env: FulfillmentEnv,
   path:
     | '/mine' | '/accept' | '/refuse' | '/ready/challenge' | '/ready' | '/ramassage/verify' | '/retour/verify'
-    | '/sonnerie/cle' | '/sonnerie' | '/sonnerie/arreter',
+    | '/sonnerie/cle' | '/sonnerie' | '/sonnerie/arreter' | '/ecran-arrete',
 ): Promise<Response> {
   const auth = request.headers.get('Authorization') ?? '';
   const code = auth.startsWith('Bearer ') ? auth.slice('Bearer '.length).trim() : '';

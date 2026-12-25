@@ -148,11 +148,12 @@ entrypoint = "PhotoDepot"
 # RESTAURATION_CLE is checked too, with no _NEXT: one run puts it on and takes it off (see RESTAURATION_CLE in worker/index.ts).
 
 # ═══ PLAFONDS-PORTES-1 — ONE CEILING PER CALLER ADDRESS ON THE SUPPLIER'S OWN DOORS ═══
-# (worker/limite.ts has the why.) The twelve doors his personal code opens —
+# (worker/limite.ts has the why.) The thirteen doors his personal code opens —
 # his orders, his products, accept, refuse, the readiness challenge, its
-# photograph and its confirmation, the pickup check, the return check and the
-# three that make his phone ring — share one count per address, asked before
-# the one order book is reached. The founder's doors
+# photograph and its confirmation, the pickup check, the return check, the
+# three that make his phone ring and the one a stopped page speaks through —
+# share one count per address, asked before the one order book is reached. The
+# founder's doors
 # (his own key) have a count of their own per address, on this same binding
 # and at this same ceiling, asked before any key is compared; the machine
 # doors (Shop+'s, over its binding) are never counted here. An IPv6 caller is

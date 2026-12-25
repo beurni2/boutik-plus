@@ -4,7 +4,7 @@ This page says what to do when a paid order does not move, step by step, in plai
 
 - **Trigger:** a supplier does not answer or cannot supply; a parcel is ready and no rider brings it; a rider does not come back; a code is blocked; a parcel is lost; a refund does not arrive; many orders stop at the same step.
 - **Owner:** the founder.
-- **Version:** 5 — 2026-12-24 (SONNERIE-1: a supplier's phone that does not ring).
+- **Version:** 6 — 2026-12-25 (ECRAN-ARRETE-1: a supplier's page that stopped).
 
 **Two rules first.**
 
@@ -15,7 +15,7 @@ The words between « » are the exact words on the screens.
 
 **Three keys open everything below:** your operator key (« Commandes »), the Shop+ key (« Revendeuses ») and the Séra key (« Livraisons »). Have all three on the device before you start. With one missing, an order can look less far along than it is.
 
-**« Incidents » is in two places.** In « Commandes » it is a tab: the orders that will not be delivered. In the menu it is a page, with « Alertes Séra », « À vérifier », « Messages en retard » and « Colis perdu en route ». Each step below says the tab or the page.
+**« Incidents » is in two places.** In « Commandes » it is a tab: the orders that will not be delivered. In the menu it is a page, with « Alertes Séra », « À vérifier », « Messages en retard », « Colis perdu en route » and, when there are some, « Pages de fournisseurs arrêtées ». Each step below says the tab or the page.
 
 ---
 
@@ -55,7 +55,7 @@ An order waits under « À accepter », or under « En préparation ». Open it:
 
 1. Press « Appeler ». If there is no number, fill in « Fiche du fournisseur » and press « Enregistrer la fiche ».
 2. After the call, press « Noter : j'ai appelé ». This is a note for you: the supplier receives nothing.
-3. The supplier says the page shows nothing: ask them to reload it. If it asks for the code, read it to them from « Fournisseurs », their name, « Voir le code ». If the code is refused, give a new one with « Changer son code », or with « Redonner un code » if their access was cut. The old one stops at once.
+3. The supplier says the page shows nothing, or stopped: ask them to reload it. If it stops each time: [SERVICE-EN-PANNE.md](SERVICE-EN-PANNE.md), section 2, step 3. If it asks for the code, read it to them from « Fournisseurs », their name, « Voir le code ». If the code is refused, give a new one with « Changer son code », or with « Redonner un code » if their access was cut. The old one stops at once.
 4. The supplier says their phone did not ring for this order: ask them to open « Aide » on their page. « Savoir dès qu'une commande arrive » says there whether this phone warns them, and what to press if not. It says « Trop de téléphones sont déjà prévenus pour vous… » and they have only this one: give them a new code with « Changer son code », then they press « Me prévenir ici » again. A ring helps them see an order sooner. It never tells you that they saw it: an order that waits, you call.
 5. The parcel is ready but the photo does not leave: go to [PHOTOS.md](PHOTOS.md), section 1.
 6. Nobody answers and the buyer should not wait any longer: cancel it, section 3, step 2.

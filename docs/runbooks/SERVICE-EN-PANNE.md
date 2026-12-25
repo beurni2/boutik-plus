@@ -2,9 +2,9 @@
 
 This page says what to do when a part of Boutik+ is down, step by step, in plain words. Read it before you need it.
 
-- **Trigger:** the console or the supplier's page does not open; a screen says it cannot read; the daily watch is red; Boutik+ and Shop+ or Séra do not hear each other.
+- **Trigger:** the console or the supplier's page does not open; a screen says it cannot read; a supplier's page stopped; the daily watch is red; Boutik+ and Shop+ or Séra do not hear each other.
 - **Owner:** the founder. A rollback, a release and a key wait for his tap.
-- **Version:** 2 — 2026-12-24 (ARRET-COMMANDES-CONSOLE-1).
+- **Version:** 3 — 2026-12-25 (ECRAN-ARRETE-1).
 
 **The rule first.** Paid orders are not lost when something is down. Shop+ keeps each paid order and sends it again by itself, and Boutik+ does the same with its own messages. So do not cancel orders, do not list products again, and do not change a key just to see if it helps. Find the part that is down, put it right, and the rest moves again.
 
@@ -38,10 +38,16 @@ Boutik+ is four parts: two pages, the console (`boutik-plus-web`) and the suppli
 
 1. Try another network, then another phone or computer. If it opens there, it is the network or the device.
 2. « L'écran s'est arrêté »: press « Recharger ». What was already sent is kept.
-3. « Cette partie n'a pas pu s'ouvrir. Une nouvelle version est peut-être arrivée : rechargez la page. »: press « Recharger la page ». This is normal just after a release.
-4. It began right after a release: go back to the release before, [ROLLBACK.md](ROLLBACK.md), section 3.
-5. While **the supplier's page** is down, suppliers see nothing. Open « Commandes » on the console and call the ones with an order to accept or to prepare. They can prepare the parcel now and send its photo later.
-6. While **the console** is down, you see no alert at all, and a rider's SOS shows only there. Call every rider on the road at once, from your own phone, and tell them to call you directly until it is back.
+3. « La page d'un fournisseur s'est arrêtée. », or « Les pages de… » and how many suppliers, above the pages of the console: they saw the screen of step 2.
+   - « Voir dans Incidents », then « Pages de fournisseurs arrêtées »: who, when and how many times. Call them: their orders wait, and what they had already sent is kept.
+   - Their page works again: press « J'ai vu ». It only clears the line.
+   - It stops each time: ask them to open it on another phone, with their code. Copy the line « Pour la personne qui répare Boutik+ : … » for whoever repairs it: it names no person and no order.
+   - Several suppliers the same day: it is the page, not their phones. If a release came just before, step 5.
+   - A phone with no network at that moment tells nobody. So no line does not prove that every page works: a supplier who does not answer, you call.
+4. « Cette partie n'a pas pu s'ouvrir. Une nouvelle version est peut-être arrivée : rechargez la page. »: press « Recharger la page ». This is normal just after a release.
+5. It began right after a release: go back to the release before, [ROLLBACK.md](ROLLBACK.md), section 3.
+6. While **the supplier's page** is down, suppliers see nothing. Open « Commandes » on the console and call the ones with an order to accept or to prepare. They can prepare the parcel now and send its photo later.
+7. While **the console** is down, you see no alert at all, and a rider's SOS shows only there. Call every rider on the road at once, from your own phone, and tell them to call you directly until it is back.
 
 ---
 
