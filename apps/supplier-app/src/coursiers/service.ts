@@ -134,8 +134,9 @@ export interface CoursiersServicePort {
   /** Add (`exclu`) or take away one pair. Séra answers a repeat as done. */
   exclure(riderId: string, supplierId: string, exclu: boolean): Promise<CoursierAnswer<null>>;
   /** PURGE-ESSAI-COURSES — the board, as the founder's own `/ops/board`
-   *  read gives it. Queued tasks and live assignments, nothing else. */
-  courses(): Promise<CoursierAnswer<readonly CourseRow[]>>;
+   *  read gives it. Queued tasks and live assignments, nothing else.
+   *  `enRoute`: the board the desk has already asked for, read as rows. */
+  courses(enRoute?: Promise<CoursierAnswer<unknown>>): Promise<CoursierAnswer<readonly CourseRow[]>>;
   /** PURGE-ESSAI-COURSES — retire ONE course. One order per call: the Worker
    *  has no « tout retirer » and must never grow one. `colisEntier` (COLIS-2)
    *  asks for the whole package a rider carries — sent only by the act that
@@ -510,8 +511,8 @@ export function httpCoursiersService(
     exclure: (riderId, supplierId, exclu) =>
       call('/ops/riders/exclusions', { method: 'POST', body: JSON.stringify({ riderId, supplierId, exclu }) }, () => null),
     tableau: () => call('/ops/board', { method: 'GET' }, (b) => b),
-    async courses(): Promise<CoursierAnswer<readonly CourseRow[]>> {
-      const board = await call('/ops/board', { method: 'GET' }, (b) => b);
+    async courses(enRoute): Promise<CoursierAnswer<readonly CourseRow[]>> {
+      const board = await (enRoute ?? call('/ops/board', { method: 'GET' }, (b) => b));
       if (board.kind !== 'ok') return board;
       return { kind: 'ok', value: courseRows(board.value) };
     },

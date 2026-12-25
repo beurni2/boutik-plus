@@ -25,6 +25,10 @@
  * its way starts none and is not made up later. Every read through
  * `fetchBorne` ends within its ceiling, so the hold always lets go. A read
  * that returns nothing keeps the old rhythm.
+ *
+ * SONNERIE-1 — ANOTHER REASON TO READ NOW (`signal`): the supplier's phone rang
+ * for a new order. A page in front of her reads at once; a hidden one does not:
+ * it reads when it is in front of her again, as it already did.
  */
 type DocumentVisible = {
   readonly visibilityState?: string;
@@ -32,8 +36,8 @@ type DocumentVisible = {
   removeEventListener?(type: 'visibilitychange', listener: () => void): void;
 };
 
-/** Start the refresh; the returned function stops it (an effect's cleanup). */
-export function rafraichirQuandVisible(charger: () => void | Promise<unknown>, chaqueMs: number): () => void {
+/** Start the refresh; the returned function stops it (an effect's cleanup). `signal` starts listening, and hands back what stops it. */
+export function rafraichirQuandVisible(charger: () => void | Promise<unknown>, chaqueMs: number, signal?: (lire: () => void) => () => void): () => void {
   const doc = (globalThis as { document?: DocumentVisible }).document;
   const cachee = (): boolean => doc?.visibilityState === 'hidden';
   let h: ReturnType<typeof setInterval> | null = null;
@@ -68,8 +72,10 @@ export function rafraichirQuandVisible(charger: () => void | Promise<unknown>, c
   };
   if (!cachee()) demarrer();
   doc?.addEventListener?.('visibilitychange', surChangement);
+  const arreterSignal = signal?.(() => { if (!cachee()) lire(); });
   return () => {
     arreter();
+    arreterSignal?.();
     doc?.removeEventListener?.('visibilitychange', surChangement);
   };
 }

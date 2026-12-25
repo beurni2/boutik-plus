@@ -4,7 +4,8 @@ import { t } from '../i18n';
 import { R, SP, TY, ty } from '../ui/r2/tokens';
 import { Btn, Chip, Field, Ligne, Meta, Notice, Panel, SectionTitle } from '../ui/r2/kit';
 import { Choix, ChoixListe } from '../v2/formulaire-r2';
-import { useCouche } from '../ui/retour-web';
+import { usePage } from '../ui/haut-de-page';
+import { ordreLectures } from '../ui/ordre-lectures';
 import { formatF } from '../v2/money';
 import { TeteDePage } from '../operations/fournisseurs';
 import {
@@ -150,9 +151,12 @@ function LivreFondsZone({ service, cle, onCleRefusee }: {
   const [reclamation, setReclamation] = useState<BrouillonReclamation>(RECLAMATION_VIDE);
   // A ref, not state: two taps before the screen redraws both see it.
   const pageEnCours = useRef(false);
+  const [ordre] = useState(ordreLectures);
+  /** The book as last read: an act whose answer was lost decides from it once it was read since. */
+  const lu = useRef<LivreFonds | null>(null);
 
   // A page of the room is a layer: the browser's Back closes it first.
-  useCouche(
+  const retour = usePage(
     page === null ? null : page.kind === 'reclamation' ? `fonds:reclamation:${page.orderId}` : `fonds:${page.kind}`,
     () => ouvrirPage(null),
   );
@@ -180,12 +184,25 @@ function LivreFondsZone({ service, cle, onCleRefusee }: {
 
   async function charger(): Promise<void> {
     setRead((prev) => (prev.kind === 'lecture' && prev.lecture.ok ? prev : { kind: 'loading' }));
-    await montrer(await service.lire(cle));
+    const n = ordre.demander();
+    await montrer(n, await service.lire(cle));
   }
 
-  /** What the book answered, shown — with the buyers' refunds beside it when a claim needs them. */
-  async function montrer(lecture: LectureFonds): Promise<void> {
+  /** What the book answered, shown — with the buyers' refunds beside it when a claim needs them.
+   *  No answer takes nothing he was reading away, unless he has acted since. */
+  async function montrer(n: number, lecture: LectureFonds): Promise<void> {
+    const sort = ordre.arrive(n, lecture.ok);
+    if (sort === 'ignorer') return;
+    if (sort === 'garder' && !lecture.ok && lecture.reason !== 'bad_key') {
+      setRead((prev) => (prev.kind === 'lecture' ? { ...prev, perimee: true } : prev));
+      return;
+    }
     setRead({ kind: 'lecture', lecture });
+    if (lecture.ok) {
+      lu.current = lecture.livre;
+      // The book has answered: what was said of its silence goes.
+      setFeedback((f) => (f === 'reponse.inconnu' || f === 'fonds.injoignable' ? null : f));
+    }
     if (lecture.ok && lecture.livre.reclamations.some((r) => r.clienteDabord)) await lireRemboursements();
     else setRemb({ kind: 'inutile' });
   }
@@ -210,7 +227,7 @@ function LivreFondsZone({ service, cle, onCleRefusee }: {
       const livre = prev.lecture.livre;
       const deja = new Set(livre.reclamations.map((r) => r.orderId));
       return {
-        kind: 'lecture',
+        ...prev,
         lecture: {
           ok: true,
           livre: {
@@ -255,6 +272,7 @@ function LivreFondsZone({ service, cle, onCleRefusee }: {
     if (!relire) setBusy(false);
     if (r.ok) {
       perdu.current = null;
+      ordre.acte();
       await charger();
       return true;
     }
@@ -268,15 +286,19 @@ function LivreFondsZone({ service, cle, onCleRefusee }: {
     }
     perdu.current = sujet;
     setFeedback('reponse.relecture');
+    ordre.acte();
+    const n = ordre.demander();
     const lecture = await service.lire(cle);
-    if (!lecture.ok) {
+    if (lecture.ok) await montrer(n, lecture);
+    // The book on screen says it, were it one he asked for meanwhile.
+    const livre = ordre.tient() ? lu.current : null;
+    if (livre === null) {
       setBusy(false);
-      if (lecture.reason === 'bad_key') onCleRefusee();
+      if (!lecture.ok && lecture.reason === 'bad_key') onCleRefusee();
       else setFeedback('reponse.inconnu');
       return false;
     }
-    await montrer(lecture);
-    const dit = issue(lecture.livre);
+    const dit = issue(livre);
     perdu.current = null;
     setBusy(false);
     setFeedback(dit);
@@ -308,7 +330,7 @@ function LivreFondsZone({ service, cle, onCleRefusee }: {
     );
   }
 
-  const retour = (): void => ouvrirPage(null);
+  const ancien = read.kind === 'lecture' && read.perimee === true ? <Notice tone="warning">{t('fournisseur.liste_pas_a_jour')}</Notice> : null;
   /** What the last act answered: a refusal, or what the book read again holds. */
   const refus =
     feedback === null ? null
@@ -377,6 +399,7 @@ function LivreFondsZone({ service, cle, onCleRefusee }: {
         row={ouverte}
         remboursement={ouverte.clienteDabord ? remboursementCarte(ouverte.orderId, remb) : null}
         busy={busy}
+        ancien={ancien}
         refus={refus}
         onRetour={retour}
         onAvancer={(vers, detail) =>
@@ -400,6 +423,7 @@ function LivreFondsZone({ service, cle, onCleRefusee }: {
       <View style={{ alignSelf: 'flex-start' }}>
         <Btn kind="quiet" icon="retry" label={t('operations.actualiser')} onPress={() => void charger()} />
       </View>
+      {ancien}
 
       {/* THE LAW FIRST — before any figure, always (B+I-13). */}
       <Notice tone="success">{t('fonds.loi_cliente')}</Notice>
@@ -524,10 +548,12 @@ function RemboursementShop({ carte }: { carte: RemboursementCarte }) {
  * step the book allows. Recording « réglée » keeps the reference of a payment
  * already made outside; it pays no one.
  */
-function PageReclamation({ row, remboursement, busy, refus, onRetour, onAvancer }: {
+function PageReclamation({ row, remboursement, busy, ancien, refus, onRetour, onAvancer }: {
   row: ReclamationRow;
   remboursement: RemboursementCarte | null;
   busy: boolean;
+  /** The claim as the book said it before a reading that did not come. */
+  ancien: ReactNode;
   refus: ReactNode;
   onRetour: () => void;
   onAvancer: (vers: 'under_review' | 'resolved' | 'closed_no_payout', detail?: string) => Promise<boolean>;
@@ -546,6 +572,7 @@ function PageReclamation({ row, remboursement, busy, refus, onRetour, onAvancer 
   return (
     <View style={{ marginTop: SP.x4, gap: SP.x4 }}>
       <TeteDePage titre={row.orderId} sous={nomFaute(row.faute)} onRetour={onRetour} />
+      {ancien}
       <Panel style={{ gap: SP.x2 }}>
         <Chip tone={TON[pill.tone]} label={t(pill.labelKey)} />
         <Ligne label={t('fonds.montant_libelle')} valeur={formatF(row.montantFcfa)} fort />

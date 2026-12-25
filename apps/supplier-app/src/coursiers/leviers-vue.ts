@@ -177,6 +177,13 @@ export function cleRemise(row: CodeBloque): string {
   return row.verrou === undefined ? row.assignmentId : `${row.verrou}:${row.assignmentId}`;
 }
 
+/** ACTUALISER-VRAI-1 — a board that could not read every lock may hide some: those he already sees (`avant`) stay with it. */
+export function completer(tableau: TableauLeviers, avant: TableauLeviers | null): TableauLeviers {
+  if (!tableau.partiel || avant === null) return tableau;
+  const lus = new Set(tableau.bloques.map(cleRemise));
+  return { ...tableau, bloques: [...tableau.bloques, ...avant.bloques.filter((b) => !lus.has(cleRemise(b)))] };
+}
+
 /** Each kind of lock in its own words; the buyer's code keeps its own. */
 export function remiseMots(verrou?: Verrou): {
   readonly genre: string;
@@ -382,9 +389,24 @@ export type Fait =
   | { readonly kind: 'renvoi'; readonly orderId: string; readonly colis: RenvoiColis | null }
   | { readonly kind: 'fin'; readonly riderId: string };
 
+/** ACTUALISER-VRAI-1 — what an act's question rests on, as the board lists it; '' once it lists it no more. */
+export function surQuoi(acte: Acte, tableau: TableauLeviers): string {
+  const cle = acte.slice(acte.indexOf(':') + 1);
+  if (acte.startsWith('fin:')) {
+    const garde = tableau.gardes[cle];
+    return garde === undefined || garde.enAttente !== null || garde.packageIds.length === 0 ? '' : JSON.stringify(garde.packageIds);
+  }
+  const rangee = acte.startsWith('remise:')
+    ? tableau.bloques.find((b) => cleRemise(b) === cle)
+    : (tableau.aFixer.find((c) => c.orderId === cle) ?? tableau.deuxiemes.find((c) => c.orderId === cle));
+  return rangee === undefined ? '' : JSON.stringify(rangee);
+}
+
 export interface LeviersUi {
   /** The act whose question is open: one at a time. */
   readonly demande: Acte | null;
+  /** What that question was asked about (`surQuoi`), as he saw it then. */
+  readonly posee: string;
   /** The act on the wire: one at a time across the four buttons. */
   readonly enVol: Acte | null;
   /** The command each act's attempt rides on, kept until Séra says yes; a fix keeps it only for the same window. */
@@ -397,12 +419,26 @@ export interface LeviersUi {
   readonly faits: readonly Fait[];
 }
 
-export const LEVIERS_IDLE: LeviersUi = { demande: null, enVol: null, commandes: {}, echecs: {}, attente: null, faits: [] };
+export const LEVIERS_IDLE: LeviersUi = { demande: null, posee: '', enVol: null, commandes: {}, echecs: {}, attente: null, faits: [] };
 
 /** Open an act's question. Never while another act is on the wire: the press is answered, not swallowed. */
-export function demander(ui: LeviersUi, acte: Acte): LeviersUi {
+export function demander(ui: LeviersUi, acte: Acte, posee = ''): LeviersUi {
   if (ui.enVol !== null) return { ...ui, attente: acte };
-  return { ...ui, demande: acte, attente: null };
+  const { [acte]: dit, ...autres } = ui.echecs;
+  return { ...ui, demande: acte, posee, echecs: dit === 'coursiers.question_changee' ? autres : ui.echecs, attente: null };
+}
+
+/**
+ * ACTUALISER-VRAI-1 — a question holds for the row he was shown. A board that
+ * has it otherwise closes the question, said where he asked it; one that no
+ * longer lists it takes the button away with it. An act on the wire keeps its
+ * question until its own answer.
+ */
+export function questionRelue(ui: LeviersUi, tableau: TableauLeviers): LeviersUi {
+  if (ui.demande === null || ui.demande === ui.enVol) return ui;
+  const la = surQuoi(ui.demande, tableau);
+  if (la === ui.posee) return ui;
+  return { ...ui, demande: null, echecs: la === '' ? ui.echecs : { ...ui.echecs, [ui.demande]: 'coursiers.question_changee' } };
 }
 
 export function annuler(ui: LeviersUi): LeviersUi {
@@ -446,22 +482,35 @@ export function reussi(ui: LeviersUi, acte: Acte, fait: Fait): LeviersUi {
   return { ...ui, enVol: null, demande: ui.demande === acte ? null : ui.demande, commandes, echecs, faits: [...ui.faits, fait] };
 }
 
+/** REPONSE-PERDUE — the board read again after a lost answer; null when what came is not one. */
+export function tableauRelu(body: unknown): TableauLeviers | null {
+  return Array.isArray(pick(pick(body, 'board'), 'assignments')) ? tableauLeviers(body) : null;
+}
+
 /**
  * REPONSE-PERDUE — the unlock's answer never came, so Séra's board is read
  * again: the lock still listed, nothing changed; gone from a board read whole,
- * it was unlocked. An answer that is not a board, or a partial one, cannot
- * tell — never « passé » on a guess.
+ * it was unlocked. No board, or a partial one, cannot tell — never « passé »
+ * on a guess.
  */
-export function remiseApresPerte(body: unknown, cle: string): 'passe' | 'rien' | 'inconnu' {
-  if (!Array.isArray(pick(pick(body, 'board'), 'assignments'))) return 'inconnu';
-  const tableau = tableauLeviers(body);
+export function remiseApresPerte(tableau: TableauLeviers | null, cle: string): 'passe' | 'rien' | 'inconnu' {
+  if (tableau === null) return 'inconnu';
   if (tableau.bloques.some((b) => cleRemise(b) === cle)) return 'rien';
   return tableau.partiel ? 'inconnu' : 'passe';
 }
 
-/** A board read that lists a lock again drops its « débloqué », so a re-locked row never sits under a stale yes. */
-export function remiseRelue(ui: LeviersUi, bloques: readonly CodeBloque[]): LeviersUi {
-  const relistees = new Set(bloques.map(cleRemise));
-  const faits = ui.faits.filter((f) => f.kind !== 'remise' || !relistees.has(f.cle));
-  return faits.length === ui.faits.length ? ui : { ...ui, faits };
+/**
+ * What a board says of the unlocks already told. A lock listed again drops its
+ * « débloqué », so a re-locked row never sits under a stale yes. And one
+ * nobody could speak for (« attendez la prochaine lecture ») is settled: still
+ * listed, nothing changed; gone from a board read whole, its row has gone too.
+ */
+export function remiseRelue(ui: LeviersUi, tableau: TableauLeviers): LeviersUi {
+  const relistees = new Set(tableau.bloques.map(cleRemise));
+  const echecs: Record<string, string> = {};
+  for (const [acte, dit] of Object.entries(ui.echecs)) {
+    const su = dit === 'reponse.inconnu' ? remiseApresPerte(tableau, acte.slice('remise:'.length)) : null;
+    if (su !== 'passe') echecs[acte] = su === 'rien' ? 'reponse.rien' : dit;
+  }
+  return { ...ui, echecs, faits: ui.faits.filter((f) => f.kind !== 'remise' || !relistees.has(f.cle)) };
 }

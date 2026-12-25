@@ -3,6 +3,236 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-25 · LOT-4 — the five slices together: every check, and old and new side by side
+
+**Why.** The founder, 2026-12-24: « now in a new lanes i want to make sure that shop+ and boutik+ are all production ready ». The Execution Contract (§4) forbids « assumption of simultaneous upgrade », and a release proves it each time: the order service goes first, so for a while a phone's old page talks to the new service, and a tab left open does so for longer. If the service is ever put back a version, the new pages meet the old one.
+
+**What was run.** The end-to-end walks of each version of the pages, unchanged, on services built from another version:
+- *The pages phones hold today* (`d4c1601`) on this batch's order and photo services: 36 files, 138 tests, all green.
+- *The pages of pull request 58* (`5081f8e`) on the same services: 39 files, 168 tests, all green.
+- *The pages of pull request 59* (`99f355d`, merged since, and the ones phones will hold when this batch goes out) on the same services: 38 files, 183 tests, all green.
+- *This batch's pages on the order service of pull request 58*, as after a rollback: 44 files, 180 tests, 168 green. The other twelve are the walks of the doors that service does not have (a shop's place, the ring, a page that stopped, the « Vérifié par vous » mark). There the pages say so and leave a way on: the ring « Ça n'a pas marché. » with « Réessayer », a crash screen that promises nothing, no supplier marked, « Pas de réponse, et rien n'a changé. » for a place, and « Créer sans le lieu » for a course.
+- *Forward, back, forward again*, one book kept on the disk: this batch's order service with a phone that rings, a ring waiting to leave and a page that stopped; then the service of pull request 58 on the same records; then this one again. The older one goes on with the orders (one arrives, one is accepted), calls nobody outside, and leaves the four new rows exactly as they were. Back on this one, the stopped page shows and the phone rings. This is what the founder's « keep the floor where it is » would give.
+- *The photo service* built from `5081f8e` and from here is the same file, byte for byte: it has no release to make.
+
+**Corrected.** The full board found one test out of date since ECRAN-ARRETE-1: « one delete names both keys » read the erase of a supplier as two records, and the page that stopped now leaves in that same write. The service was right. The test names the three, puts a stopped page in the book first, and a refused write keeps all three; the erase broken four ways, four caught. That slice had run the tests related to it and not the whole service's: the whole service's tests now run at the end of each slice that touches it.
+
+**The full board**, run once on the batch: every gate green but the tests, for that one test. The task runner had then stopped the app's own suite half way, so it was run whole afterwards: 280 files, 3 121 tests, all green. The order service: 112 files, 1 115 tests, the corrected one run again. The photo service 453, the shared key checks 197. Pages as a release builds them: the console 558 545 B of the 563 200 he signed, the supplier's page 386 571 of 481 280.
+
+**Open, the founder's.** How long an old page must keep working (Contract §4 and §7.1, « across the support window »): no document gives a length, and none is invented here.
+
+**Not changed.** The services, the pages, the texts, the canon pin, dependencies, page limits, floors, workflows.
+
+## 2026-12-25 · VERIFIE-VU-1 — his console says which suppliers he has checked
+
+**Why.** The founder, 2026-12-24: « now in a new lanes i want to make sure that shop+ and boutik+ are all production ready ». The rule book (Boutik+ Build Spec, provisional suppliers; founder, 2026-12-07) lets him turn on « one active order at a time » « only after every supplier he has already checked is marked verified ». That mark is a list he types on GitHub and a release hands to the order service. No screen said what the service had read: a number typed wrong vouched for somebody else, or for nobody, without a word. And no guide said how to write the list.
+
+**What changed.**
+- *« Vérifié par vous »* stands beside each supplier on his list, on their row in « Fournisseurs » and on their page, whether their access is open or cut. The service says it (`verifie`, one yes or no on each row of `GET /fulfillment/supplier-codes`, his key), read by the very function the one-order limit reads: what he sees marked is what the limit lets through. A service that does not say it, or says it badly, marks nobody. The list itself never leaves.
+- *« Paramètres », « Limite provisoire »* says where to look, before he turns it on: « Ceux que vous avez vérifiés portent « Vérifié par vous » dans Fournisseurs. »
+- *The guide*, `docs/runbooks/FOURNISSEURS-VERIFIES.md`, one line for it in the guides' index: how to write the list, how to see that it was read right, how to take a supplier off it, how to turn the limit on, what a buyer then sees.
+- *What the release says when GitHub holds no list.* It said « NO supplier is attested » and that paying at the door was refused for every product. Neither is true: a deploy never deletes a Worker's secret (https://developers.cloudflare.com/workers/wrangler/commands/workers/: « Secrets are never deleted by a deployment »), so the service goes on with the last list it was given; and since his order of 2026-08-12 the list does not decide who is paid at the door. It now says that it writes no list and that the service keeps the last one.
+
+**Decided here.**
+- The console repeats his list and never writes it: his ruling of 2026-08-01 keeps it in the deployment's settings, out of reach of anyone holding a key.
+- Nothing decides who IS checked: « Verification tiers evidence + progression thresholds » stays open (⏳).
+
+**Evidence.**
+- Red first, each for its own reason: the order service's test, the walks on « Fournisseurs » and « Limite provisoire », the release's words.
+- Across the seam: his console on the BUILT order service, with a list whose second number is typed in small letters. The first supplier is marked on the list and on their page, cut and open again; the second never is; the book is asked each time.
+- The release's own two steps run under the real bash, with a stand-in for Cloudflare's command that keeps what it is handed: the list arrives whole, byte for byte, and with no list nothing is written.
+- Seen in a real browser, on the page as a release builds it, at 360 and 1 280 px.
+- Broken on purpose, each anchor matched: 36 of 36 caught (the console 19, the order service 9, the release 8).
+- Page sizes, measured the deploy way: the console 558 545 B of the 563 200 he signed (+106); the supplier's page 386 571 of 481 280 (+59, the shared texts).
+- The ONE fresh-context review (read-only, given the rules, the diff and what it must do): no blocker, 2 majors, 6 minors, every one in the guide or in a test, all corrected once and never re-run. The majors: the guide gave a buyer's words for one product alone and not for a basket, and a test said « written » without looking at what was handed over.
+
+**Known bounds, accepted.**
+- His own products may have no line in « Fournisseurs »: then the count in the run is the only sign that his number was read. The guide says so.
+- A console open since before the release shows the old marks until « Actualiser la liste ». The guide has him press it.
+
+**Not changed.** The limit itself, money, stored records, message shapes, the canon pin, dependencies, page limits, floors, the supplier's page (but for the shared texts).
+
+**Release order.** The order service (offer-deploy), then the console page (web-deploy), with the rest of its batch. A console released first marks nobody until the service says it.
+
+## 2026-12-25 · PAGE-EN-HAUT-1 — a page opens at its top, and his list comes back where he left it
+
+**Why.** The founder, 2026-12-24: « now in a new lanes i want to make sure that shop+ and boutik+ are all production ready ». The entry below had seen this and left it. His console draws a list, then the page of one row, in the same scroller, and a scroller keeps its height whatever it holds. Measured in a real browser on the code before this slice (360 × 640, forty rows in each list, a tap on the thirtieth):
+- « Fournisseurs » opened a supplier's page 1 256 px down, « Revendeuses » 664, « Coursiers » 466, « Courses » 326, « Fonds » 736, an alert 378, « À vérifier » 6 860: the name and « Retour » stood above the screen. On « Fournisseurs » and « Revendeuses » the phone's Back then left the console.
+- « Commandes », « Catalogue » and the paid sales opened a page right, and gave the list back at its top: his place (17 342, 6 973 and 5 377 px down) was lost.
+- From far down a room the next one opened far down as well (« Fournisseurs » after « Revendeuses »: 4 477 px). So did two steps of « Lister un produit », « Offre » and « Médias », at their bottom.
+- A one-time code he had just asked for could stand above the screen (« Mot de passe oublié »: 320 px).
+
+**What changed.**
+- *One rule, one file* (`src/ui/haut-de-page.ts`), for every list of the console that opens a page. A page opens at its top. « Retour » and the phone's Back give the list back where he left it. A page that closes by itself (the course has left, the supplier is erased) leaves the list at its top, where what there is to say is said. The page is moved at once, before the browser draws: he never sees a list run past.
+- *Another room*, the other half of « Finances » and each step of « Lister un produit » open at their top.
+- *A one-time code* stands at the head of whatever he looks at: the page, or the list, goes to it once, as it comes. While he reads it and once it is noted, nothing moves under his thumb.
+- *The phone's Back* closes the page of a supplier, of a reseller and of an alert already seen, as it did elsewhere, and stays in the console.
+- *A list that is being read again as he comes back* (a stock just counted, a rider's code just taken back, a parcel just declared lost) has no rows to come back to: he stands at its top, where it says so, and his place comes with the rows, unless he has moved, opened a page or changed tab meanwhile. When the reading fails he stays at the top, where that is said, and nothing pulls him down later.
+- *« Incidents »*: the parcels on the road stay in the room while one of its pages is open, as its other lists did. They were taken down and read again on each « Retour », and what he had left below them moved by thousands of pixels.
+
+**Decided here.**
+- Phase 3a of the redesign had kept « the list coming back scrolled to the top […]: his call if he wants either changed ». With long lists that made him look for his row again after each page, so the list now comes back where he left it. He is told in the report; it goes back with one file.
+- After an act on a rider the list still goes blank until Séra has confirmed it (ACTUALISER-VRAI-1), and the place waits for it. An old row is never shown to keep a height.
+
+**Evidence.**
+- Red first. Run on the code before this slice, 53 of the 61 walks fail; the other eight hold what was right already, or the rule by itself. The walks written for the review's findings were red on the code it read, each for its own reason.
+- Driven on the real screens: 61 walks, on every list that opens a page, by « Retour » and by the phone's Back, and on the whole console by its menu. The stand-in for the scroller is one number: it says where the page was put, never what is in sight. With every test of the app: 279 files, 3 117 tests, all green.
+- What is in sight was measured in a real browser, on the page as a release builds it, at 360 and 1 280 px: 11 lists (page at 0, « Retour » in sight, list back at the very same height), 6 changes of room, 8 codes in sight, the steps of the form, and no flash with the processor slowed six times. « Retour » pressed before the answer of a slow line: a list left at 7 636 px comes back at 7 636. The same with the browser's own holding of the page turned off, which is how an iPhone before iOS 27 behaves (https://caniuse.com/css-overflow-anchor).
+- Broken on purpose, one rule at a time, each anchor matched: 93 of 93 caught.
+- Page sizes, measured the deploy way: the console 558 439 B of the 563 200 he signed (+543); the supplier's page 386 512 of 481 280, the same to the byte.
+- The ONE fresh-context review (read-only, given the order, the rules and the diff): no blocker, 2 majors, 3 minors, handled once and never re-run. The majors were the lists read again as he comes back. Four findings are corrected or walked; the fifth is the second bound below, kept.
+- Two more faults found while finishing, each walked red first: « Incidents » lost his place on a browser that does not hold the page by itself; and the correction itself took a code he was reading back to the top as the riders arrived.
+
+**Known bounds, accepted.**
+- A rider's code that comes after he went back to the list takes the whole desk, from its top; once noted, the list is at its top.
+- « Revendeuses »: her page open, the key refused, a newer key typed in another tab: « Ressaisir la clé » opens her page again, and its « Retour » gives the list's top.
+- Coming back while the list is read again, he can read the top for the seconds the reading takes, then the page goes to his place. A reading that fails, or never comes, ends that.
+- Safari itself was not run.
+
+**Not changed.** The services, message shapes, money, custody, stored records, the texts, the canon pin, dependencies, page limits, floors, workflows. The supplier's page is the same to the byte.
+
+**Release order.** The console page (web-deploy), with the rest of its batch.
+
+## 2026-12-25 · ACTUALISER-VRAI-1 — what the console says of its own refresh is true
+
+**Why.** The founder, 2026-12-24: « now in a new lanes i want to make sure that shop+ and boutik+ are all production ready ». One sentence stood over most rooms of his console, « La page se met à jour toute seule, chaque minute. ». He decides from those lists who carries what, whose access is open and who is paid back. Measured on the code before this slice:
+- « Fournisseurs », « Fonds » and « Paramètres » said it and never read their lists again. « Actualiser la liste » over « Fournisseurs » read the orders, and left the suppliers as they were.
+- « Incidents » said it, and read « À vérifier » once, when he opened the room.
+- « Livraisons » did read each minute, by accident: every list went blank while it waited, and one request without an answer took them all away.
+
+**What changed.**
+- *The sentence stands only where it is true*: over « Livraisons » and « Incidents », where every list is read again each minute while he looks at it. « Alertes déjà vues » is read when he opens it, and says nothing. The three other rooms no longer say it.
+- *« Actualiser la liste » reads what the room shows*: on « Fournisseurs » the codes and the cards with the orders, on « Livraisons » the whole desk.
+- *A reading that gets no answer takes nothing away.* On « Fournisseurs », « Livraisons », « Incidents », « Revendeuses » and « Fonds », what he was reading stays, while the new reading is on its way and after, and he is told: « La liste n'a pas pu être mise à jour. Elle a peut-être changé depuis. » « À vérifier » keeps its own words, and the count of refused payment messages has a new sentence of its own.
+- *« Livraisons » asks Séra for one board* for every tab drawn from it, where it asked for two, and for the riders beside it; for the restrictions once he has opened them. A hidden tab asks for nothing, and reads once when he comes back. While a one-time code is on screen nothing is read: a key refused at that moment would take the code away with the desk.
+- *Which answer may write a list* is one small rule for all of them, `src/ui/ordre-lectures.ts`. On a slow line answers cross: one asked before his act, or older than the list on screen, changes nothing, whatever it says.
+- *A question holds for what he was shown.* Lists that move by themselves made this one possible: « Le coursier a-t-il déjà pris le colis chez le vendeur ? » asked about one rider, « Non, reprendre la course » answered a minute later about another. When the board has the row otherwise, the question closes and says « La page a changé pendant la question. Regardez à nouveau avant de confirmer. » (a course: « Cette course avait déjà changé. Voici le tableau à jour. »).
+- *An act whose answer was lost* (REPONSE-PERDUE) said « attendez la prochaine lecture », and no reading ever settled it. Now any board, roster or book read since his act does, the minute's included, wherever he is by then. It is no longer forgotten when he acts on another course.
+- *« Mot de passe oublié »*, on a reseller's page: « Créer un code » says « Ça n'a pas abouti. Réessayez. » when her row could not be read again. It went back to its place without a word.
+
+**Decided here.**
+- « Fournisseurs », « Fonds » and « Paramètres » change by his own acts: they are read when he opens them and when he asks. The sales of « Revendeuses » cost Shop+ too much to be read by the minute, as before.
+- A question closes rather than follow the board: his yes must answer what he was asked.
+- After his own act, the list of riders still goes blank until Séra has confirmed it. The minute never takes the place of a list he waits for.
+- A board on which Séra could not read every lock keeps the locks he already saw: a lock never disappears on a doubt.
+- A key he forgot or changed from another tab is let go by the next minute, unless a rider's new code is on its way back.
+
+**Evidence.**
+- Red first: 29 of the first 35 walks failed on the code before; the seam walk too.
+- Driven on the real screens, only the minute's clock moved by hand: 47 walks of a console left open, 17 of a question the lists move under, 99 of answers that cross or never come. What stands in for Séra and Shop+ is judged against their recorded answers. With every related test: 204 files, 2 382 tests, all green.
+- One walk crosses the seam (`rendu-actualiser-vrai.e2e`): the console open on the real Séra and the real order service, changed from another device. One minute later every tab says what the books say. Then the road is cut for a minute, and comes back.
+- Broken on purpose, one rule at a time, each anchor matched: 80 breaks before the review, 4 of them not caught at first; 260 after its corrections, 214 caught. For each of the others a walk was written, or the line, proved useless, was taken out. Then 132 on the final code: three survived, their walks were made stronger, and every one is caught.
+- Writing those walks showed one more fault, corrected with them: an act whose answer was lost on one course was forgotten as soon as he acted on another. For a course taken back, his book's half was then never done, and nobody told him.
+- Looked at in a browser at 320, 360 and 1280 px, 29 states: nothing runs off the side, no error.
+- Page sizes, measured the deploy way: console 557 896 B (gzip) of 563 200 B, supplier page 386 512 B of 481 280 B.
+- The ONE fresh-context review (read-only, given the order, the rules and the diff): 1 blocker, 7 majors, 8 minors, handled once and never re-run. The blocker was the question left open while the lists move. Run on the code it had read, 57 of the walks fail, for the reasons it gave.
+
+**Known bounds, accepted.**
+- Within the minute, the books can differ from the screen. Séra's and the order service's doors refuse by name what is no longer possible, as before.
+- One lost act is remembered at a time: a second one takes the place of the first one's sentence. For a take-back it leaves his book's half undone, and « Le coursier ne revient pas » remains the way out. The same when the course was given to another rider before any board said it had left the first.
+- « Le coursier ne revient pas » keeps its own rule: after a lost answer, his next tap settles it, not the minute.
+- On a run of boards Séra could not read whole, a lock undone elsewhere stays listed until a whole one comes.
+- The code just made for a rider, if the key is refused at that very moment, goes with the desk; it can be seen again with the new key.
+- A question opened on another course during the second when a lost take-back is being settled can close without a word.
+- « Incidents », while he looks at it, now makes each minute the reading of Shop+ that « Commandes » already makes.
+
+**Seen, not changed here.** A page opened from far down a list can start low, its title and « Retour » out of sight; and back on the list, his place in it is lost.
+
+**Not changed.** The services, message shapes, money, custody, stored records, the canon pin, dependencies, page limits, floors, workflows.
+
+**Release order.** The console page (web-deploy), with the rest of its batch. The supplier's page is built from the same folder and carries two more sentences it never shows.
+
+## 2026-12-25 · ECRAN-ARRETE-1 — a supplier's page that stopped is told to the founder, by the page itself
+
+**Why.** The founder, 2026-12-24: « now in a new lanes i want to make sure that shop+ and boutik+ are all production ready ». Since LISTER-VRAI-1 a page that throws shows « L'écran s'est arrêté » and « Recharger », and logs the error on that phone alone. A supplier could give up there, their paid orders waiting, and nobody at Boutik+ would ever know.
+
+**What changed.**
+- *The supplier's page.* When its crash screen shows, it tells the order service by itself, under the supplier's code: the error's name, and up to five places in the page's own files (`index-1a2b3c4d:12:3456`; the eight letters name the build). Once the service has it, the screen says « L'équipe Boutik+ est prévenue. ». « Recharger » stays the one act.
+- *The founder's console.* One line above every page (« La page d'un fournisseur s'est arrêtée. », or how many), beside the late messages and from the same read. In « Incidents », « Pages de fournisseurs arrêtées »: who, « Appeler … », how many times and when in Ouagadougou, and the line to hand to whoever repairs Boutik+. « J'ai vu » takes it away. « Incidents », left open, reads them and the late messages again each minute, and says when a read fails without hiding what it showed.
+- *The order service.* One row per supplier, in the order book. `POST /fulfillment/ecran-arrete` on the supplier's code, under the same ceiling as their twelve others; `GET /fulfillment/retards` also answers `ecrans`; `POST /fulfillment/ecran-arrete/vu` on his key, naming the stop he read: one that came after it stays, and his console says so. A supplier erased takes the row with them.
+- *A button never wider than its row* (`Btn`): « Appeler » and a long name ran off the card on a 320 px phone, here and on « Livraisons ».
+- *The release's page check.* The uploaded supplier page must carry the telling, and know its own files by the names they have today.
+- *Guides.* SERVICE-EN-PANNE.md (section 2, step 3), COMMANDE-BLOQUEE.md, README.md, ROLLBACK.md.
+
+**Decided here.**
+- The error's words never leave the phone: they can hold what was on the screen, a buyer's name among it. The page sends its name and places only, and the service refuses anything else.
+- In the founder's own console, no outside crash service: no account, no library, no company more to name in the suppliers' data table.
+- Said beside « Messages en retard », on the read his console already makes each minute: no new door.
+- One stop is told once, by its first error, however many errors it raised.
+- The message is marked to outlive its page (`keepalive`): « Recharger » is under the thumb.
+- The line's place is kept free on the crash screen from the start, so that nothing moves when it comes.
+
+**Evidence.**
+- Red first, on each side of the seam.
+- The order service, built and driven by its own doors: 9 cases, « Vous » without a card among them; the ceiling on the thirteenth door; the founder's floor on his twenty-sixth. The log test now also checks that every door's line names the door: two new ones could have been left « unmatched » with no test the wiser.
+- The page, walked with its real crash screen: 17 cases. The console: 28.
+- One walk crosses the seam (`rendu-ecran-arrete.e2e`): the real page stops, the real order service keeps it, the whole console says it, a second stop comes while he reads, « J'ai vu » twice, and the book is empty.
+- Broken on purpose, one line at a time, each anchor matched: 39 in the order service, 27 on the page, 53 on the console. Nine survived the first run; the tests were made stronger, and every one is caught. Then 25 on the lines corrected after the review: one survived, the walk was made stronger, and every one is caught.
+- In a real Chromium 159, on the release builds: with the network slow and « Recharger » touched at once, the message arrives after the page is gone, on a first visit and under the offline shell. Without `keepalive`, the same case leaves nothing in the book.
+- Looked at in a browser at 320, 360 and 1280 px, the crash screen before and after the answer (« Recharger » does not move) and the console in every state. « Incidents » left open in the release build of the console: a page that stops shows within the minute, and again after the tab was hidden and shown.
+- Page sizes, measured the deploy way: console 557 503 B (gzip) of 563 200 B, supplier page 386 456 B of 481 280 B.
+- The ONE fresh-context review (read-only, given the order, the rules and the diff): 0 blocker, 1 major, 0 minor, handled once and never re-run. The one: « Incidents » read its late messages once, at its opening, and the line above every page is not drawn there; left open, it never showed a page that stopped, under a sentence that says it reads by itself each minute. Six walks were red first for it. Of its doubts, two were taken (one stop told several times; three sentences of the guides), the others are bounds, below.
+
+**Known bounds, accepted.**
+- Nobody signed in, no network at that moment, or a road so slow that the call passes twelve seconds: nothing is said, and nothing is kept for later. The same for a browser that refuses to keep the code. No line is never a proof that every page works; the guide says so.
+- One row per supplier, with the detail of the last stop only.
+- Only what stops the page is told: a button that does nothing is not.
+- The founder's console does not report itself: he is in front of it.
+- A browser too old to read the page's file at all shows nothing and says nothing. Neither does a fault in a piece the crash screen itself is drawn with (its button, its icon).
+- Safari and Firefox were not run. Firefox before 133 does not know `keepalive`: « Recharger » touched at once may lose the message there.
+
+**For the founder, on this release's card (Contract §7.1).** The order service starts saving something new, the stopped pages: raise its rollback floor to this release, or keep it where it is. One question for this and the ring. ROLLBACK.md says what pauses if it goes back.
+
+**Not changed.** Message shapes, money, custody rules, stock rules, the canon pin, dependencies, page limits, floors, workflows.
+
+**Release order.** The order service first (offer-deploy), then the two pages (web-deploy, fournisseur-web-deploy), each on the founder's tap.
+
+## 2026-12-24 · SONNERIE-1 — a new order rings on the supplier's phone, page open or not
+
+**Why.** The founder, 2026-12-24: « now in a new lanes i want to make sure that shop+ and boutik+ are all production ready ». The Build-Spec gives the supplier obligations (§4: « accept order / confirm package ready / fix ») and no clock (B6.1); until now the page alone told of them. A supplier at a market stall learnt of a paid order when they next looked, or when the founder called. The Web North Star's W6 also asks for « installability ».
+
+**What changed.**
+- *The supplier's page.* A card, « Savoir dès qu'une commande arrive »: on Accueil while there is something to do about it, in Aide always. « Me prévenir ici » puts the phone's own question inside the tap, and a yes is enough. The card says what this phone does today: on, blocked and where to allow it, too many phones, a phone that cannot, a refused code, a network that failed with « Réessayer ». « Ne plus me prévenir ici » turns it off; « Me déconnecter ? » says the ring stops too, and stops it.
+- *An iPhone* rings only from its home screen, from iOS 16.4: the card gives the three steps instead of a button, and tells an older one that it cannot.
+- *While the page is open*, a ring makes the list read again at once; a touch on the notification opens « Commandes ».
+- *The page's worker* shows one line, « Nouvelle commande », « Ouvrez Boutik+ pour la voir. », from the catalog's own texts, written in at the build.
+- *The page installs*: a manifest, the name « Boutik+ », an icon « B+ ». The icon was drawn from the page's own display face and brand green by a small script that is not in the repository. The founder's console, built from the same folder, carries them too.
+- *The order service* keeps, for a supplier who asked, at most six phones' addresses. Ten seconds after an order arrives it rings them all, once for the articles of one parcel. It tries again when a maker does not answer, stops after an hour, forgets a phone its maker says is gone, and rings nothing once the order is accepted, refused or cancelled. A code changed, cut or erased silences the phones it opened.
+- *Three doors* on the supplier's code, under the same ceiling as the nine others: `GET /fulfillment/sonnerie` (the public key), `POST /fulfillment/sonnerie`, `POST /fulfillment/sonnerie/arreter`.
+- *Guides.* A supplier's phone that stays silent (COMMANDE-BLOQUEE.md, README.md), what a changed code does to the phones (CLES.md), and what a rollback does to the ring (ROLLBACK.md).
+
+**Decided here.**
+- The web's own ring (Web Push: RFC 8030, RFC 8292) through the phone makers' free services, Google, Apple, Mozilla and Microsoft: no account, no library, no secret to set. The book makes its signing key at the first need.
+- The ring carries nothing: no order, product, name or amount. A maker learns that an address was rung, and when. The service calls those four makers' hosts and no other, and no door ever answers an address back.
+- A ring is a help, never a proof that the order was seen: « À relancer maintenant » and the founder's call do not change.
+- The rows are not outbox rows: an older release would send one to Shop+.
+- A ring leaves after the messages between the apps, in the same wake, and a round starts rings for a bounded time. A maker that never answers can hold the next wake by about seven seconds at most.
+- Chrome's `unsubscribe()` drops whatever the phone holds at that moment, not the address it is asked on. So a page lets an address go only when the phone still holds that same one, and a tab left at the door lets nothing go while another tab holds a code.
+- The words name the browser's buttons, never the technique: « Touchez « Partager » », « Autoriser ».
+
+**Evidence.**
+- Red first, on each side of the seam.
+- The order service: 25 tests of the ring in the book, one on the built service (`sonnerie.e2e`: two articles of one parcel make one ring that carries nothing; a phone turned off and a code cut stay silent; the book holds the phone's address and the key, nothing else of the ring), the front door's ceiling on the three doors.
+- The page, walked with its real controls: 74 cases, on a stand-in of the phone that refuses what a browser refuses. The worker: its proof (`web-offline-shell-proof`) runs it on its own events.
+- One walk crosses the seam (`rendu-fournisseur-sonnerie.e2e`): the real page asks, the real order service rings a maker's stand-in that checks the signature, the worker shows its line, the touch opens the order. The same flow ran once in a real Chromium, on the release build of the page, with a push delivered by the browser.
+- Broken on purpose, one line at a time, each anchor matched: 82 in the order service, 7 at the front door, 26 in the worker and its filler, 134 on the page. Every one is caught, but for one that changes nothing a person can see (a key door that answers without a key: the phone refuses it, and the page says the same thing).
+- Looked at in a browser at 320, 360 and 1280 px in every state: nothing leaves the screen.
+- Page sizes, measured the deploy way: supplier page 385 799 B (gzip) of 481 280 B. The console gains only the catalog's texts.
+- The ONE fresh-context review (read-only, given the order, the rules and the diff): 0 blocker, 2 major, 7 minor, all agreed, handled once and never re-run; 11 walk cases were red first for them. The two: a sentence that said the phone already warned before anyone had asked, and iPhone steps that led nowhere where « Partager » stands in the bar.
+
+**Not proven here, before the pilot.** That a real phone rings: the leg through Google's or Apple's service is theirs. To try with the founder on a low-end Android (battery savers and phones without Google's services may keep it silent) and on an iPhone.
+
+**Known bounds, accepted.**
+- A maker keeps a ring for a phone that was off, for a day: it can show after the order was accepted or the code was cut. It says only « Ouvrez Boutik+ pour la voir. ».
+- The line stays on the phone until it is touched, even once the order was accepted on another one.
+- Two people who sign out and in within the seconds one ask is at the maker's: the second may read « C'est en marche » on a phone that holds nothing, until the page is next opened, which puts it right by itself.
+
+**For the founder, on this release's card (Contract §7.1).** The order service starts saving something new, the phones' addresses: raise its rollback floor to this release, or keep it where it is. ROLLBACK.md says what pauses if it goes back.
+
+**Not changed.** Message shapes, money, custody rules, stock rules, the canon pin, dependencies, page limits, floors, workflows.
+
+**Release order.** The order service first (offer-deploy), then the two pages (web-deploy, fournisseur-web-deploy), each on the founder's tap.
+
 ## 2026-12-24 · SUIVI-VRAI-1 — the console says where an order really is, by one name, with the numbers to call
 
 **Why.** The founder, 2026-12-24: « now in a new lanes i want to make sure that shop+ and boutik+ are all production ready ». His practice guide was walked from end to end on a private copy of the three apps, nothing live touched: orders delivered, refused at the door, cancelled and refunded, a parcel come back, a wrong code five times. The money was right to the franc at every step. His console was not always: it said « En route » for a parcel nobody had collected, named one order three ways, asked him to call people without their number, and went on counting the waiting time of an order that had ended.

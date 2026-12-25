@@ -34,6 +34,9 @@ import { ALERTES_RELECTURE_MS, resolveAlertesService } from './service';
  * said about them. A failed read keeps the count it had, and so does a refused
  * key: the rooms that use the key forget it, never this line. Only a read of
  * none takes the count away.
+ *
+ * ECRAN-ARRETE-1 — and, from the same read, how many suppliers have a page
+ * that stopped since his last « J'ai vu ».
  */
 interface Etat {
   readonly n: number;
@@ -43,10 +46,12 @@ interface Etat {
   readonly sansCle: boolean;
   /** MESSAGES-EN-RETARD — the book's count of late messages, as last read; 0 says nothing. */
   readonly retards: number;
+  /** ECRAN-ARRETE-1 — the suppliers whose page stopped, by the same read. */
+  readonly ecrans: number;
 }
 
 export function LigneAlertesOuvertes({ onVoir }: { onVoir: () => void }) {
-  const [etat, setEtat] = useState<Etat>({ n: 0, partiel: false, sansCle: false, retards: 0 });
+  const [etat, setEtat] = useState<Etat>({ n: 0, partiel: false, sansCle: false, retards: 0, ecrans: 0 });
   const { width } = useWindowDimensions();
   // Lines up with the page under it, like the SOS strip above it.
   const marge = width >= LAYOUT.breakpointDesktop ? SP.x8 : SP.x4;
@@ -74,11 +79,11 @@ export function LigneAlertesOuvertes({ onVoir }: { onVoir: () => void }) {
       const cle = readStoredOpsKey();
       const ops = cle === null ? null : resolveOperationsService();
       if (cle === null || ops === null) {
-        setEtat((e) => ({ ...e, retards: 0 }));
+        setEtat((e) => ({ ...e, retards: 0, ecrans: 0 }));
         return;
       }
       const r = await ops.listRetards(cle);
-      if (monte.current && r.ok) setEtat((e) => ({ ...e, retards: r.total }));
+      if (monte.current && r.ok) setEtat((e) => ({ ...e, retards: r.total, ecrans: r.ecrans.length }));
     };
     const lire = async (): Promise<void> => {
       if (enCours.current) return;
@@ -97,9 +102,9 @@ export function LigneAlertesOuvertes({ onVoir }: { onVoir: () => void }) {
     };
   }, []);
 
-  const { n, partiel, sansCle, retards } = etat;
+  const { n, partiel, sansCle, retards, ecrans } = etat;
   const alertes = n > 0 || partiel;
-  if (!alertes && retards === 0) return null;
+  if (!alertes && retards === 0 && ecrans === 0) return null;
   return (
     <View style={{ paddingHorizontal: marge, paddingTop: SP.x3, gap: SP.x2, alignItems: 'flex-start' }}>
       {alertes && (
@@ -111,6 +116,11 @@ export function LigneAlertesOuvertes({ onVoir }: { onVoir: () => void }) {
       {retards > 0 && (
         <Notice tone="warning">
           {retards === 1 ? t('incidents.ligne_retard_un') : t('incidents.ligne_retards_n').replace('{n}', String(retards))}
+        </Notice>
+      )}
+      {ecrans > 0 && (
+        <Notice tone="warning">
+          {ecrans === 1 ? t('incidents.ligne_ecran_un') : t('incidents.ligne_ecrans_n').replace('{n}', String(ecrans))}
         </Notice>
       )}
       <Btn kind="secondary" label={t('incidents.voir')} onPress={onVoir} />

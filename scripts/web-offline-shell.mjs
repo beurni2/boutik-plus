@@ -19,17 +19,24 @@ import { Script } from 'node:vm';
  *     fetched here would not open offline.
  *   · VERSION  = sha-256 over every file the worker may serve (path + bytes),
  *     so any changed byte is a new worker and a fresh cache.
+ *   · SONNERIE = the two texts of the new-order notification, from the app's
+ *     own catalog: the worker shows them with no page open to ask (SONNERIE-1).
  *
  * It refuses (exit 1, nothing written) a template whose placeholders do not
- * appear exactly once, a reference index.html makes to a missing file, or a
- * result that does not compile as a script. Exit 2 = no dist to work on.
+ * appear exactly once, a reference index.html makes to a missing file, a
+ * catalog without one of the two texts, or a result that does not compile as
+ * a script. Exit 2 = no dist to work on.
  *
- * Usage: web-offline-shell.mjs <distDir> [--template <file>]
+ * Usage: web-offline-shell.mjs <distDir> [--template <file>] [--catalog <file>]
  */
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const app = join(dirname(fileURLToPath(import.meta.url)), '..', 'apps', 'supplier-app');
 const dist = process.argv[2];
-const at = process.argv.indexOf('--template');
-const templatePath = at === -1 ? join(root, 'apps', 'supplier-app', 'sw.template.js') : process.argv[at + 1];
+const option = (name, otherwise) => {
+  const at = process.argv.indexOf(name);
+  return at === -1 ? otherwise : process.argv[at + 1];
+};
+const templatePath = option('--template', join(app, 'sw.template.js'));
+const catalogPath = option('--catalog', join(app, 'i18n', 'catalog.json'));
 
 if (!dist || !existsSync(join(dist, 'index.html'))) {
   console.error(`web-offline-shell ERROR — no index.html in ${dist ?? '(no dist given)'}`);
@@ -64,15 +71,30 @@ for (const f of served) {
 }
 const version = hash.digest('hex').slice(0, 16);
 
+const catalog = JSON.parse(readFileSync(catalogPath, 'utf8'));
+const text = (key) => {
+  const fr = catalog.find((e) => e.key === key)?.fr;
+  if (!fr) {
+    console.error(`web-offline-shell FAILED — the catalog has no text for ${key}`);
+    process.exit(1);
+  }
+  return fr;
+};
+const ring = { titre: text('sonnerie.notif_titre'), texte: text('sonnerie.notif_texte') };
+
 const template = readFileSync(templatePath, 'utf8');
-for (const ph of ['__VERSION__', '__PRECACHE__']) {
+for (const ph of ['__VERSION__', '__PRECACHE__', '__SONNERIE__']) {
   const n = template.split(ph).length - 1;
   if (n !== 1) {
     console.error(`web-offline-shell FAILED — the template names ${ph} ${n} time(s), not exactly once`);
     process.exit(1);
   }
 }
-const sw = template.replace('__VERSION__', version).replace('__PRECACHE__', JSON.stringify(precache));
+// The texts go in through a function: a « $ » in one would otherwise be read as a pattern.
+const sw = template
+  .replace('__VERSION__', version)
+  .replace('__PRECACHE__', JSON.stringify(precache))
+  .replace('__SONNERIE__', () => JSON.stringify(ring));
 try {
   new Script(sw, { filename: 'sw.js' });
 } catch (err) {

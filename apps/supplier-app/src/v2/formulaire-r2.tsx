@@ -19,13 +19,15 @@ import { Icon } from './components';
  * result, the product's page and its photos use it, so the frame never jumps
  * between a step and its outcome (pack F-08, F-13 to F-15).
  */
-export function PageRetour({ titre, sous, onRetour, entete, pied, children }: {
+export function PageRetour({ titre, sous, onRetour, entete, pied, etape, children }: {
   titre: string;
   sous?: string | undefined;
   /** No way back while a send is in flight: leaving cannot cancel it. */
   onRetour?: (() => void) | undefined;
   entete?: ReactNode;
   pied?: ReactNode;
+  /** PAGE-EN-HAUT-1 — a form in steps: each has a scroller of its own, so it opens at its top. */
+  etape?: number;
   children: ReactNode;
 }) {
   const { width } = useWindowDimensions();
@@ -33,7 +35,7 @@ export function PageRetour({ titre, sous, onRetour, entete, pied, children }: {
   return (
     <View style={{ flex: 1, backgroundColor: R.canvas }}>
       <EnteteRetour titre={titre} sous={sous} onRetour={onRetour} entete={entete} />
-      <ScrollView contentContainerStyle={{ padding: large ? SP.x8 : SP.x4, gap: SP.x4, maxWidth: LAYOUT.maxReading, width: '100%', alignSelf: 'center' }} showsVerticalScrollIndicator={false}>
+      <ScrollView key={etape} contentContainerStyle={{ padding: large ? SP.x8 : SP.x4, gap: SP.x4, maxWidth: LAYOUT.maxReading, width: '100%', alignSelf: 'center' }} showsVerticalScrollIndicator={false}>
         {children}
       </ScrollView>
       {pied}

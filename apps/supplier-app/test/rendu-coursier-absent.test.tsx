@@ -7,6 +7,7 @@ import { livresEnAttente, noterLivre, oublierLivre } from '../src/coursiers/cour
 import type { PaidOrderRow } from '../src/operations/service';
 import type { LivraisonRow } from '../src/operations/dispatch-service';
 import { ongletCourses, pageCourse, pageCoursier } from './livraisons-nav';
+import { couper } from './bureau-ouvert';
 
 /**
  * ═══ RENDU-RÉEL — « Le coursier ne revient pas », driven ═══
@@ -337,6 +338,29 @@ describe('« Le coursier ne revient pas » on the riders desk', () => {
     screen.unmount();
   });
 
+  it('nothing was checked at the supplier, and « Reprendre » never reaches Séra: the page says so, and the act stays his until it goes through', async () => {
+    const { routes } = sera({ absent: ['rien'], confiee: true });
+    const w = wire([...routes, carnet(['ok'])]);
+    const screen = await mountEcran(<SZoneCoursiers />);
+    await screen.settle();
+    await jusquaVerifie(screen);
+    await screen.press(BOUTON);
+    await screen.press(BOUTON);
+    await screen.settle();
+    const reparer = couper('http://logistics.test/ops/assignment/take-back');
+    await screen.press('Reprendre');
+    await screen.press('Non, reprendre la course');
+    await screen.settle();
+    expect(screen.shows("Pas de réponse, et rien n'a changé. Vous pouvez réessayer."), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    reparer();
+    await screen.press('Reprendre');
+    await screen.press('Non, reprendre la course');
+    await screen.settle();
+    expect(w.calls.filter((c) => c.path === '/ops/assignment/take-back').length, 'the retry, the first to reach Séra').toBe(1);
+    expect(screen.shows(REPRISE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    screen.unmount();
+  });
+
   it('the parcel was sealed meanwhile: « déjà vérifié » stays, the button goes, and his book is not asked', async () => {
     const { routes } = sera({ absent: ['scelle'], confiee: true });
     const w = wire([...routes, carnet(['ok'])]);
@@ -448,6 +472,36 @@ describe('« Le coursier ne revient pas » on the riders desk', () => {
     expect(retour.shows(ECHEC)).toBe(false);
     retour.unmount();
     await plusRienEnAttente();
+  });
+
+  it('his book\'s half finished from the list, and the course given to Awa since: its page says nothing of the first rider\'s check', async () => {
+    const { routes } = sera({ absent: ['annule'], confiee: true });
+    wire([...routes, carnet(['panne', 'ok'])]);
+    const screen = await mountEcran(<SZoneCoursiers />);
+    await screen.settle();
+    await jusquaVerifie(screen);
+    await screen.press(BOUTON);
+    await screen.press(BOUTON);
+    await screen.settle();
+    await screen.press('Retour');
+    /** The whole desk read again, from « À régler ». */
+    const relire = async (): Promise<void> => {
+      await screen.press('À régler');
+      await screen.press('Relire');
+      await screen.settle();
+      await ongletCourses(screen);
+    };
+    await relire();
+    await screen.press('Réessayer');
+    await screen.settle();
+    expect(screen.shows(REPRISE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    // From his other device, on Séra's own door.
+    await globalThis.fetch('http://logistics.test/ops/assign', { method: 'POST', body: JSON.stringify({ command_id: 'cmd-autre-appareil', taskId: 'task-p', riderId: 'rider-awa' }) });
+    await relire();
+    await pageCourse(screen, 'ord-paye');
+    expect(screen.canPress('Retirer cette course'), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(VERIFIE), 'Awa has checked nothing').toBe(false);
+    screen.unmount();
   });
 
   it('back on the desk, his book answers that the order has moved on: it leaves the desk, which says WHY by the book\'s own name and reads the board again', async () => {

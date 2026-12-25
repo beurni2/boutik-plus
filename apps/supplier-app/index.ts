@@ -24,16 +24,19 @@ declare const require: (id: string) => {
   default: typeof AppV2;
   AppV2: typeof AppV2;
   FournisseurApp: typeof AppV2;
+  direEcranArrete: (erreur: unknown) => Promise<boolean>;
 };
 // COQUILLE-WEB-1 — the offline shell, web production builds only (no-op on
 // a phone and in development).
 enregistrerCoquille();
 // LISTER-VRAI-1 (AUDIT-B+2 F-56) — every page mounts inside ONE boundary: a
-// throw during a render shows « Recharger » instead of a white page.
+// throw during a render shows « Recharger » instead of a white page. The
+// supplier's page also tells Boutik+ (ECRAN-ARRETE-1), behind the same fold.
 registerRootComponent(
   avecLimite(
     process.env.EXPO_PUBLIC_ROOT === 'fournisseur'
       ? require('./src/fournisseur/FournisseurApp').FournisseurApp
       : require('./src/v2/AppV2').AppV2,
+    process.env.EXPO_PUBLIC_ROOT === 'fournisseur' ? require('./src/fournisseur/ecran-arrete').direEcranArrete : undefined,
   ),
 );

@@ -2,15 +2,18 @@ import React from 'react';
 import type { ReactTestInstance } from 'react-test-renderer';
 import { describe, expect, it } from 'vitest';
 import { mountEcran } from './rendu';
-import { Field, Notice } from '../src/ui/r2/kit';
+import { Btn, Field, Notice } from '../src/ui/r2/kit';
+import { SP } from '../src/ui/r2/tokens';
 
 /**
- * CLE-SECRETE-1 + ANNONCE-1 — two promises of the shared building blocks.
+ * CLE-SECRETE-1 + ANNONCE-1 + ECRAN-ARRETE-1 — three promises of the shared building blocks.
  *
  * A key box takes the key exactly as typed: no capital put on its first
  * letter, no spelling fixed, nothing kept in the browser's form memory. And a
  * notice tells a screen reader it appeared: a warning cuts in, the rest waits
- * its turn (the console's small toasts already did; the notices did not).
+ * its turn (the console's small toasts already did; the notices did not). And a
+ * button is never wider than the row it stands in: « Appeler » and a long name
+ * ran 230 px off a card on a 320 px phone (measured in Chromium).
  *
  * Bound: these read what the app ASKS of the host — never how anything looks.
  */
@@ -62,6 +65,25 @@ describe('a notice tells a screen reader that it appeared', () => {
       ['status', 'polite'],
       ['status', 'polite'],
     ]);
+    screen.unmount();
+  });
+});
+
+describe('a button stays inside its row', () => {
+  it('each kind asks for its row’s width at most, so a long name folds instead of running off the card', async () => {
+    const screen = await mountEcran(
+      <>
+        {(['primary', 'secondary', 'quiet', 'danger'] as const).map((kind) => (
+          <Btn key={kind} kind={kind} label="Appeler Coopérative des tisserandes de Ziniaré et environs" onPress={() => {}} />
+        ))}
+      </>,
+    );
+    const styles = hote(screen.tree.root, 'Pressable').map((n) => {
+      const style: unknown = n.props['style'];
+      return (typeof style === 'function' ? style({ pressed: false }) : style) as { maxWidth?: unknown; paddingVertical?: unknown };
+    });
+    const pliable = { maxWidth: '100%', paddingVertical: SP.x2 };
+    expect(styles.map(({ maxWidth, paddingVertical }) => ({ maxWidth, paddingVertical }))).toEqual([pliable, pliable, pliable, pliable]);
     screen.unmount();
   });
 });

@@ -164,6 +164,7 @@ if (isMainModule) runScanGate({
     { file: 'services/media-service/worker/index.ts', pattern: 'storefront', ruling: 'names the Shop+ storefront Worker as the one service bound to the voice-erase entrypoint (EFFACEMENT-VOIX-1)' },
     { file: 'services/offer-service/test/envoi-pendant-retrait.e2e.test.ts', pattern: 'storefront', ruling: 'the STOREFRONT service binding the outbox sends to while « Retirer » lands, asked what it received' },
     { file: 'services/offer-service/test/rearme-pendant-envoi.e2e.test.ts', pattern: 'storefront', ruling: 'the STOREFRONT service binding the outbox sends to while « prêt » is pressed again' },
+    { file: 'services/offer-service/test/sonnerie.test.ts', pattern: 'storefront', ruling: 'the STOREFRONT service binding the outbox sends to while a supplier’s phone is rung, asked what it received (SONNERIE-1)' },
     { file: 'services/offer-service/test/rayon-lecture.test.ts', pattern: 'storefront', ruling: 'names where Shop+ sets its wait on the catalogue read (its storefront service), the bound the batched read stays under' },
     /**
      * BOUTIK-R2 phase 4b: the Revendeuses desk is walked on Shop+'s REAL
@@ -211,5 +212,6 @@ if (isMainModule) runScanGate({
     { file: 'apps/supplier-app/test/rendu.tsx', pattern: 'checkout-route', ruling: 'the harness’s default outage on Shop+’s stop door, which the overview asks at every visit (ARRET-COMMANDES-CONSOLE-1)' },
     { file: 'apps/supplier-app/test/code-oubli-port.test.ts', pattern: 'storefront', ruling: 'names the Shop+ storefront Worker as the certification source (MOT-DE-PASSE-REVENDEUSE-1)' },
     { file: 'apps/supplier-app/test/rendu-lieu-boutique.e2e.test.tsx', pattern: 'checkout-route', ruling: 'Shop+’s answers to the founder’s dispatch/gains/dlq reads, from a stand-in checked against its recorded ones, in the walk of the shop’s place on the real order service and Séra’s (LIEU-BOUTIQUE-1)' },
+    { file: 'apps/supplier-app/test/bureau-ouvert.tsx', pattern: 'checkout-route', ruling: 'the founder’s desk left open: his « À vérifier » read again each minute over the dispatch/dlq wires, a stand-in checked against Shop+’s recorded answers (ACTUALISER-VRAI-1)' },
   ],
 });

@@ -18,6 +18,7 @@ import { FicheVideo } from './fiche-video';
 import { dateCourte, fenetreVente, finApresProlonger, galleryPhotos, lireQuantite, phraseCachee, photoSlot, stockEtat, type GalleryPhoto, type HiddenReason } from '../supply/produits-view';
 import { PhotoViewer, SkeletonBoot } from './components';
 import { PageRetour } from './formulaire-r2';
+import { cadreDePage } from '../ui/haut-de-page';
 
 type D = (a: A) => void;
 
@@ -111,7 +112,7 @@ export function S03Produits({ rows, mediaBase, d, header, onOpen, filtre, attrib
   );
   if (header !== true) return body;
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: large ? SP.x8 : SP.x4, gap: SP.x4 }} showsVerticalScrollIndicator={false}>
+    <ScrollView ref={cadreDePage} style={{ flex: 1 }} contentContainerStyle={{ padding: large ? SP.x8 : SP.x4, gap: SP.x4 }} showsVerticalScrollIndicator={false}>
       {/* F-46 family: « photos sans prix incrusté » was a claim nothing checked. */}
       <PageHead title={tr('nav.tab_produits')} sub={tr('produits.en_ligne_n').replace('{n}', String(live))} wide={large} />
       {filtre}

@@ -127,9 +127,22 @@ export interface RetardCommande extends MessageEnRetard {
   readonly refusPar?: 'fondateur';
 }
 
+/** ECRAN-ARRETE-1 — one supplier whose page stopped since his last « J'ai vu »: who to call, how many times, and the last stop as the page itself named it. */
+export interface EcranArrete {
+  readonly supplierId: string;
+  /** From his card on this supplier; '' when it says none. */
+  readonly nom: string;
+  readonly telephone: string;
+  readonly fois: number;
+  readonly dernier: string;
+  readonly erreur: string;
+  /** Places in the page's own code, for whoever repairs it. */
+  readonly ou: readonly string[];
+}
+
 export type RetardsResult =
-  /** Oldest first, fifty at most; `total` counts them all. */
-  | { readonly ok: true; readonly retards: readonly RetardCommande[]; readonly total: number }
+  /** Oldest first, fifty at most; `total` counts them all. `ecrans`: the suppliers' pages that stopped, the last one first. */
+  | { readonly ok: true; readonly retards: readonly RetardCommande[]; readonly total: number; readonly ecrans: readonly EcranArrete[] }
   | { readonly ok: false; readonly reason: 'bad_key' | 'unreachable' };
 
 export type PaidOrdersResult =
@@ -244,6 +257,9 @@ export interface CodeRow {
    * say (one built before the count) — never a zero nobody measured.
    */
   readonly commandesOuvertes?: number;
+  /** VERIFIE-VU-1 — on the list of suppliers he has checked, as the service
+   *  read it. Absent: not on it, or a service that did not say. */
+  readonly verifie?: true;
 }
 
 /**
@@ -416,8 +432,12 @@ export interface OperationsServicePort {
   saveSupplierLieu(opsKey: string, supplierId: string, lieu: AdresseTache): Promise<SaveContactResult>;
   orderEvidence(opsKey: string, orderId: string): Promise<EvidenceResult>;
   /** MESSAGES-EN-RETARD — every message his acts left for Shop+ or Séra and
-   *  still not taken past one hour, across the whole book. His key only. */
+   *  still not taken past one hour, across the whole book; and the suppliers'
+   *  pages that stopped. His key only. */
   listRetards(opsKey: string): Promise<RetardsResult>;
+  /** ECRAN-ARRETE-1 — « J'ai vu », for the stop he read (`dernier`): one that
+   *  came after it stays, and the book says so (`autre_arret`). */
+  marquerEcranVu(opsKey: string, supplierId: string, dernier: string): Promise<'ok' | 'autre_arret' | 'echec'>;
   /** AUDIO-READ — the buyer's voice note, through his own door, his key in
    *  the header. The bytes come back for a `blob:` player; nothing caches them. */
   repereAudio(opsKey: string, audioRef: string): Promise<RepereAudioResult>;
@@ -952,6 +972,23 @@ export function resolveOperationsService(): OperationsServicePort | null {
       return retardsDe(body) ?? { ok: false, reason: 'unreachable' };
     },
 
+    async marquerEcranVu(opsKey: string, supplierId: string, dernier: string): Promise<'ok' | 'autre_arret' | 'echec'> {
+      try {
+        const res = await fetchBorne(`${trimmed}/fulfillment/ecran-arrete/vu`, {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${opsKey}`,
+          },
+          body: JSON.stringify({ supplierId, dernier }),
+        }, LECTURE_MS);
+        return res.ok ? 'ok' : res.status === 409 ? 'autre_arret' : 'echec';
+      } catch {
+        return 'echec';
+      }
+    },
+
     async repereAudio(opsKey: string, audioRef: string): Promise<RepereAudioResult> {
       try {
         const res = await fetchBorne(`${trimmed}/fulfillment/repere-audio?ref=${encodeURIComponent(audioRef)}`, {
@@ -1372,6 +1409,7 @@ function readCodeRow(value: unknown): CodeRow | null {
     ...(Number.isSafeInteger(r['commandesOuvertes']) && (r['commandesOuvertes'] as number) >= 0
       ? { commandesOuvertes: r['commandesOuvertes'] as number }
       : {}),
+    ...(r['verifie'] === true ? { verifie: true } : {}),
   };
 }
 
@@ -1410,7 +1448,24 @@ function retardsDe(body: Record<string, unknown>): Extract<RetardsResult, { ok: 
     if (lu === undefined || typeof orderId !== 'string' || orderId === '') return null;
     retards.push(ligne['refusPar'] === 'fondateur' ? { ...lu, orderId, refusPar: 'fondateur' } : { ...lu, orderId });
   }
-  return { ok: true, retards, total };
+  const ecrans = ecransDe(body['ecrans']);
+  return ecrans === null ? null : { ok: true, retards, total, ecrans };
+}
+
+/** ECRAN-ARRETE-1 — read whole or not at all, like the messages beside them. An order service of a release before names none. */
+function ecransDe(v: unknown): EcranArrete[] | null {
+  if (v === undefined) return [];
+  if (!Array.isArray(v)) return null;
+  const lus = v.flatMap((brut): EcranArrete[] => {
+    if (brut === null || typeof brut !== 'object') return [];
+    const { supplierId, nom, telephone, fois, dernier, erreur, ou } = brut as Record<string, unknown>;
+    if (typeof supplierId !== 'string' || supplierId === '' || typeof nom !== 'string' || typeof telephone !== 'string') return [];
+    if (typeof fois !== 'number' || !Number.isInteger(fois) || fois < 1) return [];
+    if (typeof dernier !== 'string' || Number.isNaN(Date.parse(dernier)) || typeof erreur !== 'string') return [];
+    if (!Array.isArray(ou) || !ou.every((p) => typeof p === 'string')) return [];
+    return [{ supplierId, nom, telephone, fois, dernier, erreur, ou }];
+  });
+  return lus.length === v.length ? lus : null;
 }
 
 /** COLIS-FOURNISSEUR-1 — a package that names this order among 2..10

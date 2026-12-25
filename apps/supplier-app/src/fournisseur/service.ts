@@ -176,6 +176,17 @@ export type RamassageResult =
  *  vocabulary: a verdict names the act, everything else is a refusal. */
 export type RetourResult = Exclude<RamassageResult, { readonly reason: 'annulee' }>;
 
+/** SONNERIE-1 — why the book did not take a phone. `echec`: no answer, or one that names nothing he can act on. */
+export type SonnerieRefus = 'bad_code' | 'cle_changee' | 'trop_de_telephones' | 'service_inconnu' | 'echec';
+export type SonnerieResult = { readonly ok: true } | { readonly ok: false; readonly reason: SonnerieRefus };
+export type CleResult = { readonly ok: true; readonly cle: string } | { readonly ok: false; readonly reason: SonnerieRefus };
+
+/** ECRAN-ARRETE-1 — what a stopped page says of itself: the error's name, and `file:line:column` in the page's own code. */
+export interface ArretEcran {
+  readonly erreur: string;
+  readonly ou: readonly string[];
+}
+
 export interface FournisseurServicePort {
   /** One page of his orders: the first (no cursor) carries every order still
    *  on the road; a cursor asks for the older finished ones after it. */
@@ -203,6 +214,13 @@ export interface FournisseurServicePort {
     availableConfirmed: boolean;
     at: string;
   }): Promise<ReadyResult>;
+  /** SONNERIE-1 — the public key his phone subscribes with, to be rung by the book. */
+  cleSonnerie(code: string): Promise<CleResult>;
+  poserSonnerie(code: string, endpoint: string, cle: string): Promise<SonnerieResult>;
+  /** True once the book says it forgot this phone. */
+  arreterSonnerie(code: string, endpoint: string): Promise<boolean>;
+  /** ECRAN-ARRETE-1 — true once the book has it. */
+  direArret(code: string, arret: ArretEcran): Promise<boolean>;
 }
 
 const READY_REFUSALS: readonly ReadyRefusal[] = [
@@ -391,6 +409,46 @@ export function resolveFournisseurService(): FournisseurServicePort | null {
       }
       return { ok: false, reason: 'unreachable' };
     },
+
+    async cleSonnerie(code: string): Promise<CleResult> {
+      try {
+        const res = await fetchBorne(`${trimmed}/fulfillment/sonnerie`, {
+          headers: { Accept: 'application/json', Authorization: enTete(code) },
+        }, LECTURE_MS);
+        if (res.status === 401) return { ok: false, reason: 'bad_code' };
+        const { cle } = (await res.json()) as { cle?: unknown };
+        return typeof cle === 'string' ? { ok: true, cle } : { ok: false, reason: 'echec' };
+      } catch {
+        return { ok: false, reason: 'echec' };
+      }
+    },
+
+    async poserSonnerie(code: string, endpoint: string, cle: string): Promise<SonnerieResult> {
+      const res = await post('/fulfillment/sonnerie', code, { endpoint, cle });
+      if (res?.json['ok'] === true) return { ok: true };
+      if (res?.status === 401) return { ok: false, reason: 'bad_code' };
+      const reason = res?.json['reason'];
+      return { ok: false, reason: reason === 'cle_changee' || reason === 'trop_de_telephones' || reason === 'service_inconnu' ? reason : 'echec' };
+    },
+
+    async arreterSonnerie(code: string, endpoint: string): Promise<boolean> {
+      return (await post('/fulfillment/sonnerie/arreter', code, { endpoint }))?.json['ok'] === true;
+    },
+
+    async direArret(code: string, arret: ArretEcran): Promise<boolean> {
+      try {
+        const res = await fetchBorne(`${trimmed}/fulfillment/ecran-arrete`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: enTete(code) },
+          body: JSON.stringify(arret),
+          // « Recharger » is under the thumb: the browser finishes this for a page already gone.
+          keepalive: true,
+        }, LECTURE_MS);
+        return res.ok;
+      } catch {
+        return false;
+      }
+    },
   };
 }
 
@@ -526,32 +584,51 @@ function readCommandeRow(value: unknown): CommandeRow | null {
 /* ─────────────── the supplier's code, on THEIR device only ─────────────── */
 
 const CODE_STORAGE = 'boutik.fournisseur.code';
+/** SONNERIE-1 — kept while this phone rings for the code above: the public key it subscribed with. */
+const SONNERIE_STORAGE = 'boutik.fournisseur.sonnerie';
 
-export function readStoredCode(): string | null {
+const lireGarde = (cle: string): string | null => {
   try {
     if (typeof localStorage === 'undefined') return null;
-    const v = localStorage.getItem(CODE_STORAGE);
+    const v = localStorage.getItem(cle);
     return v !== null && v !== '' ? v : null;
   } catch {
     return null;
   }
-}
+};
 
-export function storeCode(code: string): void {
+const garder = (cle: string, valeur: string): void => {
   try {
-    if (typeof localStorage !== 'undefined') localStorage.setItem(CODE_STORAGE, code);
+    if (typeof localStorage !== 'undefined') localStorage.setItem(cle, valeur);
   } catch {
     // storage refused (private mode) — the session keeps the code in memory only.
   }
-}
+};
 
-export function clearStoredCode(): void {
+const oublier = (cle: string): void => {
   try {
-    if (typeof localStorage !== 'undefined') localStorage.removeItem(CODE_STORAGE);
+    if (typeof localStorage !== 'undefined') localStorage.removeItem(cle);
   } catch {
     // nothing to clear
   }
+};
+
+export const readStoredCode = (): string | null => lireGarde(CODE_STORAGE);
+
+export function storeCode(code: string): void {
+  // Another code than the one kept: this phone does not ring for the newcomer until he asks.
+  if (readStoredCode() !== code) oublierSonnerie();
+  garder(CODE_STORAGE, code);
 }
+
+export function clearStoredCode(): void {
+  oublier(CODE_STORAGE);
+  oublierSonnerie();
+}
+
+export const lireSonnerie = (): string | null => lireGarde(SONNERIE_STORAGE);
+export const garderSonnerie = (cle: string): void => garder(SONNERIE_STORAGE, cle);
+export const oublierSonnerie = (): void => oublier(SONNERIE_STORAGE);
 
 type FenetreStockage = {
   addEventListener?(type: 'storage', f: (e: { readonly key: string | null }) => void): void;

@@ -65,6 +65,8 @@ function seedFor(pv: string, supplierId: string, n: string) {
   };
 }
 
+/** The one number on his list of checked suppliers here: no supplier of this book has it. */
+const SUR_SA_LISTE = 'F-9999';
 const mf = new Miniflare({
   modules: true,
   scriptPath: SCRIPT,
@@ -79,6 +81,7 @@ const mf = new Miniflare({
     // collection Opportunités reads, not inferred from a local flag.
     SUPPLY_READ_SECRET: SUPPLY_SECRET,
     READINESS_TTL_MS: String(TTL_MS),
+    VERIFIED_SUPPLIERS: SUR_SA_LISTE,
   },
 });
 afterAll(async () => {
@@ -644,13 +647,16 @@ describe('CONSOLE-3 — GET /fulfillment/supplier-codes: the founder sees every 
     //
     // REMBOURSABLE-1 (2026-09-26) widened it by ONE count — `commandesOuvertes`,
     // how many of his paid orders are still open, so the cut is never blind.
+    // VERIFIE-VU-1 (2026-12-25) widened it by ONE flag — `verifie`, whether his
+    // list of checked suppliers holds this number, never the list itself.
     //
     // ⚠ THE PIN IS AN ALLOWLIST, not a fixed key set, because what it protects
     // is SECRECY: `hash` and `code` must never leave this object. Freezing the
     // exact keys made every honest addition look like a breach.
-    const PERMIS = new Set(['supplierId', 'mintedAt', 'revelable', 'revokedAt', 'commandesOuvertes']);
+    const PERMIS = new Set(['supplierId', 'mintedAt', 'revelable', 'revokedAt', 'commandesOuvertes', 'verifie']);
     INV_A = (await admettre(mf, OPS_SECRET, 'Awa Ouédraogo')).supplierId;
     const res = await inventory();
+    expect(JSON.stringify(res.json), 'his list left with the answer').not.toContain(SUR_SA_LISTE);
     const codes = res.json['codes'] as Record<string, unknown>[];
     expect(codes.length).toBeGreaterThan(0);
     for (const row of codes) {

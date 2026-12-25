@@ -7,6 +7,7 @@ import { useGardeTape } from '../ui/r2/garde-tape';
 import { t } from '../i18n';
 import { Icon, PhotoViewer, type IconName } from '../v2/components';
 import { formatF } from '../v2/money';
+import { CarteSonnerie } from './carte-sonnerie';
 import { ouvrirFeuillePhoto } from './feuille-photo';
 import { QuestionDeconnexion } from './question-deconnexion';
 import {
@@ -18,6 +19,7 @@ import {
   type CommandeRow,
   type FournisseurServicePort,
 } from './service';
+import { ecouterSonnerie, useSonnerie, type Sonnerie } from './sonnerie';
 import {
   HORS_ROUTE,
   PRET_REPOS,
@@ -77,6 +79,8 @@ import type { ProduitVue } from './view';
  */
 
 const REFRESH_EVERY_MS = 60_000;
+/** Her phone rings while she looks: the list says the same thing at once, not a minute later. */
+const quandCaSonne = (lire: () => void): (() => void) => ecouterSonnerie('nouvelle', lire);
 /** What follows the photo choice loads when first needed, never at first load (see pret-flux.ts). */
 const fluxPret = (): Promise<typeof import('./pret-flux')> => import('./pret-flux');
 /** RECHARGER-1 — the card's refusal when that file did not come: the page's reload card, not a sentence. */
@@ -92,6 +96,9 @@ export function FournisseurApp() {
   // supplier screen painted in a browser fallback face. Never gates a render.
   useWebFonts();
   const [code, setCode] = useState<string | null>(() => readStoredCode());
+  const service = useMemo<FournisseurServicePort | null>(() => resolveFournisseurService(), []);
+  /** SONNERIE-1 — held above the tabs: turned on on Accueil, off in Aide, and let go when she signs out. */
+  const sonnerie = useSonnerie(service, code);
   /**
    * Her order list as last read, kept ABOVE the tabs: each tab remounts its
    * screen, and a tab change with no network must not throw away what she
@@ -140,6 +147,8 @@ export function FournisseurApp() {
     if (z !== undefined) setZone(z);
     setOnglet(o);
   };
+  // She touched the ring's notification: the new order waits under « À traiter ».
+  useEffect(() => ecouterSonnerie('ouvrir', () => aller('commandes', 'commandes')), []);
   if (code === null) {
     return (
       <View style={{ flex: 1, backgroundColor: R.canvas }}>
@@ -162,14 +171,15 @@ export function FournisseurApp() {
   ];
   const deconnexion = (): void => {
     setQuestion(false);
+    sonnerie.quitter();
     clearStoredCode();
     oublier();
   };
   const gutter = large ? LAYOUT.gutterDesktop : LAYOUT.gutterPhone;
   const ecran =
-    onglet === 'accueil' ? <SAccueil code={code} memoire={derniereListe} onCodeCleared={oublier} large={large} onAller={aller} />
+    onglet === 'accueil' ? <SAccueil code={code} memoire={derniereListe} sonnerie={sonnerie} onCodeCleared={oublier} large={large} onAller={aller} />
     : onglet === 'produits' ? <SMesProduits code={code} onCodeCleared={oublier} large={large} onAller={aller} />
-    : onglet === 'aide' ? <SAide large={large} onRetour={() => aller('commandes', 'commandes')} />
+    : onglet === 'aide' ? <SAide large={large} sonnerie={sonnerie} onRetour={() => aller('commandes', 'commandes')} />
     : (
       // ONE screen, three zones: the same `/fulfillment/mine` answer feeds all
       // of them, so a row can never be in two places at once. `key` remounts
@@ -193,7 +203,7 @@ export function FournisseurApp() {
     </View>
   );
   const questionDeconnexion = (
-    <QuestionDeconnexion visible={question} onOui={deconnexion} onNon={() => setQuestion(false)} />
+    <QuestionDeconnexion visible={question} sonne={sonnerie.etat === 'allumee' || sonnerie.etat === 'reste'} onOui={deconnexion} onNon={() => setQuestion(false)} />
   );
   const marque = <Text style={ty(TY.section, R.brand)}>{t('fournisseur.marque')}</Text>;
   if (large) {
@@ -279,9 +289,10 @@ function Page({ large, children, gap = 0 }: { large: boolean; children: ReactNod
  * change offline keeps what she last saw. Nothing is done here: each parcel
  * opens Commandes, where its one act lives.
  */
-function SAccueil({ code, memoire, onCodeCleared, large, onAller }: {
+function SAccueil({ code, memoire, sonnerie, onCodeCleared, large, onAller }: {
   code: string;
   memoire: { current: ListeLue | null };
+  sonnerie: Sonnerie;
   onCodeCleared: () => void;
   large: boolean;
   onAller: (o: Onglet, z?: 'commandes' | 'en_route') => void;
@@ -333,7 +344,7 @@ function SAccueil({ code, memoire, onCodeCleared, large, onAller }: {
   };
   useEffect(() => {
     void charger();
-    const arreter = rafraichirQuandVisible(() => { void charger(); }, REFRESH_EVERY_MS);
+    const arreter = rafraichirQuandVisible(() => { void charger(); }, REFRESH_EVERY_MS, quandCaSonne);
     // Leaving (a tab change, or « Me déconnecter » on a shared phone): an
     // answer still on its way is dropped, never written into the shared memory.
     return () => { readSeq.current += 1; arreter(); };
@@ -377,6 +388,7 @@ function SAccueil({ code, memoire, onCodeCleared, large, onAller }: {
               ))
             )}
           </Panel>
+          <CarteSonnerie sonnerie={sonnerie} accueil />
         </>
       )}
     </Page>
@@ -461,7 +473,7 @@ function avecDate(avertissement: string, lueA: string | null): string {
 /* ───────────────────────────── aide ─────────────────────────────────────── */
 
 /** BOUTIK-R2 S-29 — short local instructions; no contact is shown that the platform has not verified. */
-function SAide({ large, onRetour }: { large: boolean; onRetour: () => void }) {
+function SAide({ large, sonnerie, onRetour }: { large: boolean; sonnerie: Sonnerie; onRetour: () => void }) {
   return (
     <Page large={large} gap={SP.x4}>
       <PageHead title={t('fournisseur.aide_titre')} wide={large} />
@@ -473,6 +485,7 @@ function SAide({ large, onRetour }: { large: boolean; onRetour: () => void }) {
           </View>
         ))}
       </Panel>
+      <CarteSonnerie sonnerie={sonnerie} />
       <Btn kind="secondary" label={t('fournisseur.aide_retour')} onPress={onRetour} />
     </Page>
   );
@@ -938,7 +951,7 @@ function SMesCommandes({ code, zone, memoire, onCodeCleared, large, onZone }: {
   useEffect(() => {
     void load();
     // CROISSANCE-1 — every minute while he is looking; nothing while the tab is hidden.
-    const arreter = rafraichirQuandVisible(() => { void load(); }, REFRESH_EVERY_MS);
+    const arreter = rafraichirQuandVisible(() => { void load(); }, REFRESH_EVERY_MS, quandCaSonne);
     // S-02 — leaving (a tab change, or « Me déconnecter » on a shared phone):
     // an answer still on its way is dropped, never written into the shared memory.
     return () => { readSeq.current += 1; arreter(); };

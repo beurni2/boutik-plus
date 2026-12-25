@@ -22,6 +22,7 @@ import {
   acteSettled,
   acteStart,
   codeAccesSettled,
+  codeDonne,
   codeOubliSettled,
   compteVoirSettled,
   comptesVue,
@@ -684,11 +685,11 @@ describe('CONSOLE-3 — the code inventory: honest states, the mint pre-flight, 
     // (BOUTIK-R2 phase 4a: inside the supplier desk's own file)
     const fournisseurs = readFileSync(join(import.meta.dirname, '..', 'src/operations/fournisseurs.tsx'), 'utf8');
     expect(fournisseurs).toContain('p.ui.nouveau.code');
-    // only the NEWEST codes read writes the section — the readSeq class's
-    // third application (verifier MAJOR-2)
-    expect(source).toContain('codesSeq.current += 1');
+    // which codes read writes the section is `ordreLectures`' to say (verifier
+    // MAJOR-2, then ACTUALISER-VRAI-1; walked in rendu-lectures-croisees-bureau)
+    expect(source).toContain("const sort = ordreCodes.arrive(n, read.kind === 'ok');");
     // REPONSE-PERDUE — a stale read still hands its lists back to the act that asked; it writes nothing.
-    expect(source).toContain('if (seq !== codesSeq.current) return relu;');
+    expect(source).toContain("if (sort === 'ignorer') return dit;");
     // founder choice 2 (batch 21): the field admits by NAME — no pre-flight
     // guesses about a typed number remain; the book gives the number
     // ACTE-NOUVEAU — under the command kept for that very name only
@@ -1087,6 +1088,13 @@ describe('RESELLER-ACCOUNTS — the roster decides, one act at a time, and the c
     expect(comptesVue({ kind: 'ok', comptes: [ROW] })).toEqual({ kind: 'liste', comptes: [ROW] });
   });
 
+  it('her code just given shows on her row alone, and a list said to be old stays said so', () => {
+    const autre = { ...ROW, accountId: 'rs-9' };
+    const apres = { ...ROW, accessCodePending: true, accessCodeRevelable: true };
+    expect(codeDonne({ kind: 'ok', comptes: [ROW, autre] }, 'rs-1234')).toEqual({ kind: 'ok', comptes: [apres, autre] });
+    expect(codeDonne({ kind: 'ok', comptes: [ROW], perimee: true }, 'rs-1234')).toEqual({ kind: 'ok', comptes: [apres], perimee: true });
+  });
+
   it('a LIVE one-time code blocks every other act — pause included: a paused row mid-handout would strand the code', () => {
     const vivant: ComptesUi = { busy: null, nouveau: { accountId: 'rs-1', code: 'SPA-XXXX' }, echec: null };
     for (const acte of ['code:rs-2', 'pause:rs-2', 'resume:rs-2'] as const) {
@@ -1339,11 +1347,15 @@ describe('CONSOLE-GT-1 — one column, one masthead, four zones', () => {
     expect(barrel).toContain("export { ZoneRevendeuses } from './revendeuses';");
     expect(barrel).toContain("export { ZoneParametres } from './parametres';");
     const desk = revendeusesSource();
-    const corps = desk.slice(desk.indexOf('export function ZoneRevendeuses('), desk.indexOf("  const { onglet, compte } = p.page;"));
+    // (PAGE-EN-HAUT-1: the open page is read above the door, for the phone's Back; the desk starts at the roster)
+    const debutDuBureau = desk.indexOf("  const comptes = p.comptesRead.kind === 'ok' ? p.comptesRead.comptes : null;");
+    expect(debutDuBureau).toBeGreaterThan(-1);
+    const corps = desk.slice(desk.indexOf('export function ZoneRevendeuses('), debutDuBureau);
     // the one return before the desk is key C's door or its refusal, and nothing else
     expect([...corps.matchAll(/\breturn\b/g)].length).toBe(1);
     // (phase 4c review) the live codes stay drawn above the door or its refusal
-    expect(corps).toContain('const porte = porteShop(p);\n  // The live codes stay above key C\'s door: a refusal never hides one.\n  if (porte !== null) return <><CartesCodes {...p} />{porte}</>;');
+    expect(corps).toContain('const porte = porteShop(p);\n');
+    expect(corps).toContain('  // The live codes stay above key C\'s door: a refusal never hides one.\n  if (porte !== null) return <><CartesCodes {...p} />{porte}</>;');
     const porte = desk.slice(desk.indexOf('export function porteShop('), desk.indexOf('export function CartesCodes('));
     expect(porte).toContain('if (p.cleC === null) return <PorteCleC');
     expect(porte).toContain('if (!p.cleRefusee) return null;');
@@ -1369,7 +1381,7 @@ describe('CONSOLE-GT-1 — one column, one masthead, four zones', () => {
     // accounts, the pack's root page. Phase 4c: the third choice, « Aider une
     // cliente », is a tab of Paramètres now, on the same key C.
     const desk = revendeusesSource();
-    expect(desk).toContain('if (compte !== null) corps = <PageCompte key={compte} {...p} id={compte} />;');
+    expect(desk).toContain('if (compte !== null) corps = <PageCompte key={compte} {...p} id={compte} onRetour={retour} />;');
     expect(desk).toContain("else if (onglet === 'ventes') corps = <Ventes {...p} />;");
     // CROISSANCE-2: the list draws its lines a step at a time, held by the desk.
     expect(desk).toContain('else corps = <ListeComptes {...p} montrees={montrees} vu={vu.current} onSuite={setMontrees} />;');
@@ -1463,9 +1475,13 @@ describe('CONSOLE-GT-1 — one column, one masthead, four zones', () => {
   it('« Retour » is ALWAYS offered — no live-code freeze on the way back', () => {
     // BOUTIK-R2 phase 4b: her page opens with « Retour » on both of its roads
     // (her row read, or not), and it returns to the tab she was opened from.
+    // (PAGE-EN-HAUT-1: the desk holds that way back, one for « Retour » and
+    // for the phone's Back; nothing stands between it and her page.)
     const desk = revendeusesSource();
     const page = desk.slice(desk.indexOf('function PageCompte('), desk.indexOf('function Question('));
-    expect(page).toContain("const retour = (): void => p.onPage({ onglet: p.page.onglet, compte: null });");
+    const zone = desk.slice(desk.indexOf('export function ZoneRevendeuses('), desk.indexOf('function PageCompte('));
+    expect(zone).toMatch(/const retour = usePage\(\n[^\n]*\n\s+\(\) => p\.onPage\(\{ onglet, compte: null \}\),\n/);
+    expect(page).toContain('const { id, comptesUi: ui, onRetour: retour } = p;');
     expect([...page.matchAll(/<TeteDePage [^\n]*onRetour=\{retour\} \/>/g)].length).toBe(2);
     // the retracted freeze, refused by name in BOTH spellings it could return in
     expect(page).not.toMatch(/nouveau !== null[\s\S]{0,120}?<TeteDePage/);

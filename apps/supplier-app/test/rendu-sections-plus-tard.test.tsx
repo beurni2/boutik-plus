@@ -54,9 +54,9 @@ const REESSAYER = 'Réessayer';
 /** RECHARGER-1 — what a part of the console says when its file did not come. */
 const ABSENTE = "Cette partie n'a pas pu s'ouvrir. Une nouvelle version est peut-être arrivée : rechargez la page.";
 const RECHARGER = 'Recharger la page';
-/** The console's masthead line (under the room's name, phase 4a): on screen means his console is still there. */
-const CONSOLE = 'La page se met à jour toute seule, chaque minute.';
-/** The foot of every zone: pressable means the rest of the zone is still his. */
+/** Said by a room over its own lists (ACTUALISER-VRAI-1): never while its file has not come. */
+const AUTO = 'La page se met à jour toute seule, chaque minute.';
+/** The foot of every zone: pressable means his console is still there, and the rest of the zone is still his. */
 const PIED = 'Oublier la clé sur cet appareil';
 
 const SALLE = 'Incidents';
@@ -123,8 +123,8 @@ describe('the console: « Incidents » and « Fonds » load after it opens', () 
     await attendre(screen, () => screen.shows(ABSENTE), 'the room saying its file did not come');
 
     // The tree survived: his console is still there, and its doors still open.
-    expect(screen.shows(CONSOLE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.canPress(PIED), 'the rest of the zone went with the room').toBe(true);
+    expect(screen.shows(AUTO), 'nothing refreshes by itself here yet').toBe(false);
     // It is said where the room stands, under the room's own name.
     const t = screen.texts();
     expect(t[t.indexOf(ABSENTE) - 1], 'the line does not say what did not open').toBe(SALLE);
@@ -139,6 +139,7 @@ describe('the console: « Incidents » and « Fonds » load after it opens', () 
     await screen.press(REESSAYER);
     await attendre(screen, () => screen.shows(PERDU_SENS), 'the real section after « Réessayer »');
     expect(screen.shows(PERDU_PAS_RELIE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows(AUTO), 'the room is there, and says it of its own lists').toBe(true);
     expect(screen.shows(ABSENTE), 'the line stayed after the section loaded').toBe(false);
     screen.unmount();
   }, 20_000);
@@ -153,7 +154,6 @@ describe('the console: « Incidents » and « Fonds » load after it opens', () 
     // mounted desk is given « fonds », exactly as the frame does it.
     await screen.rerender(<Console zone="fonds" opsKey={OPS} onKeySaved={() => {}} onKeyCleared={() => {}} onVoirCommande={() => {}} />);
     await attendre(screen, () => screen.shows(ABSENTE), 'the zone saying its file did not come');
-    expect(screen.shows(CONSOLE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.canPress(PIED), 'the rest of the zone went with this one').toBe(true);
     expect(screen.shows(ECHEC), 'a file that did not come said as an act that failed').toBe(false);
     expect(screen.shows(FONDS_CLE), 'the zone claimed to have loaded').toBe(false);

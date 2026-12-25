@@ -162,9 +162,11 @@ jobs:
       #
       # SELLER-TIER-WIRE-1. `VERIFIED_SUPPLIERS` is the list of supplier ids the
       # founder has personally vouched for; `attested-suppliers.ts` turns it into
-      # the `sellerTier` on the supply wire, and Shop+'s §6.1 decides pay-at-door
-      # from it. It rides WITH the deploy on the founder's instruction, so the
-      # code that reads it and the value it reads can never arrive separately.
+      # the `sellerTier` on the supply wire, the one-order limit never holds a
+      # supplier on it, and his console marks each of them. It rides WITH the
+      # deploy on the founder's instruction, so the code that reads it and the
+      # value it reads can never arrive separately. How he writes it:
+      # docs/runbooks/FOURNISSEURS-VERIFIES.md.
       #
       # A SECRET, NOT `[vars]`, AND THE REASON IS IN wrangler.toml: « all five
       # repos are PUBLIC and anything in [vars] is committed and published ».
@@ -175,12 +177,11 @@ jobs:
       # The encrypted store keeps it out while `wrangler secret put` still writes
       # it deliberately, from a value only the founder can set.
       #
-      # UNSET IS A LEGITIMATE STATE, unlike the webhook secret this pattern is
-      # borrowed from. No attestation simply means no supplier is verified, which
-      # means §6.1 refuses Option B for every product — the designed fail-closed
-      # behaviour while ⏳ « verification tiers evidence + progression thresholds »
-      # stays open. So this WARNS loudly and does NOT fail the deploy: a red mark
-      # here would be a checker reddening a correct deploy.
+      # UNSET DOES NOT EMPTY THE SERVICE'S LIST: a deploy never deletes a Worker's
+      # secret, so the service goes on with the last list it was given. The run
+      # says that, never that nobody is counted as checked (VERIFIE-VU-1). It
+      # WARNS and does NOT fail the deploy: a red mark here would be a checker
+      # reddening a correct deploy.
       #
       # Piped, never passed as an argument, so it stays out of any process
       # listing — the same discipline as shop-plus's payment-webhook-secret.
@@ -192,10 +193,8 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${VERIFIED_SUPPLIERS}" ]; then
-            echo "::warning::VERIFIED_SUPPLIERS is not set — NO supplier is attested."
-            echo "The deploy is valid and the service is fail-closed: every projection will"
-            echo "carry sellerTier=provisional, so Shop+'s §6.1 refuses Option B for every"
-            echo "product. Set the repository secret and re-run this workflow to change that."
+            echo "::warning title=Supplier list::VERIFIED_SUPPLIERS is not set on GitHub: this release writes no list, and the service keeps the last one it was given."
+            echo "docs/runbooks/FOURNISSEURS-VERIFIES.md says how to write it, and how to empty it."
             exit 0
           fi
           # The COUNT is safe to print and useful; the ids are not printed.

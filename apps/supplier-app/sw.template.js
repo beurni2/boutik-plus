@@ -25,6 +25,13 @@
  *     implicated. What the person sees offline is the app's own honest
  *     « pas de réseau » states, now reachable instead of an error page.
  *
+ * THE RING (SONNERIE-1). When a new order waits for the supplier, the order
+ * book has the phone's maker wake this worker, page open or not. That push
+ * carries nothing and is never read: the worker shows its one notification, in
+ * the catalog's two texts, tells the open pages to read their orders again, and
+ * a tap on it brings the page to the front. Only the supplier's page ever asks
+ * to be rung (src/fournisseur/sonnerie.ts): at the console's address none comes.
+ *
  * TWO SHELLS, NEVER MORE (COQUILLE-DEUX-VERSIONS). A page left open across a
  * release still asks for ITS later parts, by their old names — and the host
  * no longer has them (it answers the new page instead). So activation keeps
@@ -33,10 +40,10 @@
  * with the shells' prefix, because a worker from before this rule deletes
  * every such cache but its own — on a rewind to one, the registry survives.
  *
- * This file is a TEMPLATE: scripts/web-offline-shell.mjs fills the two
- * placeholders below — the version (a hash over the served bytes) and the
+ * This file is a TEMPLATE: scripts/web-offline-shell.mjs fills the three
+ * placeholders below — the version (a hash over the served bytes), the
  * precache list (index.html, what it references, every other script of the
- * page, the faces) — into
+ * page, the faces) and the ring's two texts — into
  * <dist>/sw.js after every web export. The placeholder names appear nowhere
  * else in this file: the filler refuses a template where they do not appear
  * exactly once (Shop+'s lesson — a mention in a comment once swallowed the
@@ -45,6 +52,7 @@
 
 const VERSION = '__VERSION__';
 const PRECACHE = __PRECACHE__;
+const SONNERIE = __SONNERIE__;
 const PREFIXE = 'coquille-boutik-plus-';
 const CACHE = `${PREFIXE}${VERSION}`;
 const RACINE = new URL('./', self.location.href);
@@ -154,4 +162,42 @@ async function naviguer(requete) {
     if (coquille !== undefined) return coquille;
     throw erreur;
   }
+}
+
+self.addEventListener('push', (event) => {
+  event.waitUntil(sonner());
+});
+
+/** The pages open on this phone, the last used first. */
+const pagesOuvertes = () => self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+
+async function sonner() {
+  // Before anything else, and each time: Safari takes its permission back from
+  // a page whose push shows nothing. One line for all the orders she has not
+  // seen yet, and `renotify` makes each new one ring all the same.
+  await self.registration.showNotification(SONNERIE.titre, {
+    body: SONNERIE.texte,
+    icon: 'icons/icon-192.png',
+    lang: 'fr',
+    tag: 'commande',
+    renotify: true,
+  });
+  for (const page of await pagesOuvertes()) page.postMessage({ sonnerie: 'nouvelle' });
+}
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(ouvrir());
+});
+
+async function ouvrir() {
+  const [page] = await pagesOuvertes();
+  if (page === undefined) {
+    await self.clients.openWindow(RACINE.href);
+  } else {
+    page.postMessage({ sonnerie: 'ouvrir' });
+    await page.focus();
+  }
+  // An iPhone knows no `tag` and keeps one line per order: one tap answers them all.
+  for (const ligne of await self.registration.getNotifications()) ligne.close();
 }

@@ -1,7 +1,7 @@
 import { Component, createElement, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import { LAYOUT, R, SP, TY, ty } from './r2/tokens';
-import { Btn } from './r2/kit';
+import { Btn, Meta } from './r2/kit';
 import { t } from '../i18n';
 
 /**
@@ -19,26 +19,42 @@ import { t } from '../i18n';
  *
  * « Recharger » reloads the page on the web (the console and the supplier page
  * ship there). Where there is no page to reload, it mounts the app again.
+ *
+ * ECRAN-ARRETE-1 — the supplier's page gives its way of telling Boutik+
+ * (`dire`); once Boutik+ has it, the screen says so. Its line is kept free from
+ * the start, so that « Recharger » never moves under a thumb.
  */
+type Dire = (erreur: unknown) => Promise<boolean>;
+
 interface Etat {
   readonly arret: boolean;
+  readonly dit: boolean;
 }
 
-export class LimiteErreur extends Component<{ readonly children: ReactNode }, Etat> {
-  override state: Etat = { arret: false };
+export class LimiteErreur extends Component<{ readonly dire?: Dire | undefined; readonly children: ReactNode }, Etat> {
+  override state: Etat = { arret: false, dit: false };
 
-  static getDerivedStateFromError(): Etat {
+  static getDerivedStateFromError(): Partial<Etat> {
     return { arret: true };
   }
 
+  /** One stop can raise several errors: the first is the cause, and it alone is told. */
+  private raconte = false;
+
   override componentDidCatch(error: unknown, info: ErrorInfo): void {
     console.error('[boutik] écran arrêté', error, info.componentStack);
+    if (this.raconte) return;
+    this.raconte = true;
+    void this.props.dire?.(error).then((dit) => this.setState({ dit }));
   }
 
   private readonly recharger = (): void => {
     const page = (globalThis as { location?: { reload?: () => void } }).location;
     if (typeof page?.reload === 'function') page.reload();
-    else this.setState({ arret: false });
+    else {
+      this.raconte = false;
+      this.setState({ arret: false, dit: false });
+    }
   };
 
   override render(): ReactNode {
@@ -51,6 +67,7 @@ export class LimiteErreur extends Component<{ readonly children: ReactNode }, Et
           <View style={{ marginTop: SP.x2, alignItems: 'flex-start' }}>
             <Btn label={t('limite.recharger')} icon="retry" onPress={this.recharger} />
           </View>
+          {this.props.dire !== undefined && <Meta>{this.state.dit ? t('limite.dit') : '\u00a0'}</Meta>}
         </View>
       </View>
     );
@@ -58,8 +75,8 @@ export class LimiteErreur extends Component<{ readonly children: ReactNode }, Et
 }
 
 /** The root, inside its boundary — what `index.ts` registers for every page. */
-export function avecLimite<P extends object>(Racine: ComponentType<P>): ComponentType<P> {
-  const Protegee = (props: P) => createElement(LimiteErreur, null, createElement(Racine, props));
+export function avecLimite<P extends object>(Racine: ComponentType<P>, dire?: Dire): ComponentType<P> {
+  const Protegee = (props: P) => createElement(LimiteErreur, { dire, children: createElement(Racine, props) });
   Protegee.displayName = `AvecLimite(${Racine.displayName ?? Racine.name})`;
   return Protegee;
 }

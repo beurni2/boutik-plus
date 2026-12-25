@@ -575,6 +575,7 @@ describe('no line ever carries a person’s data', () => {
       ['POST', '/fulfillment/supplier-contact', OPS],
       ['GET', '/fulfillment/supplier-contacts', OPS],
       ['POST', '/fulfillment/supplier-lieu', OPS],
+      ['POST', '/fulfillment/ecran-arrete/vu', OPS],
       ['POST', '/fulfillment/relance', OPS],
       ['POST', '/fulfillment/order/retirer', OPS],
       ['POST', '/fulfillment/order/annuler', OPS],
@@ -600,6 +601,10 @@ describe('no line ever carries a person’s data', () => {
       ['POST', '/fulfillment/ready', code],
       ['POST', '/fulfillment/ramassage/verify', code],
       ['POST', '/fulfillment/retour/verify', code],
+      ['GET', '/fulfillment/sonnerie', code],
+      ['POST', '/fulfillment/sonnerie', code],
+      ['POST', '/fulfillment/sonnerie/arreter', code],
+      ['POST', '/fulfillment/ecran-arrete', code],
       ['POST', '/offers', OPS],
       ['POST', '/offers/assets', OPS],
       ['POST', '/offers/delete', OPS],
@@ -620,7 +625,13 @@ describe('no line ever carries a person’s data', () => {
     }
     await attendre(() => faits.every((f) => lignesDe(f.cid).length > 0), 8_000);
 
-    for (const f of faits) expect(lignesDe(f.cid), `one line for ${f.path}`).toHaveLength(1);
+    // Its line names the door by its template. A door the Worker's own table forgot
+    // would read « unmatched », like a road nobody opened.
+    const nomDe = (path: string): string =>
+      path === `/supply-projection/${S.pv}` ? '/supply-projection/:id'
+        : path.startsWith(`/supply-projection/${S.pv}/`) || path.startsWith(`/${S.chemin}`) ? 'unmatched'
+          : path;
+    for (const f of faits) expect(lignesDe(f.cid).map((l) => l['route']), `one line for ${f.path}, by its name`).toEqual([nomDe(f.path)]);
     const interdits = [
       ...Object.values(S), OPS, FULFILL, SUPPLY_READ, PROGRESS, code, defi, SUPPLIER, PV, PHOTO_PRET,
       S.telephone.slice(4), encodeURIComponent(S.nom), S.media.slice('media/'.length), PHOTO_PRET.slice('media/'.length),

@@ -201,3 +201,5 @@ export const ligne198 = "Boutik+ 198 " + 985;
 export const ligne199 = "Boutik+ 199 " + 832;
 // the page registers its offline shell, as the real entry does (web-artifact-checks asserts this call site)
 navigator.serviceWorker.register("/sw.js");
+// the supplier's page tells where in its own files it stopped, as the real one does (web-artifact-checks reads this pattern)
+export const places = /[\w-]{1,51}-[0-9a-f]{8,64}\.js:\d{1,7}:\d{1,7}/g;

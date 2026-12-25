@@ -4,7 +4,7 @@ import { t } from '../i18n';
 import { R, SP, TY, ty } from '../ui/r2/tokens';
 import { Btn, Chip, Meta, Notice, Panel } from '../ui/r2/kit';
 import { TeteDePage } from '../operations/fournisseurs';
-import { useCouche } from '../ui/retour-web';
+import { usePage } from '../ui/haut-de-page';
 import { quandOuaga } from '../sos/view';
 import { clearStoredCleCoursiers, readStoredCleCoursiers } from '../coursiers/service';
 import { plusRecentesDAbord, resolveHistoriqueService, type AlerteVue } from './historique-service';
@@ -44,6 +44,7 @@ export function SHistoriqueAlertes({ onFermer }: { onFermer: () => void }) {
   const [montrees, setMontrees] = useState(PAR_VUE);
   const [etat, setEtat] = useState<Etat>({ kind: 'lecture' });
   const [ouverte, setOuverte] = useState<AlerteVue | null>(null);
+  const retour = usePage(ouverte === null ? null : `alertes:vue:${ouverte.id}`, () => setOuverte(null));
   // What the pages read so far hold, and the mark of the page still to read (`null`: the first).
   const lues = useRef<AlerteVue[]>([]);
   const illisiblesLues = useRef(false);
@@ -113,7 +114,7 @@ export function SHistoriqueAlertes({ onFermer }: { onFermer: () => void }) {
 
   const maintenant = new Date();
   const pret = etat.kind === 'pret';
-  if (ouverte !== null) return <PageVue a={ouverte} maintenant={maintenant} onRetour={() => setOuverte(null)} />;
+  if (ouverte !== null) return <PageVue a={ouverte} maintenant={maintenant} onRetour={retour} />;
   return (
     <View style={{ marginTop: SP.x4, gap: SP.x3 }}>
       <TeteDePage titre={t('alertes.historique_titre')} sous={t('incidents.historique_sous')} onRetour={onFermer} />
@@ -158,7 +159,6 @@ function LigneVue({ a, maintenant, onOuvrir }: { a: AlerteVue; maintenant: Date;
  * when « J'ai vu » was recorded. Seen is not solved, and nothing here acts.
  */
 function PageVue({ a, maintenant, onRetour }: { a: AlerteVue; maintenant: Date; onRetour: () => void }) {
-  useCouche(`alertes:vue:${a.id}`, onRetour);
   const quand = quandOuaga(a.vueA, maintenant);
   const depuis = phraseDepuis(a, maintenant);
   const message = phraseMessage(a);
