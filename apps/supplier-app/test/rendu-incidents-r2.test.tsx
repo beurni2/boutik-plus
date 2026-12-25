@@ -217,7 +217,7 @@ describe('the « Incidents » room, on his console', () => {
     await attendre(screen, () => screen.shows(PRET), 'the alerts listed');
 
     await ouvrirAlerte(screen, PRET);
-    expect(screen.shows('Commande ord-pret')).toBe(true);
+    expect(screen.shows('Commande RDPRET')).toBe(true);
     expect(screen.shows('Créez sa course dans Commandes, puis confiez-la à un coursier.'), 'what to do next').toBe(true);
     expect(screen.shows(SOURCE_SERA)).toBe(true);
     expect(screen.shows(VU_SENS), 'seen is not solved, said beside the act').toBe(true);
@@ -285,7 +285,7 @@ describe('the « Incidents » room, on his console', () => {
     await attendre(screen, () => screen.canPress(CODE), 'the seen alert listed');
     await screen.press(CODE);
     await attendre(screen, () => screen.shows('Une alerte vue n’est pas forcément réglée.'), 'its read-only page');
-    expect(screen.shows('Commande ord-code')).toBe(true);
+    expect(screen.shows('Commande RDCODE')).toBe(true);
     expect(screen.canPress(VU), 'seen once is enough: nothing to press but « Retour »').toBe(false);
     await retour(screen);
     await attendre(screen, () => screen.canPress(CODE) && screen.shows('Alertes déjà vues'), 'back on the seen alerts');
@@ -377,7 +377,7 @@ describe('« Colis perdu en route » in the room: each step on a page, and « Re
     await attendre(screen, () => screen.canPress(DECLARER) && screen.shows(PRET), 'the parcel and the alert listed');
     await screen.press(DECLARER);
     await attendre(screen, () => screen.canPress('Annuler'), 'the declaration’s page');
-    expect(screen.shows('Commande ord-perdu · chez Awa'), 'the parcel named at the head').toBe(true);
+    expect(screen.shows('Commande DPERDU · chez Awa'), 'the parcel named at the head').toBe(true);
     expect(screen.shows(PRET) || screen.shows(ALERTES) || screen.shows(VERIFIER), 'the page is the declaration alone').toBe(false);
     expect(screen.texts()[0], 'its way back first').toBe('Retour');
     await retour(screen);
@@ -649,7 +649,7 @@ describe('the room’s pages, on a slow line and odd reads', () => {
     await attendre(screen, () => livre.ouvertes().length === 1, 'the first alert closed in the book');
     await screen.settle();
     await screen.settle();
-    expect(screen.shows('Commande ord-code'), 'his page stays in front of him').toBe(true);
+    expect(screen.shows('Commande RDCODE'), 'his page stays in front of him').toBe(true);
     expect(screen.canPress(VU)).toBe(true);
     expect(screen.shows(VUE_NOTEE)).toBe(false);
     await retour(screen);
@@ -746,7 +746,7 @@ describe('the room’s pages, on a slow line and odd reads', () => {
         await screen.settle();
       };
       await screen.press(DECLARER);
-      await screen.type('15 000', 'Commande ord-perdu');
+      await screen.type('15 000', 'Commande DPERDU');
       await screen.press('Continuer');
       await screen.press('Oui, déclarer perdu');
       await attendre(screen, () => screen.shows('Envoi à Séra…'), 'on its way');
@@ -757,7 +757,7 @@ describe('the room’s pages, on a slow line and odd reads', () => {
       expect(nav.sorties, 'Back never left the console').toBe(0);
 
       lacher();
-      await attendre(screen, () => screen.shows("Séra a déclaré le colis perdu. L'acheteur sera remboursé en entier, et le coursier est libre."), 'Séra’s answer');
+      await attendre(screen, () => screen.shows('Séra a déclaré le colis perdu. La cliente sera remboursée en entier, et le coursier est libre.'), 'Séra’s answer');
       expect(envois, 'sent once').toHaveLength(1);
       await retourNavigateur();
       await attendre(screen, () => screen.shows(PRET) && screen.shows(PERDU), 'Back closed the answered declaration');

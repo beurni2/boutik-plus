@@ -10,6 +10,7 @@ import { AppV2 } from '../src/v2/AppV2';
 import { quandOuaga } from '../src/sos/view';
 import { SERA, miniflareDuDepot } from './bundle-voisin';
 import { vueLogistique } from './alertes-porte-double';
+import { court } from './nom-court';
 
 /**
  * ═══ RENDU-RÉEL + SEAM — Séra's alerts on the founder's console, closed with
@@ -329,7 +330,7 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('ALERTES — Séra\'s alert
     const stored = storage({ [CLE_OPS]: 'cle-ops-boutik', [CLE_SERA]: OPS });
     const screen = await ouvrirOperations();
     await attendre(screen, () => screen.shows(TITRE), 'Séra\'s alert on screen');
-    expect(screen.shows(`Commande ${O}`), 'which order').toBe(true);
+    expect(screen.shows(`Commande ${court(O)}`), 'which order').toBe(true);
     expect(screen.shows(`En attente d'une course depuis ${quandOuaga(depuis, new Date())}, heure de Ouagadougou.`), 'since when, on the Ouagadougou clock').toBe(true);
     expect(screen.shows('Pas encore vue'), 'not seen yet').toBe(true);
     expect(screen.texts().some((t) => t.includes('ready_package_no_task')), 'no raw Séra word on screen').toBe(false);
@@ -340,7 +341,7 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('ALERTES — Séra\'s alert
     await partout(screen, false);
 
     await ouvrirAlerte(screen, TITRE);
-    expect(screen.shows(`Commande ${O}`), 'its page names the order').toBe(true);
+    expect(screen.shows(`Commande ${court(O)}`), 'its page names the order').toBe(true);
     expect(screen.shows(SUITE), 'and the next step he can take').toBe(true);
     expect(screen.shows(PERDU), 'the page is the room: the other sections wait behind it').toBe(false);
     expect(screen.canPress(VU), '« J\'ai vu » is present and pressable').toBe(true);
@@ -372,9 +373,9 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('ALERTES — Séra\'s alert
     const screen = await ouvrirOperations();
     await attendre(screen, () => screen.shows(TITRE_GARDE) && screen.shows(TITRE_PREUVE), 'custody\'s two alerts on screen');
     const maintenant = new Date();
-    expect(screen.shows(`Commande ${G}`)).toBe(true);
+    expect(screen.shows(`Commande ${court(G)}`)).toBe(true);
     expect(screen.shows(`Vu par Séra ${quandOuaga(vueA, maintenant)}, heure de Ouagadougou.`), 'since Séra saw it').toBe(true);
-    expect(screen.shows(`Commande ${P}`)).toBe(true);
+    expect(screen.shows(`Commande ${court(P)}`)).toBe(true);
     expect(screen.shows(`Preuve reçue par Séra ${quandOuaga(soumise, maintenant)}, heure de Ouagadougou.`), 'since Séra received the proof').toBe(true);
     for (const brut of ['chain_tampered', 'impossible_custody', 'evidence_not_validated_aging']) {
       expect(screen.texts().some((t) => t.includes(brut)), `« ${brut} » never on screen`).toBe(false);
@@ -411,7 +412,7 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('ALERTES — Séra\'s alert
     const screen = await ouvrirOperations();
     await attendre(screen, () => screen.shows(TITRE_AVIS), 'the door alert on screen');
     await ouvrirAlerte(screen, TITRE_AVIS);
-    expect(screen.shows(`Commande ${O}`), 'which order').toBe(true);
+    expect(screen.shows(`Commande ${court(O)}`), 'which order').toBe(true);
     expect(screen.shows(`Refus noté par Séra ${quandOuaga(noteA, new Date())}, heure de Ouagadougou.`), 'since when, on the Ouagadougou clock').toBe(true);
     expect(screen.shows(ARGENT_AVIS), 'what becomes of her door payment').toBe(true);
     expect(screen.shows(SUITE), 'no step he cannot take').toBe(false);
@@ -436,7 +437,7 @@ describe.skipIf(SERA.raisonSaut !== null)(SERA.titre('ALERTES — Séra\'s alert
     const screen = await ouvrirOperations();
     await attendre(screen, () => screen.shows(TITRE_NON_LIVRE), 'the door alert on screen');
     await ouvrirAlerte(screen, TITRE_NON_LIVRE);
-    expect(screen.shows(`Commande ${O}`), 'which order').toBe(true);
+    expect(screen.shows(`Commande ${court(O)}`), 'which order').toBe(true);
     expect(screen.shows(`Séra a appris ce paiement ${quandOuaga(apprisA, new Date())}, heure de Ouagadougou.`), 'since when, on the Ouagadougou clock').toBe(true);
     expect(screen.shows(ARGENT_NON_LIVRE), 'her door payment comes back').toBe(true);
     expect(screen.shows(SUITE), 'no step he cannot take').toBe(false);

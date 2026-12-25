@@ -39,7 +39,7 @@ const TITRE = 'Commande annulée, mais un coursier a déjà le colis';
 const AUTRE_TITRE = 'Code de la cliente bloqué';
 const RENVOYER = 'Renvoyer au vendeur';
 const QUESTION = 'Renvoyer ce colis au vendeur ?';
-const ARGENT = 'Le colis retourne au vendeur. Aucun frais pour le client. Le coursier le voit sur son téléphone.';
+const ARGENT = 'Le colis retourne au vendeur. Aucun frais pour la cliente. Le coursier le voit sur son téléphone.';
 const OUI = 'Oui, renvoyer';
 const ANNULER = 'Annuler';
 const VU = "J'ai vu";
@@ -71,7 +71,7 @@ async function attendre(s: Screen, fait: () => boolean, quoi: string): Promise<v
 /** The room's hold on the open page, nothing more. */
 function Salle() {
   const [page, setPage] = React.useState<string | null>(null);
-  return <SAlertesSera page={page} onPage={setPage} visible />;
+  return <SAlertesSera page={page} onPage={setPage} visible onVoirCommande={() => undefined} />;
 }
 
 /** The list, then the cancelled parcel's alert opened on its page. */
@@ -155,7 +155,7 @@ describe('« Renvoyer au vendeur » on the alert of a cancelled order whose parc
     await attendre(s, () => s.shows('ord-sac-1 — Retour décidé pour les articles encore chez le coursier.'), 'Séra\'s decision said');
     expect(s.shows('ord-sac-1 — Part chez le vendeur.')).toBe(true);
     expect(s.shows('ord-sac-2 — Part chez le vendeur.')).toBe(true);
-    expect(s.shows('ord-sac-3 — Déjà livré. Il reste chez le client.')).toBe(true);
+    expect(s.shows('ord-sac-3 — Déjà livré. Il reste chez la cliente.')).toBe(true);
     expect(livre.renvoyes(), 'ASK THE BOOK').toEqual(['ord-sac-1']);
     expect(s.canPress(VU), 'the alert can still be closed').toBe(true);
     s.unmount();

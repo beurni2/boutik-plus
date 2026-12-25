@@ -50,6 +50,10 @@ export interface ZoneFournisseursProps {
   draft: string;
   /** His contact cards — the name beside each number, for him alone. */
   contacts: readonly SupplierContact[];
+  /** The last read of them answered: only then is a card that is missing a fact. */
+  cartesLues: boolean;
+  /** LIEU-BOUTIQUE-1 — the form for the shop's place on a card, from its later file. */
+  lieu: (carte: SupplierContact) => ReactNode;
   onDraft: (v: string) => void;
   /** Admits the supplier whose NAME is typed in the field; the book gives the number. */
   onCreer: () => void;
@@ -208,7 +212,7 @@ function ListeFournisseurs(p: ZoneFournisseursProps) {
       {vue.kind === 'liste' && (
         <View style={{ gap: SP.x2 }}>
           {vue.codes.map((c) => (
-            <RangeeFournisseur key={c.supplierId} c={c} contacts={p.contacts} inacheve={inacheveDe(p.inacheves, c.supplierId)} onOuvrir={() => p.onPage({ id: c.supplierId })} />
+            <RangeeFournisseur key={c.supplierId} c={c} contacts={p.contacts} cartesLues={p.cartesLues} inacheve={inacheveDe(p.inacheves, c.supplierId)} onOuvrir={() => p.onPage({ id: c.supplierId })} />
           ))}
         </View>
       )}
@@ -264,9 +268,10 @@ function PhotosRestantes({ photosRestantes, photosEnCours, onReessayerPhotos }: 
 }
 
 /** One supplier on the list: who, whether he can get in, and what waits on him. */
-function RangeeFournisseur({ c, contacts, inacheve, onOuvrir }: { c: CodeRow; contacts: readonly SupplierContact[]; inacheve: Inacheve | undefined; onOuvrir: () => void }) {
+function RangeeFournisseur({ c, contacts, cartesLues, inacheve, onOuvrir }: { c: CodeRow; contacts: readonly SupplierContact[]; cartesLues: boolean; inacheve: Inacheve | undefined; onOuvrir: () => void }) {
   const ouvert = c.revokedAt === undefined;
   const attente = ouvertes(c);
+  const carte = contacts.find((k) => k.supplierId === c.supplierId);
   return (
     <Pressable onPress={onOuvrir} accessibilityRole="button">
       {({ pressed }) => (
@@ -280,6 +285,8 @@ function RangeeFournisseur({ c, contacts, inacheve, onOuvrir }: { c: CodeRow; co
               : t('operations.code_coupe_le').replace('{d}', dateDite(c.revokedAt ?? ''))}
           </Text>
           {attente !== null && <Text style={ALERTE}>{attente}</Text>}
+          {/* LIEU-BOUTIQUE-1 — which shops a rider could not find yet, seen without opening each one. */}
+          {ouvert && (carte !== undefined || cartesLues) && carte?.lieu === undefined && <Meta>{t('lieu.a_ecrire')}</Meta>}
           {inacheve !== undefined && (
             <Text style={ALERTE}>{t(inacheve.acte === 'revoke' ? 'operations.produits_coupe_inacheve' : 'operations.produits_rendu_inacheve')}</Text>
           )}
@@ -377,6 +384,7 @@ function PageFournisseur(p: ZoneFournisseursProps & { id: string }) {
   const ouvert = c.revokedAt === undefined;
   const attente = ouvertes(c);
   const inacheve = inacheveDe(p.inacheves, id);
+  const carteDuLieu = p.contacts.find((k) => k.supplierId === id);
   const occupe = ui.busy !== null || p.effacerEnCours !== null;
   const codeEnMain = ui.nouveau !== null;
 
@@ -473,6 +481,22 @@ function PageFournisseur(p: ZoneFournisseursProps & { id: string }) {
       {!ouvert && <PhotosRestantes {...p} />}
 
       <CarteContact id={id} contacts={p.contacts} perdue={p.perdue?.acte === 'carte' && p.perdue.pour === id ? p.perdue.etat : null} onEnregistrer={p.onEnregistrerCarte} />
+
+      <Panel style={{ gap: SP.x3, maxWidth: LAYOUT.maxReading }}>
+        <SectionTitle>{t('lieu.titre')}</SectionTitle>
+        {carteDuLieu !== undefined ? (
+          p.lieu(carteDuLieu)
+        ) : p.cartesLues ? (
+          <Meta>{t('lieu.sans_fiche_ici')}</Meta>
+        ) : (
+          <>
+            <Notice tone="warning">{t('lieu.pas_lu')}</Notice>
+            <View style={{ alignItems: 'flex-start' }}>
+              <Btn kind="secondary" icon="retry" label={t('operations.reessayer')} onPress={p.onRetry} />
+            </View>
+          </>
+        )}
+      </Panel>
 
       {/* PURGE-FOURNISSEUR — THE ONE-WAY DOOR, only for a supplier already cut
           off, and it never fires on its first press: armed, it says what goes

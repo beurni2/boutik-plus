@@ -112,7 +112,7 @@ describe('REPONSE-PERDUE — « Annuler et rembourser »', () => {
     expect(s.shows("L'annulation n'a pas abouti. Réessayez."), 'a lost answer told as a failure').toBe(false);
     h.lacher();
     await attendre(s, () => s.shows(PASSE), '« c’est bien passé »');
-    await attendre(s, () => s.shows('Vous avez annulé cette commande. La cliente sera remboursée.'), 'the page shows the order cancelled');
+    await attendre(s, () => s.shows('Vous avez annulé cette commande.'), 'the page shows the order cancelled');
     expect(s.canPress('Annuler et rembourser'), 'no cancel offered on a cancelled order').toBe(false);
     expect(w.calls.filter((c) => c.path === '/fulfillment/order/annuler'), 'sent once').toHaveLength(1);
     s.unmount();

@@ -38,12 +38,13 @@ const CORPS = ty(TY.dense, R.ink);
 
 type Envoi = 'envoi' | 'echec' | 'sans_cle';
 
-export function SAlertesSera({ page, onPage, visible }: {
+export function SAlertesSera({ page, onPage, visible, onVoirCommande }: {
   /** The alert whose page is open, by its id; null: the list. */
   page: string | null;
   onPage: (id: string | null) => void;
   /** False while another page of the room is open: the reads go on, nothing is drawn. */
   visible: boolean;
+  onVoirCommande: (orderId: string) => void;
 }) {
   const base = process.env.EXPO_PUBLIC_SERA_LOGISTICS_BASE;
   const relie = typeof base === 'string' && base.trim() !== '';
@@ -190,6 +191,7 @@ export function SAlertesSera({ page, onPage, visible }: {
         sansCle={cle === null}
         onRetour={() => onPage(null)}
         onVu={() => void marquerVu(ouverte.id)}
+        onVoirCommande={() => onVoirCommande(ouverte.orderId)}
         onCleRefusee={cleRefusee}
       />
     );
@@ -247,7 +249,7 @@ function RangeeAlerte({ a, maintenant, onOuvrir }: { a: AlerteOuverte; maintenan
  * parcel where Séra allows it, then « J'ai vu ». The page says that « J'ai vu »
  * closes the alert and does not solve what it is about.
  */
-function PageAlerte({ a, maintenant, envoi, sansCle, onRetour, onVu, onCleRefusee }: {
+function PageAlerte({ a, maintenant, envoi, sansCle, onRetour, onVu, onVoirCommande, onCleRefusee }: {
   a: AlerteOuverte;
   maintenant: Date;
   envoi: Envoi | undefined;
@@ -255,6 +257,7 @@ function PageAlerte({ a, maintenant, envoi, sansCle, onRetour, onVu, onCleRefuse
   sansCle: boolean;
   onRetour: () => void;
   onVu: () => void;
+  onVoirCommande: () => void;
   onCleRefusee: (cle: string) => void;
 }) {
   const depuis = phraseDepuis(a, maintenant);
@@ -271,7 +274,11 @@ function PageAlerte({ a, maintenant, envoi, sansCle, onRetour, onVu, onCleRefuse
         {message !== null && <Text style={CORPS}>{message}</Text>}
         {garde !== null && <Text style={CORPS}>{garde}</Text>}
         {argent !== null && <Text style={CORPS}>{argent}</Text>}
+        <Meta>{a.orderId}</Meta>
         <Meta>{t('incidents.source_sera')}</Meta>
+        <View style={{ alignItems: 'flex-start' }}>
+          <Btn kind="secondary" label={t('finances.voir_commande')} onPress={onVoirCommande} />
+        </View>
       </Panel>
       {suite !== null && <Notice tone="info">{suite}</Notice>}
       {/* A cancelled order's sealed parcel is on no desk of missed deliveries: its way home is offered here. */}

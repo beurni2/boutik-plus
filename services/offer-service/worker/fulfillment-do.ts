@@ -10,6 +10,7 @@ import {
   PackageLostEventSchema,
   PackageReadinessConfirmationSchema,
   PickupStateAskV1Schema,
+  PickupTaskSchema,
   PlatformEventSchema,
   ReadinessMessageV1Schema,
   ReturnCheckAnswerV1Schema,
@@ -179,16 +180,30 @@ interface RetenueRecord {
   readonly expiresAt: string;
 }
 
+/** LIEU-BOUTIQUE-1 — where the rider collects, in the canon's own words for the
+ *  place of a pickup (§5.6 Location: a landmark, never a street address). */
+const LieuSchema = PickupTaskSchema.shape.location;
+type Lieu = PickupTask['location'];
+/** Each of its texts: as long as the buyer's own repère at Shop+'s door. */
+const LIEU_TEXTE_MAX = 200;
+
+/** The place as Séra's door takes it (`ramassage.location` on a course), or null. */
+function lireLieu(brut: unknown): Lieu | null {
+  const lu = LieuSchema.safeParse(brut);
+  if (!lu.success) return null;
+  const { pin, zone, landmark, directions, maskedRelay } = lu.data;
+  if ([zone, landmark, directions, maskedRelay].some((v) => v.length > LIEU_TEXTE_MAX)) return null;
+  if (pin !== undefined && !(Math.abs(pin.lat) <= 90 && Math.abs(pin.lng) <= 180)) return null;
+  return lu.data;
+}
+
 export interface SupplierContactRecord {
   readonly supplierId: string;
   readonly name: string;
   /** May be '' — a card with a name and no number is honest, not malformed. */
   readonly phone: string;
-  /** LIEU-GARDE-1 — where the shop is, in the canon's own words for the place of
-   *  a pickup (§5.6 Location). No door of this release writes it: it only keeps
-   *  it, so that the release that does can be rolled back to this one and lose
-   *  nothing (ROLLBACK.md, « the reader first »). */
-  readonly lieu?: PickupTask['location'];
+  /** Absent until the founder writes it. */
+  readonly lieu?: Lieu;
 }
 /** READINESS-RETURN-1 — one outbox row per (order, fact). */
 const PROGRESS_OUTBOX_PREFIX = 'progressoutbox:';
@@ -2108,6 +2123,27 @@ export class FulfillmentDO {
       } satisfies SupplierContactRecord);
       return Response.json({ ok: true, status: 'saved' });
     }
+    /**
+     * LIEU-BOUTIQUE-1 (founder, 2026-12-24, « Yes, before the first customer »)
+     * — the shop's place on that same card: his console copies it onto each
+     * course, and the rider reads it at Séra. Its own act, never a field of the
+     * card's save: a page opened before he changed the number would write the
+     * old number back with the place. Same key, same erase, and like the card
+     * it is on no supplier's or buyer's page.
+     */
+    if (request.method === 'POST' && pathname === '/supplier-lieu') {
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      const supplierId = body?.['supplierId'];
+      const lieu = lireLieu(body?.['lieu']);
+      if (typeof supplierId !== 'string' || supplierId === '' || supplierId.length > 191 || lieu === null || Object.keys(body ?? {}).length !== 2) {
+        return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
+      }
+      const cle = `${SUPPLIERCONTACT_PREFIX}${supplierId}`;
+      const carte = await this.state.storage.get<SupplierContactRecord>(cle);
+      if (carte === undefined) return Response.json({ ok: false, reason: 'inconnu' }, { status: 409 });
+      await this.state.storage.put(cle, { ...carte, lieu } satisfies SupplierContactRecord);
+      return Response.json({ ok: true, status: 'saved' });
+    }
     if (request.method === 'GET' && pathname === '/supplier-contacts') {
       const entries = await this.state.storage.list<SupplierContactRecord>({ prefix: SUPPLIERCONTACT_PREFIX });
       const contacts = [...entries.values()].sort((a, b) => (a.supplierId < b.supplierId ? -1 : 1));
@@ -3732,6 +3768,11 @@ export async function handleOrderEvidence(request: Request, env: FulfillmentEnv)
 export async function handleSupplierContactSet(request: Request, env: FulfillmentEnv): Promise<Response> {
   const stub = env.FULFILLMENT.get(env.FULFILLMENT.idFromName(BOOK_NAME));
   return stub.fetch(new Request('https://do/supplier-contact', { method: 'POST', body: await request.text() }));
+}
+/** LIEU-BOUTIQUE-1 — the shop's place on that card (ops-gated). */
+export async function handleSupplierLieuSet(request: Request, env: FulfillmentEnv): Promise<Response> {
+  const stub = env.FULFILLMENT.get(env.FULFILLMENT.idFromName(BOOK_NAME));
+  return stub.fetch(new Request('https://do/supplier-lieu', { method: 'POST', body: await request.text() }));
 }
 export async function handleSupplierContactsList(env: FulfillmentEnv): Promise<Response> {
   const stub = env.FULFILLMENT.get(env.FULFILLMENT.idFromName(BOOK_NAME));

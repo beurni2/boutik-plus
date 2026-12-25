@@ -260,15 +260,15 @@ describe('« À vérifier » — what Shop+ flags, on the founder’s Commandes 
     const SANS_CONFIRMATION =
       "Le service de paiement n'a pas encore confirmé ce remboursement. Appelez le service de paiement avec ce numéro de commande.";
     const HORS = "Cette commande n'apparaît pas dans votre carnet.";
-    // Its card, whole and in order: its number and its reference, the refund pill, then
+    // Its card, whole and in order: its reference and its number, the refund pill, then
     // « À vérifier » beside it, when it was ordered, then why the refund cannot finish by itself.
     expect(surLaCarte(screen, R.paye_apres_echec)).toEqual([
-      R.paye_apres_echec, refDe(R.paye_apres_echec), 'Remboursement bloqué', 'À vérifier', 'pv-rr-1 · Ouagadougou',
+      refDe(R.paye_apres_echec), R.paye_apres_echec, 'Remboursement bloqué', 'À vérifier', 'Ouagadougou',
       commandeeLe(R.paye_apres_echec), SANS_CONFIRMATION, HORS,
     ]);
     // Every other card not in his book: no refund pill, no reason.
     for (const id of HORS_CARNET.filter((x) => x !== R.paye_apres_echec)) {
-      expect(surLaCarte(screen, id), id).toEqual([id, refDe(id), 'À vérifier', 'pv-rr-1 · Ouagadougou', commandeeLe(id), HORS]);
+      expect(surLaCarte(screen, id), id).toEqual([refDe(id), id, 'À vérifier', 'Ouagadougou', commandeeLe(id), HORS]);
     }
     // One refund pill on the whole « À accepter » view, the one Shop+ gave.
     expect(screen.texts().filter((t) => t === 'Remboursement bloqué')).toHaveLength(1);
@@ -296,7 +296,7 @@ describe('« À vérifier » — what Shop+ flags, on the founder’s Commandes 
     expect(screen.texts().filter((t) => t === PAYE_APRES_ECHEC)).toHaveLength(1);
     expect(screen.shows('Le remboursement a été demandé')).toBe(false);
     expect(surLaCarte(screen, R.montant_faux_apres_echec)).toEqual([
-      R.montant_faux_apres_echec, refDe(R.montant_faux_apres_echec), 'À vérifier', 'pv-rr-1 · Ouagadougou',
+      refDe(R.montant_faux_apres_echec), R.montant_faux_apres_echec, 'À vérifier', 'Ouagadougou',
       commandeeLe(R.montant_faux_apres_echec), HORS,
     ]);
     expect(screen.texts().filter((t) => t === 'Remboursement bloqué')).toHaveLength(1);
@@ -326,7 +326,7 @@ describe('« À vérifier » — what Shop+ flags, on the founder’s Commandes 
     await screen.settle();
 
     expect(surLaCarte(screen, R.paye_apres_echec), `On screen: ${JSON.stringify(screen.texts())}`).toEqual([
-      R.paye_apres_echec, refDe(R.paye_apres_echec), 'Remboursement en cours', 'À vérifier', 'pv-rr-1 · Ouagadougou',
+      refDe(R.paye_apres_echec), R.paye_apres_echec, 'Remboursement en cours', 'À vérifier', 'Ouagadougou',
       commandeeLe(R.paye_apres_echec), "Cette commande n'apparaît pas dans votre carnet.",
     ]);
     // Under way is not blocked: no red banner, and no « Appelez le service de paiement ».

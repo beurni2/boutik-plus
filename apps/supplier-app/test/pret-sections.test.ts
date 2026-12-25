@@ -48,13 +48,13 @@ describe('PRET-SECTIONS — the buyer’s words reach their sections, read-only,
   });
 
   it('what she GAVE derives from the prop at render time — arriving late still lands in its section', () => {
-    expect(confier).toMatch(/quartierBrut = buyer\?\.contact\?\.quartier\.trim\(\) \?\? ''/);
+    expect(confier).toMatch(/zoneDeLaCliente = avecLaVille\(buyer\?\.contact\?\.quartier\.trim\(\) \?\? ''\)/);
     expect(confier).toMatch(/repereDeLaCliente = buyer\?\.contact\?\.repere\.trim\(\) \?\? ''/);
   });
 
   it('VILLE (founder 2026-08-09) — her quartier carries « , Ouagadougou » unless she named the city herself', () => {
     expect(confier).toMatch(
-      /quartierBrut === '' \? '' : \/ouaga\/i\.test\(quartierBrut\) \? quartierBrut : `\$\{quartierBrut\}, Ouagadougou`/,
+      /avecLaVille = \(quartier: string\): string =>\s*quartier === '' \|\| \/ouaga\/i\.test\(quartier\) \? quartier : `\$\{quartier\}, Ouagadougou`/,
     );
   });
 
@@ -114,6 +114,6 @@ describe('PRET-SECTIONS — the buyer’s words reach their sections, read-only,
 
   it('the cliente phone renders THROUGH the pair formatter (call site, not the function’s existence)', () => {
     expect(screen).toMatch(/<Text style=\{NOM_FORT\}>\{telEnPaires\(buyer\.contact\.phone\)\}<\/Text>/);
-    expect(screen).toMatch(/import \{ telEnPaires \} from '\.\/telephone';/);
+    expect(screen).toMatch(/import \{[^}]*\btelEnPaires\b[^}]*\} from '\.\/telephone';/);
   });
 });

@@ -4,6 +4,8 @@ import { t } from '../i18n';
 import { Btn, Field, Meta, Notice, Panel, SectionTitle } from '../ui/r2/kit';
 import { R, SP, TY, ty } from '../ui/r2/tokens';
 import { mintCommandId } from '../offline/commandId';
+import { Appeler, appelerQui } from '../commandes/appeler';
+import { NomCommande } from '../commandes/reference';
 import { resolveCoursiersService, type CoursierAnswer, type CoursiersServicePort, type NextOwner } from './service';
 import { reponsePerdue } from './view';
 import {
@@ -266,12 +268,33 @@ function Attente({ l, acte }: { l: Leviers; acte: Acte }) {
   return l.ui.attente === acte ? <Meta>{t('coursiers.un_acte')}</Meta> : null;
 }
 
+/** His console's way to an order's own page; absent when the desk stands alone. */
+export type VoirCommande = ((orderId: string) => void) | undefined;
+
+/**
+ * SUIVI-VRAI-1 — what he needs before he acts on a course: its rider to call,
+ * and its order, whose page holds the supplier's number and the buyer's.
+ */
+export function Joindre({ nom, telephone, orderId, onVoirCommande }: {
+  nom: string | undefined;
+  telephone: string | undefined;
+  orderId: string;
+  onVoirCommande: VoirCommande;
+}) {
+  return (
+    <View style={ACTES}>
+      <Appeler label={appelerQui(nom ?? '')} telephone={telephone ?? ''} />
+      {onVoirCommande !== undefined && <Btn kind="secondary" label={t('finances.voir_commande')} onPress={() => onVoirCommande(orderId)} />}
+    </View>
+  );
+}
+
 /**
  * « À régler » — the live rescue work of the riders desk (pack F-58 to F-60):
  * Séra's board read once, said once when it did not come, then its two lists,
  * and one « Relire » for both.
  */
-export function LeviersCartes({ l }: { l: Leviers }) {
+export function LeviersCartes({ l, onVoirCommande }: { l: Leviers; onVoirCommande: VoirCommande }) {
   return (
     <View style={{ gap: SP.x5 }}>
       {l.lecture.kind === 'chargement' ? <Meta>{t('reprog.chargement')}</Meta> : null}
@@ -281,8 +304,8 @@ export function LeviersCartes({ l }: { l: Leviers }) {
           <Meta>{t('reprog.echec_aide')}</Meta>
         </View>
       ) : null}
-      <CodesBloques l={l} />
-      <PassagesAFixer l={l} />
+      <CodesBloques l={l} onVoirCommande={onVoirCommande} />
+      <PassagesAFixer l={l} onVoirCommande={onVoirCommande} />
       <View style={{ alignSelf: 'flex-start' }}>
         <Btn kind="secondary" icon="retry" label={t('reprog.relire')} onPress={l.recharger} />
       </View>
@@ -295,7 +318,7 @@ export function LeviersCartes({ l }: { l: Leviers }) {
  * itself, which this desk never holds. Its one act unlocks that lock alone,
  * asked first.
  */
-function CodesBloques({ l }: { l: Leviers }) {
+function CodesBloques({ l, onVoirCommande }: { l: Leviers; onVoirCommande: VoirCommande }) {
   const maintenant = new Date();
   return (
     <View style={{ gap: SP.x3 }}>
@@ -324,8 +347,9 @@ function CodesBloques({ l }: { l: Leviers }) {
                 <Text style={CORPS}>{t(mots.intro)}</Text>
                 <Text style={CORPS}>{t(mots.avant)}</Text>
                 {row.riderName !== '' ? <Text style={CORPS}>{row.riderName}</Text> : null}
-                <Meta>{row.orderIds.join(' · ')}</Meta>
+                {row.orderIds.map((id) => <NomCommande key={id} orderId={id} />)}
                 {depuis !== '' ? <Meta>{depuis}</Meta> : null}
+                <Joindre nom={row.riderName} telephone={row.riderTel} orderId={row.orderIds[0]!} onVoirCommande={onVoirCommande} />
                 {l.ui.enVol === acte ? (
                   <Meta>{t(l.relit === acte ? 'reponse.relecture' : 'remise.en_cours')}</Meta>
                 ) : l.ui.demande === acte ? (
@@ -402,7 +426,7 @@ function LevierRenvoi({ l, orderId }: { l: Leviers; orderId: string }) {
  * said fixed until Séra says so. Courses already on their second passage are
  * listed under them, with only the way home left.
  */
-function PassagesAFixer({ l }: { l: Leviers }) {
+function PassagesAFixer({ l, onVoirCommande }: { l: Leviers; onVoirCommande: VoirCommande }) {
   const maintenant = new Date();
   const tableau = l.lecture.kind === 'ok' ? l.lecture.tableau : null;
   const vide = tableau !== null && tableau.aFixer.length === 0 && tableau.deuxiemes.length === 0;
@@ -439,9 +463,10 @@ function PassagesAFixer({ l }: { l: Leviers }) {
           // Part of the package already rides home: home is the only road left.
           return (
             <Panel key={course.orderId} style={{ gap: SP.x2 }}>
-              <Text style={NOM}>{course.orderId}</Text>
+              <NomCommande orderId={course.orderId} />
               <Text style={CORPS}>{etat}</Text>
               <Text style={CORPS}>{t('reprog.colis_retour_seul')}</Text>
+              <Joindre nom={course.riderName} telephone={course.riderTel} orderId={course.orderId} onVoirCommande={onVoirCommande} />
               <LevierRenvoi l={l} orderId={course.orderId} />
             </Panel>
           );
@@ -452,10 +477,11 @@ function PassagesAFixer({ l }: { l: Leviers }) {
         return (
           <Panel key={course.orderId} style={{ gap: SP.x3 }}>
             <View style={{ gap: SP.x1 }}>
-              <Text style={NOM}>{course.orderId}</Text>
+              <NomCommande orderId={course.orderId} />
               <Text style={CORPS}>{etat}</Text>
               {depuis !== '' ? <Meta>{depuis}</Meta> : null}
             </View>
+            <Joindre nom={course.riderName} telephone={course.riderTel} orderId={course.orderId} onVoirCommande={onVoirCommande} />
             <Field label={t('reprog.jour')} value={saisie.jour} onChangeText={(v) => l.saisir(course.orderId, 'jour', v)} />
             <Field label={t('reprog.debut')} value={saisie.debut} onChangeText={(v) => l.saisir(course.orderId, 'debut', v)} />
             <Field label={t('reprog.fin')} value={saisie.fin} onChangeText={(v) => l.saisir(course.orderId, 'fin', v)} />
@@ -478,9 +504,10 @@ function PassagesAFixer({ l }: { l: Leviers }) {
           : `${t('reprog.deuxieme_etat')} · ${t('reprog.colis_avec')} ${course.riderName}`;
         return (
           <Panel key={course.orderId} style={{ gap: SP.x2 }}>
-            <Text style={NOM}>{course.orderId}</Text>
+            <NomCommande orderId={course.orderId} />
             <Text style={CORPS}>{etat}</Text>
             <Meta>{course.fenetre === null ? t('reprog.deuxieme_sans_fenetre') : phraseFenetre(course.fenetre)}</Meta>
+            <Joindre nom={course.riderName} telephone={course.riderTel} orderId={course.orderId} onVoirCommande={onVoirCommande} />
             <LevierRenvoi l={l} orderId={course.orderId} />
           </Panel>
         );

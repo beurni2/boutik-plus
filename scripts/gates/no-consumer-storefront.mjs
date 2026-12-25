@@ -210,5 +210,6 @@ if (isMainModule) runScanGate({
     { file: 'apps/supplier-app/test/rendu-arret-commandes.e2e.test.tsx', pattern: 'storefront', ruling: 'Shop+’s own Worker routes and binding names, wired as its config declares them, in the walk of the stop on both real Workers (ARRET-COMMANDES-CONSOLE-1)' },
     { file: 'apps/supplier-app/test/rendu.tsx', pattern: 'checkout-route', ruling: 'the harness’s default outage on Shop+’s stop door, which the overview asks at every visit (ARRET-COMMANDES-CONSOLE-1)' },
     { file: 'apps/supplier-app/test/code-oubli-port.test.ts', pattern: 'storefront', ruling: 'names the Shop+ storefront Worker as the certification source (MOT-DE-PASSE-REVENDEUSE-1)' },
+    { file: 'apps/supplier-app/test/rendu-lieu-boutique.e2e.test.tsx', pattern: 'checkout-route', ruling: 'Shop+’s answers to the founder’s dispatch/gains/dlq reads, from a stand-in checked against its recorded ones, in the walk of the shop’s place on the real order service and Séra’s (LIEU-BOUTIQUE-1)' },
   ],
 });

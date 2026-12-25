@@ -2,18 +2,25 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+  attendFournisseur,
   attenteDepuis,
   chercherCommandes,
+  courseCommande,
   nomFournisseur,
   ongletsCommandes,
+  phraseCourse,
   pilluleCommande,
+  produitEtZone,
   raisonBlocage,
   raisonHorsCarnet,
   referenceCourte,
   segmenter,
   stadesParCommande,
   tonAttente,
+  type CourseCommande,
 } from '../src/commandes/view';
+import { httpSeraDispatch, type BoardSera } from '../src/commandes/sera-service';
+import { courseRows } from '../src/coursiers/service';
 import type { LivraisonRow } from '../src/operations/dispatch-service';
 import type { PaidOrderRow } from '../src/operations/service';
 
@@ -254,8 +261,8 @@ describe('COMMANDE-RETROUVEE-1 — the reference the buyer reads, and what one s
     const deux = new Map([flaguee, calme].map((r) => [r.orderId, r] as const));
     const hors = (tape: string): string[] | undefined => chercherCommandes(tape, [], cartes, deux)?.horsCarnet.map((r) => r.orderId);
     expect(hors('karpala')).toEqual(['ord-flaguee']);
-    expect(hors('PV-1 karpala')).toEqual(['ord-flaguee']);
-    // What the card does not print is no word of it: its supplier, its state.
+    // What the card does not print is no word of it: its technical number, its supplier, its state.
+    expect(hors('PV-1 karpala')).toEqual([]);
     expect(hors('aminata')).toEqual([]);
     expect(hors('confirmed')).toEqual([]);
   });
@@ -288,6 +295,153 @@ describe('COMMANDE-RETROUVEE-1 — the reference the buyer reads, and what one s
     // every sentence it can name is in the catalog
     const cles = new Set((JSON.parse(readFileSync(join(import.meta.dirname, '..', 'i18n/catalog.json'), 'utf8')) as { key: string }[]).map((e) => e.key));
     for (const s of ['payment_pending', 'payment_failed', 'cancelled', 'confirmed', 'refunded']) expect(cles.has(dit(s)), dit(s)).toBe(true);
+  });
+});
+
+/**
+ * SUIVI-VRAI-1 — « En route » was said from the moment he gave an order to a
+ * rider. The board says more: whether that rider answered, and, by custody's
+ * word, whether the parcel is still at its supplier's. Read here through the
+ * console's own reader of Séra's board, in the shapes that board has.
+ */
+describe('SUIVI-VRAI-1 — where Séra’s course on an order stands', () => {
+  const offre = (status: string) => ({
+    ackDeadline: '2026-12-24T08:05:00.000Z', assignmentId: 'asg-1', orderId: 'ord-1', riderId: 'r-1', status, taskId: 't-1',
+  });
+  const arret = (kind: string, assignmentId = 'asg-1') => ({ stopId: `${kind}-${assignmentId}`, kind, assignmentId, taskId: 't-1', orderId: 'ord-1' });
+  /** Another rider on another order stands first everywhere: nobody is called, or placed, in Issa's stead. */
+  const autre = { riderId: 'r-9', displayName: 'Moussa', phoneAlias: '76 99 88 77' };
+  const lecture = (reading: string, orderId = 'ord-1', controle = false) => ({
+    orderId, reading, asOf: '2026-12-24T08:00:00.000Z', ...(controle ? { controleRamassage: { dwellSec: 40, withinTarget: true } } : {}),
+  });
+  const tableau = (b: { status?: string; stops?: unknown; readings?: unknown; queued?: boolean; tel?: unknown; partiel?: true }) => ({
+    ok: true,
+    board: {
+      queued: b.queued === true ? [{ taskId: 't-1', orderId: 'ord-1' }] : [],
+      riders: [autre, { riderId: 'r-1', displayName: 'Issa', phoneAlias: b.tel ?? ' 70 11 22 33 ' }],
+      assignments: [{ ...offre('acknowledged'), assignmentId: 'asg-9', orderId: 'ord-9', riderId: 'r-9', taskId: 't-9' }, ...(b.status === undefined ? [] : [offre(b.status)])],
+      manifestes: {
+        'r-9': { stops: [arret('livraison', 'asg-9')], custodyReadings: [lecture('coursier', 'ord-9')] },
+        'r-1': { stops: b.stops ?? [], custodyReadings: b.readings ?? [] },
+      },
+      ...(b.partiel === true ? { gardiensPartiel: true } : {}),
+    },
+  });
+  const lire = async (b: Parameters<typeof tableau>[0]): Promise<BoardSera> => {
+    const r = await httpSeraDispatch('http://sera.test', (async () => new Response(JSON.stringify(tableau(b)), { status: 200 })) as never).board('cle');
+    if (r.kind !== 'ok') throw new Error('expected a board');
+    return r.value;
+  };
+  const etape = async (b: Parameters<typeof tableau>[0], over: Partial<PaidOrderRow> = {}): Promise<string | undefined> =>
+    courseCommande(order('ord-1', over), await lire(b))?.etape;
+  const A_PRENDRE = { stops: [arret('ramassage'), arret('livraison')], readings: [lecture('ailleurs')] };
+  const auBureau = (b: Parameters<typeof tableau>[0]) => courseRows(tableau(b)).find((c) => c.orderId === 'ord-1');
+
+  it('offered until his yes reaches Séra — a yes given offline is pending, never done', async () => {
+    for (const status of ['active_unacknowledged', 'ack_pending_offline']) {
+      expect(await etape({ status, ...A_PRENDRE }), status).toBe('proposee');
+      expect(auBureau({ status, ...A_PRENDRE })?.proposee, `${status}, on the riders desk`).toBe(true);
+    }
+    expect(auBureau({ status: 'acknowledged', ...A_PRENDRE })).toMatchObject({ coursierNom: 'Issa', coursierTel: '70 11 22 33' });
+    expect(auBureau({ status: 'acknowledged', ...A_PRENDRE })).not.toHaveProperty('proposee');
+  });
+
+  it('« Ramassage à venir » needs all three: his stall stop ahead, custody placing the parcel elsewhere, and no check of it accepted', async () => {
+    expect(await etape({ status: 'acknowledged', ...A_PRENDRE })).toBe('ramassage');
+    const sinon: readonly [string, Parameters<typeof tableau>[0]][] = [
+      ['he holds it', { stops: [arret('livraison')], readings: [lecture('coursier')] }],
+      ['custody has not said', { stops: A_PRENDRE.stops, readings: [lecture('inconnue')] }],
+      ['delivered a moment ago: checked at the stall, so not there any more', { stops: A_PRENDRE.stops, readings: [lecture('ailleurs', 'ord-1', true)] }],
+      ['his stall stop is behind him: he already holds another article of the bag', { stops: [arret('livraison')], readings: A_PRENDRE.readings }],
+      ['the stop is another course’s', { stops: [arret('ramassage', 'asg-9')], readings: A_PRENDRE.readings }],
+      ['the reading is another order’s', { stops: A_PRENDRE.stops, readings: [lecture('ailleurs', 'ord-9')] }],
+      ['Séra says part of custody’s words are only the last heard: « elsewhere » may be old', { ...A_PRENDRE, partiel: true }],
+      ['nothing on this rider’s round', {}],
+    ];
+    for (const [cas, b] of sinon) expect(await etape({ status: 'acknowledged', ...b }), cas).toBe('route');
+  });
+
+  it('« Revient au fournisseur » is Séra’s word before the book’s: he has it, and the way back is the course’s one stop left', async () => {
+    const EN_MAIN = [lecture('coursier')];
+    for (const partiel of [{}, { partiel: true as const }]) {
+      expect(await etape({ status: 'acknowledged', stops: [arret('retour')], readings: EN_MAIN, ...partiel })).toBe('retour');
+    }
+    const remise = { fulfillment: { readyAt: '2026-12-24T07:40:00.000Z', handedOverAt: '2026-12-24T08:20:00.000Z' } };
+    expect(await etape({ status: 'acknowledged', stops: [arret('retour')], readings: EN_MAIN }, remise), 'over the book’s handover too').toBe('retour');
+    const sinon: readonly [string, Parameters<typeof tableau>[0]][] = [
+      ['a bag split at the door: which of its orders comes back is the book’s to say', { stops: [arret('livraison'), arret('retour')], readings: EN_MAIN }],
+      ['the way back is another course’s', { stops: [arret('retour', 'asg-9'), arret('livraison')], readings: EN_MAIN }],
+      ['this order is no longer with him: another article of the bag is', { stops: [arret('retour')], readings: [lecture('ailleurs', 'ord-1', true)] }],
+      ['custody has not said', { stops: [arret('retour')], readings: [lecture('inconnue')] }],
+    ];
+    for (const [cas, b] of sinon) expect(await etape({ status: 'acknowledged', ...b }), cas).toBe('route');
+  });
+
+  it('« he has it in hand » is custody’s word alone, whatever the stage', async () => {
+    const enMain = async (b: Parameters<typeof tableau>[0]) => courseCommande(order('ord-1'), await lire(b))?.enMain;
+    expect(await enMain({ status: 'acknowledged', stops: [arret('livraison')], readings: [lecture('coursier')] })).toBe(true);
+    expect(await enMain({ status: 'acknowledged', stops: [arret('retour')], readings: [lecture('coursier')] })).toBe(true);
+    for (const b of [A_PRENDRE, { stops: A_PRENDRE.stops, readings: [lecture('inconnue')] }, {}]) expect(await enMain({ status: 'acknowledged', ...b })).toBe(false);
+    expect(await enMain({ queued: true })).toBe(false);
+  });
+
+  it('a board whose lists are not lists reads as « route », never as a crash', async () => {
+    expect(await etape({ status: 'acknowledged', stops: 'non', readings: 3 })).toBe('route');
+    expect(await etape({ status: 'acknowledged', stops: [null, 7], readings: ['x', null] })).toBe('route');
+  });
+
+  it('his own book’s handover wins; a queued course waits for a rider; no course, or no board, says nothing', async () => {
+    const remise = { fulfillment: { readyAt: '2026-12-24T07:40:00.000Z', handedOverAt: '2026-12-24T08:20:00.000Z' } };
+    for (const status of ['active_unacknowledged', 'acknowledged']) expect(await etape({ status, ...A_PRENDRE }, remise), status).toBe('route');
+    expect(await etape({ queued: true })).toBe('file');
+    expect(await etape({})).toBeUndefined();
+    expect(courseCommande(order('ord-1'), null)).toBeNull();
+  });
+
+  it('the rider’s number and the end of his five minutes come with it, and are « none » when Séra gives none', async () => {
+    const dit = courseCommande(order('ord-1'), await lire({ status: 'active_unacknowledged', ...A_PRENDRE }));
+    expect(dit).toEqual({ etape: 'proposee', enMain: false, telephone: '70 11 22 33', reponseAvant: '2026-12-24T08:05:00.000Z' });
+    expect(courseCommande(order('ord-1'), await lire({ status: 'acknowledged', tel: '  ', ...A_PRENDRE }))?.telephone).toBe('');
+  });
+
+  it('the page’s sentence: to whom and until when on the Ouagadougou clock; no hour it cannot read; no name, no rider in it', () => {
+    const c = (e: CourseCommande['etape'], reponseAvant = '2026-12-24T18:07:00.000Z') => ({ etape: e, enMain: false, telephone: '', reponseAvant });
+    expect(phraseCourse(c('proposee'), 'Issa')).toContain('avant 18 h 07, heure de Ouagadougou');
+    expect(phraseCourse(c('proposee', ''), 'Issa')).toBe('Proposée à Issa. Sans réponse, la commande revient dans « Prêt à livrer ».');
+    expect(phraseCourse(c('ramassage'), 'Issa')).toBe('Issa a accepté la course. Le colis est encore chez le fournisseur.');
+    expect(phraseCourse(c('route'), 'Issa')).toBe('En route avec Issa');
+    expect(phraseCourse(null, 'Issa')).toBe('En route avec Issa');
+    for (const e of ['proposee', 'ramassage', 'route'] as const) expect(phraseCourse(c(e), null), e).toBe('En route');
+  });
+
+  it('the pill follows the course only where the order is still on its way: a failure at the door and an ending keep their own', () => {
+    const c = (etape: CourseCommande['etape']) => ({ etape, enMain: false, telephone: '', reponseAvant: '' });
+    const pret = order('ord-1', { fulfillment: { readyAt: '2026-12-24T07:40:00.000Z' } });
+    expect(pilluleCommande(pret, 'en_route', undefined, c('proposee')).label).toBe('commandes.pill_proposee');
+    expect(pilluleCommande(pret, 'en_route', undefined, c('ramassage')).label).toBe('commandes.pill_ramassage');
+    expect(pilluleCommande(pret, 'en_route', undefined, c('route')).label).toBe('commandes.pill_en_route');
+    expect(pilluleCommande(pret, 'pret', undefined, c('file')).label).toBe('coursiers.course_attente');
+    expect(pilluleCommande(pret, 'pret').label).toBe('commandes.pill_prete');
+    const manquee = order('ord-1', { fulfillment: { refuseePorteAt: '2026-12-24T10:00:00.000Z' } });
+    expect(pilluleCommande(manquee, 'en_route', undefined, c('ramassage')).label).toBe('commandes.pill_revient');
+    expect(pilluleCommande(pret, 'en_route', undefined, c('retour')).label).toBe('commandes.pill_revient');
+    for (const e of ['ramassage', 'retour'] as const) expect(pilluleCommande(pret, 'terminees', undefined, c(e)).label).toBe('commandes.pill_livree');
+  });
+
+  it('an order waits on its supplier until one mark or a refund says otherwise', () => {
+    expect(attendFournisseur(order('ord-1'), undefined)).toBe(true);
+    expect(attendFournisseur(order('ord-1', { fulfillment: { acceptedAt: '2026-12-24T07:10:00.000Z' } }), undefined)).toBe(true);
+    for (const marque of ['readyAt', 'handedOverAt', 'deliveredAt', 'returnedAt', 'refuseePorteAt', 'refusedAt', 'pickupRefusedAt', 'lostAt']) {
+      expect(attendFournisseur(order('ord-1', { fulfillment: { [marque]: '2026-12-24T09:00:00.000Z' } }), undefined), marque).toBe(false);
+    }
+    expect(attendFournisseur(order('ord-1'), { etat: 'en_cours' })).toBe(false);
+  });
+
+  it('what and where: whichever of the two there is, and nothing invented when there is neither', () => {
+    expect(produitEtZone('Pagne wax', 'Zogona')).toBe('Pagne wax · Zogona');
+    expect(produitEtZone('', 'Zogona')).toBe('Zogona');
+    expect(produitEtZone('Pagne wax', '')).toBe('Pagne wax');
+    expect(produitEtZone('', '')).toBe('');
   });
 });
 

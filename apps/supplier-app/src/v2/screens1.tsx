@@ -9,7 +9,7 @@
 import { useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { LAYOUT, R, RAD, SP, TY, ty } from '../ui/r2/tokens';
-import { Btn, Chip, Field, Meta, Notice, PageHead, Panel } from '../ui/r2/kit';
+import { Btn, Chip, Field, Ligne, Meta, Notice, PageHead, Panel } from '../ui/r2/kit';
 import { formatF } from './money';
 import type { A } from './machine';
 import type { SupplierOfferRow } from '../supply/service';
@@ -17,7 +17,7 @@ import { t as tr } from '../i18n';
 import { FicheVideo } from './fiche-video';
 import { dateCourte, fenetreVente, finApresProlonger, galleryPhotos, lireQuantite, phraseCachee, photoSlot, stockEtat, type GalleryPhoto, type HiddenReason } from '../supply/produits-view';
 import { PhotoViewer, SkeletonBoot } from './components';
-import { Ligne, PageRetour } from './formulaire-r2';
+import { PageRetour } from './formulaire-r2';
 
 type D = (a: A) => void;
 

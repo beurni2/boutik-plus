@@ -1,5 +1,5 @@
 import offerRouter, { OfferDO } from './offer-do.js';
-import { BOOK_NAME, FulfillmentDO, ORDER_ID_MINTED, champRefuse, nomDErreur, forwardOpsCodeAdmin, forwardSupplierAct, handleDeliveredIntake, handleOrderConfirmedIntake, handlePackageLostIntake, handleRefusedIntake, handleOrderAnnuler, handleOrderCoursierAbsent, handleOrderEvidence, handleOrderRetirer, handlePaidOrdersList, handleRelance, handleRetards, handleSupplierCodesList, handleSupplierContactSet, handleSupplierContactsList, resolveSupplierIdByCode, supplierHasActiveCode, supplierPeutEtreNomme, garderLesPhotos, lireBorne, type MediaPhoto } from './fulfillment-do.js';
+import { BOOK_NAME, FulfillmentDO, ORDER_ID_MINTED, champRefuse, nomDErreur, forwardOpsCodeAdmin, forwardSupplierAct, handleDeliveredIntake, handleOrderConfirmedIntake, handlePackageLostIntake, handleRefusedIntake, handleOrderAnnuler, handleOrderCoursierAbsent, handleOrderEvidence, handleOrderRetirer, handlePaidOrdersList, handleRelance, handleRetards, handleSupplierCodesList, handleSupplierContactSet, handleSupplierContactsList, handleSupplierLieuSet, resolveSupplierIdByCode, supplierHasActiveCode, supplierPeutEtreNomme, garderLesPhotos, lireBorne, type MediaPhoto } from './fulfillment-do.js';
 import { StockHoldMessageV1Schema, StockReleaseMessageV1Schema } from '@platform/contracts';
 import { CORRELATION_HEADER, createLogger, makeHealthFetch, type LogSink } from '@boutik/observability';
 import { makeSupplyFetch, OPAQUE_MEDIA_REF, SERVICE_NAME } from '../src/supply-endpoint.js';
@@ -654,7 +654,7 @@ const ROUTES = new Set([
   '/fulfillment/order-confirmed', '/fulfillment/delivered', '/fulfillment/delivery-refused', '/fulfillment/package-lost',
   '/fulfillment/stock-hold', '/fulfillment/stock-hold/release',
   '/fulfillment/orders', '/fulfillment/retards', '/fulfillment/order-evidence', '/fulfillment/repere-audio',
-  '/fulfillment/supplier-contact', '/fulfillment/supplier-contacts', '/fulfillment/relance',
+  '/fulfillment/supplier-contact', '/fulfillment/supplier-contacts', '/fulfillment/supplier-lieu', '/fulfillment/relance',
   '/fulfillment/order/retirer', '/fulfillment/order/annuler', '/fulfillment/order/coursier-absent',
   '/offers/inventaire', '/offers/stock', '/offers/stock/attente', '/offers/prolonger', '/offers/categories-arretees',
   '/fulfillment/supplier-codes', '/fulfillment/supplier-code', '/fulfillment/supplier/effacer', '/fulfillment/limite-provisoire',
@@ -1032,6 +1032,12 @@ async function handle(request: Request, env: Env): Promise<Response> {
       const refused = await porteFondateur(request, env);
       if (refused) return refused;
       return handleSupplierContactSet(request, env);
+    }
+    // LIEU-BOUTIQUE-1 — the shop's place on that card, for the rider's course.
+    if (request.method === 'POST' && fp === '/fulfillment/supplier-lieu') {
+      const refused = await porteFondateur(request, env);
+      if (refused) return refused;
+      return handleSupplierLieuSet(request, env);
     }
     if (request.method === 'GET' && fp === '/fulfillment/supplier-contacts') {
       const refused = await porteFondateur(request, env);

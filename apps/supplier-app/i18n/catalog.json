@@ -2184,6 +2184,24 @@
     "screenClass": "label"
   },
   {
+    "key": "fournisseur.produit_prix",
+    "fr": "Votre prix",
+    "register": "money",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.produit_commission",
+    "fr": "Commission de la revendeuse",
+    "register": "money",
+    "screenClass": "label"
+  },
+  {
+    "key": "fournisseur.produit_recoit",
+    "fr": "Vous recevez par vente",
+    "register": "money",
+    "screenClass": "label"
+  },
+  {
     "key": "fournisseur.produit_stock",
     "fr": "En stock : {n}",
     "register": "neutral",
@@ -2407,7 +2425,7 @@
   },
   {
     "key": "livraisons.sans_contact",
-    "fr": "{n} commande(s) payée(s) sans numéro — voyez la commande pour joindre l'acheteuse.",
+    "fr": "{n} commande(s) payée(s) sans numéro — voyez la commande pour joindre la cliente.",
     "register": "money",
     "screenClass": "general"
   },
@@ -2773,7 +2791,13 @@
   },
   {
     "key": "suivi.ventes_n",
-    "fr": "{n} vente(s)",
+    "fr": "{n} ventes",
+    "register": "money",
+    "screenClass": "general"
+  },
+  {
+    "key": "suivi.vente_n",
+    "fr": "{n} vente",
     "register": "money",
     "screenClass": "general"
   },
@@ -2785,7 +2809,13 @@
   },
   {
     "key": "suivi.ventes_au_moins",
-    "fr": "au moins {n} vente(s)",
+    "fr": "au moins {n} ventes",
+    "register": "money",
+    "screenClass": "general"
+  },
+  {
+    "key": "suivi.vente_au_moins",
+    "fr": "au moins {n} vente",
     "register": "money",
     "screenClass": "general"
   },
@@ -4032,6 +4062,12 @@
     "screenClass": "label"
   },
   {
+    "key": "commandes.appeler_cliente",
+    "fr": "Appeler la cliente",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
     "key": "commandes.pas_de_numero",
     "fr": "Pas de numéro pour ce fournisseur. Ajoutez-le ci-dessous.",
     "register": "neutral",
@@ -4230,6 +4266,18 @@
     "screenClass": "label"
   },
   {
+    "key": "commandes.pill_proposee",
+    "fr": "Proposée au coursier",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "commandes.pill_ramassage",
+    "fr": "Ramassage à venir",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
     "key": "commandes.pill_livree",
     "fr": "Livrée",
     "register": "neutral",
@@ -4285,19 +4333,31 @@
   },
   {
     "key": "commandes.annulee_ligne",
-    "fr": "Vous avez annulé cette commande. La cliente sera remboursée.",
+    "fr": "Vous avez annulé cette commande.",
     "register": "money",
     "screenClass": "status"
   },
   {
     "key": "commandes.ramassage_refuse_ligne",
-    "fr": "Le coursier n'a pas pris le colis. La commande est annulée. La cliente sera remboursée.",
+    "fr": "Le coursier n'a pas pris le colis. La commande est annulée.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.remb_a_venir_ligne",
+    "fr": "La cliente sera remboursée.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.remb_fait_ligne",
+    "fr": "La cliente est remboursée.",
     "register": "money",
     "screenClass": "status"
   },
   {
     "key": "commandes.perdue_ligne",
-    "fr": "Séra a déclaré ce colis perdu. L'acheteuse est remboursée.",
+    "fr": "Séra a déclaré ce colis perdu.",
     "register": "money",
     "screenClass": "status"
   },
@@ -4420,6 +4480,24 @@
     "fr": "En route avec",
     "register": "neutral",
     "screenClass": "label"
+  },
+  {
+    "key": "commandes.proposee_ligne",
+    "fr": "Proposée à {n}. Sa réponse est attendue avant {heure}, heure de Ouagadougou. Sans réponse, la commande revient dans « Prêt à livrer ».",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.proposee_ligne_sans_heure",
+    "fr": "Proposée à {n}. Sans réponse, la commande revient dans « Prêt à livrer ».",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.ramassage_ligne",
+    "fr": "{n} a accepté la course. Le colis est encore chez le fournisseur.",
+    "register": "neutral",
+    "screenClass": "status"
   },
   {
     "key": "commandes.livree_banner",
@@ -5106,6 +5184,12 @@
     "screenClass": "label"
   },
   {
+    "key": "coursiers.course_proposee",
+    "fr": "Proposée à {n}",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
     "key": "coursiers.course_attente",
     "fr": "En attente d'un coursier",
     "register": "neutral",
@@ -5623,7 +5707,7 @@
   },
   {
     "key": "fournisseur.etape_refusee_porte",
-    "fr": "Le client l'a refusé à la porte. Le coursier vous le ramène.",
+    "fr": "Le client n'a pas reçu le colis. Le coursier vous le ramène.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -5635,7 +5719,7 @@
   },
   {
     "key": "fournisseur.colis_article_refuse_porte",
-    "fr": "Refusé à la porte. Le coursier le ramène.",
+    "fr": "Pas reçu par le client. Le coursier le ramène.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -6661,7 +6745,7 @@
   },
   {
     "key": "perdu.montant_sens",
-    "fr": "Pour chaque commande, tapez le montant de la perte, en francs entiers. Ce n'est pas le remboursement de l'acheteur : Shop+ le rembourse en entier de son côté.",
+    "fr": "Pour chaque commande, tapez le montant de la perte, en francs entiers. Ce n'est pas le remboursement de la cliente : Shop+ la rembourse en entier de son côté.",
     "register": "money",
     "screenClass": "instruction"
   },
@@ -6691,7 +6775,7 @@
   },
   {
     "key": "perdu.suite",
-    "fr": "L'acheteur est remboursé en entier par Shop+, livraison comprise. Le coursier est libéré.",
+    "fr": "La cliente est remboursée en entier par Shop+, livraison comprise. Le coursier est libéré.",
     "register": "money",
     "screenClass": "status"
   },
@@ -6721,13 +6805,13 @@
   },
   {
     "key": "perdu.declare",
-    "fr": "Séra a déclaré le colis perdu. L'acheteur sera remboursé en entier, et le coursier est libre.",
+    "fr": "Séra a déclaré le colis perdu. La cliente sera remboursée en entier, et le coursier est libre.",
     "register": "money",
     "screenClass": "status"
   },
   {
     "key": "perdu.deja",
-    "fr": "Ce colis est déjà déclaré perdu : rien n'a été fait deux fois. L'acheteur sera remboursé en entier, et le coursier est libre.",
+    "fr": "Ce colis est déjà déclaré perdu : rien n'a été fait deux fois. La cliente sera remboursée en entier, et le coursier est libre.",
     "register": "money",
     "screenClass": "status"
   },
@@ -6817,7 +6901,7 @@
   },
   {
     "key": "perdu.article_livre",
-    "fr": "Commande {ref} · livrée à l'acheteur",
+    "fr": "Commande {ref} · livrée à la cliente",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -6841,25 +6925,25 @@
   },
   {
     "key": "perdu.montant_sens_reste",
-    "fr": "Tapez le montant de la perte pour chaque commande encore chez le coursier, en francs entiers. Ce n'est pas le remboursement de l'acheteur : Shop+ rembourse ces commandes en entier de son côté.",
+    "fr": "Tapez le montant de la perte pour chaque commande encore chez le coursier, en francs entiers. Ce n'est pas le remboursement de la cliente : Shop+ rembourse ces commandes en entier.",
     "register": "money",
     "screenClass": "instruction"
   },
   {
     "key": "perdu.suite_reste",
-    "fr": "Shop+ rembourse en entier à l'acheteur les commandes déclarées perdues. Les autres commandes du colis gardent leur route.",
+    "fr": "Shop+ rembourse en entier à la cliente les commandes déclarées perdues. Les autres commandes du colis gardent leur route.",
     "register": "money",
     "screenClass": "status"
   },
   {
     "key": "perdu.declare_reste",
-    "fr": "Séra a déclaré perdues les commandes que le coursier avait encore. L'acheteur sera remboursé en entier pour elles.",
+    "fr": "Séra a déclaré perdues les commandes que le coursier avait encore. La cliente sera remboursée en entier pour elles.",
     "register": "money",
     "screenClass": "status"
   },
   {
     "key": "perdu.deja_reste",
-    "fr": "Ces commandes sont déjà déclarées perdues : rien n'a été fait deux fois. L'acheteur sera remboursé en entier pour elles.",
+    "fr": "Ces commandes sont déjà déclarées perdues : rien n'a été fait deux fois. La cliente sera remboursée en entier pour elles.",
     "register": "money",
     "screenClass": "status"
   },
@@ -7411,7 +7495,7 @@
   },
   {
     "key": "reprog.intro",
-    "fr": "Le client était absent ou le lieu introuvable. Le coursier garde le colis. Fixez le prochain passage : il s'affiche sur son téléphone.",
+    "fr": "La cliente était absente ou le lieu introuvable. Le coursier garde le colis. Fixez le prochain passage : il s'affiche sur son téléphone.",
     "register": "neutral",
     "screenClass": "instruction"
   },
@@ -7441,13 +7525,13 @@
   },
   {
     "key": "reprog.vide_aide",
-    "fr": "Quand un client est absent, sa course arrive ici.",
+    "fr": "Quand une cliente est absente, sa course arrive ici.",
     "register": "neutral",
     "screenClass": "instruction"
   },
   {
     "key": "reprog.raison_honest_absence",
-    "fr": "Client absent",
+    "fr": "Cliente absente",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -7621,7 +7705,7 @@
   },
   {
     "key": "reprog.renvoi_confirm",
-    "fr": "Le colis retourne au vendeur. Aucun frais pour le client. Le coursier le voit sur son téléphone.",
+    "fr": "Le colis retourne au vendeur. Aucun frais pour la cliente. Le coursier le voit sur son téléphone.",
     "register": "money",
     "screenClass": "general"
   },
@@ -7669,7 +7753,7 @@
   },
   {
     "key": "reprog.renvoi_article_livre",
-    "fr": "Déjà livré. Il reste chez le client.",
+    "fr": "Déjà livré. Il reste chez la cliente.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -8731,7 +8815,37 @@
   },
   {
     "key": "commandes.revient_ligne",
-    "fr": "La cliente l'a refusé à la porte. Séra le ramène au fournisseur.",
+    "fr": "La cliente n'a pas reçu le colis. Séra le ramène au fournisseur.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.revenue_porte_ligne",
+    "fr": "La cliente n'a pas reçu le colis. Il est revenu chez le fournisseur.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.revenue_ligne",
+    "fr": "Le colis est revenu chez le fournisseur.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.annulee_revient_ligne",
+    "fr": "Séra ramène le colis au fournisseur.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.annulee_coursier_ligne",
+    "fr": "Un coursier a encore le colis.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.numero_illisible",
+    "fr": "Ce numéro ne peut pas être appelé. Écrivez un seul numéro, sans autre mot, ci-dessous.",
     "register": "neutral",
     "screenClass": "status"
   },
@@ -9068,6 +9182,168 @@
   {
     "key": "confier.creer_sans_photo",
     "fr": "Créer sans la photo",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "lieu.titre",
+    "fr": "Le lieu de la boutique",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "lieu.a_ecrire",
+    "fr": "Lieu de la boutique à écrire",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "lieu.numero",
+    "fr": "Numéro donné au coursier : {n}",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "lieu.sans_numero",
+    "fr": "Le coursier n'aura pas de numéro à appeler. Écrivez-en un seul, sans autre mot, sur la fiche du fournisseur.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "lieu.quartier",
+    "fr": "Quartier de la boutique",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "lieu.repere",
+    "fr": "Repère",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "lieu.repere_aide",
+    "fr": "Ce qu'on voit en arrivant : une pharmacie, une école, la couleur du portail.",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "lieu.point",
+    "fr": "Point sur la carte (facultatif)",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "lieu.point_aide",
+    "fr": "Dans Google Maps ou Plans, copiez les deux nombres du point. Exemple : 12.3714, -1.5197",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "lieu.point_lien",
+    "fr": "Ce lien ne donne pas le point. Ouvrez-le, puis copiez les deux nombres du point.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "lieu.point_illisible",
+    "fr": "Écrivez deux nombres, comme dans l'exemple.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "lieu.point_hors_pays",
+    "fr": "Ce point n'est pas au Burkina Faso. Vérifiez les deux nombres et leur ordre.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "lieu.point_loin",
+    "fr": "Ce point est loin de Ouagadougou. Vérifiez les deux nombres, et le signe - devant le deuxième.",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "lieu.enregistrer",
+    "fr": "Enregistrer le lieu",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "lieu.manque",
+    "fr": "Écrivez le quartier et le repère.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "lieu.ok",
+    "fr": "Lieu enregistré pour les prochaines courses. Celles déjà créées ne changent pas.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "lieu.refuse",
+    "fr": "Le lieu n'a pas été accepté. Écrivez un quartier et un repère plus courts.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "lieu.inconnu",
+    "fr": "Pas de réponse. Réessayez : enregistrer deux fois ne change rien.",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "lieu.absent",
+    "fr": "Le lieu de la boutique n'est pas écrit. Le coursier ne saura pas où aller, et n'aura pas de numéro à appeler.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "lieu.pas_lu",
+    "fr": "La fiche du fournisseur n'a pas pu être lue.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "lieu.sans_fiche",
+    "fr": "Écrivez d'abord sa fiche, sur sa page dans « Fournisseurs ».",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "lieu.sans_fiche_ici",
+    "fr": "Écrivez d'abord sa fiche, ci-dessus.",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "lieu.ecrire",
+    "fr": "Écrire le lieu",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "lieu.corriger",
+    "fr": "Corriger le lieu",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "lieu.creer_sans",
+    "fr": "Créer sans le lieu",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "lieu.creer_sans_photo",
+    "fr": "Créer sans la photo ni le lieu",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "lieu.course_existait",
+    "fr": "Cette course existait déjà. Si vous avez écrit ou corrigé le lieu depuis, dites-le au coursier : la course ne l'a pas.",
     "register": "neutral",
     "screenClass": "label"
   },

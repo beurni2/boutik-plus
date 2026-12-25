@@ -145,6 +145,16 @@ export function Field({ label, hint, value, defaultValue, onChangeText, code, se
   );
 }
 
+/** One fact of a statement: its label, and what he typed, chose or earns, in full. */
+export function Ligne({ label, valeur, fort }: { label: string; valeur: string; fort?: boolean }) {
+  return (
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: SP.x3, paddingVertical: SP.x1 }}>
+      <Text style={ty(TY.dense, R.muted)}>{label}</Text>
+      <Text style={[ty(fort === true ? TY.bodyStrong : TY.denseStrong, fort === true ? R.brand : R.ink), { flexShrink: 1, textAlign: 'right' }]}>{valeur}</Text>
+    </View>
+  );
+}
+
 export function StatTile({ label, value }: { label: string; value: number }) {
   return (
     <Panel style={{ flexGrow: 1, flexBasis: 140, gap: SP.x1 }}>

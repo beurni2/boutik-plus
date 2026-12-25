@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Linking, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { t } from '../i18n';
-import { numeroAAppeler } from '../commandes/telephone';
+import { Appeler, appelerQui } from '../commandes/appeler';
+import { NomCommande } from '../commandes/reference';
+import { reference, referenceCourte } from '../commandes/view';
 import { Btn, Chip, Field, Meta, Notice, Panel, SectionTitle } from '../ui/r2/kit';
 import { LAYOUT, R, SP, TY, ty } from '../ui/r2/tokens';
 import { Onglets } from '../v2/formulaire-r2';
@@ -34,7 +36,7 @@ import {
 } from './service';
 import type { RemiseRefusNomme } from '../operations/service';
 import { CoursierAbsent, effacerRemise, livresEnAttente, phraseAbsentFait, phraseRefusRemise, phraseReprise } from './coursier-absent';
-import { FinDeService, LeviersCartes, useLeviers } from './leviers';
+import { FinDeService, Joindre, LeviersCartes, useLeviers, type VoirCommande } from './leviers';
 import {
   COURSIERS_IDLE,
   acteDemarre,
@@ -95,7 +97,7 @@ const TON = { ok: 'success', attente: 'warning' } as const;
 type Onglet = 'regler' | 'courses' | 'coursiers' | 'restrictions';
 type Page = { readonly kind: 'course'; readonly id: string } | { readonly kind: 'coursier'; readonly id: string } | { readonly kind: 'inscrire' };
 
-export function SZoneCoursiers() {
+export function SZoneCoursiers({ onVoirCommande }: { onVoirCommande?: VoirCommande } = {}) {
   const [cle, setCle] = useState<string | null>(() => readStoredCleCoursiers());
 
   // UNSET ⇒ nothing, never a demo registry: a console showing invented riders
@@ -116,6 +118,7 @@ export function SZoneCoursiers() {
   return (
     <LivreCoursiers
       cle={cle}
+      onVoirCommande={onVoirCommande}
       onCleRefusee={() => {
         // CLE-UNE-SEULE — the key refused is the one this desk holds. Another
         // tab may have kept a newer one since: that one is taken up and read
@@ -180,8 +183,9 @@ function TeteDePage({ titre, sous, onRetour }: { titre: string; sous?: string | 
   );
 }
 
-function LivreCoursiers({ cle, onCleRefusee, onOublier }: {
+function LivreCoursiers({ cle, onVoirCommande, onCleRefusee, onOublier }: {
   cle: string;
+  onVoirCommande: VoirCommande;
   onCleRefusee: () => void;
   /** He asks to forget the key: forgotten, whatever another tab kept. */
   onOublier: () => void;
@@ -427,13 +431,14 @@ function LivreCoursiers({ cle, onCleRefusee, onOublier }: {
       )}
 
       {/* Live rescue work first: a locked code or a parcel waiting for its next passage. */}
-      {libre && page === null && onglet === 'regler' && <LeviersCartes l={leviers} />}
+      {libre && page === null && onglet === 'regler' && <LeviersCartes l={leviers} onVoirCommande={onVoirCommande} />}
 
       {/* ── PURGE-ESSAI-COURSES — Séra's board, each course on its own page.
              Always mounted, so a removal or a sweep on the wire keeps its
              sentence when he looks at another tab. ── */}
       <CoursesDuTableau
         cle={cle}
+        onVoirCommande={onVoirCommande}
         onCleRefusee={onCleRefusee}
         visible={libre && (page?.kind === 'course' || (page === null && onglet === 'courses'))}
         ouverte={page?.kind === 'course' ? page.id : null}
@@ -645,7 +650,6 @@ function PageCoursier({ c, ui, questionCode, setQuestionCode, finDeService, tien
 }) {
   const pill = codePillule(c);
   const etat = etatPillule(c);
-  const aAppeler = numeroAAppeler(c.telephone ?? '');
   const mint = (): void => {
     // No silent early return: `lancer` refuses an act while one is in flight
     // and SAYS SO (« un seul geste à la fois »).
@@ -668,16 +672,7 @@ function PageCoursier({ c, ui, questionCode, setQuestionCode, finDeService, tien
         />
         <Chip tone={TON[etat.ton]} label={t(etat.label)} />
         {c.telephone !== undefined && <Text style={CORPS}>{c.telephone}</Text>}
-        {aAppeler !== '' && (
-          <Btn
-            kind="secondary"
-            label={`${t('commandes.appeler')} ${c.displayName}`}
-            onPress={() => {
-              // The founder's own device dials; the number never leaves it.
-              void Linking.openURL(`tel:${aAppeler}`);
-            }}
-          />
-        )}
+        <Appeler label={appelerQui(c.displayName)} telephone={c.telephone ?? ''} />
       </Panel>
 
       <Panel style={{ gap: SP.x3 }}>
@@ -891,8 +886,9 @@ function gardeDe(answer: CoursierAnswer<unknown>): Garde | null {
  * it tells the tab its count and closes the page when Séra no longer lists
  * the course.
  */
-function CoursesDuTableau({ cle, onCleRefusee, visible, ouverte, onOuvrir, onFermer, onPartie, onCompte }: {
+function CoursesDuTableau({ cle, onVoirCommande, onCleRefusee, visible, ouverte, onOuvrir, onFermer, onPartie, onCompte }: {
   cle: string;
+  onVoirCommande: VoirCommande;
   onCleRefusee: () => void;
   visible: boolean;
   /** The course whose page is open, or null for the list. */
@@ -1130,7 +1126,7 @@ function CoursesDuTableau({ cle, onCleRefusee, visible, ouverte, onOuvrir, onFer
     };
     return (
       <Panel key={`livre-${orderId}`} style={{ gap: SP.x2 }}>
-        <Meta>{orderId}</Meta>
+        <NomCommande orderId={orderId} />
         <CoursierAbsent
           cle={cle}
           orderId={orderId}
@@ -1151,7 +1147,10 @@ function CoursesDuTableau({ cle, onCleRefusee, visible, ouverte, onOuvrir, onFer
     </View>
   );
   const enMainsEntier = (c: CourseRow): boolean => c.confiee && c.colis !== undefined;
-  const statut = (c: CourseRow): string => (c.confiee ? t('coursiers.course_confiee').replace('{n}', c.coursier ?? '') : t('coursiers.course_attente'));
+  const statut = (c: CourseRow): string =>
+    c.confiee
+      ? t(c.proposee === true ? 'coursiers.course_proposee' : 'coursiers.course_confiee').replace('{n}', c.coursierNom ?? c.coursier ?? '')
+      : t('coursiers.course_attente');
   /** One question at a time: the row whose custody question is open, or whose
    *  take-back is out. Its retire lever and the sweep wait for it. */
   const questionOuverte = reprise?.etape === 'question' ? reprise.orderId : null;
@@ -1165,7 +1164,7 @@ function CoursesDuTableau({ cle, onCleRefusee, visible, ouverte, onOuvrir, onFer
     const etapeReprise = reprise !== null && reprise.orderId === ouverte ? reprise.etape : null;
     return (
       <View style={{ gap: SP.x4 }}>
-        <TeteDePage titre={ouverte} sous={c === undefined ? undefined : statut(c)} onRetour={onFermer} />
+        <TeteDePage titre={reference(ouverte)} sous={c === undefined ? undefined : statut(c)} onRetour={onFermer} />
         {avisCarte !== null && <Notice tone="info">{avisCarte}</Notice>}
         {livres.includes(ouverte) && livreDu(ouverte)}
         {c === undefined ? (
@@ -1175,16 +1174,18 @@ function CoursesDuTableau({ cle, onCleRefusee, visible, ouverte, onOuvrir, onFer
           </Panel>
         ) : (
           <Panel style={{ gap: SP.x3 }}>
-            {c.colis !== undefined && <Meta>{t('coursiers.course_colis_articles').replace('{ids}', c.colis.join(' · '))}</Meta>}
+            <Meta>{c.orderId}</Meta>
+            {c.colis !== undefined && <Meta>{articlesDits(c.colis)}</Meta>}
             {c.controle !== undefined ? (
               <Meta>
                 {t('coursiers.controle_ligne')
                   .replace('{libelle}', t('coursiers.controle_ramassage'))
-                  .replace('{ref}', c.orderId)
+                  .replace('{ref}', referenceCourte(c.orderId))
                   .replace('{n}', String(c.controle.dwellSec))
                   .replace('{cible}', t(c.controle.withinTarget ? 'coursiers.controle_dans_cible' : 'coursiers.controle_hors_cible'))}
               </Meta>
             ) : null}
+            <Joindre nom={c.coursierNom} telephone={c.coursierTel} orderId={c.orderId} onVoirCommande={onVoirCommande} />
             {ui.busy === c.orderId ? (
               <Meta>{t(reluRetrait === 'relecture' ? 'reponse.relecture' : 'coursiers.course_encours')}</Meta>
             ) : ui.demande === c.orderId ? (
@@ -1466,15 +1467,18 @@ function CoursesDuTableau({ cle, onCleRefusee, visible, ouverte, onOuvrir, onFer
   );
 }
 
+/** The orders one parcel holds, each by the name every other room gives it. */
+const articlesDits = (ids: readonly string[]): string => t('coursiers.course_colis_articles').replace('{ids}', ids.map((id) => reference(id)).join(' · '));
+
 /** One course on Séra's board (pack F-48): which order, who carries it, and what it holds. The whole row opens its page. */
 function RangeeCourse({ c, statut, enPause, onOuvrir }: { c: CourseRow; statut: string; enPause: boolean; onOuvrir: () => void }) {
   return (
     <Pressable onPress={onOuvrir} disabled={enPause} accessibilityRole="button">
       {({ pressed }) => (
         <Panel style={[{ gap: SP.x1 }, pressed ? { backgroundColor: R.brandSoft } : null]}>
-          <Text style={NOM} numberOfLines={1}>{c.orderId}</Text>
+          <NomCommande orderId={c.orderId} coupe />
           <Chip tone={c.confiee ? 'info' : 'neutral'} label={statut} />
-          {c.colis !== undefined && <Text style={PETIT}>{t('coursiers.course_colis_articles').replace('{ids}', c.colis.join(' · '))}</Text>}
+          {c.colis !== undefined && <Text style={PETIT}>{articlesDits(c.colis)}</Text>}
         </Panel>
       )}
     </Pressable>
@@ -1490,3 +1494,6 @@ function RangeeCourse({ c, statut, enPause, onOuvrir }: { c: CourseRow; statut: 
  * the first load nothing (measured: 3 213 B left).
  */
 export { ConfierCoursier, SansCoursier } from '../commandes/confier';
+// LIEU-BOUTIQUE-1 — the shop's place is written from « Confier » and from the
+// supplier's own page: one form, in this same file, for the same reason.
+export { LieuBoutique } from '../commandes/lieu-boutique';

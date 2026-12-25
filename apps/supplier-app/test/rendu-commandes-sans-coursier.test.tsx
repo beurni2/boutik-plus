@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route, type Screen } from './rendu';
-import { confierArrive } from './confier-nav';
+import { carteAvecLieu, confierArrive } from './confier-nav';
 import { SCommandesReel } from '../src/commandes/screen';
 
 /**
@@ -102,7 +102,7 @@ function monde(init: {
   const routes: Route[] = [
     (p) => (p === '/fulfillment/orders' && init.commandes?.() === 'panne' ? { status: 503, json: {} } : null),
     (p) => (p === '/fulfillment/orders' ? { status: 200, json: { ok: true, orders: init.ordres.map((o, i) => ligne(o, `Pagne ${i + 1}`, etat.remis.has(o), plus, init.marques)) } } : null),
-    (p) => (p === '/fulfillment/supplier-contacts' ? { status: 200, json: { ok: true, contacts: [] } } : null),
+    (p) => (p === '/fulfillment/supplier-contacts' ? { status: 200, json: { ok: true, contacts: [carteAvecLieu('sup-1')] } } : null),
     (p) => (p === '/fulfillment/order-evidence' ? { status: 404, json: { ok: false, reason: 'not_ready' } } : null),
     (p) => (p.endsWith('/gains') ? { status: 200, json: { ok: true, gains: [] } } : null),
     (p) => (p.endsWith('/dlq') ? { status: 200, json: { ok: true, held: 0, dropped: 0, oversize: 0 } } : null),

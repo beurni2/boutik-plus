@@ -10,6 +10,9 @@ export interface QuiSos {
 
 const deux = (n: number): string => String(n).padStart(2, '0');
 
+/** « 14 h 05 », on the Ouagadougou clock. */
+export const heureOuaga = (d: Date): string => t('sos.heure').replace('{h}', String(d.getUTCHours())).replace('{mm}', deux(d.getUTCMinutes()));
+
 /**
  * « aujourd'hui à 14 h 05 » or « le 26/11 à 23 h 50 », on the Ouagadougou
  * clock. Burkina Faso keeps UTC all year (no summer time), so the Ouagadougou
@@ -19,7 +22,7 @@ const deux = (n: number): string => String(n).padStart(2, '0');
 export function quandOuaga(iso: string, maintenant: Date): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  const heure = t('sos.heure').replace('{h}', String(d.getUTCHours())).replace('{mm}', deux(d.getUTCMinutes()));
+  const heure = heureOuaga(d);
   const memeJour =
     d.getUTCFullYear() === maintenant.getUTCFullYear() &&
     d.getUTCMonth() === maintenant.getUTCMonth() &&

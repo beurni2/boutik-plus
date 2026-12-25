@@ -50,14 +50,14 @@ describe('titreAlerte — what the problem is, in his words', () => {
   });
 });
 
-describe('ligneCommande — which order, by the reference Séra gave', () => {
+describe('ligneCommande — which order, by its short name', () => {
   it('one order', () => {
-    expect(ligneCommande(pret())).toBe('Commande ord-1');
-    expect(ligneCommande(preuve)).toBe('Commande ord-3');
+    expect(ligneCommande(pret())).toBe('Commande ORD1');
+    expect(ligneCommande(preuve)).toBe('Commande ORD3');
   });
   it('a parcel of several orders: how many, under its first order', () => {
-    expect(ligneCommande(pret({ orderId: 'ord-a', orderIds: ['ord-a', 'ord-b'] }))).toBe('Colis de 2 commandes · commande ord-a');
-    expect(ligneCommande(pret({ orderId: 'ord-a', orderIds: ['ord-a', 'ord-b', 'ord-c'] }))).toBe('Colis de 3 commandes · commande ord-a');
+    expect(ligneCommande(pret({ orderId: 'ord-a', orderIds: ['ord-a', 'ord-b'] }))).toBe('Colis de 2 commandes · commande ORDA');
+    expect(ligneCommande(pret({ orderId: 'ord-a', orderIds: ['ord-a', 'ord-b', 'ord-c'] }))).toBe('Colis de 3 commandes · commande ORDA');
   });
 });
 

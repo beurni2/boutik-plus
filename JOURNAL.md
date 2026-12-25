@@ -3,6 +3,107 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-24 · SUIVI-VRAI-1 — the console says where an order really is, by one name, with the numbers to call
+
+**Why.** The founder, 2026-12-24: « now in a new lanes i want to make sure that shop+ and boutik+ are all production ready ». His practice guide was walked from end to end on a private copy of the three apps, nothing live touched: orders delivered, refused at the door, cancelled and refunded, a parcel come back, a wrong code five times. The money was right to the franc at every step. His console was not always: it said « En route » for a parcel nobody had collected, named one order three ways, asked him to call people without their number, and went on counting the waiting time of an order that had ended.
+
+**What changed.** The founder's console, and two sentences of the supplier's page.
+- *Where an order is.* « Proposée au coursier » until the rider's yes reaches Séra: with whom, until what hour in Ouagadougou, and that the order comes back under « Prêt à livrer » without an answer. « Ramassage à venir » once accepted, while the parcel is still at its supplier's. « En route » after that. « Revient au fournisseur » as soon as Séra's round holds only the way back, before the book hears of it. A ready order whose course waits for a rider reads « En attente d'un coursier ».
+- *A parcel she did not get.* The book writes one mark for every course that failed at the door (she refused, she was away, the place was not found, the payment company failed) and no reason. The console said she had refused it; now it says « La cliente n'a pas reçu le colis. », and whether it is on its way back or back. The supplier's page says the same in its two places.
+- *One name.* « Réf. A7F877 », the words the buyer reads on her phone, comes first in every room of the console, with the long number small under it: whole wherever he may have to read it out, cut only on a row that opens a page holding it whole. A rider is named by name in « Courses », not by a number.
+- *The numbers.* The supplier, the buyer and the rider each have a call button on the order's page; the rider's is also on a course, a blocked code and a missed passage, with « Voir la commande » beside it, and on an order that ended while the rider still has its parcel. An alert opens its order too. A text that is not one phone number shows no button; on the supplier's card it says so, and the card opens to correct it.
+- *An order that ended* no longer counts its waiting time nor offers to note a call. One he cancelled after a rider had sealed its parcel says where that parcel is.
+- *Her refund* reads « sera remboursée » until Shop+ says it is done, « est remboursée » after, and nothing when nothing had been paid or when Shop+ was not read. A lost parcel follows the same rule: it said « est remboursée » from the first minute.
+- *Small truths.* A sale recorded without a product name shows its quartier, not a technical number. « 1 vente », « 2 ventes ». A sale's page names its rider only once that rider said yes. « La cliente » everywhere on the console, but for two sentences spoken to suppliers about any buyer.
+- *Guide.* COMMANDE-BLOQUEE.md, version 4: the new labels, and where the numbers are.
+
+**Decided here.**
+- « Still at the supplier's » is never read from the course's status alone (SE-I04: « task status alone MUST NOT be custody truth »). Four things must hold: Séra still keeps the stop at the supplier's on the rider's round, custody says the parcel is not with the rider, custody accepted no check of it, and Séra does not say that part of custody's words are only the last heard. Otherwise « En route », as before, never a guess.
+- The supplier's own confirmation of the rider's code, in this app's book, wins over a board read a minute earlier: « En route » can come a few minutes before the seal. The guide says it.
+- In a bag of several orders, the stop at the supplier's leaves the round as soon as one article is with the rider: the others read « En route » from then on. A bag split at the door keeps both roads on the round: the book says which of its orders comes back.
+- The founder's own sentence on the supplier's page for a lost parcel (his choice 4 of 2026-12-07) stays word for word.
+- Declaring a parcel lost is final, and six characters are not a unique number: the long numbers of what he declares stand whole in the list and at every step. The fund's register keeps them too.
+- An order Shop+ flags and the book does not hold is found by its reference, her phone or its quartier; its technical product number is on no card any more, so it is no longer searched.
+- The overview's « En route » counts what the tab « En route » holds, the orders only offered to a rider among them.
+
+**Evidence.**
+- On Séra's real delivery and custody services (`rendu-suivi-vrai.e2e`, 3 tests): one order from « waiting for a rider » to the road, each step in its own words, with the rider's number off Séra's own list; a bag of two; an order cancelled after the seal, then sent back by him, with that rider's number each time. The lost-parcel walks on the same services (7 tests) read the new names.
+- Walked with the real controls: 31 cases of one order's page and row (`rendu-suivi-vrai`), 14 across the rooms (`rendu-une-commande-un-nom`), with another rider first in every list, so that nobody is called in someone else's stead.
+- Broken on purpose, one line at a time, each anchor matched once: 65 on the first writing and 54 on the corrections, every one caught.
+- The full board on this exact code: every gate green (order service 1 075 tests, supplier app 2 730, photo service 453).
+- Page sizes, measured the deploy way: console 556 094 B (gzip) of 563 200 B, supplier page 382 795 B of 481 280 B.
+- Looked at in a browser at 360 and 1280 px: nothing leaves the screen.
+- The ONE fresh-context review (read-only, given the order, the rules and the diff): 0 blocker, 4 major, 9 minor, all agreed, handled once and never re-run; for its corrections, 11 new walk cases were red first. Among them: a failed delivery told as her refusal; a lost parcel told as refunded; a supplier's number dialled whatever was written on the card; an old custody word read as « still at the supplier's »; no number for a rider who still holds a cancelled parcel.
+
+**Not changed.** The services, stored records, message shapes, money, custody rules, stock rules, the canon pin, dependencies, page limits, floors, workflows.
+
+**Release order.** The console and the supplier's page (web-deploy, fournisseur-web-deploy), with the two entries below, each on the founder's tap.
+
+**Floor (his card 2026-12-25 17:57 UTC « Go, and raise the way-back limit », Contract §7.1).** The offer floor moves from `7c27393` to the first release built from `e3f3c3b`, the first that reads both the list of the stopped categories and the place of a supplier's shop: offer-deploy 81, built from `5081f8e`, is that release. The photo service's floor and the two pages' stay. `docs/runbooks/rollback-floors.json`, its pin in `scripts/rollback/rollback-run.test.mjs` and ROLLBACK.md follow. PR 59 merges with a merge commit, so `e3f3c3b` stays in `main`'s history.
+
+## 2026-12-24 · RECOIT-PAR-VENTE-1 — on each product, the supplier reads what one sale leaves them
+
+**Why.** Boutik+ Build-Spec B+4: « supplier sets B + C; sees `sellerNet` and receivable examples using the 5.4 waterfall ». « Mes produits » showed one bare amount, the base price, and never the reseller's commission it pays for: a supplier could believe that a product at 10 000 brings them 10 000.
+
+**What changed.** The supplier's page only.
+- *Each product* reads as a subtraction on paper: « Votre prix », less « Commission de la revendeuse », gives « Vous recevez par vente ». The label names whose commission it is, because the same page says that Boutik+ costs nothing (founder choice 5). A commission of zero has no line; the platform fee has none either, since its rate is 0, and gets its own the day it is not.
+- *The figure is the canon's.* The page calls the same function as the founder's listing form (`previewSellerNet`, the canon's waterfall and its rounding law); it reckons nothing itself.
+- *What cannot be told is not guessed.* A commission that did not arrive, or is not a whole amount, leaves « Votre prix » alone and keeps the product on the list. So does a commission that leaves nothing. A price below zero, which the canon refuses to reckon, never blanks the page.
+- *`Ligne`*, the label-and-amount row of the console's forms, moved unchanged to the shared kit: the supplier's page must not load a console file for it.
+
+**Read against the canon.** The note over `order.confirmed.v1` (« commission never leaks toward a seller-facing surface ») is about that message, which goes to every order's reader; the Build-Spec's B+4 asks for this screen and outranks a comment. Orders are untouched: B+I-05 wants the locked `sellerNet` there, never a figure reckoned on the page.
+
+**Evidence.** Red first (11 walks).
+- 16 new tests. The page walked with its real controls: 11. The same card at the specs' target rate (5 %): 10 000 − 1 000 − 500 reads 8 500, and a commission of 9 600, which leaves 400 at rate zero, leaves the price alone. The reader and the figure: 3.
+- Across the real services (`rendu-lister-publier.e2e`): the founder publishes at 12 000 with 1 000 of commission in the real form; the supplier's own page, on their own code, reads 12 000, −1 000 and 11 000 back from the same order service.
+- 19 deliberate breaks, one at a time, all caught.
+- The full board on both slices together: every gate green (order service 1 075 tests, supplier app 2 668, photo service 453). Sizes, measured the deploy way: console 554 187 B (gzip) of 563 200, supplier page 382 516 B of 481 280.
+- Looked at in a browser at 320, 360 and 1280 px, with amounts over a million: nothing slides sideways.
+- The ONE fresh-context review (read-only, given the order, the rules and the diff): no defect in the change. One minor gap that was there before it, below.
+
+**Left for the day a fee rate is named.** Neither the supplier's page nor the founder's Catalogue knows the reason `commission_leaves_no_net`: the supplier reads « Retiré de la vente pour le moment. »; at rate zero the listing form refuses such a commission, so nobody can meet it today. The fee's line borrows the console's words, « Frais côté fournisseur ». Both belong with the founder's fee design.
+
+**Open, the founder's.** On an ORDER the supplier still reads the base price: `order.confirmed.v1` carries neither the commission nor the locked net, so that screen needs a canon change, best decided with the payouts.
+
+**Not changed.** The services, stored records, message shapes, money rules, the canon pin, dependencies, page limits, floors, workflows.
+
+**Release order.** The supplier's page alone (fournisseur-web-deploy); `GET /offers/mine` has always carried the commission.
+
+## 2026-12-24 · LIEU-BOUTIQUE-1 — the founder writes where a supplier's shop is, and each course gives it to its rider
+
+**Why.** The founder's card (2026-12-24 09:36:05 UTC): « Show the rider where the supplier's shop is? » → « Yes, before the first customer » (he enters each shop's landmark, map point and phone once, on this console). Until now the rider's app said « Ramassage chez le fournisseur » and nothing more. Boutik+ spec §7 B+1 asks for « location+landmark » when a supplier joins, and no page took it. This is Boutik+'s half; Séra's delivery service and rider app are its pull request 58.
+
+**What changed.**
+- *Order service.* One new door on the founder's key, `POST /fulfillment/supplier-lieu` `{ supplierId, lieu }`: the place in the canon's own Location (§5.6), each text at most 200 characters, a point on the globe or none. It is kept on his card for that supplier, so it is erased with the supplier; without a card the door says so (409). Its own act, never a field of the card's save: a page left open would write an old number back with the place.
+- *« Fournisseurs ».* The supplier's page has « Le lieu de la boutique »: the quartier, a landmark, the map point, and the number the rider will be able to call. He pastes what his phone copies: the two numbers of Google Maps, the degrees of Plans in English or French, a WhatsApp position, or a long link that names a point. A link that only shows the middle of a screen is refused, because that point looks like the shop and is kilometres away; so is a short link, a sentence, or a point outside the country, each in words. The point is shown on a map before he saves; one far from the city is said under its map and never refused. The list says which open shops have no place yet.
+- *« Confier à un coursier ».* The place, its map and the number are shown exactly as they leave. With none, the page says the rider will not know where to go, and writing it right there is the page's one main act; the course can still leave, on « Créer sans le lieu ». While he writes, only the form is on the page. Cards that could not be read are never told as « not written », and a read that fails takes nothing back from the page.
+- *The course.* It carries `ramassage: { location, telephone }`, a copy taken when it is created: a place corrected later goes to the next courses only. The quartier takes the city, as the buyer's does. The number goes in pairs, or empty when the card holds no single phone number, because Séra refuses a whole course for a number nobody can dial.
+- *A lost answer.* « Créer la course » without an answer looks at Séra's board before it says anything: the course is there and he goes on, or it is not and he is told to try again. When Séra answers that this same request had already made the course, he is told that a place written since is not on it.
+- *A refused key* now says so at the key door of « Commandes », as « Fournisseurs » does.
+- *Guides.* ROLLBACK.md: what an older order service, an older Séra and an older console do about the place. COMMANDE-BLOQUEE.md and PHOTOS.md: the new words of « Confier ».
+
+**Decided here.** Two releases, the reader first, as ROLLBACK.md asks when a stored record changes: LIEU-GARDE-1 is the first, this one writes the place. An order service older than LIEU-GARDE-1 would drop a supplier's place if he saved a name or a number while it was live; the guide says it.
+
+**The rollback floor, the founder's choice with this release.** Contract §7.1: when a release starts saving something new, its floor goes up in that same release, to the first release that can read it, or the founder keeps the floor where it is and the notes list what waits. Both are true of the order service here: this release starts saving a shop's place, and pull request 58 already saves the list of stopped categories, whose release card did not put the floor to him. The first release that reads both is the one built from `e3f3c3b` or later (pull request 58's). Both go to him on this release's card; until he answers, the floor stays at `7c27393` and ROLLBACK.md lists the two.
+
+**Evidence.**
+- Across the real services (`rendu-lieu-boutique.e2e`, 5 tests): the real pages, this order service and Séra's delivery service of its pull request 58. He writes the place on the supplier's page, his order book is asked for it, he creates the course and gives it; the rider reads the quartier alone while it is offered, then the whole place and the number once accepted. A corrected place leaves with the next course while the first rider keeps his copy. « Créer sans le lieu » leaves with none. The answer to « Créer la course » lost, and a request that reaches Séra late, after a corrected place.
+- The order service's own door (8 tests): what it takes and refuses, the card's two acts side by side, the erase, his key alone, and that no supplier's or buyer's page gives the place.
+- Screens walked with their real controls: 44 walks; the readings of the point, the number and the kept place: 64 tests.
+- The whole suites on the batch it stands on: order service 1 075 tests, supplier app 2 652, photo service 453. The full board: every gate green but one count of the order service's doors on his key, which this slice and ARRET-CATEGORIE-1 had each moved by one; corrected, and run again.
+- Broken on purpose, each anchor matched once, every file restored byte for byte: 123 lines of the console and 9 of the order service, one at a time, and each turned a test red. Nine of the console's were seen by no test at first: eight got theirs, and the ninth was a line that could never act, now removed.
+- Page sizes measured the deploy way: console 554 114 B (gzip) of 563 200 B, supplier page 381 102 B of 481 280 B.
+- Looked at in a browser at 360 and 1280 px wide, state by state: nothing leaves the screen.
+- The ONE fresh-context review (read-only, given the order, the rules and the diff): 0 blocker, 10 major, 8 minor, all agreed, handled once and never re-run. Among them: the middle of a map screen read as the shop's point; a lost answer that said « try again » for a course Séra had made; a course that could leave with the older place while he was writing the new one; the cards forgotten when one read failed; a refused key told nowhere; the privacy test that could not fail; the two releases.
+
+**Left as it is.** One place for each supplier. The rider's directions in words and a relay number exist in the shape and go empty: the founder's card names a landmark, a map point and a phone.
+
+**A correction.** The entry of the same day below says « the search on this order service and Shop+'s own (7 tests) »: 2 of those 7 drive the search, the other 5 the take-back and the absent rider.
+
+**Not changed.** Money, custody rules, stock rules, the events between the apps, the canon pin, migrations, dependencies, page limits, floors, workflows.
+
+**Release order.** After the release that carries LIEU-GARDE-1, and after Séra's delivery service with this field is live (its pull request 58 is merged: the checks here run against it). Then offer-deploy first (an older order service has no door for the place), web-deploy and fournisseur-web-deploy, each on the founder's tap; live-watch.
+
 ## 2026-12-24 · MOT-DE-PASSE-REVENDEUSE-1 — the founder can give a seller a way back in when she forgot her password
 
 **Why.** A seller who no longer knows her password was out of her own shop for good. Shop+ now makes a one-time code for one account (its MISE-EN-SERVICE-1); the founder had no button for it.

@@ -1,7 +1,9 @@
 import type { AVerifier, ElementAVerifier, LivraisonRow, RemboursementOperateur } from '../operations/dispatch-service';
 import { t as tr } from '../i18n';
 import type { MessageEnRetard, PaidOrderRow, SupplierContact } from '../operations/service';
-import { quandOuaga } from '../sos/view';
+import type { BoardSera } from './sera-service';
+import { sansReponse } from '../coursiers/service';
+import { heureOuaga, quandOuaga } from '../sos/view';
 import { dateCourte } from '../supply/produits-view';
 
 /**
@@ -232,11 +234,85 @@ export function nomFournisseur(
   return { nom: card.name, telephone: card.phone, carteAbsente: false };
 }
 
+/**
+ * SUIVI-VRAI-1 — where Séra's course on this order stands. An order sat under
+ * « En route » from the moment he gave it to a rider, answered or not,
+ * collected or not: `file` waits for a rider, `proposee` for his answer,
+ * `ramassage` for his pickup, `route` is what « En route » means, and `retour`
+ * is the way back to the supplier, which Séra knows before the book does. The
+ * book's own handover (the supplier confirmed the rider's code) is `route`
+ * whatever the board still shows of the pickup. `null`: Séra was not read, or
+ * has no course.
+ */
+export interface CourseCommande {
+  readonly etape: 'file' | 'proposee' | 'ramassage' | 'route' | 'retour';
+  /** Custody's word that the rider has the parcel in hand. */
+  readonly enMain: boolean;
+  /** The rider's number, '' when Séra gave none. */
+  readonly telephone: string;
+  /** Until when his answer is awaited, '' when Séra gave none. */
+  readonly reponseAvant: string;
+}
+
+export function courseCommande(row: PaidOrderRow, board: BoardSera | null): CourseCommande | null {
+  if (board === null) return null;
+  const a = board.affectations.find((x) => x.orderId === row.orderId);
+  if (a === undefined) return board.queued.some((q) => q.orderId === row.orderId) ? { etape: 'file', enMain: false, telephone: '', reponseAvant: '' } : null;
+  return {
+    etape:
+      a.ou === 'retour' ? 'retour'
+      : row.fulfillment?.handedOverAt !== undefined ? 'route'
+      : sansReponse(a.status) ? 'proposee'
+      : a.ou === 'boutique' ? 'ramassage'
+      : 'route',
+    enMain: a.ou === 'coursier' || a.ou === 'retour',
+    telephone: board.riders.find((r) => r.riderId === a.riderId)?.telephone ?? '',
+    reponseAvant: a.reponseAvant ?? '',
+  };
+}
+
+/** What his page says of an order under « En route »: with whom, and what is still to come. */
+export function phraseCourse(course: CourseCommande | null, coursier: string | null): string {
+  if (coursier === null) return tr('commandes.pill_en_route');
+  if (course?.etape === 'ramassage') return tr('commandes.ramassage_ligne').replace('{n}', coursier);
+  if (course?.etape !== 'proposee') return `${tr('commandes.en_route_avec')} ${coursier}`;
+  const avant = new Date(course.reponseAvant);
+  return Number.isNaN(avant.getTime())
+    ? tr('commandes.proposee_ligne_sans_heure').replace('{n}', coursier)
+    : tr('commandes.proposee_ligne').replace('{n}', coursier).replace('{heure}', heureOuaga(avant));
+}
+
+/**
+ * Does this parcel come back to its supplier? The book writes it for every
+ * course that failed at the door, with no reason — she refused it, was not
+ * there, could not be found — so nothing here says which. Séra's round says it
+ * first when he sent it back himself.
+ */
+export const colisRevientAuFournisseur = (row: PaidOrderRow, course: CourseCommande | null): boolean =>
+  row.fulfillment?.refuseePorteAt !== undefined || course?.etape === 'retour';
+
+/**
+ * Is this order still waiting on its supplier? Then, and only then, its page
+ * counts its waiting time and offers to note a call to him.
+ */
+export function attendFournisseur(row: PaidOrderRow, remboursement: RemboursementOperateur | undefined): boolean {
+  const f = row.fulfillment;
+  return (
+    remboursement === undefined && f?.readyAt === undefined && f?.handedOverAt === undefined && f?.deliveredAt === undefined &&
+    f?.returnedAt === undefined && f?.refuseePorteAt === undefined && f?.refusedAt === undefined &&
+    f?.pickupRefusedAt === undefined && f?.lostAt === undefined
+  );
+}
+
+/** What and where, on one line. A sale recorded without a name says its quartier alone, never its technical number. */
+export const produitEtZone = (productName: string, zoneTo: string): string => [productName, zoneTo].filter((x) => x !== '').join(' · ');
+
 /** One pill per row — where the order stands, in one word he can read in sun. */
 export function pilluleCommande(
   row: PaidOrderRow,
   segment: SegmentCommandes,
   remboursement?: RemboursementOperateur,
+  course: CourseCommande | null = null,
 ): { readonly label: string; readonly ton: 'attente' | 'ok' | 'alerte' } {
   // REMBOURSEMENT-2 — a refund that cannot finish by itself is the loudest fact.
   if (remboursement?.etat === 'bloque') return { label: 'commandes.pill_remb_bloque', ton: 'alerte' };
@@ -252,12 +328,12 @@ export function pilluleCommande(
   if (segment === 'incidents') return { label: 'commandes.pill_incident', ton: 'alerte' };
   if (segment === 'terminees') return { label: 'commandes.pill_livree', ton: 'ok' };
   if (segment === 'en_route') {
-    // Refused at her door: it is on its way back to the stall, not to her.
-    return row.fulfillment?.refuseePorteAt !== undefined
-      ? { label: 'commandes.pill_revient', ton: 'attente' }
-      : { label: 'commandes.pill_en_route', ton: 'ok' };
+    if (colisRevientAuFournisseur(row, course)) return { label: 'commandes.pill_revient', ton: 'attente' };
+    if (course?.etape === 'proposee') return { label: 'commandes.pill_proposee', ton: 'attente' };
+    if (course?.etape === 'ramassage') return { label: 'commandes.pill_ramassage', ton: 'attente' };
+    return { label: 'commandes.pill_en_route', ton: 'ok' };
   }
-  if (segment === 'pret') return { label: 'commandes.pill_prete', ton: 'ok' };
+  if (segment === 'pret') return course?.etape === 'file' ? { label: 'coursiers.course_attente', ton: 'attente' } : { label: 'commandes.pill_prete', ton: 'ok' };
   return row.fulfillment?.acceptedAt !== undefined
     ? { label: 'commandes.pill_acceptee', ton: 'attente' }
     : { label: 'commandes.pill_attente', ton: 'attente' };
@@ -336,6 +412,9 @@ export function referenceCourte(orderId: string): string {
   return orderId.replace(/[^A-Za-z0-9]/g, '').slice(-6).toUpperCase();
 }
 
+/** « Réf. A7F877 »: the order's name in every room of the console. */
+export const reference = (orderId: string): string => tr('commandes.reference').replace('{ref}', referenceCourte(orderId));
+
 /** Accents and capitals folded, as the Catalogue's search folds them. */
 const plier = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 /** Letters and digits only: a reference is read out in pairs, a number is pasted with its dashes, and « Patte d’Oie »
@@ -357,8 +436,8 @@ export interface CommandesTrouvees {
  * typed. What a buyer can say is her reference or her phone; what he knows is
  * the supplier, the product or the quartier: every word he types must be in
  * them. An order out of his book answers to her reference or her phone alone,
- * so a search by product or place never fills with orders nobody paid; one
- * Shop+ flags is on his list already, and the words on its card find it too.
+ * so a search by place never fills with orders nobody paid; one Shop+ flags is
+ * on his list already, and the quartier on its card finds it too.
  */
 export function chercherCommandes(
   saisie: string,
@@ -389,14 +468,14 @@ export function chercherCommandes(
     const qui = nomFournisseur(o.supplierId, contacts);
     return (
       parReference(o.orderId) || parTelephone(qui.telephone) || parTelephone(livraisons?.get(o.orderId)?.contact?.phone) ||
-      parMots(o.productName !== '' ? o.productName : o.productVersionId, qui.nom, o.supplierId, o.zoneTo)
+      parMots(o.productName, qui.nom, o.supplierId, o.zoneTo)
     );
   });
   const carnet = new Set(orders.map((o) => o.orderId));
   return {
     commandes,
     horsCarnet: rows.filter((r) => !carnet.has(r.orderId) && (
-      parReference(r.orderId) || parTelephone(r.contact?.phone) || (r.aVerifier !== undefined && parMots(r.productVersionId, r.zoneTo))
+      parReference(r.orderId) || parTelephone(r.contact?.phone) || (r.aVerifier !== undefined && parMots(r.zoneTo))
     )),
     parNumero: chiffres.length > 6,
   };

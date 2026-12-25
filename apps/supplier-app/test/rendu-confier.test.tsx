@@ -943,7 +943,7 @@ describe('slice 10 verifier — the fold names what the retire took', () => {
     expect(screen.canPress('Retirer tout le colis'), 'the way out is on this screen').toBe(true);
     await screen.press('Retirer tout le colis');
     expect(screen.shows('Retirer tout ce colis du tableau ?')).toBe(true);
-    expect(screen.shows('ord-colis-a'), 'every article is named before the tap').toBe(true);
+    expect(screen.texts(), 'every article is named before the tap, as on the rest of his console').toContain('Articles du colis : Réf. COLISA · Réf. COLISB');
     await screen.press('Oui, retirer');
     const sent = w.calls.filter((c) => c.path === '/ops/order/retirer');
     expect(sent.length).toBe(2);

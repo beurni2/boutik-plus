@@ -58,7 +58,7 @@ async function attendre(s: Screen, fait: () => boolean, quoi: string): Promise<v
 /** The room's hold on the open page, nothing more. */
 function Salle() {
   const [page, setPage] = React.useState<string | null>(null);
-  return <SAlertesSera page={page} onPage={setPage} visible />;
+  return <SAlertesSera page={page} onPage={setPage} visible onVoirCommande={() => undefined} />;
 }
 
 beforeEach(() => {

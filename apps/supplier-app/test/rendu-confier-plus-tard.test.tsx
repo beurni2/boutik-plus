@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route } from './rendu';
 import { avecLimite } from '../src/ui/limite-erreur';
 import { SCommandesReel } from '../src/commandes/screen';
-import { confierArrive } from './confier-nav';
+import { carteAvecLieu, confierArrive } from './confier-nav';
 
 /**
  * ═══ RENDU-RÉEL — CONFIER-PLUS-TARD: « Confier » COMES AFTER THE CONSOLE OPENS, AND COSTS ONLY ITSELF ═══
@@ -64,7 +64,7 @@ const admise = { v: false };
 
 const routes: Route[] = [
   (p) => (p === '/fulfillment/orders' ? { status: 200, json: { ok: true, orders: [PRET] } } : null),
-  (p) => (p === '/fulfillment/supplier-contacts' ? { status: 200, json: { ok: true, contacts: [] } } : null),
+  (p) => (p === '/fulfillment/supplier-contacts' ? { status: 200, json: { ok: true, contacts: [carteAvecLieu('sup-1')] } } : null),
   // The supplier never sent a ready photo: the course goes without one, at once.
   (p) => (p === '/fulfillment/order-evidence' ? { status: 404, json: { ok: false, reason: 'not_ready' } } : null),
   (p) => (p.endsWith('/gains') ? { status: 200, json: { ok: true, gains: [] } } : null),

@@ -17,3 +17,11 @@ export async function confierArrive(screen: Screen): Promise<void> {
   }
   throw new Error(`« Confier » never arrived on the order's page: ${JSON.stringify(screen.texts())}`);
 }
+
+/** LIEU-BOUTIQUE-1 — his card for a supplier, the shop's place written on it:
+ *  without one the page offers « Créer sans le lieu », not « Créer la course ».
+ *  Its name is the bare number, so a walk about something else reads the same page. */
+export const carteAvecLieu = (supplierId: string) => ({
+  supplierId, name: supplierId, phone: '',
+  lieu: { zone: 'Gounghin', landmark: 'À côté de la pharmacie, portail bleu', directions: '', maskedRelay: '' },
+});

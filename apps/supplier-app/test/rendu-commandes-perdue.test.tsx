@@ -6,9 +6,11 @@ import { SCommandesReel } from '../src/commandes/screen';
  * ═══ RENDU-RÉEL — a parcel Séra declared lost, on the founder's « Commandes » ═══
  *
  * Founder choice 4: the order is finished. On his console it sits with the
- * incidents and says so in one line (« Séra a déclaré ce colis perdu.
- * L'acheteuse est remboursée. »). It offers no « Signaler » (nothing she did
- * caused it), and « Retirer » takes it off his screen and the supplier's.
+ * incidents and says so in one line (« Séra a déclaré ce colis perdu. »).
+ * Whether her money is on its way or back is Shop+'s word, said after it only
+ * when Shop+ was read (`rendu-suivi-vrai.test.tsx`). It offers no « Signaler »
+ * (nothing she did caused it), and « Retirer » takes it off his screen and the
+ * supplier's.
  *
  * ⚠ CONTRACT-CERTIFIED: the row is `/fulfillment/orders` as the offer Worker
  * serves it, `lostAt` beside the marks the order already had, and the retire
@@ -21,7 +23,7 @@ import { SCommandesReel } from '../src/commandes/screen';
  */
 
 const OPS_KEY_SLOT = 'boutik.operateur.cle';
-const LIGNE = "Séra a déclaré ce colis perdu. L'acheteuse est remboursée.";
+const LIGNE = 'Séra a déclaré ce colis perdu.';
 
 const PERDUE = {
   productPhotoRef: '',
@@ -74,7 +76,7 @@ describe('the lost parcel on his « Commandes »', () => {
     await screen.press('Incidents');
     await screen.settle();
     expect(screen.shows('Bazin riche'), `not with the incidents. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
-    expect(screen.shows(LIGNE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.texts(), 'the book alone: not a word on her money').toContain(LIGNE);
 
     await screen.press('Bazin riche');
     await screen.settle();

@@ -491,7 +491,7 @@ describe('F-72 — the revendeuses board joins its pages and never ranks a row n
     return screen;
   }
 
-  it('Awa\'s three sales arrive split over two pages: ONE row, « 3 vente(s) », ranked first — not two rows of her', async () => {
+  it('Awa\'s three sales arrive split over two pages: ONE row, « 3 ventes », ranked first — not two rows of her', async () => {
     const pages: Record<string, Record<string, unknown>> = {
       '': { ok: true, lignes: [ligne('rs-awa', 'Awa', 2, true)], total: 3, next: 'rs-awa~2' },
       'rs-awa~2': { ok: true, lignes: [ligne('rs-awa', 'Awa', 1), ligne('rs-fanta', 'Fanta', 1)], total: 3, next: 'rs-salif~0' },
@@ -503,9 +503,21 @@ describe('F-72 — the revendeuses board joins its pages and never ranks a row n
     ]);
     const screen = await versSuivi();
     expect(w.calls.filter((c) => c.path === '/reseller/suivi'), 'three pages were asked for').toHaveLength(3);
-    expect(screen.shows('3 vente(s)'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows('3 ventes'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.texts().filter((x) => x === 'Awa'), 'one row of her, not two').toHaveLength(1);
+    expect(screen.shows('1 vente · 2'), 'one sale, said as one').toBe(true);
+    expect(screen.shows('0 vente · 0')).toBe(true);
     expect(screen.shows('Lecture partielle')).toBe(false);
+    screen.unmount();
+  });
+
+  it('a row Shop+ could not read whole says « au moins 1 vente », never « 1 ventes »', async () => {
+    wire([
+      (path) => (path === '/reseller/suivi' ? { status: 200, json: { ok: true, lignes: [{ ...ligne('rs-awa', 'Awa', 1), incomplet: true }], total: 1 } } : null),
+      ...autourRev,
+    ]);
+    const screen = await versSuivi();
+    expect(screen.shows('au moins 1 vente · Lecture partielle'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     screen.unmount();
   });
 
@@ -520,8 +532,8 @@ describe('F-72 — the revendeuses board joins its pages and never ranks a row n
       ...autourRev,
     ]);
     const screen = await versSuivi();
-    expect(screen.shows('2 vente(s)'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
-    expect(screen.shows('4 vente(s)'), 'her two sales were not doubled').toBe(false);
+    expect(screen.shows('2 ventes'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.shows('4 ventes'), 'her two sales were not doubled').toBe(false);
     screen.unmount();
   });
 
@@ -540,7 +552,7 @@ describe('F-72 — the revendeuses board joins its pages and never ranks a row n
     const screen = await versSuivi();
     expect(screen.shows('Lecture partielle : 2 revendeuses lues sur 4. Les autres ne sont pas affichées.'), `on screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     // Mariam: at least what was read, never a rank, never a total dressed as whole
-    expect(screen.shows('au moins 25 vente(s) · Lecture partielle')).toBe(true);
+    expect(screen.shows('au moins 25 ventes · Lecture partielle')).toBe(true);
     const textes = screen.texts();
     expect(textes.indexOf('Fanta'), 'the whole row comes first').toBeLessThan(textes.indexOf('Mariam'));
     expect(textes[textes.indexOf('Mariam') - 1], 'her rank slot says « — »').toBe('—');

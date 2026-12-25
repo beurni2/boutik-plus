@@ -36,27 +36,35 @@ import { quandOuaga } from '../sos/view';
 import { SectionPlusTard } from '../ui/r2/partie-absente';
 import { SignalerRefus } from './signaler';
 import { RenvoyerSera } from './renvoyer-sera';
-import { telEnPaires } from './telephone';
+import { numeroAAppeler, telEnPaires } from './telephone';
+import { Appeler, appelerQui } from './appeler';
+import { NomCommande } from './reference';
 import {
   aVerifierCommandes,
+  attendFournisseur,
   attenteDepuis,
   chercherCommandes,
+  colisRevientAuFournisseur,
+  courseCommande,
   datesEtapes,
   lignesRetard,
   nomFournisseur,
   ongletsCommandes,
   phraseAlerte,
   phraseCoupees,
+  phraseCourse,
   pilluleAVerifier,
   pilluleCommande,
   pilluleRemboursement,
+  produitEtZone,
   raisonBlocage,
   raisonHorsCarnet,
-  referenceCourte,
+  reference,
   routeFinie,
   segmenter,
   stadesParCommande,
   tonAttente,
+  type CourseCommande,
   type OngletCommandes,
   type SegmentCommandes,
 } from './view';
@@ -156,6 +164,9 @@ export function SCommandesReel({ ouvrir = null, opsKey, onOpsKey }: {
   const [cleSeule, setCleSeule] = useState<string | null>(() => readStoredOpsKey());
   const cle = opsKey !== undefined ? opsKey : cleSeule;
   const poser = onOpsKey ?? setCleSeule;
+  /** The key this tab held was refused: its door says so. A key leaves this tab
+   *  no other way, so the door never has an older refusal to take back. */
+  const [cleRefusee, setCleRefusee] = useState(false);
   const service = useMemo(() => resolveOperationsService(), []);
 
   // UNSET ⇒ nothing, never demo — the standing law of this app's outbound
@@ -171,6 +182,7 @@ export function SCommandesReel({ ouvrir = null, opsKey, onOpsKey }: {
   if (cle === null) {
     return (
       <PorteCommandes
+        refusee={cleRefusee}
         onOuverte={(k) => {
           storeOpsKey(k);
           poser(k);
@@ -190,7 +202,9 @@ export function SCommandesReel({ ouvrir = null, opsKey, onOpsKey }: {
         // CLE-UNE-SEULE — only the refused key is forgotten. A key typed in
         // another room meanwhile stays, and the tab reads again with it.
         if (readStoredOpsKey() === cle) clearStoredOpsKey();
-        poser(readStoredOpsKey());
+        const k = readStoredOpsKey();
+        setCleRefusee(k === null);
+        poser(k);
       }}
     />
   );
@@ -215,12 +229,13 @@ function PageCommandes({ outil, children }: { outil?: ReactNode; children: React
 }
 
 /** The same door as the console's: his operator key, typed once, his device. */
-function PorteCommandes({ onOuverte }: { onOuverte: (cle: string) => void }) {
+function PorteCommandes({ refusee, onOuverte }: { refusee: boolean; onOuverte: (cle: string) => void }) {
   const [draft, setDraft] = useState('');
   return (
     <PageCommandes>
       <Panel style={{ gap: SP.x3, maxWidth: LAYOUT.maxReading }}>
         <Text style={TITRE}>{t('commandes.cle_titre')}</Text>
+        {refusee && <Notice tone="warning">{t('operations.cle_refusee')}</Notice>}
         <Text style={CORPS}>{t('commandes.cle_aide')}</Text>
         <Field label={t('commandes.cle_placeholder')} value={draft} onChangeText={setDraft} secret />
         <Btn
@@ -339,12 +354,14 @@ function LivreCommandes({
       return;
     }
     // A contacts failure never blanks the BOOK — names degrade to supplier
-    // ids (true, just colder); the board itself is the load-bearing read.
-    setRead({
-      kind: 'ok', orders: orders.orders, contacts: contacts.ok ? contacts.contacts : [], nomsLus: contacts.ok,
+    // ids (true, just colder); the board itself is the load-bearing read. Nor
+    // does it take back the cards already here: a shop's place would leave them.
+    setRead((prev) => ({
+      kind: 'ok', orders: orders.orders,
+      contacts: contacts.ok ? contacts.contacts : prev.kind === 'ok' ? prev.contacts : [], nomsLus: contacts.ok,
       ...(orders.incomplet === true ? { incomplet: true } : {}),
       illisibles: orders.illisibles,
-    });
+    }));
 
     let echec = false;
     const cleSera = readStoredCleCoursiers();
@@ -542,6 +559,12 @@ function LivreCommandes({
   // read, they say so rather than read as complete.
   const montreTerminees = trouvees !== null || onglet === 'tous' || onglet === 'terminees' || onglet === 'incidents';
 
+  /** LIEU-BOUTIQUE-1 — a card he just saved stands at once, for every order of
+   *  that supplier; the read that follows is the truth, when it answers. */
+  const poserCarte = (carte: SupplierContact): void => {
+    setRead((prev) => (prev.kind === 'ok' ? { ...prev, contacts: prev.contacts.map((c) => (c.supplierId === carte.supplierId ? carte : c)) } : prev));
+    void charger();
+  };
   const poserCleC = (k: string): void => {
     storeCleC(k);
     setCleCRefusee(false);
@@ -567,6 +590,8 @@ function LivreCommandes({
         row={o}
         segment={stades.get(o.orderId) ?? 'a_traiter'}
         contacts={read.contacts}
+        cartesLues={read.nomsLus}
+        onCarte={poserCarte}
         nowMs={now}
         onRetour={() => {
           setPassee(null);
@@ -575,6 +600,7 @@ function LivreCommandes({
         service={service}
         cle={cle}
         mediaBase={mediaBase}
+        course={courseCommande(o, boardSera)}
         coursier={nomCoursierPour(o.orderId, boardSera)}
         sansCoursier={boardSera !== null && !enRoute.has(o.orderId)}
         articlesColis={articlesColis(o)}
@@ -732,7 +758,9 @@ function LivreCommandes({
               contacts={read.contacts}
               nowMs={now}
               mediaBase={mediaBase}
+              course={courseCommande(o, boardSera)}
               remboursement={remboursements.get(o.orderId)}
+              shopLu={typeof livraisonDe(o.orderId) === 'object'}
               aVerifier={typeof livraisons === 'object' ? livraisons.get(o.orderId)?.aVerifier : undefined}
               enPause={balayage}
               onOuvrir={() => {
@@ -945,16 +973,40 @@ function VignetteCommande({ uri }: { uri: string | null }) {
 
 /** COMMANDE-RETROUVEE-1 — the order's short name, in the words the buyer reads on her phone. */
 function Reference({ orderId }: { orderId: string }) {
-  return <Meta strong>{t('commandes.reference').replace('{ref}', referenceCourte(orderId))}</Meta>;
+  return <Meta strong>{reference(orderId)}</Meta>;
 }
 
-/** What stopped this order, in one sentence, when something did. */
-function ligneArret(row: PaidOrderRow, raison: string | null): string | null {
+/**
+ * What stopped this order, in one line, when something did. SUIVI-VRAI-1:
+ * where it ended before her, her refund is said as Shop+ states it today
+ * (« sera » until it is confirmed, « est » once it is, nothing when nothing
+ * was paid, and nothing when Shop+ was not read); a parcel she did not receive
+ * is on its way back, then back; and on an order he cancelled after a rider
+ * sealed it, where that parcel is.
+ */
+function ligneArret(row: PaidOrderRow, segment: SegmentCommandes, remboursement: RemboursementOperateur | undefined, shopLu: boolean, course: CourseCommande | null): string | null {
+  const raison = raisonBlocage(remboursement);
   if (raison !== null) return t(raison);
   const f = row.fulfillment;
-  if (f?.refusedAt !== undefined) return t(f.refusPar === 'fondateur' ? 'commandes.annulee_ligne' : 'commandes.refusee_ligne');
-  if (f?.pickupRefusedAt !== undefined) return t('commandes.ramassage_refuse_ligne');
-  if (f?.lostAt !== undefined) return t('commandes.perdue_ligne');
+  const fin = (ligne: string, suite: string | null = null): string => {
+    const remb = !shopLu || remboursement?.etat === 'rien' ? null : remboursement?.etat === 'fait' ? 'commandes.remb_fait_ligne' : 'commandes.remb_a_venir_ligne';
+    return [ligne, remb, suite].flatMap((cle) => (cle === null ? [] : [t(cle)])).join(' ');
+  };
+  if (f?.refusedAt !== undefined) {
+    if (f.refusPar !== 'fondateur') return t('commandes.refusee_ligne');
+    return fin(
+      'commandes.annulee_ligne',
+      f.returnedAt !== undefined ? 'commandes.revenue_ligne'
+      : course?.etape === 'retour' ? 'commandes.annulee_revient_ligne'
+      : course?.enMain === true ? 'commandes.annulee_coursier_ligne'
+      : null,
+    );
+  }
+  if (f?.pickupRefusedAt !== undefined) return fin('commandes.ramassage_refuse_ligne');
+  if (f?.lostAt !== undefined) return fin('commandes.perdue_ligne');
+  if (f?.returnedAt !== undefined) return t(f.refuseePorteAt !== undefined ? 'commandes.revenue_porte_ligne' : 'commandes.revenue_ligne');
+  // Never on an order delivered after all: the book can hold both marks, and Shop+ can say it first.
+  if (colisRevientAuFournisseur(row, course) && f?.deliveredAt === undefined && segment !== 'terminees') return t('commandes.revient_ligne');
   return null;
 }
 
@@ -964,21 +1016,24 @@ function ligneArret(row: PaidOrderRow, raison: string | null): string | null {
  * and on an order still waiting on its supplier, since when. The whole row
  * opens the order's page.
  */
-function RangeeCommande({ row, segment, contacts, nowMs, mediaBase, remboursement, aVerifier, enPause, onOuvrir }: {
+function RangeeCommande({ row, segment, contacts, nowMs, mediaBase, course, remboursement, shopLu, aVerifier, enPause, onOuvrir }: {
   row: PaidOrderRow;
   segment: SegmentCommandes;
   contacts: readonly SupplierContact[];
   nowMs: number;
   mediaBase: string | null;
+  course: CourseCommande | null;
   remboursement: RemboursementOperateur | undefined;
+  /** Shop+ gave its word on this order: without it, nothing is said of her refund. */
+  shopLu: boolean;
   aVerifier: AVerifier | undefined;
   enPause: boolean;
   onOuvrir: () => void;
 }) {
   const qui = nomFournisseur(row.supplierId, contacts);
-  const pill = pilluleCommande(row, segment, remboursement);
+  const pill = pilluleCommande(row, segment, remboursement, course);
   const pillAVerifier = pilluleAVerifier(aVerifier);
-  const arret = ligneArret(row, raisonBlocage(remboursement));
+  const arret = ligneArret(row, segment, remboursement, shopLu, course);
   const retards = lignesRetard(row, new Date(nowMs));
   const brut = segment === 'a_traiter' ? attenteDepuis(row.paidAt, nowMs) : '';
   const depuis = brut === '' ? null : brut === 'commandes.instant' ? t(brut) : `${t('commandes.attente_depuis')} ${brut}`;
@@ -994,9 +1049,7 @@ function RangeeCommande({ row, segment, contacts, nowMs, mediaBase, remboursemen
               <Chip tone={TON_PILULE[pill.ton]} label={t(pill.label)} />
               {pillAVerifier !== null && <Chip tone="danger" label={t(pillAVerifier.label)} />}
             </View>
-            <Text style={CORPS} numberOfLines={1}>
-              {row.productName !== '' ? row.productName : row.productVersionId} · {row.zoneTo}
-            </Text>
+            <Text style={CORPS} numberOfLines={1}>{produitEtZone(row.productName, row.zoneTo)}</Text>
             {/* What the buyer reads out comes first, whole: the long number is cut on a phone, and cut there. */}
             <View style={{ flexDirection: 'row', gap: SP.x2 }}>
               <Reference orderId={row.orderId} />
@@ -1025,11 +1078,14 @@ function PageCommande({
   row,
   segment,
   contacts,
+  cartesLues,
+  onCarte,
   nowMs,
   onRetour,
   service,
   cle,
   mediaBase,
+  course,
   coursier,
   sansCoursier,
   articlesColis,
@@ -1052,11 +1108,17 @@ function PageCommande({
   row: PaidOrderRow;
   segment: SegmentCommandes;
   contacts: readonly SupplierContact[];
+  /** The suppliers' cards were read: an absent card is then a fact. */
+  cartesLues: boolean;
+  /** A card saved on this page. */
+  onCarte: (carte: SupplierContact) => void;
   nowMs: number;
   onRetour: () => void;
   service: OperationsServicePort;
   cle: string;
   mediaBase: string | null;
+  /** SUIVI-VRAI-1 — where Séra's course on this order stands. */
+  course: CourseCommande | null;
   /** The carrier's name off the Séra board join — En route rows only. */
   coursier: string | null;
   /** Séra's board was read and no rider has this order. */
@@ -1097,9 +1159,10 @@ function PageCommande({
   incidentsInconnus: 'illisibles' | 'pas_lus' | 'sans_cle' | null;
 }) {
   const qui = nomFournisseur(row.supplierId, contacts);
-  const pill = pilluleCommande(row, segment, remboursement);
+  const carte = contacts.find((c) => c.supplierId === row.supplierId) ?? null;
+  const pill = pilluleCommande(row, segment, remboursement, course);
   const pillAVerifier = pilluleAVerifier(aVerifier);
-  const arret = ligneArret(row, raisonBlocage(remboursement));
+  const arret = ligneArret(row, segment, remboursement, typeof livraison === 'object', course);
   const attente = attenteDepuis(row.paidAt, nowMs);
   const retards = lignesRetard(row, new Date(nowMs));
   // Shared by « Annuler et rembourser » below and the retire's own sentence,
@@ -1115,7 +1178,7 @@ function PageCommande({
     onChanged();
   };
   return (
-    <PageRetour titre={qui.nom} sous={`${row.productName !== '' ? row.productName : row.productVersionId} · ${row.zoneTo}`} onRetour={onRetour}>
+    <PageRetour titre={qui.nom} sous={produitEtZone(row.productName, row.zoneTo)} onRetour={onRetour}>
       {passe && <Notice tone="success">{t('reponse.passe')}</Notice>}
       {lectureEchouee && <Notice tone="info">{t('commandes.lecture_partielle')}</Notice>}
       {incomplet && <Notice tone="warning">{t('operations.carnet_partiel')}</Notice>}
@@ -1142,7 +1205,7 @@ function PageCommande({
       {aVerifier !== undefined ? <ElementsAVerifier av={aVerifier} nowMs={nowMs} /> : null}
       {segment === 'pret' || segment === 'en_route' || segment === 'terminees' ? (
           <>
-            <DetailTerminee row={row} service={service} cle={cle} mediaBase={mediaBase} etape={segment} complet={incidentsInconnus === null} coursier={coursier} sansCoursier={sansCoursier} articlesColis={articlesColis} buyer={livraison} cleCRefusee={cleCRefusee} onCleC={onCleC} onChanged={onChanged} onCleRefusee={onCleRefusee} />
+            <DetailTerminee row={row} service={service} cle={cle} mediaBase={mediaBase} etape={segment} complet={incidentsInconnus === null} course={course} coursier={coursier} sansCoursier={sansCoursier} articlesColis={articlesColis} carte={carte} cartesLues={cartesLues} onCarte={onCarte} buyer={livraison} cleCRefusee={cleCRefusee} onCleC={onCleC} onChanged={onChanged} onCleRefusee={onCleRefusee} />
             {annulerApresPret ? (
               <AnnulerRembourser row={row} resteDuColisPart={resteDuColisPart} service={service} cle={cle} onChanged={onChanged} onPasse={onPasse} onRemis={onRemis} onCleRefusee={onCleRefusee} />
             ) : remis ? (
@@ -1158,19 +1221,11 @@ function PageCommande({
               nowMs={nowMs}
               service={service}
               cle={cle}
-              // REMBOURSEMENT-2 — nudging a supplier to prepare an order that is
-              // refused or being refunded would send him after a dead order.
-              relancePossible={
-                remboursement === undefined && row.fulfillment?.refusedAt === undefined &&
-                row.fulfillment?.pickupRefusedAt === undefined && row.fulfillment?.lostAt === undefined
-              }
-              // REMBOURSABLE-1 (verifier MINOR) — an ENDED order waits for no
-              // one: « En attente depuis… Appelez le fournisseur » on an order
-              // he cancelled, or the rider refused, would be false.
-              ferme={
-                row.fulfillment?.refusedAt !== undefined || row.fulfillment?.pickupRefusedAt !== undefined ||
-                row.fulfillment?.returnedAt !== undefined || row.fulfillment?.lostAt !== undefined
-              }
+              // REMBOURSEMENT-2, REMBOURSABLE-1 — an order that ended, or is being
+              // refunded, waits for no one: « En attente depuis… Appelez le
+              // fournisseur » would be false there, and a nudge would send him
+              // after a dead order.
+              attend={attendFournisseur(row, remboursement)}
               onChanged={onChanged}
               onPasse={onPasse}
               onCleRefusee={onCleRefusee}
@@ -1178,6 +1233,10 @@ function PageCommande({
             {segment === 'a_traiter' ? (
               <CarteCliente service={service} cle={cle} buyer={livraison} cleCRefusee={cleCRefusee} onCleC={onCleC} onCleRefusee={onCleRefusee} />
             ) : null}
+            {/* SUIVI-VRAI-1 — an order that ended while Séra's board still names its
+                rider (its refund started, or he cancelled it): the parcel is theirs
+                to bring back, so that rider is the one to call. */}
+            {coursier !== null && <Appeler label={appelerQui(coursier)} telephone={course?.telephone ?? ''} />}
             {/* REMBOURSABLE-1 (F-02) — HIS « Annuler et rembourser », while the
                 order can still be cancelled and before any refund has begun.
                 After « prêt » it is offered on the ready card (above). */}
@@ -1256,8 +1315,8 @@ function ElementsAVerifier({ av, nowMs }: { av: AVerifier; nowMs: number }) {
 
 /**
  * An order Shop+ flags that is not in the supplier's book yet: its number, its
- * product version, its quartier and the pill. Nothing else of the row — the
- * buyer's contact stays where it is. COMMANDE-RETROUVEE-1: a search also shows
+ * quartier and the pill. Nothing else of the row — the buyer's contact stays
+ * where it is. COMMANDE-RETROUVEE-1: a search also shows
  * here one nobody flagged (not paid, or gone from the book), with why; it has
  * nothing more to open.
  */
@@ -1276,17 +1335,14 @@ function CarteHorsCarnet({ row, nowMs, ouvert, onToggle }: {
   const carte = (pressed: boolean): ReactNode => (
     <Panel style={[{ gap: SP.x1 }, pressed ? { backgroundColor: R.brandSoft } : null]}>
       {/* The order number is the ONLY name this card has, and the reason line
-          asks him to read it out on the phone: shown whole, on its own line,
-          the pills on the row under it. */}
-      <Text style={NOM_FORT}>{row.orderId}</Text>
-      <Reference orderId={row.orderId} />
+          asks him to read it out on the phone: its short name first, the long
+          one whole under it, the pills on the row below. */}
+      <NomCommande orderId={row.orderId} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x2 }}>
         {remb !== null && <Chip tone={TON_PILULE[remb.ton]} label={t(remb.label)} />}
         {pill !== null && <Chip tone="danger" label={t(pill.label)} />}
       </View>
-      <Text style={CORPS} numberOfLines={1}>
-        {row.productVersionId} · {row.zoneTo}
-      </Text>
+      {row.zoneTo !== '' && <Text style={CORPS} numberOfLines={1}>{row.zoneTo}</Text>}
       {quand !== '' && <Text style={PETIT}>{t('commandes.commandee').replace('{quand}', quand)}</Text>}
       {raison !== null && <Text style={CORPS}>{t(raison)}</Text>}
       <Text style={PETIT}>{t(raisonHorsCarnet(row))}</Text>
@@ -1526,8 +1582,7 @@ function DetailATraiter({
   nowMs,
   service,
   cle,
-  relancePossible,
-  ferme,
+  attend,
   onChanged,
   onPasse,
   onCleRefusee,
@@ -1538,10 +1593,8 @@ function DetailATraiter({
   nowMs: number;
   service: OperationsServicePort;
   cle: string;
-  relancePossible: boolean;
-  /** The order has ended (refused, cancelled, refused at pickup, back home):
-   *  no waiting time, no urgency. */
-  ferme: boolean;
+  /** The order still waits on its supplier: its time counts, and a call to him can be noted. */
+  attend: boolean;
   onChanged: () => void;
   /** REPONSE-PERDUE — an act here got no answer, and the book read again shows it done. */
   onPasse: () => void;
@@ -1549,6 +1602,7 @@ function DetailATraiter({
   onCleRefusee: () => void;
 }) {
   const ton = tonAttente(row.paidAt, nowMs);
+  const numero = numeroAAppeler(qui.telephone);
   const [busy, setBusy] = useState<'relance' | 'carte' | null>(null);
   const [fait, setFait] = useState(false);
   /** AUDIT-B+2 F-67 — what went wrong with the last tap, said under it. */
@@ -1559,7 +1613,7 @@ function DetailATraiter({
 
   return (
     <View style={{ gap: SP.x4 }}>
-      {!ferme ? (
+      {attend ? (
         <Panel style={{ gap: SP.x2 }}>
           <Text style={PETIT}>{t('commandes.attente_depuis')}</Text>
           <Text style={DUREE}>{attenteLabel}</Text>
@@ -1575,19 +1629,19 @@ function DetailATraiter({
       ) : null}
 
       <View style={{ gap: SP.x2 }}>
-        {qui.telephone !== '' ? (
+        {numero !== '' ? (
           <Btn
-            label={`${t('commandes.appeler')} ${qui.nom}`}
+            label={appelerQui(qui.nom)}
             icon="check"
             onPress={() => {
               // The founder's own device dials; the number never leaves it.
-              void Linking.openURL(`tel:${qui.telephone.replace(/\s+/g, '')}`);
+              void Linking.openURL(`tel:${numero}`);
             }}
           />
         ) : (
-          <Notice tone="info">{t('commandes.pas_de_numero')}</Notice>
+          <Notice tone="info">{t(qui.telephone.trim() === '' ? 'commandes.pas_de_numero' : 'commandes.numero_illisible')}</Notice>
         )}
-        {relancePossible ? (
+        {attend ? (
           <Btn
             kind="secondary"
             label={fait ? t('commandes.relance_faite') : t('commandes.notifier')}
@@ -1632,7 +1686,7 @@ function DetailATraiter({
         {echec?.acte === 'relance' ? <Text style={PETIT}>{t(echec.cle)}</Text> : null}
       </View>
 
-      {qui.carteAbsente || qui.telephone === '' ? (
+      {qui.carteAbsente || numero === '' ? (
         <Panel style={{ gap: SP.x3 }}>
           <Text style={TITRE}>{t('commandes.carte_titre')}</Text>
           <Field label={t('commandes.carte_nom')} value={nom} onChangeText={setNom} />
@@ -1683,9 +1737,13 @@ function DetailTerminee({
   mediaBase,
   etape,
   complet,
+  course,
   coursier,
   sansCoursier,
   articlesColis,
+  carte,
+  cartesLues,
+  onCarte,
   buyer,
   cleCRefusee,
   onCleC,
@@ -1699,9 +1757,14 @@ function DetailTerminee({
   etape: 'pret' | 'en_route' | 'terminees';
   /** The incidents are read: a delivered order may be said complete. */
   complet: boolean;
+  course: CourseCommande | null;
   coursier: string | null;
   sansCoursier: boolean;
   articlesColis: readonly { orderId: string; libelle: string }[];
+  /** LIEU-BOUTIQUE-1 — his card for this supplier, and whether the cards could be read. */
+  carte: SupplierContact | null;
+  cartesLues: boolean;
+  onCarte: (carte: SupplierContact) => void;
   /** REMBOURSABLE-1 (F-69) — the buyer's row from the tab's ONE key-C read.
    *  This card used to re-read every page of every buyer each time it opened. */
   buyer: LivraisonRow | 'chargement' | 'cle_c_absente' | 'echec';
@@ -1751,6 +1814,9 @@ function DetailTerminee({
             resizeMode="cover"
           />
         )}
+        {/* SUIVI-VRAI-1 — the parcel is at his supplier's, or left it not long
+            ago: the number to call stands beside its photo. */}
+        {etape !== 'terminees' && carte !== null && <Appeler label={appelerQui(carte.name)} telephone={carte.phone} />}
       </Panel>
       <CarteCliente service={service} cle={cle} buyer={buyer} cleCRefusee={cleCRefusee} onCleC={onCleC} onCleRefusee={onCleRefusee} />
       {etape === 'en_route' ? (
@@ -1760,11 +1826,9 @@ function DetailTerminee({
            « that screen should be on the supplier's console not mine ») —
            the pickup check is the SUPPLIER's act, on the fournisseur surface. */
         <>
-          <Notice tone="info">
-            {row.fulfillment?.refuseePorteAt !== undefined
-              ? t('commandes.revient_ligne')
-              : coursier !== null ? `${t('commandes.en_route_avec')} ${coursier}` : t('commandes.pill_en_route')}
-          </Notice>
+          {/* A parcel on its way back says so at the top of the page. */}
+          {!colisRevientAuFournisseur(row, course) && <Notice tone="info">{phraseCourse(course, coursier)}</Notice>}
+          {coursier !== null && <Appeler label={appelerQui(coursier)} telephone={course?.telephone ?? ''} />}
           {/* COURSE-REPRISE-1 — « En route » with no rider: only the book still holds the
               parcel as handed over, and without this act nobody could be given it again. */}
           {sansCoursier && row.fulfillment?.refuseePorteAt === undefined && (
@@ -1819,6 +1883,7 @@ function DetailTerminee({
                       : null
                 }
                 articles={articlesColis}
+                boutique={{ ops: service, cle, carte, lues: cartesLues, onRelire: onChanged, onEnregistre: onCarte, onCleRefusee }}
                 onConfiee={() => { setRepris(null); onChanged(); }}
               />
             )}
@@ -1855,7 +1920,7 @@ function CarteCliente({ service, cle, buyer, cleCRefusee, onCleC, onCleRefusee }
       ) : buyer === 'echec' ? (
         <Text style={CORPS}>{t('commandes.cliente_echec')}</Text>
       ) : (
-        <View>
+        <View style={{ gap: SP.x2 }}>
           {buyer.contact !== null ? (
             <>
               {/* TEL-PAIRES (founder 2026-08-09): « 70 12 34 56 » — pairs,
@@ -1865,6 +1930,7 @@ function CarteCliente({ service, cle, buyer, cleCRefusee, onCleC, onCleRefusee }
                   they live in their own labelled sections in the compose
                   fold now, and one fact on one card lives in one place. */}
               <Text style={NOM_FORT}>{telEnPaires(buyer.contact.phone)}</Text>
+              <Appeler label={t('commandes.appeler_cliente')} telephone={buyer.contact.phone} />
               {buyer.contact.audioRef !== undefined ? (
                 <EcouterRepere service={service} cle={cle} audioRef={buyer.contact.audioRef} onCleRefusee={onCleRefusee} />
               ) : null}
@@ -1970,7 +2036,7 @@ function EcouterRepere({ service, cle, audioRef, onCleRefusee }: {
     );
   };
   return (
-    <View style={{ marginTop: SP.x2, alignSelf: 'flex-start', gap: SP.x2 }}>
+    <View style={{ alignSelf: 'flex-start', gap: SP.x2 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: SP.x2 }}>
         <Btn
           kind="secondary"

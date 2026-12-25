@@ -16,7 +16,7 @@
  * refusal names, proven against the real Worker there.
  */
 
-import { COURSIERS_TIMEOUT_MS, type CoursierAnswer } from '../coursiers/service';
+import { COURSIERS_TIMEOUT_MS, ouEstLeColis, type CoursierAnswer, type OuColis } from '../coursiers/service';
 import { fetchBorne } from '../reseau';
 
 export interface TacheEnFile {
@@ -34,6 +34,8 @@ export interface CoursierLibre {
    *  nothing but « aucun coursier libre » — the founder's dead end. */
   readonly certified: boolean;
   readonly enService: boolean;
+  /** SUIVI-VRAI-1 — the number he typed for this rider at the sign-up. */
+  readonly telephone?: string;
 }
 
 /** One LIVE assignment off the board — who is carrying which order. Séra's
@@ -44,6 +46,10 @@ export interface AffectationSera {
   readonly orderId: string;
   readonly riderId: string;
   readonly status: string;
+  /** SUIVI-VRAI-1 — until when Séra waits for the rider's answer. */
+  readonly reponseAvant?: string;
+  /** SUIVI-VRAI-1 — where its parcel is, when Séra says (`ouEstLeColis`). */
+  readonly ou?: OuColis;
 }
 
 export interface BoardSera {
@@ -55,13 +61,22 @@ export interface BoardSera {
 export interface AdresseTache {
   /** Canon v3.11.0 (founder ruling 2026-08-08): the pin is OPTIONAL — the
    *  rider navigates landmark-first, and an absence beats a fabricated
-   *  coordinate. Since CONFIER-AUTO its only source is the buyer's own
-   *  confirmed pin off the order contact — nobody types coordinates. */
+   *  coordinate. A buyer's comes from her own confirmed pin off the order
+   *  contact (CONFIER-AUTO); a shop's, from the point the founder pasted
+   *  (LIEU-BOUTIQUE-1). */
   readonly pin?: { readonly lat: number; readonly lng: number };
   readonly zone: string;
   readonly landmark: string;
   readonly directions: string;
   readonly maskedRelay: string;
+}
+
+/** LIEU-BOUTIQUE-1 — where the rider collects, and the shop's number he may
+ *  call ('' when there is none he could dial: Séra refuses the whole course
+ *  for a number that is not one). */
+export interface Ramassage {
+  readonly location: AdresseTache;
+  readonly telephone: string;
 }
 
 /**
@@ -77,6 +92,9 @@ export interface BriefTache {
   /** COLIS-FOURNISSEUR-1 — each article's name, so the rider can say which
    *  one the buyer keeps or refuses at the door (a product name, never a price). */
   readonly articles?: readonly { readonly orderId: string; readonly libelle: string }[];
+  /** LIEU-BOUTIQUE-1 — a copy, taken when the course is created. Absent, the
+   *  rider's app tells him to ask Séra before he leaves. */
+  readonly ramassage?: Ramassage;
 }
 
 export interface SeraDispatchPort {
@@ -87,7 +105,8 @@ export interface SeraDispatchPort {
     adresse: AdresseTache,
     fenetre: { start: string; end: string },
     brief?: BriefTache,
-  ): Promise<CoursierAnswer<{ taskId: string }>>;
+    /** `duplicate`: this same request had already made the course. Séra keeps that one, with what it carried. */
+  ): Promise<CoursierAnswer<{ taskId: string; duplicate: boolean }>>;
   confier(cle: string, taskId: string, riderId: string): Promise<CoursierAnswer<null>>;
 }
 
@@ -183,6 +202,7 @@ export function httpSeraDispatch(
               enService:
                 shift !== null && typeof shift === 'object' &&
                 (shift as Record<string, unknown>)['status'] === 'on_shift',
+              ...(typeof r['phoneAlias'] === 'string' && r['phoneAlias'].trim() !== '' ? { telephone: r['phoneAlias'].trim() } : {}),
             });
           }
         }
@@ -207,11 +227,14 @@ export function httpSeraDispatch(
                 ? ((colis as Record<string, unknown>)['orderIds'] as unknown[]).filter((x): x is string => typeof x === 'string' && x !== '')
                 : [];
             for (const orderId of ids.includes(a['orderId']) ? ids : [a['orderId']]) {
+              const ou = ouEstLeColis(raw, a['riderId'], a['assignmentId'], orderId);
               affectations.push({
                 taskId: a['taskId'],
                 orderId,
                 riderId: a['riderId'],
                 status: typeof a['status'] === 'string' ? a['status'] : '',
+                ...(typeof a['ackDeadline'] === 'string' ? { reponseAvant: a['ackDeadline'] } : {}),
+                ...(ou !== undefined ? { ou } : {}),
               });
             }
           }
@@ -226,7 +249,7 @@ export function httpSeraDispatch(
       adresse: AdresseTache,
       fenetre: { start: string; end: string },
       brief: BriefTache = {},
-    ): Promise<CoursierAnswer<{ taskId: string }>> {
+    ): Promise<CoursierAnswer<{ taskId: string; duplicate: boolean }>> {
       return call(
         cle,
         '/ops/task',
@@ -253,11 +276,12 @@ export function httpSeraDispatch(
               ? { preuvePhotoRefs: brief.preuvePhotoRefs }
               : {}),
             ...(brief.articles !== undefined && brief.articles.length > 0 ? { articles: brief.articles } : {}),
+            ...(brief.ramassage !== undefined ? { ramassage: brief.ramassage } : {}),
           }),
         },
         (b) => {
-          const t = b !== null && typeof b === 'object' ? (b as Record<string, unknown>)['taskId'] : null;
-          return { taskId: typeof t === 'string' ? t : '' };
+          const { taskId, duplicate } = b !== null && typeof b === 'object' ? (b as Record<string, unknown>) : {};
+          return { taskId: typeof taskId === 'string' ? taskId : '', duplicate: duplicate === true };
         },
       );
     },

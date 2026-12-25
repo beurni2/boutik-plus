@@ -316,14 +316,14 @@ describe('the founder: « Annuler et rembourser » not saved is said, and the ne
     expect(fil.calls.filter((c) => c.path === '/fulfillment/order/annuler'), 'the second press was never sent').toHaveLength(2);
     expect(annulee, 'the book took the second press').toBe(true);
     // Its own page says it at once (BOUTIK-R2 phase 3a)…
-    expect(screen.texts()).toContain('Vous avez annulé cette commande. La cliente sera remboursée.');
+    expect(screen.texts()).toContain('Vous avez annulé cette commande.');
     await screen.press('Retour');
     await screen.press('À accepter');
     expect(screen.shows('Bazin riche'), 'a cancelled order still waits to be prepared').toBe(false);
     // …and Incidents holds it.
     await screen.press('Incidents');
     expect(screen.shows('Bazin riche')).toBe(true);
-    expect(screen.texts()).toContain('Vous avez annulé cette commande. La cliente sera remboursée.');
+    expect(screen.texts()).toContain('Vous avez annulé cette commande.');
     screen.unmount();
   });
 });

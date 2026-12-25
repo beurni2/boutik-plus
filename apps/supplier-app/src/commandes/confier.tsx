@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import { Text, View } from 'react-native';
 import { R, SP, TY, ty } from '../ui/r2/tokens';
 import { t } from '../i18n';
@@ -12,9 +12,13 @@ import {
 import { mintCommandId } from '../offline/commandId';
 import { CoursierAbsent, effacerRemise, livresEnAttente, phraseAbsentFait, phraseRefusRemise, phraseReprise } from '../coursiers/coursier-absent';
 import { CartePin } from './carte-pin';
+import { LieuBoutique, LieuDeLaCourse, type BoutiqueDeLaCourse } from './lieu-boutique';
+import { telephonePourCourse } from './telephone';
+import { reference } from './view';
 import {
   resolveSeraDispatch,
   type BoardSera,
+  type Ramassage,
   type SeraDispatchPort,
 } from './sera-service';
 import type { LivraisonRow } from '../operations/dispatch-service';
@@ -52,6 +56,13 @@ const PETIT = ty(TY.meta, R.muted);
 const ROLE = ty(TY.denseStrong, R.ink);
 
 const FENETRE_HEURES = 6;
+
+/** VILLE (founder ruling 2026-08-09, « for the quartier section add the
+ *  ouagadougou »): single-city operation — a quartier carries the city onto
+ *  the rider's task line, unless it names it already. Revisit the constant
+ *  when a second city opens. */
+const avecLaVille = (quartier: string): string =>
+  quartier === '' || /ouaga/i.test(quartier) ? quartier : `${quartier}, Ouagadougou`;
 
 type Etape =
   | { kind: 'porte' }
@@ -164,6 +175,7 @@ export function ConfierCoursier({
   preuvePhotoRef = null,
   photoPret = null,
   articles = [],
+  boutique = null,
   onConfiee,
 }: {
   row: PaidOrderRow;
@@ -173,6 +185,8 @@ export function ConfierCoursier({
   photoPret?: PhotoPret;
   /** COLIS-FOURNISSEUR-1 — the names of the articles of this order's package. */
   articles?: readonly { orderId: string; libelle: string }[];
+  /** LIEU-BOUTIQUE-1 — his card for the supplier, and the way to write the shop's place on it. */
+  boutique?: BoutiqueDeLaCourse | null;
   onConfiee?: () => void;
 }) {
   const service = useMemo(() => resolveSeraDispatch(), []);
@@ -200,6 +214,7 @@ export function ConfierCoursier({
       preuvePhotoRef={preuvePhotoRef}
       photoPret={photoPret}
       articles={articles}
+      boutique={boutique}
       {...(onConfiee !== undefined ? { onConfiee } : {})}
     />
   );
@@ -220,6 +235,7 @@ function ConfierAvecService({
   preuvePhotoRef,
   photoPret,
   articles,
+  boutique,
   onConfiee,
 }: {
   service: SeraDispatchPort;
@@ -229,12 +245,13 @@ function ConfierAvecService({
   preuvePhotoRef: string | null;
   photoPret: PhotoPret;
   articles: readonly { orderId: string; libelle: string }[];
+  boutique: BoutiqueDeLaCourse | null;
   cle: string | null;
   setCle: (v: string | null) => void;
   etape: Etape;
   setEtape: (e: Etape) => void;
   avis: string | null;
-  setAvis: (v: string | null) => void;
+  setAvis: Dispatch<SetStateAction<string | null>>;
   busy: boolean;
   setBusy: (v: boolean) => void;
   onConfiee?: () => void;
@@ -265,19 +282,23 @@ function ConfierAvecService({
   const [absentFait, setAbsentFait] = useState<string | null>(null);
   /** His book's refusal by name, kept past the re-read that follows it. */
   const [absentRefus, setAbsentRefus] = useState<string | null>(null);
-  /** VILLE (founder ruling 2026-08-09, « for the quartier section add the
-   *  ouagadougou »): single-city operation — the quartier she gave carries
-   *  the city into the section AND onto the rider's task line, unless she
-   *  already named it herself. Revisit the constant when a second city opens. */
-  const quartierBrut = buyer?.contact?.quartier.trim() ?? '';
-  const zoneDeLaCliente =
-    quartierBrut === '' ? '' : /ouaga/i.test(quartierBrut) ? quartierBrut : `${quartierBrut}, Ouagadougou`;
+  const zoneDeLaCliente = avecLaVille(buyer?.contact?.quartier.trim() ?? '');
   const repereDeLaCliente = buyer?.contact?.repere.trim() ?? '';
   /** CONFIER-CARTE (founder 2026-08-31): her confirmed pin, SHOWN on a map
    *  before he relays — display-only; the same pin rides the brief by itself
    *  in `composer`, and this card changes nothing on that wire. */
   const pinDeLaCliente = buyer?.contact?.pin;
   const zone = zoneDeLaCliente !== '' ? zoneDeLaCliente : zoneSaisie;
+  /** LIEU-BOUTIQUE-1 — his card for the supplier. The place on it is shown on
+   *  this page exactly as it leaves. */
+  const carte = boutique?.carte ?? null;
+  const ramassage: Ramassage | undefined =
+    carte?.lieu === undefined
+      ? undefined
+      : { location: { ...carte.lieu, zone: avecLaVille(carte.lieu.zone) }, telephone: telephonePourCourse(carte.phone) };
+  const sansLieu = boutique !== null && ramassage === undefined;
+  /** He is writing it, or correcting it. */
+  const [lieuOuvert, setLieuOuvert] = useState(false);
 
   /** CLE-UNE-SEULE — a refusal forgets the Séra key only while it is still the
    *  stored one. A key typed in another room meanwhile is taken and the card
@@ -290,31 +311,30 @@ function ConfierAvecService({
     return k !== null;
   }, [setCle, setEtape]);
 
-  const charger = useCallback(async (): Promise<void> => {
-    if (cle === null) return;
-    setEtape({ kind: 'chargement' });
+  /** Reads Séra's board, and says the step it leads to. */
+  const charger = useCallback(async (): Promise<Etape['kind']> => {
+    if (cle === null) return 'porte';
+    const aller = (e: Etape): Etape['kind'] => {
+      setEtape(e);
+      // The course is there: « Séra ne répond pas », said when nobody could tell, is over.
+      if (e.kind === 'deja' || e.kind === 'choisir') setAvis((a) => (a === t('confier.injoignable') ? null : a));
+      return e.kind;
+    };
+    aller({ kind: 'chargement' });
     const answer = await service.board(cle);
-    if (answer.kind === 'bad_key') {
-      surCleRefusee(cle);
-      return;
-    }
-    if (answer.kind !== 'ok') {
-      setEtape({ kind: 'echec' });
-      return;
-    }
+    if (answer.kind === 'bad_key') return surCleRefusee(cle) ? 'chargement' : 'porte';
+    if (answer.kind !== 'ok') return aller({ kind: 'echec' });
     // AUDIT-B+2 F-62 — a course a rider carries is not queued. Reading the
     // queue alone offered « Créer la course » again, and Séra's duplicate 200
     // brought him back to the same button with no sentence.
     const enCourse = answer.value.affectations.find((a) => a.orderId === row.orderId);
     if (enCourse !== undefined) {
       const coursier = answer.value.riders.find((r) => r.riderId === enCourse.riderId);
-      setEtape({ kind: 'deja', nom: coursier?.displayName ?? enCourse.riderId });
-      return;
+      return aller({ kind: 'deja', nom: coursier?.displayName ?? enCourse.riderId });
     }
     const tache = answer.value.queued.find((q) => q.orderId === row.orderId);
-    if (tache !== undefined) setEtape({ kind: 'choisir', taskId: tache.taskId, board: answer.value });
-    else setEtape({ kind: 'composer' });
-  }, [service, cle, row.orderId, setEtape, surCleRefusee]);
+    return aller(tache !== undefined ? { kind: 'choisir', taskId: tache.taskId, board: answer.value } : { kind: 'composer' });
+  }, [service, cle, row.orderId, setEtape, setAvis, surCleRefusee]);
 
   useEffect(() => {
     if (cle !== null && (etape.kind === 'porte' || etape.kind === 'chargement')) void charger();
@@ -391,6 +411,7 @@ function ConfierAvecService({
         ...(buyer?.contact?.audioRef !== undefined ? { repereAudioRef: buyer.contact.audioRef } : {}),
         ...(preuvePhotoRef !== null ? { preuvePhotoRefs: [preuvePhotoRef] } : {}),
         ...(articles.length > 0 ? { articles } : {}),
+        ...(ramassage !== undefined ? { ramassage } : {}),
       },
     );
     setBusy(false);
@@ -399,7 +420,9 @@ function ConfierAvecService({
       return;
     }
     if (answer.kind === 'unreachable') {
-      setAvis(t('confier.injoignable'));
+      // REPONSE-PERDUE — no answer is not « not created »: he is told to try again only when the board does not show the course.
+      const vu = await charger();
+      if (vu === 'composer' || vu === 'echec') setAvis(t('confier.injoignable'));
       return;
     }
     if (answer.kind === 'refused') {
@@ -426,6 +449,9 @@ function ConfierAvecService({
       if (answer.reason === 'order_already_has_task') setRetrait({ kind: 'propose' });
       return;
     }
+    // LIEU-BOUTIQUE-1 — his own request arrived late, and Séra kept the course
+    // it made: whatever he wrote since is not on it, and only he can say so.
+    if (answer.value.duplicate) setAvis(t('lieu.course_existait'));
     await charger();
   };
 
@@ -626,7 +652,7 @@ function ConfierAvecService({
           {entier && row.colis !== undefined ? (
             <>
               <Text style={CORPS}>{t('coursiers.course_question_colis').replace('{n}', String(row.colis.orderIds.length))}</Text>
-              <Text style={PETIT}>{t('coursiers.course_colis_articles').replace('{ids}', row.colis.orderIds.join(', '))}</Text>
+              <Text style={PETIT}>{t('coursiers.course_colis_articles').replace('{ids}', row.colis.orderIds.map((id) => reference(id)).join(' · '))}</Text>
             </>
           ) : (
             <Text style={CORPS}>{t(article ? 'confier.retirer_question_article' : 'confier.retirer_question')}</Text>
@@ -659,6 +685,22 @@ function ConfierAvecService({
         // readiness facts, and no producer sends them again: a compose would
         // be refused for ever. The road ends here, said in the banner above.
         null
+      ) : etape.kind === 'composer' && lieuOuvert && boutique !== null && carte !== null ? (
+        // LIEU-BOUTIQUE-1 — the form stands alone: while he writes, no course can leave with the older place.
+        <View style={{ gap: SP.x2 }}>
+          <Text style={ROLE}>{t('lieu.titre')}</Text>
+          <LieuBoutique
+            ops={boutique.ops}
+            cle={boutique.cle}
+            carte={carte}
+            onEnregistre={(c) => {
+              setLieuOuvert(false);
+              boutique.onEnregistre(c);
+            }}
+            onCleRefusee={boutique.onCleRefusee}
+            onFermer={() => setLieuOuvert(false)}
+          />
+        </View>
       ) : etape.kind === 'composer' ? (
         <View style={{ gap: SP.x3 }}>
           <Text style={CORPS}>{t('confier.composer_aide')}</Text>
@@ -682,19 +724,36 @@ function ConfierAvecService({
           ) : (
             <Field label={t('confier.zone')} value={zoneSaisie} onChangeText={setZoneSaisie} />
           )}
+          {boutique !== null ? (
+            <LieuDeLaCourse
+              boutique={boutique}
+              ramassage={ramassage}
+              // A photo to read again comes first: the page keeps one main act.
+              principal={photoPret?.etat !== 'illisible'}
+              onEcrire={() => setLieuOuvert(true)}
+            />
+          ) : null}
           <Text style={PETIT}>{t('confier.fenetre')}</Text>
           {photoPret?.etat === 'illisible' ? (
             // The rider checks the parcel against this photo: it leaves without
-            // it only on the button that says so.
+            // it only on the button that says so, and that names the place too when it is missing.
             <>
               <Notice tone="warning">{t('confier.photo_illisible')}</Notice>
               <Btn label={t('confier.photo_relire')} icon="retry" onPress={photoPret.relire} />
-              <Btn kind="secondary" label={t('confier.creer_sans_photo')} onPress={() => void composer()} />
+              <Btn kind="secondary" label={t(sansLieu ? 'lieu.creer_sans_photo' : 'confier.creer_sans_photo')} onPress={() => void composer()} />
             </>
           ) : (
             <>
               {photoPret?.etat === 'attente' ? <Text style={PETIT}>{t('confier.photo_attente')}</Text> : null}
-              <Btn label={t('confier.creer')} icon="check" disabled={photoPret?.etat === 'attente'} onPress={() => void composer()} />
+              {/* LIEU-BOUTIQUE-1 — no place to give the rider: writing it is the page's one main act,
+                  and the course still leaves without it on the button that says so. */}
+              <Btn
+                {...(sansLieu
+                  ? { kind: 'secondary', label: t('lieu.creer_sans') }
+                  : { label: t('confier.creer'), icon: 'check' })}
+                disabled={photoPret?.etat === 'attente'}
+                onPress={() => void composer()}
+              />
             </>
           )}
         </View>

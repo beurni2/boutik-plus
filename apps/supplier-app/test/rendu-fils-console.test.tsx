@@ -8,6 +8,7 @@ import { SCommandesReel } from '../src/commandes/screen';
 import { quandOuaga } from '../src/sos/view';
 import { resolveOperationsService } from '../src/operations/service';
 import { livreLogistique, type LivreDouble } from './alertes-porte-double';
+import { court } from './nom-court';
 
 /**
  * ═══ RENDU-RÉEL — THE FOUNDER SEES A MESSAGE THAT DID NOT GET THROUGH ═══
@@ -119,7 +120,7 @@ describe('Opérations: Séra says a message to Shop+ has not got through', () =>
     const livre = brancher([vue]);
     const screen = await ouvrirOperations();
     await attendre(screen, () => screen.shows(TITRE), 'the alert on screen');
-    expect(screen.shows(`Commande ${O}`), 'which order').toBe(true);
+    expect(screen.shows(`Commande ${court(O)}`), 'which order').toBe(true);
     expect(screen.shows(depuis(since)), 'since when, on the Ouagadougou clock').toBe(true);
     // BOUTIK-R2 phase 5b (pack F-84): what it says, and « J'ai vu », are on the alert's own page.
     await ouvrirAlerte(screen, TITRE);
@@ -150,14 +151,14 @@ describe('Opérations: Séra says a message to Shop+ has not got through', () =>
     brancher(lignes);
     const screen = await ouvrirOperations();
     await attendre(screen, () => combien(screen, TITRE) === 5, 'the five alerts on screen');
-    expect(screen.shows('Commande ord-fils-m5'), 'the unknown word still shows its order').toBe(true);
+    expect(screen.shows('Commande FILSM5'), 'the unknown word still shows its order').toBe(true);
     expect(screen.shows(ILLISIBLE), 'every entry read').toBe(false);
     // Each alert's page: its own message, once; the unknown word keeps its title with no message line.
     const pages: [string, string | null][] = [
       ['ord-fils-m1', MESSAGES.livraison], ['ord-fils-m2', MESSAGES.refus], ['ord-fils-m3', MESSAGES.transit], ['ord-fils-m4', MESSAGES.perdu], ['ord-fils-m5', null],
     ];
     for (const [o, phrase] of pages) {
-      await ouvrirAlerte(screen, `Commande ${o}`);
+      await ouvrirAlerte(screen, `Commande ${court(o)}`);
       expect(screen.shows(TITRE), `${o}: its title`).toBe(true);
       expect(combien(screen, DIT), `${o}: ${phrase ?? 'no message line for a word it does not know'}`).toBe(phrase === null ? 0 : 1);
       if (phrase !== null) expect(combien(screen, phrase), phrase).toBe(1);

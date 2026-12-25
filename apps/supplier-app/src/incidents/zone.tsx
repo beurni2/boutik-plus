@@ -6,6 +6,7 @@ import { Btn, Chip, Meta, Notice, Panel, SectionTitle } from '../ui/r2/kit';
 import { useCouche } from '../ui/retour-web';
 import { TeteDePage } from '../operations/fournisseurs';
 import { clearStoredCleC, readStoredCleC, resolveDispatchService, type LivraisonRow } from '../operations/dispatch-service';
+import { NomCommande } from '../commandes/reference';
 import { lignesDUnRetard, phraseAlerte, phraseCoupees, pilluleAVerifier, pilluleRemboursement, raisonBlocage } from '../commandes/view';
 import { readStoredOpsKey, resolveOperationsService, type RetardCommande } from '../operations/service';
 import { SAlertesSera } from '../alertes/section';
@@ -64,6 +65,7 @@ export function SZoneIncidents({ onVoirCommande }: { onVoirCommande: (orderId: s
         page={page?.kind === 'alerte' ? page.id : null}
         onPage={surAlerte}
         visible={acte === null && (page === null || page.kind === 'alerte')}
+        onVoirCommande={onVoirCommande}
       />
       {liste && relie && (
         <View style={{ marginTop: SP.x3, alignItems: 'flex-start' }}>
@@ -214,7 +216,7 @@ function RangeeAVerifier({ row, nowMs, onVoir }: { row: LivraisonRow; nowMs: num
   const coupees = row.aVerifier === undefined ? null : phraseCoupees(row.aVerifier.coupees);
   return (
     <Panel style={{ gap: SP.x2 }}>
-      <Text style={NOM}>{row.orderId}</Text>
+      <NomCommande orderId={row.orderId} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x2 }}>
         {pill !== null && <Chip tone="danger" label={t(pill.label)} />}
         {remb !== null && <Chip tone={TON_PILULE[remb.ton]} label={t(remb.label)} />}
@@ -303,7 +305,7 @@ function SRetards({ visible, onVoirCommande }: { visible: boolean; onVoirCommand
 function RangeeRetard({ m, maintenant, onVoir }: { m: RetardCommande; maintenant: Date; onVoir: () => void }) {
   return (
     <Panel style={{ gap: SP.x2 }}>
-      <Text style={NOM}>{t('alertes.commande').replace('{ref}', m.orderId)}</Text>
+      <NomCommande orderId={m.orderId} />
       {lignesDUnRetard(m, m.refusPar === 'fondateur', maintenant).map((ligne, i) => (
         <Text key={i} style={CORPS}>{ligne}</Text>
       ))}

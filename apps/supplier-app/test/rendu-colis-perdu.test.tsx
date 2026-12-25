@@ -188,7 +188,8 @@ describe('« Colis perdu en route » sits in Opérations, beside the SOS alerts'
     ]);
     const screen = await ouvrirOperations();
     expect(screen.shows(TITRE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
-    expect(screen.shows('Commande ord-perdu-1 · chez Awa')).toBe(true);
+    expect(screen.shows('Commande PERDU1 · chez Awa'), 'the name she reads on her phone').toBe(true);
+    expect(screen.texts(), 'and its long number, whole, under it').toContain('ord-perdu-1');
     expect(screen.canPress(DECLARER), 'the action is present and pressable').toBe(true);
     const lecture = w.calls.find((c) => c.path === '/ops/board');
     expect(lecture?.headers['authorization'], 'the board is read on his Séra key').toBe(`Bearer ${CLES[CLE_SERA]}`);
@@ -214,7 +215,7 @@ describe('« Colis perdu en route » sits in Opérations, beside the SOS alerts'
     expect(screen.shows(TITRE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
     expect(screen.shows("Aucun coursier n'a de colis en main en ce moment."), 'a custody not read yet never says nobody holds a parcel').toBe(false);
     expect(screen.shows('ord-au-stand'), 'a parcel no rider holds is not listed').toBe(false);
-    expect(screen.shows('Commande ord-inconnu · garde pas encore lue'), 'a parcel whose holder is unknown is kept and named as not read').toBe(true);
+    expect(screen.shows('Commande NCONNU · garde pas encore lue'), 'a parcel whose holder is unknown is kept and named as not read').toBe(true);
     expect(screen.shows("La garde n'a pas pu être lue pour ce coursier. Relisez dans un instant.")).toBe(true);
     expect(screen.canPress(DECLARER)).toBe(false);
     screen.unmount();
@@ -243,7 +244,7 @@ const champs = (screen: Screen) =>
 /** Up to the confirmation, with the amounts he typed. */
 async function jusquALaConfirmation(screen: Screen, montant = '15000'): Promise<void> {
   await screen.press(DECLARER);
-  await screen.type(montant, 'Commande ord-perdu-1');
+  await screen.type(montant, 'Commande PERDU1');
   await screen.press('Continuer');
 }
 
@@ -326,20 +327,21 @@ describe('the steps: the parcel, one amount per order, a confirmation that says 
     await screen.press(DECLARER);
     expect(champs(screen).map((c) => c.props['value']), 'nothing is suggested: both fields empty').toEqual(['', '']);
     expect(screen.canPress('Continuer'), 'no amount yet').toBe(false);
-    await screen.type('12 000', 'Commande ord-c-a');
+    await screen.type('12 000', 'Commande ORDCA');
     expect(screen.canPress('Continuer'), 'one order still has no amount').toBe(false);
-    await screen.type('0', 'Commande ord-c-b');
+    await screen.type('0', 'Commande ORDCB');
     expect(screen.shows('Chaque montant est un nombre entier de francs, plus grand que zéro.')).toBe(true);
     expect(screen.canPress('Continuer')).toBe(false);
-    await screen.type('2500,50', 'Commande ord-c-b');
+    await screen.type('2500,50', 'Commande ORDCB');
     expect(screen.canPress('Continuer'), 'not whole francs').toBe(false);
-    await screen.type('2500', 'Commande ord-c-b');
+    await screen.type('2500', 'Commande ORDCB');
     expect(screen.canPress('Continuer')).toBe(true);
     await screen.press('Continuer');
     expect(screen.shows("C'est définitif. Une fois déclaré, on ne revient pas en arrière.")).toBe(true);
-    expect(screen.shows("L'acheteur est remboursé en entier par Shop+, livraison comprise. Le coursier est libéré.")).toBe(true);
+    expect(screen.shows('La cliente est remboursée en entier par Shop+, livraison comprise. Le coursier est libéré.')).toBe(true);
     // The console's own money format (its thin and no-break spaces read as spaces here).
-    expect(screen.texts().filter((x) => x.startsWith('Commande ord-c-')).map((x) => x.replace(/\s/g, ' '))).toEqual(['Commande ord-c-a : 12 000 FCFA', 'Commande ord-c-b : 2 500 FCFA']);
+    expect(screen.texts().filter((x) => x.startsWith('Commande ORDC')).map((x) => x.replace(/\s/g, ' '))).toEqual(['Commande ORDCA : 12 000 FCFA', 'Commande ORDCB : 2 500 FCFA']);
+    expect(screen.texts().filter((x) => x.startsWith('ord-c-')), 'a final act: what he confirms is there by its long numbers too').toEqual(['ord-c-a', 'ord-c-b']);
     expect(screen.canPress('Oui, déclarer perdu')).toBe(true);
     expect(w.envois, 'nothing is sent before « Oui »').toEqual([]);
     screen.unmount();
@@ -405,7 +407,7 @@ describe('a send that does not come back is « not known », never « declared �
   }, 20_000);
 });
 
-const DECLARE = "Séra a déclaré le colis perdu. L'acheteur sera remboursé en entier, et le coursier est libre.";
+const DECLARE = 'Séra a déclaré le colis perdu. La cliente sera remboursée en entier, et le coursier est libre.';
 const NON_SU = "Séra n'a pas répondu. On ne sait pas encore si le colis est déclaré. Réessayez.";
 const SANS_CLE = 'Pour déclarer un colis perdu, tapez d\'abord la clé Séra dans « Livraisons ».';
 const CLE_REFUSEE = 'Séra a refusé la clé. Tapez-la de nouveau dans « Livraisons ».';
@@ -559,7 +561,7 @@ describe('leaving the tab never drops a declaration in flight', () => {
     expect(screen.shows(SANS_CLE), 'no key: it says where the key goes').toBe(true);
     expect(screen.shows(CLE_REFUSEE), 'nothing was sent, so no key was refused').toBe(false);
     expect(w.envois, 'nothing sent without a key').toHaveLength(1);
-    expect(screen.shows('Commande ord-perdu-1 · chez Awa'), 'the act is still open').toBe(true);
+    expect(screen.shows('Commande PERDU1 · chez Awa'), 'the act is still open').toBe(true);
 
     disque.set(CLE_SERA, CLES[CLE_SERA]);
     await screen.press('Réessayer', 0);

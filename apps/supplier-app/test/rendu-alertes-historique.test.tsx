@@ -60,8 +60,8 @@ const LIVRE_DEUX_PAGES = [
 ];
 /** The same book, newest seen first. */
 const DEUX_PAGES_DU_PLUS_RECENT = [
-  ...Array.from({ length: 100 }, (_, i) => `Commande ord-b${pad(99 - i)}`),
-  ...Array.from({ length: 150 }, (_, i) => `Commande ord-a${pad(149 - i)}`),
+  ...Array.from({ length: 100 }, (_, i) => `Commande RDB${pad(99 - i)}`),
+  ...Array.from({ length: 150 }, (_, i) => `Commande RDA${pad(149 - i)}`),
 ];
 
 type Coupure = 'aucune' | 'livre' | 'suivantes';
@@ -150,12 +150,12 @@ describe('the alerts already seen: read whole, shown newest first, paged on scre
     ]);
     const sera = brancher(livre);
     const screen = await ouvrirOperations();
-    await attendre(screen, () => screen.shows(VERIF_BLOQUEE) && screen.shows('Commande ord-pret'), 'the open alerts above');
+    await attendre(screen, () => screen.shows(VERIF_BLOQUEE) && screen.shows('Commande RDPRET'), 'the open alerts above');
     expect(sera.asks, 'nothing of the history is read before he asks').toEqual([]);
 
     await ouvrirHistorique(screen);
     expect(sera.asks, 'one page holds the whole book: read once').toEqual([null]);
-    expect(commandes(screen), 'newest seen first, never Séra’s order').toEqual(['Commande ord-v1', 'Commande ord-v4', 'Commande ord-v3', 'Commande ord-v2']);
+    expect(commandes(screen), 'newest seen first, never Séra’s order').toEqual(['Commande ORDV1', 'Commande ORDV4', 'Commande ORDV3', 'Commande ORDV2']);
     expect(bureau(screen)).toContain('Code de la cliente bloqué');
     expect(bureau(screen)).toContain("Shop+ n'a pas encore reçu un message de Séra");
     expect(bureau(screen)).toContain('Retour chez le vendeur bloqué');
@@ -172,7 +172,7 @@ describe('the alerts already seen: read whole, shown newest first, paged on scre
     // A seen alert opens on its own page: the facts Séra kept and when he saw it; nothing to press but « Retour ».
     await screen.press('Retour chez le vendeur bloqué');
     await attendre(screen, () => !screen.shows(TITRE), 'the seen alert’s page');
-    expect(screen.shows('Commande ord-v2')).toBe(true);
+    expect(screen.shows('Commande ORDV2')).toBe(true);
     expect(screen.shows('Vue le 18/11 à 13 h 55, heure de Ouagadougou.')).toBe(true);
     expect(screen.shows('Une alerte vue n’est pas forcément réglée.'), 'seen is not solved').toBe(true);
     expect(screen.canPress("J'ai vu"), 'a seen alert is never closed again').toBe(false);

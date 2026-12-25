@@ -18,6 +18,8 @@ import type { FenetrePassage, FinArticle, NextOwner, RenvoiColis, Verrou } from 
 export interface CodeBloque {
   readonly assignmentId: string;
   readonly riderName: string;
+  /** SUIVI-VRAI-1 — that rider's number; absent when Séra gave none. */
+  readonly riderTel?: string | undefined;
   readonly orderIds: readonly string[];
   /** The instant Séra locked it, or '' when the board gave none it can read. */
   readonly depuis: string;
@@ -29,6 +31,7 @@ export interface CodeBloque {
 export interface PassageAFixer {
   readonly orderId: string;
   readonly riderName?: string | undefined;
+  readonly riderTel?: string | undefined;
   readonly reasonCode: string;
   readonly recordedAt: string;
   /** Part of its package already rides home: home is the only road left. */
@@ -39,6 +42,7 @@ export interface PassageAFixer {
 export interface DeuxiemePassage {
   readonly orderId: string;
   readonly riderName?: string | undefined;
+  readonly riderTel?: string | undefined;
   readonly fenetre: FenetrePassage | null;
 }
 
@@ -72,11 +76,19 @@ const lisible = (iso: string): boolean => iso !== '' && Number.isFinite(Date.par
 export function tableauLeviers(body: unknown): TableauLeviers {
   const board = pick(body, 'board');
   const noms = new Map<string, string>();
+  const tels = new Map<string, string>();
   for (const r of liste(pick(board, 'riders'))) {
     const riderId = texte(pick(r, 'riderId'));
-    if (riderId !== '') noms.set(riderId, texte(pick(r, 'displayName')) || riderId);
+    if (riderId === '') continue;
+    noms.set(riderId, texte(pick(r, 'displayName')) || riderId);
+    const tel = texte(pick(r, 'phoneAlias'));
+    if (tel !== '') tels.set(riderId, tel);
   }
   const nom = (riderId: string): string | undefined => (riderId === '' ? undefined : (noms.get(riderId) ?? riderId));
+  const tel = (riderId: string): { riderTel?: string } => {
+    const riderTel = tels.get(riderId);
+    return riderTel === undefined ? {} : { riderTel };
+  };
 
   const bloques: CodeBloque[] = [];
   const lire = (e: unknown, verrou?: Verrou): void => {
@@ -84,9 +96,11 @@ export function tableauLeviers(body: unknown): TableauLeviers {
     const orderIds = liste(pick(e, 'orderIds')).map(texte).filter((id) => id !== '');
     if (assignmentId === '' || orderIds.length === 0) return;
     const depuis = texte(pick(e, 'depuis'));
+    const riderId = texte(pick(e, 'riderId'));
     bloques.push({
       assignmentId,
-      riderName: nom(texte(pick(e, 'riderId'))) ?? '',
+      riderName: nom(riderId) ?? '',
+      ...tel(riderId),
       orderIds,
       depuis: lisible(depuis) ? depuis : '',
       ...(verrou !== undefined ? { verrou } : {}),
@@ -103,10 +117,12 @@ export function tableauLeviers(body: unknown): TableauLeviers {
   for (const e of liste(pick(board, 'aReprogrammer'))) {
     const orderId = texte(pick(e, 'orderId'));
     if (orderId === '') continue;
-    const riderName = nom(texte(pick(e, 'riderId')));
+    const riderId = texte(pick(e, 'riderId'));
+    const riderName = nom(riderId);
     aFixer.push({
       orderId,
       ...(riderName !== undefined ? { riderName } : {}),
+      ...tel(riderId),
       reasonCode: texte(pick(e, 'reasonCode')),
       recordedAt: texte(pick(e, 'recordedAt')),
       ...(pick(e, 'retourSeul') === true ? { retourSeul: true as const } : {}),
@@ -117,12 +133,14 @@ export function tableauLeviers(body: unknown): TableauLeviers {
   for (const e of liste(pick(board, 'enDeuxiemePassage'))) {
     const orderId = texte(pick(e, 'orderId'));
     if (orderId === '') continue;
-    const riderName = nom(texte(pick(e, 'riderId')));
+    const riderId = texte(pick(e, 'riderId'));
+    const riderName = nom(riderId);
     const start = texte(pick(pick(e, 'window'), 'start'));
     const end = texte(pick(pick(e, 'window'), 'end'));
     deuxiemes.push({
       orderId,
       ...(riderName !== undefined ? { riderName } : {}),
+      ...tel(riderId),
       fenetre: lisible(start) && lisible(end) ? { start, end } : null,
     });
   }

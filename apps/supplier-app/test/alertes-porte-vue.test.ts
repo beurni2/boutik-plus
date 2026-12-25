@@ -44,9 +44,9 @@ describe('the two door-payment alerts, in his words', () => {
     expect(titreAlerte(avis)).toBe("Colis payé à la porte, puis la cliente a changé d'avis");
     expect(titreAlerte(nonLivre)).toBe('Colis payé à la porte, mais il ne sera pas livré');
   });
-  it('which order, by the reference Séra gave', () => {
-    expect(ligneCommande(avis)).toBe('Commande ord-avis');
-    expect(ligneCommande(nonLivre)).toBe('Commande ord-non-livre');
+  it('which order, by its short name', () => {
+    expect(ligneCommande(avis)).toBe('Commande RDAVIS');
+    expect(ligneCommande(nonLivre)).toBe('Commande NLIVRE');
   });
   it('since when, said for what Séra noted at that moment', () => {
     expect(phraseDepuis(avis, MAINTENANT)).toBe("Refus noté par Séra aujourd'hui à 14 h 20, heure de Ouagadougou.");

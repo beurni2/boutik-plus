@@ -38,7 +38,8 @@ const ANNULER = 'Annuler et rembourser';
 const OUI = 'Oui, annuler et rembourser';
 const REMIS = 'Le fournisseur a déjà remis le colis à un coursier. Si ce coursier ne revient pas, appuyez d\'abord sur « Le coursier ne revient pas » dans Livraisons. Puis annulez ici.';
 const EN_VERIFICATION = 'Un coursier vérifie ce colis en ce moment. Réessayez dans un instant.';
-const FAIT = 'Vous avez annulé cette commande. La cliente sera remboursée.';
+/** Shop+ is not read here: nothing is said of her money. */
+const FAIT = 'Vous avez annulé cette commande.';
 const DEJA_PRETE = 'Le colis est déjà prêt : il ne peut plus être annulé ici.';
 // The founder's words for the question once the parcel is ready (batch 21, E).
 const QUESTION_PRET = 'La cliente sera remboursée en entier. Le coursier ne prendra pas le colis : il reste chez le fournisseur. On ne peut pas revenir en arrière.';
