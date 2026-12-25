@@ -4,9 +4,9 @@
     "offer-service": {
       "kind": "worker",
       "floor": {
-        "sha": "7c27393a8b40e30ba051f41338eb0196aec85e0d",
-        "label": "offer-deploy, the release of 21 December 2026",
-        "why": "The first offer release that reads the « unsure » mark a lost code check leaves on an order: below it, a cancel after « prêt » would go through without asking Séra."
+        "sha": "e3f3c3b7e0d15ffd0036eac6512f9562e1f31eff",
+        "label": "offer-deploy, the release that can stop a category",
+        "why": "The first offer release that reads both the list of stopped categories and the place of a supplier's shop: below it, every stopped category would be on sale again, and saving a supplier's name would erase that shop's place."
       },
       "known": [
         { "id": "a99003e5-ea59-4769-ac11-e792f2835c5f", "sha": "e3d95cdf61dc43dab3bac3b903104b8b80ebf9d8", "label": "offer-deploy 62" },

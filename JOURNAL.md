@@ -39,6 +39,8 @@ Format per entry:
 
 **Release order.** The console and the supplier's page (web-deploy, fournisseur-web-deploy), with the two entries below, each on the founder's tap.
 
+**Floor (his card 2026-12-25 17:57 UTC « Go, and raise the way-back limit », Contract §7.1).** The offer floor moves from `7c27393` to the first release built from `e3f3c3b`, the first that reads both the list of the stopped categories and the place of a supplier's shop: offer-deploy 81, built from `5081f8e`, is that release. The photo service's floor and the two pages' stay. `docs/runbooks/rollback-floors.json`, its pin in `scripts/rollback/rollback-run.test.mjs` and ROLLBACK.md follow. PR 59 merges with a merge commit, so `e3f3c3b` stays in `main`'s history.
+
 ## 2026-12-24 · RECOIT-PAR-VENTE-1 — on each product, the supplier reads what one sale leaves them
 
 **Why.** Boutik+ Build-Spec B+4: « supplier sets B + C; sees `sellerNet` and receivable examples using the 5.4 waterfall ». « Mes produits » showed one bare amount, the base price, and never the reseller's commission it pays for: a supplier could believe that a product at 10 000 brings them 10 000.

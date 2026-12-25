@@ -14,17 +14,16 @@ Every live part has a **floor**: the oldest release that reads everything the se
 
 | Live part | Floor | Why |
 | --- | --- | --- |
-| `offer-service` | offer-deploy, the release of 21 December 2026: the first release built from `7c27393` or later | The first offer release that reads the « unsure » mark a lost code check leaves on an order. |
+| `offer-service` | offer-deploy, the release that can stop a category: the first release built from `e3f3c3b` or later | The first offer release that reads both the list of the categories you stopped and the place of a supplier's shop. |
 | `media-service` | media-deploy, the release that closes the public address: the first release built from `e19640f` or later | The first media release that takes no upload at its public address: photographs, clips and small tiles enter only through the private doors. |
 | `boutik-plus-web` (the founder console) | web-deploy 106 (`5f987ed`) | The console released with the services now live. |
 | `boutik-plus-fournisseur` (the supplier page) | fournisseur-web-deploy 34 (`5f987ed`) | The supplier page released with the services now live. |
 
 ### What pauses at the offer floor
 
-A rollback to the floor never breaks anything: if something broke, the floor would be wrong. Since the founder's card of 21 December 2026 (« Go, and raise both floors »), the offer floor is that day's release itself (BOUTIK-REVUE-1). It reads every record the service stores today, including the « unsure » mark a code check leaves on an order when Séra's answer gets lost: below it, a cancel after « prêt » would go through without asking Séra. So nothing it stored that day pauses at this floor. A later release that stores something new adds its line here.
+A rollback to the floor never breaks anything: if something broke, the floor would be wrong. Since the founder's card of 25 December 2026 (« Go, and raise the way-back limit »), the offer floor is the release that added « Arrêter les ventes » to « Paramètres » (ARRET-CATEGORIE-1, with LIEU-GARDE-1). It reads every record the service stores today: the « unsure » mark a lost code check leaves on an order, the list of the categories you stopped, and the place of each supplier's shop. Below it, every stopped category would be on sale again on Shop+, and saving a supplier's name or number would erase that shop's place. One thing pauses at this floor:
 
-- **The categories you stopped.** From the release that adds « Arrêter les ventes » to « Paramètres », the order service keeps the list of the product categories you stopped. A version older than that release does not know this list: **every stopped category is on sale again on Shop+** until the service moves forward again, and the console can neither read the list nor change it. The list is not lost: it holds again as soon as the service is back on a newer version. So look at « Arrêter les ventes » before you roll this service back. If a category must stay stopped, do not go below that release: correct the fault on `main` with a reviewed change, let the checks go green, and release again. If you must go back all the same, press « Arrêter les commandes » first: Shop+ keeps that stop, and this rollback does not touch it.
-- **Where a shop is.** From the release that carries LIEU-BOUTIQUE-1, the offer service keeps each shop's place on your card for that supplier. An older release has no door to write it: « Enregistrer le lieu » then says that nothing changed. The places already written stay, and each new course still carries them. Below the release that carries LIEU-GARDE-1 one thing is lost: saving a supplier's name or number there erases that supplier's place. Write it again once the service has moved forward.
+- **Where a shop is.** The release at the floor has no door to write it: « Enregistrer le lieu » then says that nothing changed. The places already written stay, and each new course still carries them.
 
 ### What pauses at the media floor
 

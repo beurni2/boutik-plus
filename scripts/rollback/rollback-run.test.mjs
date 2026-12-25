@@ -66,7 +66,7 @@ const lesFloors = () => JSON.parse(lire(FLOORS));
 
 /** What the founder approved, each floor by his own card. The media floor is the commit that closes its public address. */
 const APPROUVES = {
-  'offer-service': { kind: 'worker', sha: '7c27393a8b40e30ba051f41338eb0196aec85e0d', label: 'offer-deploy, the release of 21 December 2026' },
+  'offer-service': { kind: 'worker', sha: 'e3f3c3b7e0d15ffd0036eac6512f9562e1f31eff', label: 'offer-deploy, the release that can stop a category' },
   'media-service': { kind: 'worker', sha: 'e19640fbeb3341d47daca9627086f69ec6e200ef', label: 'media-deploy, the release that closes the public address' },
   'boutik-plus-web': { kind: 'pages', sha: '5f987ed66891a17d4804ed5e64726d93a7bea0a2', label: 'web-deploy 106' },
   'boutik-plus-fournisseur': { kind: 'pages', sha: '5f987ed66891a17d4804ed5e64726d93a7bea0a2', label: 'fournisseur-web-deploy 34' },
