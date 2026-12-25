@@ -75,7 +75,7 @@ export interface ZoneRevendeusesProps {
   onOubli: (c: CompteRow) => void;
   onVu: () => void;
   onRetryComptes: () => void;
-  /** Reads the accounts again, quietly; true once they are the ones on screen. */
+  /** Reads the accounts again, quietly; true once they have come. */
   onRelireComptes: () => Promise<boolean>;
   suiviRead: SuiviRead;
   onRetrySuivi: () => void;
@@ -282,6 +282,10 @@ function Lecture({ vue, onRetry }: { vue: { kind: string; message: string }; onR
   );
 }
 
+/** ACTUALISER-VRAI-1 — « Actualiser la liste » got no answer for what stands below: it stays, said to be old. */
+const PasAJour = ({ lus }: { lus: readonly (ComptesRead | SuiviRead)[] }): ReactNode =>
+  lus.some((r) => r.kind === 'ok' && r.perimee === true) ? <Notice tone="warning">{t('fournisseur.liste_pas_a_jour')}</Notice> : null;
+
 /* ─────────────────────────────── F-43 — the accounts ─────────────────────────────── */
 
 function ListeComptes(p: ZoneRevendeusesProps & { montrees: number; vu: string | null; onSuite: (n: number) => void }) {
@@ -292,6 +296,7 @@ function ListeComptes(p: ZoneRevendeusesProps & { montrees: number; vu: string |
   return (
     <>
       <Meta>{t('comptes.sens')}</Meta>
+      <PasAJour lus={[p.comptesRead]} />
       {vue.kind === 'liste' ? (
         <View style={{ gap: SP.x2 }}>
           {dessines.map((c) => (
@@ -334,8 +339,8 @@ function PageCompte(p: ZoneRevendeusesProps & { id: string }) {
   const { id, comptesUi: ui } = p;
   /** Which act is asking before it acts. */
   const [question, setQuestion] = useState<null | 'nouveau' | 'couper' | 'rouvrir' | 'oubli'>(null);
-  /** Her row is on its way, for the question that names her number. */
-  const [relecture, setRelecture] = useState(false);
+  /** Her row, read again for the question that names her number: on its way, or it did not come. */
+  const [relecture, setRelecture] = useState<'encours' | 'echec' | null>(null);
   const c = p.comptesRead.kind === 'ok' ? p.comptesRead.comptes.find((r) => r.accountId === id) : undefined;
   // An act on the way, a code on screen, or her row moved under him (she typed
   // her code, the book re-read): no question is left waiting for a state that
@@ -359,6 +364,7 @@ function PageCompte(p: ZoneRevendeusesProps & { id: string }) {
     return (
       <>
         <TeteDePage titre={ligne?.name ?? id} sous={ligne === undefined ? undefined : id} onRetour={retour} />
+        <PasAJour lus={[p.comptesRead]} />
         {vue === null ? null : vue.kind === 'liste' || vue.kind === 'empty'
           ? <Notice tone="info">{t('revendeuses.introuvable')}</Notice>
           : <Lecture vue={vue} onRetry={p.onRetryComptes} />}
@@ -378,9 +384,9 @@ function PageCompte(p: ZoneRevendeusesProps & { id: string }) {
    *  the old one with its SIM since this desk read it. Unread, nothing is asked. */
   const demanderOubli = async (): Promise<void> => {
     setQuestion(null);
-    setRelecture(true);
+    setRelecture('encours');
     const lue = await p.onRelireComptes();
-    setRelecture(false);
+    setRelecture(lue ? null : 'echec');
     if (lue) setQuestion('oubli');
   };
 
@@ -389,7 +395,7 @@ function PageCompte(p: ZoneRevendeusesProps & { id: string }) {
   let attendre: string | null = null;
   if (ui.busy !== null && ui.busy.endsWith(`:${id}`)) attendre = perdue?.etat === 'relecture' ? t('reponse.relecture') : t('comptes.acte_encours');
   else if (ui.nouveau !== null || p.recupUi.nouveau !== null) attendre = t('comptes.noter_dabord');
-  else if (ui.busy !== null || p.recupUi.busy || relecture) attendre = t('comptes.acte_encours');
+  else if (ui.busy !== null || p.recupUi.busy || relecture === 'encours') attendre = t('comptes.acte_encours');
 
   let actes: ReactNode;
   if (attendre !== null) {
@@ -438,6 +444,7 @@ function PageCompte(p: ZoneRevendeusesProps & { id: string }) {
   return (
     <>
       <TeteDePage titre={c.name} sous={`${c.accountId} · ${c.phone}`} onRetour={retour} />
+      <PasAJour lus={[p.comptesRead, p.suiviRead]} />
 
       <Panel style={COLONNE}>
         <SectionTitle>{t('fournisseurs.acces')}</SectionTitle>
@@ -486,6 +493,7 @@ function PageCompte(p: ZoneRevendeusesProps & { id: string }) {
           <>
             <Text style={CORPS}>{t('comptes.oubli_sens')}</Text>
             {ui.echec === `oubli:${id}` && <Text style={ALERTE}>{t('comptes.oubli_echec')}</Text>}
+            {relecture === 'echec' && <Text style={ALERTE}>{t('comptes.acte_echec')}</Text>}
             <View style={{ alignItems: 'flex-start' }}>
               <Btn kind="secondary" label={t('comptes.oubli_creer')} onPress={() => { void demanderOubli(); }} />
             </View>
@@ -570,6 +578,7 @@ function Ventes(p: ZoneRevendeusesProps) {
   return (
     <>
       <Meta>{t('suivi.sens')}</Meta>
+      <PasAJour lus={[p.suiviRead]} />
       {vue.kind !== 'liste' ? (
         <Lecture vue={vue} onRetry={p.onRetrySuivi} />
       ) : (

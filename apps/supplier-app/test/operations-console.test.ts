@@ -22,6 +22,7 @@ import {
   acteSettled,
   acteStart,
   codeAccesSettled,
+  codeDonne,
   codeOubliSettled,
   compteVoirSettled,
   comptesVue,
@@ -684,11 +685,11 @@ describe('CONSOLE-3 — the code inventory: honest states, the mint pre-flight, 
     // (BOUTIK-R2 phase 4a: inside the supplier desk's own file)
     const fournisseurs = readFileSync(join(import.meta.dirname, '..', 'src/operations/fournisseurs.tsx'), 'utf8');
     expect(fournisseurs).toContain('p.ui.nouveau.code');
-    // only the NEWEST codes read writes the section — the readSeq class's
-    // third application (verifier MAJOR-2)
-    expect(source).toContain('codesSeq.current += 1');
+    // which codes read writes the section is `ordreLectures`' to say (verifier
+    // MAJOR-2, then ACTUALISER-VRAI-1; walked in rendu-lectures-croisees-bureau)
+    expect(source).toContain("const sort = ordreCodes.arrive(n, read.kind === 'ok');");
     // REPONSE-PERDUE — a stale read still hands its lists back to the act that asked; it writes nothing.
-    expect(source).toContain('if (seq !== codesSeq.current) return relu;');
+    expect(source).toContain("if (sort === 'ignorer') return dit;");
     // founder choice 2 (batch 21): the field admits by NAME — no pre-flight
     // guesses about a typed number remain; the book gives the number
     // ACTE-NOUVEAU — under the command kept for that very name only
@@ -1085,6 +1086,13 @@ describe('RESELLER-ACCOUNTS — the roster decides, one act at a time, and the c
     expect(comptesVue({ kind: 'ok', comptes: [] })).toEqual({ kind: 'empty', message: 'comptes.vide' });
     expect(comptesVue({ kind: 'bad_key' })).toBeNull();
     expect(comptesVue({ kind: 'ok', comptes: [ROW] })).toEqual({ kind: 'liste', comptes: [ROW] });
+  });
+
+  it('her code just given shows on her row alone, and a list said to be old stays said so', () => {
+    const autre = { ...ROW, accountId: 'rs-9' };
+    const apres = { ...ROW, accessCodePending: true, accessCodeRevelable: true };
+    expect(codeDonne({ kind: 'ok', comptes: [ROW, autre] }, 'rs-1234')).toEqual({ kind: 'ok', comptes: [apres, autre] });
+    expect(codeDonne({ kind: 'ok', comptes: [ROW], perimee: true }, 'rs-1234')).toEqual({ kind: 'ok', comptes: [apres], perimee: true });
   });
 
   it('a LIVE one-time code blocks every other act — pause included: a paused row mid-handout would strand the code', () => {

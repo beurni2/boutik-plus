@@ -49,7 +49,27 @@ export function rangeeRelue(boardBody: unknown, orderId: string): CourseRow | un
   if (board === null || typeof board !== 'object') return null;
   const listes = board as Record<string, unknown>;
   if (!Array.isArray(listes['queued']) || !Array.isArray(listes['assignments'])) return null;
-  return courseRows(boardBody).find((r) => r.orderId === orderId || (r.colis ?? []).includes(orderId));
+  return rangeeDe(courseRows(boardBody), orderId);
+}
+
+/** The row that carries this order: as its course, or as one of its articles. */
+export function rangeeDe(courses: readonly CourseRow[], orderId: string): CourseRow | undefined {
+  return courses.find((r) => r.orderId === orderId || (r.colis ?? []).includes(orderId));
+}
+
+/** What a question about a course rests on: who has it, whether he said yes, what it carries, and whether Séra can still take it back. */
+const surQuoi = (c: CourseRow): string => JSON.stringify([c.confiee, c.coursier, c.proposee, c.colis, c.reprendre]);
+
+/**
+ * ACTUALISER-VRAI-1 — `posees` are the courses an open question was asked
+ * about, as he saw them. Once the board has one of them otherwise, or no
+ * more, his yes would answer something he was not asked.
+ */
+export function questionDepassee(posees: readonly CourseRow[], courses: readonly CourseRow[]): boolean {
+  return posees.some((p) => {
+    const c = courses.find((x) => x.orderId === p.orderId);
+    return c === undefined || surQuoi(c) !== surQuoi(p);
+  });
 }
 
 /** REPONSE-PERDUE — the roster read again after a lost removal: whether it still lists him, or `null` when the answer is not a roster. */
@@ -60,18 +80,20 @@ export function encoreInscrit(rosterBody: unknown, riderId: string): boolean | n
 }
 
 /** The course list, as the desk reads it. Same three honest states as the
- *  roster beside it — a board that cannot be read never renders as empty. */
+ *  roster beside it — a board that cannot be read never renders as empty.
+ *  `perimee` (ACTUALISER-VRAI-1): the last minute's read failed — what he was
+ *  reading stays, and is said to be old. */
 export type CoursesRead =
   | { kind: 'chargement' }
   | { kind: 'echec' }
-  | { kind: 'ok'; courses: readonly CourseRow[] };
+  | { kind: 'ok'; courses: readonly CourseRow[]; perimee?: true };
 
 export type CoursiersRead =
   | { readonly kind: 'chargement' }
   /** Never rendered as a section — the ZONE escalates whole to one sentence. */
   | { readonly kind: 'cle_refusee' }
   | { readonly kind: 'echec' }
-  | { readonly kind: 'ok'; readonly coursiers: readonly CoursierRow[] };
+  | { readonly kind: 'ok'; readonly coursiers: readonly CoursierRow[]; readonly perimee?: true };
 
 export type CoursiersVue =
   | { readonly kind: 'chargement'; readonly message: string }
@@ -106,6 +128,14 @@ export function avisCodeKey(avis: AvisCode): string {
   if (avis === 'remplace') return 'coursiers.avis_remplace';
   if (avis === 'inconnu') return 'coursiers.avis_inconnu';
   return 'coursiers.avis_pret';
+}
+
+/** The same warning on « Inscrire », from the roster as it stands: a roster nobody has read claims nothing, and an old one
+ *  can only warn that he has a code, never that he has none or is not signed up. */
+export function avisInscrireKey(read: CoursiersRead, riderId: string): string {
+  if (read.kind !== 'ok') return read.kind === 'echec' ? 'coursiers.echec' : 'coursiers.chargement';
+  const avis = avisCode(read.coursiers, riderId);
+  return read.perimee === true && avis !== 'remplace' ? 'fournisseur.liste_pas_a_jour' : avisCodeKey(avis);
 }
 
 /** One pill per row, so the desk answers « who can get in » at a glance. */

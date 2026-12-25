@@ -33,6 +33,10 @@ import { SEcransArretes } from './ecrans-arretes';
  * The whole room is ONE file loaded when he opens it, never with the console.
  * Its sections stay mounted while one of its pages is open, so a page and the
  * browser's Back never lose what a section read.
+ *
+ * ACTUALISER-VRAI-1 — every list of the room is read again each minute while
+ * he looks at it, and the room says so over them. Not over « Alertes déjà
+ * vues », which is read when he opens it.
  */
 
 const CORPS = ty(TY.dense, R.ink);
@@ -64,6 +68,7 @@ export function SZoneIncidents({ onVoirCommande }: { onVoirCommande: (orderId: s
   const relie = typeof base === 'string' && base.trim() !== '';
   return (
     <View>
+      {liste && <Meta>{t('console.auto')}</Meta>}
       {liste && <Meta>{t('incidents.sos_haut')}</Meta>}
       <SAlertesSera
         page={page?.kind === 'alerte' ? page.id : null}
@@ -92,19 +97,24 @@ export function SZoneIncidents({ onVoirCommande }: { onVoirCommande: (orderId: s
 
 /* ─────────────── F-78 — « À vérifier »: what Shop+ flags on his orders ─────────────── */
 
-type LectureVerifier =
-  | { readonly kind: 'sans_cle' }
-  | { readonly kind: 'lecture' }
-  | { readonly kind: 'echec' }
-  | { readonly kind: 'refusee' }
-  | { readonly kind: 'pret'; readonly rows: readonly LivraisonRow[]; readonly incomplet: boolean; readonly illisibles: number; readonly dlq: number | 'illisible' };
+/** What Shop+ last flagged: it stays on screen while a later read is on its way, or fails. */
+interface LuVerifier {
+  readonly rows: readonly LivraisonRow[];
+  readonly incomplet: boolean;
+  readonly illisibles: number;
+  /** The refused payment messages, as last counted; null: they never were. */
+  readonly dlq: number | null;
+  /** The last read did not count them. */
+  readonly dlqPasRelu: boolean;
+}
 
 /**
  * Read on key C through the same carved-out read Commandes makes (Shop+'s
- * order rows and its count of refused payment messages), once when the room
- * opens and again on « Réessayer ». Read only: each row opens its order in
- * Commandes, where the existing acts are; nothing here sends again. A key
- * refused by Shop+ is forgotten only if it is still the one stored.
+ * order rows and its count of refused payment messages), when the room opens,
+ * each minute while he looks at it, and on « Réessayer ». Read only: each row
+ * opens its order in Commandes, where the existing acts are; nothing here
+ * sends again. A key refused by Shop+ is forgotten only if it is still the one
+ * stored, and what it had shown goes with it.
  */
 function SAVerifier({ page, visible, onOuvrir, onRetour, onVoirCommande }: {
   page: boolean;
@@ -113,98 +123,105 @@ function SAVerifier({ page, visible, onOuvrir, onRetour, onVoirCommande }: {
   onRetour: () => void;
   onVoirCommande: (orderId: string) => void;
 }) {
-  const [lecture, setLecture] = useState<LectureVerifier>({ kind: 'lecture' });
+  const [lu, setLu] = useState<LuVerifier | null>(null);
+  const [etat, setEtat] = useState<'sans_cle' | 'lecture' | 'echec' | 'refusee' | 'lu'>('lecture');
   const monte = useRef(true);
   const derniere = useRef(0);
+  const enRoute = useRef(0);
 
-  const lire = useCallback(async (): Promise<void> => {
+  const lire = useCallback(async (minute = false): Promise<void> => {
+    // The minute never takes the place of a read he waits for.
+    if (minute && enRoute.current > 0) return;
     const n = ++derniere.current;
     const cle = readStoredCleC();
     const dispatch = cle === null ? null : resolveDispatchService();
     if (cle === null || dispatch === null) {
-      setLecture({ kind: 'sans_cle' });
+      setLu(null);
+      // Refused, then forgotten: the minute that finds no key leaves the reason standing.
+      setEtat((e) => (minute && e === 'refusee' ? e : 'sans_cle'));
       return;
     }
-    setLecture({ kind: 'lecture' });
+    if (!minute) setEtat('lecture');
+    enRoute.current += 1;
     const l = await dispatch.listLivraisons(cle);
+    const d = l.ok ? await dispatch.compterDlq(cle) : null;
+    enRoute.current -= 1;
     if (!monte.current || n !== derniere.current) return;
-    if (!l.ok) {
-      if (l.reason === 'bad_key') {
-        if (readStoredCleC() === cle) clearStoredCleC();
-        setLecture({ kind: 'refusee' });
-      } else setLecture({ kind: 'echec' });
-      return;
-    }
-    const d = await dispatch.compterDlq(cle);
-    if (!monte.current || n !== derniere.current) return;
-    setLecture({
-      kind: 'pret',
-      rows: l.rows.filter((r) => r.aVerifier !== undefined),
-      incomplet: l.incomplet,
-      illisibles: l.illisibles,
-      dlq: d.ok ? d.n : 'illisible',
-    });
+    if (l.ok) {
+      setLu((avant) => ({
+        rows: l.rows.filter((r) => r.aVerifier !== undefined),
+        incomplet: l.incomplet,
+        illisibles: l.illisibles,
+        dlq: d?.ok === true ? d.n : (avant?.dlq ?? null),
+        dlqPasRelu: d?.ok !== true,
+      }));
+      setEtat('lu');
+    } else if (l.reason === 'bad_key') {
+      if (readStoredCleC() === cle) clearStoredCleC();
+      setLu(null);
+      setEtat('refusee');
+    } else setEtat('echec');
   }, []);
 
   useEffect(() => {
     monte.current = true;
     void lire();
-    return () => { monte.current = false; };
+    const arreter = rafraichirQuandVisible(() => lire(true), ALERTES_RELECTURE_MS);
+    return () => {
+      monte.current = false;
+      arreter();
+    };
   }, [lire]);
 
   if (!visible) return null;
   const nowMs = Date.now();
   const reessayer = <Btn kind="secondary" icon="retry" label={t('perdu.reessayer')} onPress={() => { void lire(); }} />;
+  const n = lu?.rows.length ?? 0;
+  const messages = lu?.dlq ?? 0;
+  // A sweep cut short, or a row it could not read (LIGNES-ILLISIBLES), claims
+  // no count: what was read is still listed on the page. « Nothing » is said
+  // of an answer only, never while Shop+ is asked or silent.
+  const compte = lu !== null && !lu.incomplet && lu.illisibles === 0;
+  const lectureDite = (
+    <>
+      {etat === 'lecture' && <Meta>{t('incidents.verifier_lecture')}</Meta>}
+      {etat === 'sans_cle' && <Notice tone="warning">{t('incidents.verifier_sans_cle')}</Notice>}
+      {etat === 'refusee' && <Notice tone="warning">{t('incidents.verifier_refusee')}</Notice>}
+      {etat === 'echec' && (
+        <View style={{ gap: SP.x2, alignItems: 'flex-start' }}>
+          <Notice tone="warning">{t('incidents.verifier_echec')}</Notice>
+          {reessayer}
+        </View>
+      )}
+      {lu?.incomplet === true && <Notice tone="warning">{t('incidents.verifier_partiel')}</Notice>}
+      {lu !== null && lu.illisibles > 0 && <Notice tone="warning">{illisiblesDit(lu.illisibles)}</Notice>}
+      {etat === 'lu' && compte && n === 0 && <Meta>{t('incidents.verifier_vide')}</Meta>}
+    </>
+  );
 
-  if (page && lecture.kind === 'pret') {
+  if (page) {
     return (
       <View style={{ marginTop: SP.x4, gap: SP.x4 }}>
         <TeteDePage titre={t('incidents.verifier_titre')} sous={t('incidents.verifier_sous')} onRetour={onRetour} />
-        {lecture.incomplet && <Notice tone="warning">{t('incidents.verifier_partiel')}</Notice>}
-        {lecture.illisibles > 0 && <Notice tone="warning">{illisiblesDit(lecture.illisibles)}</Notice>}
-        {lecture.rows.length === 0 && lecture.illisibles === 0 && <Meta>{t('incidents.verifier_vide')}</Meta>}
-        {lecture.rows.map((r) => (
+        {lectureDite}
+        {lu?.rows.map((r) => (
           <RangeeAVerifier key={r.orderId} row={r} nowMs={nowMs} onVoir={() => onVoirCommande(r.orderId)} />
         ))}
       </View>
     );
   }
 
-  const n = lecture.kind === 'pret' ? lecture.rows.length : 0;
   return (
     <View style={{ marginTop: SP.x6, gap: SP.x3 }}>
       <SectionTitle>{t('incidents.verifier_titre')}</SectionTitle>
-      {lecture.kind === 'lecture' && <Meta>{t('incidents.verifier_lecture')}</Meta>}
-      {lecture.kind === 'sans_cle' && <Notice tone="warning">{t('incidents.verifier_sans_cle')}</Notice>}
-      {lecture.kind === 'refusee' && <Notice tone="warning">{t('incidents.verifier_refusee')}</Notice>}
-      {lecture.kind === 'echec' && (
-        <View style={{ gap: SP.x2, alignItems: 'flex-start' }}>
-          <Notice tone="warning">{t('incidents.verifier_echec')}</Notice>
-          {reessayer}
-        </View>
-      )}
-      {lecture.kind === 'pret' && (
-        <>
-          {lecture.incomplet && <Notice tone="warning">{t('incidents.verifier_partiel')}</Notice>}
-          {lecture.illisibles > 0 && <Notice tone="warning">{illisiblesDit(lecture.illisibles)}</Notice>}
-          {/* A sweep cut short, or a row it could not read (LIGNES-ILLISIBLES),
-              claims no count: what was read is still listed on the page. */}
-          {n === 0 && !lecture.incomplet && lecture.illisibles === 0 ? (
-            <Meta>{t('incidents.verifier_vide')}</Meta>
-          ) : !lecture.incomplet && lecture.illisibles === 0 ? (
-            <Text style={NOM}>{n === 1 ? t('commandes.a_verifier_un') : t('commandes.a_verifier_n').replace('{n}', String(n))}</Text>
-          ) : null}
-          {typeof lecture.dlq === 'number' && lecture.dlq > 0 ? (
-            <Notice tone="warning">{lecture.dlq === 1 ? t('commandes.dlq_un') : t('commandes.dlq_n').replace('{n}', String(lecture.dlq))}</Notice>
-          ) : lecture.dlq === 'illisible' ? (
-            <Notice tone="info">{t('commandes.dlq_illisible')}</Notice>
-          ) : null}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x2 }}>
-            {n > 0 && <Btn kind="secondary" label={t('incidents.verifier_voir')} onPress={onOuvrir} />}
-            {reessayer}
-          </View>
-        </>
-      )}
+      {lectureDite}
+      {compte && n > 0 && <Text style={NOM}>{n === 1 ? t('commandes.a_verifier_un') : t('commandes.a_verifier_n').replace('{n}', String(n))}</Text>}
+      {messages > 0 && <Notice tone="warning">{messages === 1 ? t('commandes.dlq_un') : t('commandes.dlq_n').replace('{n}', String(messages))}</Notice>}
+      {lu?.dlqPasRelu === true && <Notice tone="info">{t(messages > 0 ? 'commandes.dlq_pas_relu' : 'commandes.dlq_illisible')}</Notice>}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SP.x2 }}>
+        {n > 0 && <Btn kind="secondary" label={t('incidents.verifier_voir')} onPress={onOuvrir} />}
+        {etat === 'lu' && reessayer}
+      </View>
     </View>
   );
 }

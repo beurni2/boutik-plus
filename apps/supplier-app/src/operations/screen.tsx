@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { rafraichirQuandVisible } from '../ui/rafraichir';
+import { ordreLectures } from '../ui/ordre-lectures';
 import { noterInacheve, oublierInacheve, produitsInacheves, type Inacheve } from './produits-inacheves';
 import { ScrollView, View, useWindowDimensions } from 'react-native';
 import { t } from '../i18n';
@@ -283,25 +284,31 @@ function SBoard({ zone, versArret, service, opsKey, onBadKeyReset, onOublier, on
     }
   };
 
-  /** MONOTONIC READ TOKEN (verifier MAJOR-2, the readSeq class's third
-   *  application): a mint's refresh and a revoke's refresh can race, and the
-   *  stale response landing last would re-render a REVOKED door as active on
-   *  the one screen whose question is « who holds a door? ». Only the newest
-   *  read may write the section. */
-  const codesSeq = useRef(0);
-  /** REPONSE-PERDUE — it also hands back what it read, both lists whole, or
-   *  null: an act whose answer was lost decides from that read. */
-  const loadCodes = async (): Promise<{ codes: readonly CodeRow[]; contacts: readonly SupplierContact[] } | null> => {
+  /** Which read may write the section (verifier MAJOR-2, then
+   *  ACTUALISER-VRAI-1): a mint's refresh and a revoke's refresh can race, and
+   *  the stale response landing last would re-render a REVOKED door as active
+   *  on the one screen whose question is « who holds a door? ». */
+  const [ordreCodes] = useState(ordreLectures);
+  /** Both lists as the section shows them, or null when the cards did not come with the codes. */
+  const codesLus = useRef<{ codes: readonly CodeRow[]; contacts: readonly SupplierContact[] } | null>(null);
+  /** REPONSE-PERDUE — it also hands back both lists whole, as they are on
+   *  screen since his act, or null: an act whose answer was lost decides from
+   *  them. `actualise`: « Actualiser la liste » asked: a failed read takes
+   *  neither his list nor his page away. */
+  const loadCodes = async (actualise = false): Promise<{ codes: readonly CodeRow[]; contacts: readonly SupplierContact[] } | null> => {
     if (service === null) return null;
-    codesSeq.current += 1;
-    const seq = codesSeq.current;
+    if (!actualise) ordreCodes.acte();
+    const n = ordreCodes.demander();
     const [codesRes, cartes] = await Promise.all([
       service.listCodes(opsKey).catch(() => ({ ok: false, reason: 'unreachable' } as const)),
       service.listSupplierContacts(opsKey).catch(() => ({ ok: false, reason: 'unreachable' } as const)),
     ]);
     const read = codesReadOf(codesRes);
     const relu = codesRes.ok && cartes.ok ? { codes: codesRes.codes, contacts: cartes.contacts } : null;
-    if (seq !== codesSeq.current) return relu; // a newer read owns the section
+    const sort = ordreCodes.arrive(n, read.kind === 'ok');
+    if (sort === 'ecrire') codesLus.current = relu;
+    const dit = (ordreCodes.tient() ? codesLus.current : null) ?? relu;
+    if (sort === 'ignorer') return dit;
     // The read « on ne sait pas » told him to wait for has come: the list now says it.
     if (relu !== null) setPerdue((x) => (x?.etat === 'inconnu' ? null : x));
     // A card read that failed leaves each number alone on its row — true, only colder.
@@ -310,8 +317,8 @@ function SBoard({ zone, versArret, service, opsKey, onBadKeyReset, onOublier, on
     // ONE door, one sentence: a refused key on the codes read escalates the
     // whole board, exactly as the orders read does.
     if (read.kind === 'bad_key') setRead({ kind: 'bad_key' });
-    else setCodesRead(read);
-    return relu;
+    else setCodesRead((prev) => (sort === 'garder' && prev.kind === 'ok' ? { ...prev, perimee: true } : read));
+    return dit;
   };
 
   const settleCodes = async (settlement: ReturnType<typeof mintSettled>): Promise<void> => {
@@ -332,8 +339,9 @@ function SBoard({ zone, versArret, service, opsKey, onBadKeyReset, onOublier, on
   /** The zone as it is NOW, for an answer that arrives after he moved on. */
   const zoneActuelle = useRef(zone);
   zoneActuelle.current = zone;
-  /** « Actualiser la liste » on « Revendeuses », whose reads are its own desk's. */
+  /** « Actualiser la liste » on « Revendeuses » and on « Livraisons », whose reads are their own desk's. */
   const relireRevendeuses = useRef<() => void>(() => {});
+  const relireLivraisons = useRef<() => void>(() => {});
   const admettre = async (nom: string): Promise<void> => {
     if (service === null) return;
     const started = mintStart(codesUi);
@@ -660,6 +668,13 @@ function SBoard({ zone, versArret, service, opsKey, onBadKeyReset, onOublier, on
   }, [opsKey]);
 
   const view = operationsView(read, nowMs);
+  /** ACTUALISER-VRAI-1 — « Actualiser la liste » reads again what the room shows, not the orders' board alone. */
+  const actualiser = (): void => {
+    void load();
+    if (zone === 'fournisseurs') void loadCodes(true);
+    else if (zone === 'coursiers') relireLivraisons.current();
+    else if (zone === 'revendeuses') relireRevendeuses.current();
+  };
 
   return (
     <PageBureau
@@ -668,26 +683,12 @@ function SBoard({ zone, versArret, service, opsKey, onBadKeyReset, onOublier, on
       // The fund reads its own book, with its own « Actualiser la liste »;
       // Incidents' reads re-read by themselves and each has its own « Réessayer ».
       outil={zone !== 'parametres' && zone !== 'fonds' && zone !== 'incidents' && (view.kind === 'board' || view.kind === 'empty')
-        ? (
-          <Btn
-            kind="quiet"
-            icon="retry"
-            label={t('operations.actualiser')}
-            onPress={() => {
-              void load();
-              if (zone === 'revendeuses') relireRevendeuses.current();
-            }}
-          />
-        )
+        ? <Btn kind="quiet" icon="retry" label={t('operations.actualiser')} onPress={actualiser} />
         : undefined}
     >
       {/* One reading column, left under the title: a console reads like a
           bank document, never like text poured across a living-room screen. */}
       <View style={{ width: '100%', maxWidth: LAYOUT.maxReading }}>
-        {/* The accounts and the sales are read when he asks: the sales cost Shop+
-            too much to be read by the minute, so that page does not claim it. */}
-        {zone !== 'revendeuses' && <Meta>{t('console.auto')}</Meta>}
-
         {/* BOUTIK-R2 phase 5b — Séra's open alerts and « Colis perdu en route »
             live in « Incidents ». The line that counts them is the console
             frame's since the last phase (above every page, src/v2/AppV2.tsx). */}
@@ -726,7 +727,7 @@ function SBoard({ zone, versArret, service, opsKey, onBadKeyReset, onOublier, on
         {view.kind === 'failed' && zone !== 'incidents' && (
           <View style={{ marginTop: SP.x4, gap: SP.x3, alignItems: 'flex-start' }}>
             <Notice tone="warning">{t(view.message)}</Notice>
-            <Btn label={t('operations.reessayer')} icon="retry" onPress={() => { void load(); }} />
+            <Btn label={t('operations.reessayer')} icon="retry" onPress={actualiser} />
           </View>
         )}
 
@@ -841,7 +842,7 @@ function SBoard({ zone, versArret, service, opsKey, onBadKeyReset, onOublier, on
             charger={sectionCoursiers}
             attente={<View style={{ marginTop: SP.x4 }}><Meta>{t('coursiers.chargement')}</Meta></View>}
           >
-            {(m) => <m.SZoneCoursiers onVoirCommande={onVoirCommande} />}
+            {(m) => <m.SZoneCoursiers onVoirCommande={onVoirCommande} relire={relireLivraisons} />}
           </SectionPlusTard>
         )}
 
@@ -946,9 +947,11 @@ function SLivraisons({ zone, relire, versArret, service, opsKey, clePhotos, onCl
   const comptes = useMemo<ComptesServicePort | null>(() => resolveComptesService(), []);
   const [comptesRead, setComptesRead] = useState<ComptesRead>({ kind: 'loading' });
   const [comptesUi, setComptesUi] = useState<ComptesUi>(COMPTES_IDLE);
-  const comptesSeq = useRef(0);
+  const [ordreComptes] = useState(ordreLectures);
+  /** The accounts as they were last read: a read that lands after a newer one hands these back. */
+  const comptesLus = useRef<ComptesRead | null>(null);
   const [suiviRead, setSuiviRead] = useState<SuiviRead>({ kind: 'loading' });
-  const suiviSeq = useRef(0);
+  const [ordreSuivi] = useState(ordreLectures);
   /* ── COMPTE-CLIENTE-2 — a Shop+ buyer's way back, on the SAME key C ── */
   const [recupDraft, setRecupDraft] = useState('');
   const [recupUi, setRecupUi] = useState<RecupUi>(RECUP_IDLE);
@@ -971,30 +974,35 @@ function SLivraisons({ zone, relire, versArret, service, opsKey, clePhotos, onCl
     setRecupUi({ busy: false, echec: res.reason, nouveau: null });
   };
 
-  /** The roster as read, or null when a newer read took its place. */
-  const loadComptes = async (key: string): Promise<ComptesRead | null> => {
+  /** The roster as read, or the newer one on screen when it landed first.
+   *  `actualise`: he only asked to see it again: a failed read takes neither
+   *  the list nor her page away. */
+  const loadComptes = async (key: string, actualise = false): Promise<ComptesRead | null> => {
     if (comptes === null) { setComptesRead({ kind: 'failed' }); return null; }
-    comptesSeq.current += 1;
-    const mine = comptesSeq.current;
-    const res = await comptes.listComptes(key).catch(() => ({ ok: false, reason: 'unreachable' } as const));
-    if (mine !== comptesSeq.current) return null;
-    const read = comptesReadOf(res);
+    if (!actualise) ordreComptes.acte();
+    const n = ordreComptes.demander();
+    const read = comptesReadOf(await comptes.listComptes(key).catch(() => ({ ok: false, reason: 'unreachable' } as const)));
+    const sort = ordreComptes.arrive(n, read.kind === 'ok');
+    if (sort === 'ignorer') return read.kind === 'ok' ? comptesLus.current : null;
     if (read.kind === 'bad_key') setCleRefusee(true);
-    else setComptesRead(read);
-    // The read « on ne sait pas » told him to wait for has come.
-    if (read.kind === 'ok') setComptesUi((u) => (u.perdue?.etat === 'inconnu' ? { ...u, perdue: null } : u));
+    else setComptesRead((prev) => (sort === 'garder' && prev.kind === 'ok' ? { ...prev, perimee: true } : read));
+    if (read.kind === 'ok') {
+      comptesLus.current = read;
+      // The read « on ne sait pas » told him to wait for has come.
+      setComptesUi((u) => (u.perdue?.etat === 'inconnu' ? { ...u, perdue: null } : u));
+    }
     return read;
   };
 
-  const loadSuivi = async (key: string): Promise<void> => {
+  const loadSuivi = async (key: string, actualise = false): Promise<void> => {
     if (comptes === null) { setSuiviRead({ kind: 'failed' }); return; }
-    suiviSeq.current += 1;
-    const mine = suiviSeq.current;
-    const res = await comptes.listSuivi(key).catch(() => ({ ok: false, reason: 'unreachable' } as const));
-    if (mine !== suiviSeq.current) return;
-    const read = suiviReadOf(res);
+    if (!actualise) ordreSuivi.acte();
+    const n = ordreSuivi.demander();
+    const read = suiviReadOf(await comptes.listSuivi(key).catch(() => ({ ok: false, reason: 'unreachable' } as const)));
+    const sort = ordreSuivi.arrive(n, read.kind === 'ok');
+    if (sort === 'ignorer') return;
     if (read.kind === 'bad_key') setCleRefusee(true);
-    else setSuiviRead(read);
+    else setSuiviRead((prev) => (sort === 'garder' && prev.kind === 'ok' ? { ...prev, perimee: true } : read));
   };
 
   const settleCompte = async (settlement: ComptesSettlement, key: string): Promise<void> => {
@@ -1066,12 +1074,13 @@ function SLivraisons({ zone, relire, versArret, service, opsKey, clePhotos, onCl
   }, []);
 
 
-  // « Actualiser la liste » above « Revendeuses »: its two reads, quietly. Not
-  // under an act on its way, which waits for its own read of the accounts.
+  // « Actualiser la liste » above « Revendeuses »: its two reads, quietly, and
+  // at his word only (the sales cost Shop+ too much to be read by the minute).
+  // Not under an act on its way, which waits for its own read of the accounts.
   relire.current = () => {
     if (cleC === null || comptesUi.busy !== null) return;
-    void loadComptes(cleC);
-    void loadSuivi(cleC);
+    void loadComptes(cleC, true);
+    void loadSuivi(cleC, true);
   };
 
   // CONSOLE-GT-1 — the zones that are not this component's render NOTHING, but
@@ -1085,8 +1094,8 @@ function SLivraisons({ zone, relire, versArret, service, opsKey, clePhotos, onCl
     setCleDraft('');
     // Nothing read with the forgotten key shows under the next one, not even
     // a read still on its way.
-    comptesSeq.current += 1;
-    suiviSeq.current += 1;
+    ordreComptes.acte();
+    ordreSuivi.acte();
     setComptesRead({ kind: 'loading' });
     setSuiviRead({ kind: 'loading' });
     setPageRev(PAGE_REV_DEPART);
@@ -1192,7 +1201,7 @@ function SLivraisons({ zone, relire, versArret, service, opsKey, clePhotos, onCl
             setComptesRead({ kind: 'loading' });
             void loadComptes(cleC);
           }}
-          onRelireComptes={async () => cleC !== null && (await loadComptes(cleC))?.kind === 'ok'}
+          onRelireComptes={async () => cleC !== null && (await loadComptes(cleC, true))?.kind === 'ok'}
           suiviRead={suiviRead}
           onRetrySuivi={() => {
             if (cleC === null) return;

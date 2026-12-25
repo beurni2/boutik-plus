@@ -264,7 +264,8 @@ export type CodesRead =
   | { readonly kind: 'loading' }
   | { readonly kind: 'bad_key' }
   | { readonly kind: 'failed' }
-  | { readonly kind: 'ok'; readonly codes: readonly CodeRow[] };
+  /** `perimee`: « Actualiser la liste » got no answer; what he was reading stays, and is said to be old. */
+  | { readonly kind: 'ok'; readonly codes: readonly CodeRow[]; readonly perimee?: true };
 
 export type CodesView =
   | { readonly kind: 'loading'; readonly message: string }
@@ -416,7 +417,8 @@ export type ComptesRead =
   | { readonly kind: 'loading' }
   | { readonly kind: 'bad_key' }
   | { readonly kind: 'failed' }
-  | { readonly kind: 'ok'; readonly comptes: readonly CompteRow[] };
+  /** `perimee`: asked again, it got no answer; what he was reading stays, and is said to be old. */
+  | { readonly kind: 'ok'; readonly comptes: readonly CompteRow[]; readonly perimee?: true };
 
 export type ComptesVue =
   | { readonly kind: 'loading'; readonly message: string }
@@ -550,7 +552,7 @@ export function comptesReadOf(result: ComptesResult): ComptesRead {
 export function codeDonne(read: ComptesRead, accountId: string): ComptesRead {
   if (read.kind !== 'ok') return read;
   return {
-    kind: 'ok',
+    ...read,
     comptes: read.comptes.map((c) => (c.accountId === accountId ? { ...c, accessCodePending: true, accessCodeRevelable: true } : c)),
   };
 }
@@ -561,7 +563,8 @@ export type SuiviRead =
   | { readonly kind: 'loading' }
   | { readonly kind: 'bad_key' }
   | { readonly kind: 'failed' }
-  | { readonly kind: 'ok'; readonly lignes: readonly SuiviLigne[]; readonly total?: number };
+  /** `perimee`: as the accounts above. */
+  | { readonly kind: 'ok'; readonly lignes: readonly SuiviLigne[]; readonly total?: number; readonly perimee?: true };
 
 export type SuiviVue =
   | { readonly kind: 'loading'; readonly message: string }

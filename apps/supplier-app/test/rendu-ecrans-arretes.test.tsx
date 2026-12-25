@@ -4,6 +4,7 @@ import { act } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountEcran, storage, wire, wiredEnv, type Route, type Screen, type Wire } from './rendu';
 import { ouvrir } from './console-nav';
+import { retenir } from './retenir';
 import { AppV2 } from '../src/v2/AppV2';
 import { SZoneIncidents } from '../src/incidents/zone';
 import { LigneAlertesOuvertes } from '../src/alertes/ligne';
@@ -92,29 +93,6 @@ async function laisser(screen: Screen): Promise<void> {
     await act(async () => { await new Promise((r) => setTimeout(r, 25)); });
     await screen.settle();
   }
-}
-/**
- * From here each call waits on the road until the walk lets it go on: before
- * the book has it, or once the book has answered it (`auRetour`).
- */
-function retenir(auRetour = false) {
-  const vite = globalThis.fetch;
-  const retenus: { url: string; passer: () => void }[] = [];
-  (globalThis as { fetch: unknown }).fetch = async (url: string, init?: RequestInit) => {
-    const reponse = auRetour ? await vite(url, init) : null;
-    await new Promise<void>((r) => { retenus.push({ url, passer: r }); });
-    return reponse ?? vite(url, init);
-  };
-  const de = (porte: string): typeof retenus => retenus.filter((r) => r.url.endsWith(porte));
-  const enRoute = (porte: string): number => de(porte).length;
-  const relacher = async (porte: string, lequel: 'premier' | 'dernier' = 'premier'): Promise<void> => {
-    for (let i = 0; i < 80 && enRoute(porte) === 0; i += 1) await act(async () => { await new Promise((r) => setTimeout(r, 25)); });
-    const appel = de(porte).at(lequel === 'premier' ? 0 : -1);
-    if (appel === undefined) throw new Error(`${porte} was never called`);
-    retenus.splice(retenus.indexOf(appel), 1);
-    appel.passer();
-  };
-  return { relacher, enRoute };
 }
 /** One minute goes by on his console. */
 const uneMinute = async (): Promise<void> => { await act(async () => { vi.advanceTimersByTime(ALERTES_RELECTURE_MS); }); };
@@ -386,7 +364,7 @@ describe('« Incidents » left open', () => {
     wire([book.route]);
     const s = await chambre();
     await attendre(s, () => s.shows(TITRE), 'the pages');
-    const { relacher, enRoute } = retenir(true);
+    const { relacher, enRoute } = retenir({ auRetour: true });
     await uneMinute();
     await attendre(s, () => enRoute(LECTURE) === 1, 'the minute’s read, on its way back');
     await s.press(JAI_VU);

@@ -378,6 +378,21 @@ describe('the desk reads only what it shows: the open claims and one closed page
     screen.unmount();
   }, 30_000);
 
+  it('an older page that failed, then « Actualiser la liste »: the book has answered, and is no longer said silent', async () => {
+    storage({ [FONDS_SLOT]: CLE_FONDS });
+    const livre = livreFondsSubstitut({ cle: CLE_FONDS, claims: PAGE_LIVRE, mode: 'pages' });
+    const enPanne: Route = (path, _b, search) => (path === '/claims' && search.has('before') ? { status: 503, json: {} } : null);
+    wire([enPanne, livre.route]);
+    const screen = await mountEcran(<SZoneFonds />);
+    await attendre(screen, () => screen.canPress(PLUS_ANCIENNES), 'the button');
+    await screen.press(PLUS_ANCIENNES);
+    await attendre(screen, () => screen.shows(INJOIGNABLE), 'the failed page said');
+    await screen.press('Actualiser la liste');
+    await attendre(screen, () => !screen.shows(INJOIGNABLE), 'the book, read again');
+    expect(screen.canPress(PLUS_ANCIENNES)).toBe(true);
+    screen.unmount();
+  }, 30_000);
+
   it('against the book still live today (it ignores the page and answers all): every claim once, no button', async () => {
     storage({ [FONDS_SLOT]: CLE_FONDS });
     const livre = livreFondsSubstitut({ cle: CLE_FONDS, claims: PAGE_LIVRE, mode: 'ancien' });

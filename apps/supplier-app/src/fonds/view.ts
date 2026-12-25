@@ -18,7 +18,8 @@ import { raisonBlocage } from '../commandes/view';
 export type FondsRead =
   | { readonly kind: 'loading' }
   | { readonly kind: 'not_configured' }
-  | { readonly kind: 'lecture'; readonly lecture: LectureFonds };
+  /** `perimee`: a later read got no answer; the book he was reading stays, and is said to be old. */
+  | { readonly kind: 'lecture'; readonly lecture: LectureFonds; readonly perimee?: true };
 
 export interface GroupeFaute {
   readonly faute: FauteFonds;

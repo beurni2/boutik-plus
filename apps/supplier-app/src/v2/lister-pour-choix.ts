@@ -21,8 +21,9 @@ export type FournisseursRead =
   | { readonly kind: 'sans_cle' }
   | { readonly kind: 'chargement' }
   | { readonly kind: 'echec' }
-  /** `ids` hold an active code; `coupes` had one, and he cut it. Neither: the book never held them. */
-  | { readonly kind: 'liste'; readonly ids: readonly string[]; readonly coupes: readonly string[] };
+  /** `ids` hold an active code; `coupes` had one, and he cut it. Neither: the book never held them.
+   *  `perimee`: the console's last quiet read of it failed. */
+  | { readonly kind: 'liste'; readonly ids: readonly string[]; readonly coupes: readonly string[]; readonly perimee?: true };
 
 export interface ChoixFournisseur {
   /** '' means HIMSELF — the same sentinel the session already uses. */

@@ -1,10 +1,11 @@
 import React from 'react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react-test-renderer';
 import { mountEcran, storage, wire, wiredEnv, type Route, type Screen } from './rendu';
 import { pageCourse, pageCoursier } from './livraisons-nav';
 import { SZoneCoursiers } from '../src/coursiers/zone';
 import { livreLeviers, rider } from './leviers-sera-double';
+import { retenir as routeLente } from './retenir';
 
 /**
  * ═══ RENDU-RÉEL — REPONSE-PERDUE on the riders desk: an answer that never
@@ -430,6 +431,104 @@ describe('REPONSE-PERDUE — « Reprendre »', () => {
     expect(screen.shows(ECHEC_REPRISE)).toBe(false);
     expect(s.etat.carnet, 'nobody knows: his book is not cleared on a guess').toEqual([]);
     expect(screen.canPress('Reprendre')).toBe(true);
+    screen.unmount();
+  });
+});
+
+/**
+ * ACTUALISER-VRAI-1 — the desk left open reads Séra again each minute, so its
+ * board can land just after, or just before, the one read for a lost answer.
+ * The newest board asked is the one he sees.
+ */
+describe('REPONSE-PERDUE — the minute falls around the board read again', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  type RouteLente = ReturnType<typeof routeLente>;
+  const minute = async (screen: Screen): Promise<void> => {
+    await act(async () => { vi.advanceTimersByTime(60_000); });
+    await screen.settle();
+  };
+  const tableaux = async (screen: Screen, route: RouteLente, n: number): Promise<void> => {
+    for (let i = 0; i < 80 && route.enRoute('/ops/board') < n; i += 1) await screen.settle();
+    expect(route.enRoute('/ops/board'), 'the boards on their way').toBe(n);
+  };
+  const arrive = async (screen: Screen, route: RouteLente, lequel: 'premier' | 'dernier'): Promise<void> => {
+    await route.relacher('/ops/board', lequel);
+    await screen.settle();
+  };
+
+  it('« Retirer cette course »: a board asked before his act never brings the course back; one asked after it is not undone by the one read for the lost answer', async () => {
+    const s = sera({ queued: ['ord-m1', 'ord-m2'] });
+    wire(s.routes);
+    const screen = await monter();
+    await pageCourse(screen, 'ord-m1');
+    await screen.press('Retirer cette course');
+    s.etat.retrait.push('fait_perdu');
+    let route = routeLente({ auRetour: true });
+    await minute(screen);
+    await screen.press('Oui, retirer');
+    await route.relacher('/ops/order/retirer');
+    await tableaux(screen, route, 2);
+    await arrive(screen, route, 'dernier');
+    expect(screen.shows(PASSE), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    expect(screen.canPress('ord-m1')).toBe(false);
+    await arrive(screen, route, 'premier');
+    expect(screen.canPress('ord-m1'), 'the older board').toBe(false);
+    route.finir();
+
+    await screen.press('ord-m2');
+    await screen.press('Retirer cette course');
+    s.etat.retrait.push('fait_perdu');
+    route = routeLente({ auRetour: true });
+    await screen.press('Oui, retirer');
+    await route.relacher('/ops/order/retirer');
+    await tableaux(screen, route, 1);
+    s.etat.queued.push(file('ord-m3'));
+    await minute(screen);
+    await tableaux(screen, route, 2);
+    await arrive(screen, route, 'dernier');
+    expect(screen.canPress('ord-m3'), 'the course that came meanwhile').toBe(true);
+    await arrive(screen, route, 'premier');
+    expect(screen.shows(PASSE)).toBe(true);
+    expect(screen.canPress('ord-m3'), 'the board read for the lost answer is the older one').toBe(true);
+    screen.unmount();
+  });
+
+  it('« Reprendre »: the same, when nothing had reached Séra', async () => {
+    const s = sera({ confiee: { orderId: 'ord-m4', assignmentId: 'asg-m4' }, payees: ['ord-m4'] });
+    wire(s.routes);
+    const screen = await monter();
+    await jusquaReprise(screen, 'ord-m4');
+    s.etat.reprise.push('pas_de_reponse');
+    let route = routeLente({ auRetour: true });
+    await minute(screen);
+    s.etat.queued.push(file('ord-m5'));
+    await screen.press(NON);
+    await tableaux(screen, route, 2);
+    await arrive(screen, route, 'dernier');
+    expect(screen.shows(RIEN), `On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
+    await arrive(screen, route, 'premier');
+    route.finir();
+    await screen.press('Retour');
+    expect(screen.canPress('ord-m5'), 'the older board takes nothing back').toBe(true);
+
+    await jusquaReprise(screen, 'ord-m4');
+    s.etat.reprise.push('pas_de_reponse');
+    route = routeLente({ auRetour: true });
+    await screen.press(NON);
+    await tableaux(screen, route, 1);
+    s.etat.queued.push(file('ord-m6'));
+    await minute(screen);
+    await tableaux(screen, route, 2);
+    await arrive(screen, route, 'dernier');
+    await arrive(screen, route, 'premier');
+    expect(screen.shows(RIEN)).toBe(true);
+    await screen.press('Retour');
+    expect(screen.canPress('ord-m6'), 'the board read for the lost answer is the older one').toBe(true);
     screen.unmount();
   });
 });

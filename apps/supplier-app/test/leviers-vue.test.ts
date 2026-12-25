@@ -3,19 +3,26 @@ import {
   LEVIERS_IDLE,
   annuler,
   commencer,
+  completer,
   composerFenetre,
   demander,
   echoue,
   phraseFenetre,
+  questionRelue,
   refusFinKey,
   refusFixerKey,
   refusRenvoiKey,
   remiseRelue,
   renvoiArticles,
   reussi,
+  surQuoi,
   tableauLeviers,
+  type Acte,
   type LeviersUi,
+  type TableauLeviers,
 } from '../src/coursiers/leviers-vue';
+
+const tableau = (t: Partial<TableauLeviers>): TableauLeviers => ({ bloques: [], partiel: false, aFixer: [], deuxiemes: [], gardes: {}, courses: {}, ...t });
 
 /**
  * The four rescue buttons' pure decisions, tested directly. The refusal names
@@ -183,8 +190,63 @@ describe('one act on the wire, one command per attempt', () => {
   it('a lock listed again loses its « débloqué »', () => {
     const ui: LeviersUi = { ...LEVIERS_IDLE, faits: [{ kind: 'remise', cle: 'pickup_check:asg-1', orderIds: ['ord-1'], status: 'debloque', verrou: 'pickup_check' }] };
     const row = { assignmentId: 'asg-1', riderName: 'Awa', orderIds: ['ord-1'], depuis: '', verrou: 'pickup_check' as const };
-    expect(remiseRelue(ui, [row]).faits).toEqual([]);
-    expect(remiseRelue(ui, [{ ...row, verrou: undefined }]).faits, 'another lock of the same course leaves it').toHaveLength(1);
+    expect(remiseRelue(ui, tableau({ bloques: [row] })).faits).toEqual([]);
+    expect(remiseRelue(ui, tableau({ bloques: [{ ...row, verrou: undefined }] })).faits, 'another lock of the same course leaves it').toHaveLength(1);
+  });
+});
+
+describe('ACTUALISER-VRAI-1 — an open question and the boards the minute brings', () => {
+  const verrou = { assignmentId: 'asg-1', riderName: 'Awa', orderIds: ['ord-1'], depuis: '2026-12-08T09:00:00.000Z' };
+  const aFixer = { orderId: 'ord-1', reasonCode: 'honest_absence', recordedAt: 'x' };
+  const deuxieme = { orderId: 'ord-1', fenetre: null };
+  const garde = (packageIds: readonly string[], enAttente: 'reassignment' | null = null) => ({ 'rider-1': { packageIds, enAttente } });
+  /** Each act, the board he asked it on, the same row changed, and a board where nothing is left to ask. */
+  const CAS: readonly (readonly [Acte, Partial<TableauLeviers>, Partial<TableauLeviers>, Partial<TableauLeviers>])[] = [
+    ['remise:asg-1', { bloques: [verrou] }, { bloques: [{ ...verrou, depuis: '2026-12-08T10:00:00.000Z' }] }, { bloques: [{ ...verrou, verrou: 'pickup_check' }] }],
+    ['renvoi:ord-1', { aFixer: [aFixer] }, { deuxiemes: [deuxieme] }, { aFixer: [{ ...aFixer, orderId: 'ord-2' }] }],
+    ['renvoi:ord-1', { deuxiemes: [deuxieme] }, { aFixer: [aFixer] }, {}],
+    ['fin:rider-1', { gardes: garde(['pkg-1']) }, { gardes: garde(['pkg-1', 'pkg-2']) }, { gardes: garde([]) }],
+    ['fin:rider-1', { gardes: garde(['pkg-1']) }, { gardes: garde(['pkg-2']) }, { gardes: garde(['pkg-1'], 'reassignment') }],
+  ];
+
+  it.each(CAS)('%s: held while its row is the same, closed and said when it is not, closed without a word once it is gone', (acte, avant, change, parti) => {
+    const ui = demander(LEVIERS_IDLE, acte, surQuoi(acte, tableau(avant)));
+    expect(questionRelue(ui, tableau({ ...avant, partiel: true }))).toBe(ui);
+    const change1 = questionRelue(ui, tableau(change));
+    expect(change1.demande).toBeNull();
+    expect(change1.echecs).toEqual({ [acte]: 'coursiers.question_changee' });
+    expect(demander(change1, acte).echecs, 'asked again: said no more').toEqual({});
+    const parti1 = questionRelue(ui, tableau(parti));
+    expect(parti1.demande).toBeNull();
+    expect(parti1.echecs).toEqual({});
+  });
+
+  it('on the wire, its own answer closes it; no question, nothing to close', () => {
+    const parti = commencer(demander(LEVIERS_IDLE, 'fin:rider-1', surQuoi('fin:rider-1', tableau({ gardes: garde(['pkg-1']) }))), 'fin:rider-1', () => 'cmd-1')!;
+    expect(questionRelue(parti.ui, tableau({}))).toBe(parti.ui);
+    expect(questionRelue(LEVIERS_IDLE, tableau({}))).toBe(LEVIERS_IDLE);
+  });
+
+  it('asked again after a refusal, the refusal stays said', () => {
+    const refuse = echoue(LEVIERS_IDLE, 'fin:rider-1', 'fin_service.refus_garde_illisible');
+    expect(demander(refuse, 'fin:rider-1').echecs).toEqual({ 'fin:rider-1': 'fin_service.refus_garde_illisible' });
+  });
+
+  it('a board that could not read every lock keeps those he sees, once each; a whole one does not', () => {
+    const autre = { ...verrou, assignmentId: 'asg-2' };
+    const neuf = { ...verrou, depuis: '2026-12-08T10:00:00.000Z' };
+    const avant = tableau({ bloques: [verrou, autre] });
+    expect(completer(tableau({ bloques: [neuf], partiel: true }), avant).bloques).toEqual([neuf, autre]);
+    expect(completer(tableau({ bloques: [neuf] }), avant).bloques).toEqual([neuf]);
+    expect(completer(tableau({ bloques: [neuf], partiel: true }), null).bloques).toEqual([neuf]);
+  });
+
+  it('an unlock nobody could speak for is settled by the next board that can', () => {
+    const perdu = echoue(echoue(LEVIERS_IDLE, 'remise:asg-1', 'reponse.inconnu'), 'remise:asg-9', 'remise.refus');
+    const refus = { 'remise:asg-9': 'remise.refus' };
+    expect(remiseRelue(perdu, tableau({ bloques: [verrou] })).echecs).toEqual({ 'remise:asg-1': 'reponse.rien', ...refus });
+    expect(remiseRelue(perdu, tableau({})).echecs, 'gone: it went').toEqual(refus);
+    expect(remiseRelue(perdu, tableau({ partiel: true })).echecs, 'still nobody knows').toEqual({ 'remise:asg-1': 'reponse.inconnu', ...refus });
   });
 });
 

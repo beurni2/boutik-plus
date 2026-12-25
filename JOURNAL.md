@@ -3,6 +3,55 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-25 · ACTUALISER-VRAI-1 — what the console says of its own refresh is true
+
+**Why.** The founder, 2026-12-24: « now in a new lanes i want to make sure that shop+ and boutik+ are all production ready ». One sentence stood over most rooms of his console, « La page se met à jour toute seule, chaque minute. ». He decides from those lists who carries what, whose access is open and who is paid back. Measured on the code before this slice:
+- « Fournisseurs », « Fonds » and « Paramètres » said it and never read their lists again. « Actualiser la liste » over « Fournisseurs » read the orders, and left the suppliers as they were.
+- « Incidents » said it, and read « À vérifier » once, when he opened the room.
+- « Livraisons » did read each minute, by accident: every list went blank while it waited, and one request without an answer took them all away.
+
+**What changed.**
+- *The sentence stands only where it is true*: over « Livraisons » and « Incidents », where every list is read again each minute while he looks at it. « Alertes déjà vues » is read when he opens it, and says nothing. The three other rooms no longer say it.
+- *« Actualiser la liste » reads what the room shows*: on « Fournisseurs » the codes and the cards with the orders, on « Livraisons » the whole desk.
+- *A reading that gets no answer takes nothing away.* On « Fournisseurs », « Livraisons », « Incidents », « Revendeuses » and « Fonds », what he was reading stays, while the new reading is on its way and after, and he is told: « La liste n'a pas pu être mise à jour. Elle a peut-être changé depuis. » « À vérifier » keeps its own words, and the count of refused payment messages has a new sentence of its own.
+- *« Livraisons » asks Séra for one board* for every tab drawn from it, where it asked for two, and for the riders beside it; for the restrictions once he has opened them. A hidden tab asks for nothing, and reads once when he comes back. While a one-time code is on screen nothing is read: a key refused at that moment would take the code away with the desk.
+- *Which answer may write a list* is one small rule for all of them, `src/ui/ordre-lectures.ts`. On a slow line answers cross: one asked before his act, or older than the list on screen, changes nothing, whatever it says.
+- *A question holds for what he was shown.* Lists that move by themselves made this one possible: « Le coursier a-t-il déjà pris le colis chez le vendeur ? » asked about one rider, « Non, reprendre la course » answered a minute later about another. When the board has the row otherwise, the question closes and says « La page a changé pendant la question. Regardez à nouveau avant de confirmer. » (a course: « Cette course avait déjà changé. Voici le tableau à jour. »).
+- *An act whose answer was lost* (REPONSE-PERDUE) said « attendez la prochaine lecture », and no reading ever settled it. Now any board, roster or book read since his act does, the minute's included, wherever he is by then. It is no longer forgotten when he acts on another course.
+- *« Mot de passe oublié »*, on a reseller's page: « Créer un code » says « Ça n'a pas abouti. Réessayez. » when her row could not be read again. It went back to its place without a word.
+
+**Decided here.**
+- « Fournisseurs », « Fonds » and « Paramètres » change by his own acts: they are read when he opens them and when he asks. The sales of « Revendeuses » cost Shop+ too much to be read by the minute, as before.
+- A question closes rather than follow the board: his yes must answer what he was asked.
+- After his own act, the list of riders still goes blank until Séra has confirmed it. The minute never takes the place of a list he waits for.
+- A board on which Séra could not read every lock keeps the locks he already saw: a lock never disappears on a doubt.
+- A key he forgot or changed from another tab is let go by the next minute, unless a rider's new code is on its way back.
+
+**Evidence.**
+- Red first: 29 of the first 35 walks failed on the code before; the seam walk too.
+- Driven on the real screens, only the minute's clock moved by hand: 47 walks of a console left open, 17 of a question the lists move under, 99 of answers that cross or never come. What stands in for Séra and Shop+ is judged against their recorded answers. With every related test: 204 files, 2 382 tests, all green.
+- One walk crosses the seam (`rendu-actualiser-vrai.e2e`): the console open on the real Séra and the real order service, changed from another device. One minute later every tab says what the books say. Then the road is cut for a minute, and comes back.
+- Broken on purpose, one rule at a time, each anchor matched: 80 breaks before the review, 4 of them not caught at first; 260 after its corrections, 214 caught. For each of the others a walk was written, or the line, proved useless, was taken out. Then 132 on the final code: three survived, their walks were made stronger, and every one is caught.
+- Writing those walks showed one more fault, corrected with them: an act whose answer was lost on one course was forgotten as soon as he acted on another. For a course taken back, his book's half was then never done, and nobody told him.
+- Looked at in a browser at 320, 360 and 1280 px, 29 states: nothing runs off the side, no error.
+- Page sizes, measured the deploy way: console 557 896 B (gzip) of 563 200 B, supplier page 386 512 B of 481 280 B.
+- The ONE fresh-context review (read-only, given the order, the rules and the diff): 1 blocker, 7 majors, 8 minors, handled once and never re-run. The blocker was the question left open while the lists move. Run on the code it had read, 57 of the walks fail, for the reasons it gave.
+
+**Known bounds, accepted.**
+- Within the minute, the books can differ from the screen. Séra's and the order service's doors refuse by name what is no longer possible, as before.
+- One lost act is remembered at a time: a second one takes the place of the first one's sentence. For a take-back it leaves his book's half undone, and « Le coursier ne revient pas » remains the way out. The same when the course was given to another rider before any board said it had left the first.
+- « Le coursier ne revient pas » keeps its own rule: after a lost answer, his next tap settles it, not the minute.
+- On a run of boards Séra could not read whole, a lock undone elsewhere stays listed until a whole one comes.
+- The code just made for a rider, if the key is refused at that very moment, goes with the desk; it can be seen again with the new key.
+- A question opened on another course during the second when a lost take-back is being settled can close without a word.
+- « Incidents », while he looks at it, now makes each minute the reading of Shop+ that « Commandes » already makes.
+
+**Seen, not changed here.** A page opened from far down a list can start low, its title and « Retour » out of sight; and back on the list, his place in it is lost.
+
+**Not changed.** The services, message shapes, money, custody, stored records, the canon pin, dependencies, page limits, floors, workflows.
+
+**Release order.** The console page (web-deploy), with the rest of its batch. The supplier's page is built from the same folder and carries two more sentences it never shows.
+
 ## 2026-12-25 · ECRAN-ARRETE-1 — a supplier's page that stopped is told to the founder, by the page itself
 
 **Why.** The founder, 2026-12-24: « now in a new lanes i want to make sure that shop+ and boutik+ are all production ready ». Since LISTER-VRAI-1 a page that throws shows « L'écran s'est arrêté » and « Recharger », and logs the error on that phone alone. A supplier could give up there, their paid orders waiting, and nobody at Boutik+ would ever know.

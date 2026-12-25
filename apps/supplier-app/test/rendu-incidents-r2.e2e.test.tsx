@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { act } from 'react-test-renderer';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountEcran, storage, type Screen } from './rendu';
 import { SHOP, miniflareDuDepot } from './bundle-voisin';
 import { SZoneIncidents } from '../src/incidents/zone';
@@ -21,7 +21,8 @@ import { poserActe } from '../src/colis-perdu/acte';
  *
  * Then the LEDGER is asked, and the room must agree with it: the doctored
  * order is listed with Shop+'s own words for what to check, the clean one is
- * not, and « Voir la commande » asks Commandes for that order. A key Shop+
+ * not, and « Voir la commande » asks Commandes for that order. Left open, the
+ * room lists within the minute an order Shop+ flags meanwhile. A key Shop+
  * refuses is said and forgotten.
  *
  * The Shop+ Worker's own OFFER door is the stand-in Shop+'s suite certifies
@@ -163,6 +164,7 @@ async function attendre(screen: Screen, fait: () => boolean, quoi: string): Prom
   expect(fait(), `${quoi}. On screen: ${JSON.stringify(screen.texts())}`).toBe(true);
 }
 
+let vitrine!: { slug: string; resellerId: string };
 let propre = '';
 let faussee = '';
 
@@ -180,11 +182,11 @@ describe.skipIf(SHOP.raisonSaut !== null)(SHOP.titre('« À vérifier » on the 
       bindings: { PAYMENT_WEBHOOK_SECRET: WEBHOOK, CHECKOUT_OPS_SECRET: CLE_C },
       serviceBindings: { OFFER: offre },
     }) as unknown as Mf;
-    const b = await boutique();
-    const ok = await commande(b, 0);
+    vitrine = await boutique();
+    const ok = await commande(vitrine, 0);
     expect(ok.statut, 'the right amount is taken').toBe(200);
     propre = ok.orderId;
-    const faux = await commande(b, 1);
+    const faux = await commande(vitrine, 1);
     expect(faux.statut, 'an amount that contradicts the quote is refused').not.toBe(200);
     faussee = faux.orderId;
   }, 120_000);
@@ -200,6 +202,7 @@ describe.skipIf(SHOP.raisonSaut !== null)(SHOP.titre('« À vérifier » on the 
     globalThis.fetch = routee as typeof globalThis.fetch;
   });
   afterEach(() => {
+    vi.useRealTimers();
     globalThis.fetch = previous;
     delete process.env['EXPO_PUBLIC_SHOP_CHECKOUT_BASE'];
   });
@@ -233,6 +236,23 @@ describe.skipIf(SHOP.raisonSaut !== null)(SHOP.titre('« À vérifier » on the 
     const avant = screen.texts().slice(0, i).filter((t) => t === 'Voir la commande').length;
     await screen.press('Voir la commande', avant);
     expect(voulues, 'Commandes is asked for THAT order').toEqual([faussee]);
+    screen.unmount();
+  }, 60_000);
+
+  it('the page left open: an order Shop+ flags meanwhile joins it within the minute', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    storage({ [CLE_C_SLOT]: CLE_C });
+    const screen = await mountEcran(<SZoneIncidents onVoirCommande={() => {}} />);
+    await attendre(screen, () => screen.canPress(VOIR), 'the room read Shop+');
+    await screen.press(VOIR);
+    const neuve = await commande(vitrine, 1);
+    expect(neuve.statut, 'refused, and flagged').not.toBe(200);
+    expect(screen.shows(neuve.orderId)).toBe(false);
+    envois = [];
+    await act(async () => { vi.advanceTimersByTime(60_000); });
+    await attendre(screen, () => screen.shows(neuve.orderId), 'the order flagged meanwhile');
+    expect(screen.shows(faussee), 'the first one is still there').toBe(true);
+    expect(envois).toEqual(['GET /checkout/dispatch', 'GET /checkout/dlq']);
     screen.unmount();
   }, 60_000);
 

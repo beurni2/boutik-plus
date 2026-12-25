@@ -7,6 +7,7 @@ import { TeteDePage } from '../operations/fournisseurs';
 import { mintCommandId } from '../offline/commandId';
 import { formatF } from '../v2/money';
 import { rafraichirQuandVisible } from '../ui/rafraichir';
+import { ordreLectures } from '../ui/ordre-lectures';
 import { useCouche } from '../ui/retour-web';
 import { clearStoredCleCoursiers, readStoredCleCoursiers } from '../coursiers/service';
 import { referenceCourte } from '../commandes/view';
@@ -43,7 +44,8 @@ const RELECTURE_MS = 60_000;
 
 type Lecture =
   | { kind: 'chargement' }
-  | { kind: 'ok'; colis: readonly ColisEnMain[] }
+  /** `perimee`: a later read got no answer; what he was reading stays, and is said to be old. */
+  | { kind: 'ok'; colis: readonly ColisEnMain[]; perimee?: true }
   | { kind: 'echec' }
   | { kind: 'sans_cle' };
 
@@ -93,27 +95,30 @@ export function SColisPerdu() {
   const [lecture, setLecture] = useState<Lecture>({ kind: 'chargement' });
   const acte = useSyncExternalStore(abonnerActe, lireActe, lireActe);
   const monte = useRef(true);
-  /** Only the latest read may set the list: an older one landing late is dropped. */
-  const derniere = useRef(0);
+  const [ordre] = useState(ordreLectures);
 
   const charger = useCallback(async (): Promise<void> => {
-    const n = ++derniere.current;
+    const n = ordre.demander();
+    /** No key: nothing read until now shows again, not even a read still on its way. */
+    const sansCle = (): void => {
+      ordre.acte();
+      setLecture({ kind: 'sans_cle' });
+    };
     const k = readStoredCleCoursiers();
     const port = k === null ? null : resolveColisPerdu(k);
-    if (k === null || port === null) {
-      setLecture({ kind: 'sans_cle' });
-      return;
-    }
+    if (k === null || port === null) return sansCle();
     const lu = await port.lire();
-    if (!monte.current || n !== derniere.current) return;
+    if (!monte.current) return;
+    const sort = ordre.arrive(n, lu.kind === 'ok');
+    if (sort === 'ignorer') return;
     if (lu.kind === 'bad_key') {
       // Cleared like every Séra key in this console, only if it is still the one refused.
       if (readStoredCleCoursiers() === k) clearStoredCleCoursiers();
-      setLecture({ kind: 'sans_cle' });
-      return;
+      return sansCle();
     }
-    setLecture(lu.kind === 'ok' ? { kind: 'ok', colis: lu.colis } : { kind: 'echec' });
-  }, []);
+    if (lu.kind === 'ok') setLecture({ kind: 'ok', colis: lu.colis });
+    else setLecture((prev) => (sort === 'garder' && prev.kind === 'ok' ? { ...prev, perimee: true } : { kind: 'echec' }));
+  }, [ordre]);
 
   useEffect(() => {
     monte.current = true;
@@ -137,17 +142,19 @@ export function SColisPerdu() {
     if (declare(reponse) || (reponse.kind === 'pas_chez_le_livreur' && reponse.orderIds !== undefined)) {
       // Declared, or Séra named orders that already left him: either way the list
       // he read is no longer true, and it waits for Séra's new board.
-      derniere.current += 1;
+      ordre.acte();
       if (monte.current) setLecture({ kind: 'chargement' });
     }
     // Lands in the holder even if he left the tab meanwhile.
     poserIssue(commandId, reponse);
-  }, []);
+  }, [ordre]);
 
   const fermer = useCallback((): void => {
     poserActe(null);
+    // Whatever Séra answered, the parcel may no longer stand as he read it.
+    ordre.acte();
     void charger();
-  }, [charger]);
+  }, [charger, ordre]);
 
   // A step of a declaration is a page of the room: the browser's Back leaves
   // it as its « Retour » does. While Séra is being asked there is no way back:
@@ -176,12 +183,17 @@ export function SColisPerdu() {
     return <Etape acte={acte} onActe={poserActe} onEnvoyer={envoyer} onFermer={fermer} />;
   }
 
+  const manque =
+    lecture.kind === 'sans_cle' ? 'perdu.sans_cle'
+    : lecture.kind === 'echec' ? 'perdu.echec_lecture'
+    : lecture.kind === 'ok' && lecture.perimee === true ? 'fournisseur.liste_pas_a_jour'
+    : null;
   return (
     <Cadre>
       {lecture.kind === 'chargement' && <Meta>{t('perdu.chargement')}</Meta>}
-      {(lecture.kind === 'sans_cle' || lecture.kind === 'echec') && (
+      {manque !== null && (
         <View style={{ gap: SP.x2, alignItems: 'flex-start' }}>
-          <Notice tone="warning">{t(lecture.kind === 'sans_cle' ? 'perdu.sans_cle' : 'perdu.echec_lecture')}</Notice>
+          <Notice tone="warning">{t(manque)}</Notice>
           <Btn kind="secondary" icon="retry" label={t('perdu.reessayer')} onPress={() => { void charger(); }} />
         </View>
       )}

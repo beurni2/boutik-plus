@@ -3,6 +3,7 @@ import { Text, View } from 'react-native';
 import { t } from '../i18n';
 import { Btn, Field, Meta, Notice, Panel, SectionTitle } from '../ui/r2/kit';
 import { R, SP, TY, ty } from '../ui/r2/tokens';
+import { ordreLectures } from '../ui/ordre-lectures';
 import { mintCommandId } from '../offline/commandId';
 import { Appeler, appelerQui } from '../commandes/appeler';
 import { NomCommande } from '../commandes/reference';
@@ -14,12 +15,14 @@ import {
   annuler,
   cleRemise,
   commencer,
+  completer,
   composerFenetre,
   demander,
   echoue,
   nextOwnerKey,
   phraseDepuis,
   phraseFenetre,
+  questionRelue,
   raisonKey,
   refReprise,
   refusFinKey,
@@ -31,7 +34,9 @@ import {
   renvoiArticles,
   reussi,
   saisieKey,
+  surQuoi,
   tableauLeviers,
+  tableauRelu,
   type Acte,
   type CodeBloque,
   type Fait,
@@ -56,7 +61,11 @@ const NOM = ty(TY.bodyStrong, R.ink);
 /** Two acts side by side, wrapping on a narrow phone. */
 const ACTES = { flexDirection: 'row', flexWrap: 'wrap', gap: SP.x2 } as const;
 
-type Lecture = { readonly kind: 'chargement' } | { readonly kind: 'echec' } | { readonly kind: 'ok'; readonly tableau: TableauLeviers };
+type Lecture =
+  | { readonly kind: 'chargement' }
+  | { readonly kind: 'echec' }
+  /** `perimee`: the last read of the whole desk failed; these rows stay, and are said to be old. */
+  | { readonly kind: 'ok'; readonly tableau: TableauLeviers; readonly perimee?: true };
 
 export interface Leviers {
   readonly lecture: Lecture;
@@ -65,7 +74,8 @@ export interface Leviers {
   readonly relit: Acte | null;
   readonly saisies: Readonly<Record<string, FenetreSaisie>>;
   readonly repreneur: string;
-  recharger(): void;
+  /** `enRoute`: the board already asked for the whole desk (zone.tsx), taken as this read. */
+  recharger(enRoute: Promise<CoursierAnswer<unknown>>): Promise<void>;
   demander(acte: Acte): void;
   annuler(): void;
   /** Closes an open question that is not on the wire, as leaving its page or tab does. */
@@ -85,28 +95,44 @@ export function useLeviers(cle: string, onCleRefusee: () => void): Leviers {
   const [saisies, setSaisies] = useState<Readonly<Record<string, FenetreSaisie>>>({});
   const [repreneur, setRepreneur] = useState('');
   const [relit, setRelit] = useState<Acte | null>(null);
-  /** Only the newest board read writes the desk: an older one landing late never puts back a row Séra already cleared. */
-  const derniere = useRef(0);
+  const [ordre] = useState(ordreLectures);
+  /** The rows as they stand when an answer lands. */
+  const lu = useRef(lecture);
+  lu.current = lecture;
+
+  /** A board that came back: the rows now, unless a newer one is on screen. */
+  const poser = useCallback((n: number, recu: TableauLeviers): boolean => {
+    const avant = ordre.tient() && lu.current.kind === 'ok' ? lu.current.tableau : null;
+    if (ordre.arrive(n, true) !== 'ecrire') return false;
+    const tableau = completer(recu, avant);
+    setUi((prev) => questionRelue(remiseRelue(prev, tableau), tableau));
+    setLecture({ kind: 'ok', tableau });
+    return true;
+  }, [ordre]);
 
   // A re-read keeps the rows on screen until Séra's new board lands.
-  const recharger = useCallback(async (): Promise<void> => {
+  const recharger = useCallback(async (enRoute?: Promise<CoursierAnswer<unknown>>): Promise<void> => {
     const service = resolveCoursiersService(cle);
     if (service === null) return;
-    const n = ++derniere.current;
-    const answer = await service.tableau();
-    if (n !== derniere.current) return;
-    if (answer.kind === 'bad_key') {
-      onCleRefusee();
+    if (enRoute === undefined) ordre.acte();
+    const n = ordre.demander();
+    const answer = await (enRoute ?? service.tableau());
+    if (answer.kind === 'ok') {
+      poser(n, tableauLeviers(answer.value));
       return;
     }
-    if (answer.kind !== 'ok') {
-      setLecture({ kind: 'echec' });
-      return;
-    }
-    const tableau = tableauLeviers(answer.value);
-    setUi((prev) => remiseRelue(prev, tableau.bloques));
-    setLecture({ kind: 'ok', tableau });
-  }, [cle, onCleRefusee]);
+    const sort = ordre.arrive(n, false);
+    if (sort === 'ignorer') return;
+    if (answer.kind === 'bad_key') onCleRefusee();
+    else setLecture((prev) => (sort === 'garder' && prev.kind === 'ok' ? { ...prev, perimee: true } : { kind: 'echec' }));
+  }, [cle, onCleRefusee, ordre, poser]);
+
+  /** REPONSE-PERDUE — what Séra lists after a lost answer: the board read again for it, or a newer one the minute has brought since. */
+  const apresPerte = (n: number, relu: CoursierAnswer<unknown>): TableauLeviers | null => {
+    const recu = relu.kind === 'ok' ? tableauRelu(relu.value) : null;
+    if (recu !== null && poser(n, recu)) return recu;
+    return ordre.tient() && lu.current.kind === 'ok' ? lu.current.tableau : null;
+  };
 
   useEffect(() => {
     void recharger();
@@ -126,7 +152,7 @@ export function useLeviers(cle: string, onCleRefusee: () => void): Leviers {
     refus: (reason: string | null) => string,
     fait: (v: T) => Fait,
     /** REPONSE-PERDUE — what the board, read again after a lost answer, says about this act. */
-    relire?: (board: unknown) => Fait | 'rien' | 'inconnu',
+    relire?: (tableau: TableauLeviers | null) => Fait | 'rien' | 'inconnu',
   ): Promise<boolean> => {
     const service = resolveCoursiersService(cle);
     if (service === null) return false;
@@ -147,6 +173,8 @@ export function useLeviers(cle: string, onCleRefusee: () => void): Leviers {
     // kept unless it did, so a retry stays the same act.
     if (relire !== undefined && reponsePerdue(answer)) {
       setRelit(acte);
+      ordre.acte();
+      const n = ordre.demander();
       const relu = await service.tableau();
       setRelit(null);
       if (relu.kind === 'bad_key') {
@@ -154,13 +182,12 @@ export function useLeviers(cle: string, onCleRefusee: () => void): Leviers {
         onCleRefusee();
         return false;
       }
-      const verdict = relu.kind === 'ok' ? relire(relu.value) : 'inconnu';
+      const verdict = relire(apresPerte(n, relu));
       if (typeof verdict === 'string') {
         setUi((prev) => echoue(prev, acte, verdict === 'rien' ? 'reponse.rien' : 'reponse.inconnu'));
         return false;
       }
       setUi((prev) => reussi(prev, acte, verdict));
-      void recharger();
       return true;
     }
     if (answer.kind !== 'ok') {
@@ -178,10 +205,10 @@ export function useLeviers(cle: string, onCleRefusee: () => void): Leviers {
     relit,
     saisies,
     repreneur,
-    recharger: () => void recharger(),
+    recharger,
     demander: (acte) => {
       if (acte.startsWith('fin:') && ui.demande !== acte) setRepreneur('');
-      setUi((prev) => demander(prev, acte));
+      setUi((prev) => demander(prev, acte, lecture.kind === 'ok' ? surQuoi(acte, lecture.tableau) : ''));
     },
     annuler: () => {
       setRepreneur('');
@@ -194,13 +221,14 @@ export function useLeviers(cle: string, onCleRefusee: () => void): Leviers {
       const cleRow = cleRemise(row);
       void agir(
         `remise:${cleRow}`,
-        '',
+        // Locked again since, it is another lock: a new command, never the replay of the first unlock.
+        row.depuis,
         (s, id) => s.debloquer(row.orderIds[0]!, id, row.verrou),
         // Every refusal of a kind reads that kind's one calm sentence; its aide says what to do.
         () => remiseMots(row.verrou).refus,
         (v) => ({ kind: 'remise', cle: cleRow, orderIds: row.orderIds, status: v.status, ...(row.verrou !== undefined ? { verrou: row.verrou } : {}) }),
-        (board) => {
-          const relu = remiseApresPerte(board, cleRow);
+        (tableau) => {
+          const relu = remiseApresPerte(tableau, cleRow);
           return relu !== 'passe'
             ? relu
             : { kind: 'remise', cle: cleRow, orderIds: row.orderIds, status: 'debloque', sansReponse: true, ...(row.verrou !== undefined ? { verrou: row.verrou } : {}) };
@@ -291,13 +319,14 @@ export function Joindre({ nom, telephone, orderId, onVoirCommande }: {
 
 /**
  * « À régler » — the live rescue work of the riders desk (pack F-58 to F-60):
- * Séra's board read once, said once when it did not come, then its two lists,
- * and one « Relire » for both.
+ * Séra's board, said once when it did not come, then its two lists, and one
+ * « Relire », which reads the whole desk again and takes nothing away.
  */
-export function LeviersCartes({ l, onVoirCommande }: { l: Leviers; onVoirCommande: VoirCommande }) {
+export function LeviersCartes({ l, onRelire, onVoirCommande }: { l: Leviers; onRelire: () => void; onVoirCommande: VoirCommande }) {
   return (
     <View style={{ gap: SP.x5 }}>
       {l.lecture.kind === 'chargement' ? <Meta>{t('reprog.chargement')}</Meta> : null}
+      {l.lecture.kind === 'ok' && l.lecture.perimee === true ? <Notice tone="warning">{t('fournisseur.liste_pas_a_jour')}</Notice> : null}
       {l.lecture.kind === 'echec' ? (
         <View style={{ gap: SP.x1 }}>
           <Notice tone="warning">{t('reprog.echec')}</Notice>
@@ -307,7 +336,7 @@ export function LeviersCartes({ l, onVoirCommande }: { l: Leviers; onVoirCommand
       <CodesBloques l={l} onVoirCommande={onVoirCommande} />
       <PassagesAFixer l={l} onVoirCommande={onVoirCommande} />
       <View style={{ alignSelf: 'flex-start' }}>
-        <Btn kind="secondary" icon="retry" label={t('reprog.relire')} onPress={l.recharger} />
+        <Btn kind="secondary" icon="retry" label={t('reprog.relire')} onPress={onRelire} />
       </View>
     </View>
   );
@@ -369,8 +398,8 @@ function CodesBloques({ l, onVoirCommande }: { l: Leviers; onVoirCommande: VoirC
                     {echec !== undefined ? (
                       <>
                         <Text style={CORPS}>{t(echec)}</Text>
-                        {/* A lost answer already says what to do; « relisez le tableau » is a refusal's. */}
-                        {echec === 'reponse.rien' || echec === 'reponse.inconnu' ? null : <Meta>{t('remise.refus_aide')}</Meta>}
+                        {/* « Relisez le tableau » is a refusal's: the other sentences already say what to do. */}
+                        {echec === mots.refus && <Meta>{t('remise.refus_aide')}</Meta>}
                       </>
                     ) : null}
                     <Attente l={l} acte={acte} />

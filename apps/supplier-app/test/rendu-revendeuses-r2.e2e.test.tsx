@@ -346,7 +346,7 @@ describe.skipIf(SHOP.raisonSaut !== null)(SHOP.titre('BOUTIK-R2 phase 4b — the
     screen.unmount();
   });
 
-  it('her row cannot be read again when he asks: no question and no code, the reason said, and « Réessayer » leads back to it', async () => {
+  it('her row cannot be read again when he asks: her page stays, no question and no code, the reason said, and asking again leads back to it', async () => {
     const habibou = await inscrire('Habibou');
     await admise(habibou);
     const screen = await bureau();
@@ -354,11 +354,11 @@ describe.skipIf(SHOP.raisonSaut !== null)(SHOP.titre('BOUTIK-R2 phase 4b — the
     await screen.press("Couper l'accès"); // a question he leaves for this one
     perdreComptes = 1;
     await screen.press('Créer un code');
-    await laisser(screen, () => screen.shows('Comptes illisibles pour le moment.'));
-    expect(screen.shows('Comptes illisibles pour le moment.'), JSON.stringify(screen.texts())).toBe(true);
+    await laisser(screen, () => screen.shows("Ça n'a pas abouti. Réessayez."));
+    expect(screen.shows("Ça n'a pas abouti. Réessayez."), JSON.stringify(screen.texts())).toBe(true);
+    expect(screen.shows("La liste n'a pas pu être mise à jour. Elle a peut-être changé depuis.")).toBe(true);
+    expect(screen.canPress("Couper l'accès"), 'her page').toBe(true);
     expect(screen.canPress('Oui, créer le code'), 'a question over a number nobody could check').toBe(false);
-    await screen.press('Réessayer');
-    await laisser(screen, () => screen.canPress('Créer un code'));
     expect(screen.shows('jamais à un autre numéro.') || screen.canPress('Annuler'), 'a question came back by itself').toBe(false);
     await demanderCode(screen);
     expect(screen.shows(`Appelez-la au ${habibou.phone} pour le donner`), JSON.stringify(screen.texts())).toBe(true);

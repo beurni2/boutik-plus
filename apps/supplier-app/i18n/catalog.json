@@ -5448,6 +5448,12 @@
     "screenClass": "status"
   },
   {
+    "key": "coursiers.question_changee",
+    "fr": "La page a changé pendant la question. Regardez à nouveau avant de confirmer.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
     "key": "coursiers.course_reprise_chez_lui",
     "fr": "Le coursier a déjà pris le colis chez le vendeur, la course reste donc avec lui. Si la cliente refuse le colis, il le ramène au vendeur. Si la livraison est manquée, elle revient sur la console Séra, dans « Prochain passage à fixer ». Si le colis est perdu, déclarez-le dans Incidents, « Colis perdu en route ».",
     "register": "neutral",
@@ -6338,6 +6344,12 @@
   {
     "key": "commandes.dlq_illisible",
     "fr": "Le nombre de messages de paiement refusés n'a pas pu être lu. Réessayez plus tard.",
+    "register": "money",
+    "screenClass": "status"
+  },
+  {
+    "key": "commandes.dlq_pas_relu",
+    "fr": "Ce nombre n'a pas pu être relu. Il a peut-être changé depuis.",
     "register": "money",
     "screenClass": "status"
   },

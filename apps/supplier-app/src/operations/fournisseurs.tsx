@@ -200,6 +200,7 @@ function ListeFournisseurs(p: ZoneFournisseursProps) {
       {p.perdue?.acte === 'effacer' && (p.perdue.etat === 'passe' || p.perdue.etat === 'inconnu') && <PerdueDite etat={p.perdue.etat} />}
 
       {vue.kind === 'loading' && <Meta>{t(vue.message)}</Meta>}
+      {p.read.kind === 'ok' && p.read.perimee === true && <Notice tone="warning">{t('fournisseur.liste_pas_a_jour')}</Notice>}
       {vue.kind === 'failed' && (
         <View style={{ gap: SP.x2, maxWidth: LAYOUT.maxReading }}>
           <Notice tone="warning">{t(vue.message)}</Notice>
@@ -445,6 +446,7 @@ function PageFournisseur(p: ZoneFournisseursProps & { id: string }) {
   return (
     <>
       <TeteDePage titre={nomDe(id, p.contacts)} sous={sousNom(id, p.contacts)} onRetour={retour} />
+      {p.read.perimee === true && <Notice tone="warning">{t('fournisseur.liste_pas_a_jour')}</Notice>}
 
       <Panel style={{ gap: SP.x3, maxWidth: LAYOUT.maxReading }}>
         <SectionTitle>{t('fournisseurs.acces')}</SectionTitle>
