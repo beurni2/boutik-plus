@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 import { t } from '../i18n';
 import { R, SP, TY, ty } from '../ui/r2/tokens';
 import { Btn, Chip, Meta, Notice, Panel, SectionTitle } from '../ui/r2/kit';
-import { useCouche } from '../ui/retour-web';
+import { usePage } from '../ui/haut-de-page';
 import { TeteDePage } from '../operations/fournisseurs';
 import { clearStoredCleC, readStoredCleC, resolveDispatchService, type LivraisonRow } from '../operations/dispatch-service';
 import { NomCommande } from '../commandes/reference';
@@ -57,7 +57,7 @@ export function SZoneIncidents({ onVoirCommande }: { onVoirCommande: (orderId: s
   const surAlerte = useCallback((id: string | null): void => setPage(id === null ? null : { kind: 'alerte', id }), []);
 
   // A page of the room is a layer: the browser's Back closes it first.
-  useCouche(
+  const retour = usePage(
     page === null || acte !== null ? null : page.kind === 'alerte' ? `incidents:alerte:${page.id}` : `incidents:${page.kind}`,
     () => setPage(null),
   );
@@ -73,6 +73,7 @@ export function SZoneIncidents({ onVoirCommande }: { onVoirCommande: (orderId: s
       <SAlertesSera
         page={page?.kind === 'alerte' ? page.id : null}
         onPage={surAlerte}
+        onRetour={retour}
         visible={acte === null && (page === null || page.kind === 'alerte')}
         onVoirCommande={onVoirCommande}
       />
@@ -81,13 +82,13 @@ export function SZoneIncidents({ onVoirCommande }: { onVoirCommande: (orderId: s
           <Btn kind="quiet" label={t('alertes.historique_ouvrir')} onPress={() => setPage({ kind: 'historique' })} />
         </View>
       )}
-      {page?.kind === 'historique' && acte === null && <SHistoriqueAlertes onFermer={() => setPage(null)} />}
-      {(liste || acte !== null) && <SColisPerdu />}
+      {page?.kind === 'historique' && acte === null && <SHistoriqueAlertes onFermer={retour} />}
+      <SColisPerdu visible={liste || acte !== null} />
       <SAVerifier
         page={page?.kind === 'verifier' && acte === null}
         visible={liste || (page?.kind === 'verifier' && acte === null)}
         onOuvrir={() => setPage({ kind: 'verifier' })}
-        onRetour={() => setPage(null)}
+        onRetour={retour}
         onVoirCommande={onVoirCommande}
       />
       <SRetards visible={liste} onVoirCommande={onVoirCommande} />

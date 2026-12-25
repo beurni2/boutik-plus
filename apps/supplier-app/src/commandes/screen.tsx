@@ -4,7 +4,7 @@ import { LAYOUT, R, RAD, SP, TY, ty } from '../ui/r2/tokens';
 import { t } from '../i18n';
 import { Btn, Chip, Field, Meta, Notice, PageHead, Panel } from '../ui/r2/kit';
 import { Onglets, PageRetour } from '../v2/formulaire-r2';
-import { useCouche } from '../ui/retour-web';
+import { cadreDePage, usePage } from '../ui/haut-de-page';
 import { rafraichirQuandVisible } from '../ui/rafraichir';
 import {
   clearStoredOpsKey,
@@ -218,7 +218,7 @@ function PageCommandes({ outil, children }: { outil?: ReactNode; children: React
   const { width } = useWindowDimensions();
   const large = width >= LAYOUT.breakpointDesktop;
   return (
-    <ScrollView contentContainerStyle={{ padding: large ? SP.x8 : SP.x4, paddingBottom: SP.x16, gap: SP.x4 }} showsVerticalScrollIndicator={false}>
+    <ScrollView ref={cadreDePage} contentContainerStyle={{ padding: large ? SP.x8 : SP.x4, paddingBottom: SP.x16, gap: SP.x4 }} showsVerticalScrollIndicator={false}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: SP.x3 }}>
         <PageHead title={t('commandes.titre')} wide={large} />
         {outil}
@@ -455,7 +455,10 @@ function LivreCommandes({
     return rafraichirQuandVisible(() => charger(), REFRESH_EVERY_MS);
   }, [charger]);
   // The order's page is a layer: the browser's Back closes it first.
-  useCouche(ouvert === null ? null : `commande:${ouvert}`, () => setOuvert(null));
+  const retour = usePage(ouvert === null ? null : `commande:${ouvert}`, () => {
+    setPassee(null);
+    setOuvert(null);
+  });
   // An order the book no longer holds (he retired it, or the read was cut
   // short) has no page to stay on: back to the list, which says so.
   useEffect(() => {
@@ -593,10 +596,7 @@ function LivreCommandes({
         cartesLues={read.nomsLus}
         onCarte={poserCarte}
         nowMs={now}
-        onRetour={() => {
-          setPassee(null);
-          setOuvert(null);
-        }}
+        onRetour={retour}
         service={service}
         cle={cle}
         mediaBase={mediaBase}

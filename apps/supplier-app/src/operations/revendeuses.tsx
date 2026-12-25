@@ -4,6 +4,7 @@ import { t } from '../i18n';
 import { Btn, Chip, Field, Meta, Notice, Panel, SectionTitle } from '../ui/r2/kit';
 import { LAYOUT, R, SP, TY, ty, type Tone } from '../ui/r2/tokens';
 import { useGardeTape } from '../ui/r2/garde-tape';
+import { usePage } from '../ui/haut-de-page';
 import { Onglets } from '../v2/formulaire-r2';
 import { formatF } from '../v2/money';
 import type { CompteRow, EtatCompte, SuiviLigne } from './dispatch-service';
@@ -204,14 +205,19 @@ export function ZoneRevendeuses(p: ZoneRevendeusesProps) {
     p.onPage({ onglet, compte: null });
   };
   const porte = porteShop(p);
+  const nouveau = p.comptesUi.nouveau;
+  const { onglet, compte } = p.page;
+  const retour = usePage(
+    porte !== null || compte === null ? null : `revendeuses:${compte}`,
+    () => p.onPage({ onglet, compte: null }),
+    nouveau !== null || p.recupUi.nouveau !== null,
+  );
   // The live codes stay above key C's door: a refusal never hides one.
   if (porte !== null) return <><CartesCodes {...p} />{porte}</>;
 
   const comptes = p.comptesRead.kind === 'ok' ? p.comptesRead.comptes : null;
-  const nouveau = p.comptesUi.nouveau;
-  const { onglet, compte } = p.page;
   let corps: ReactNode;
-  if (compte !== null) corps = <PageCompte key={compte} {...p} id={compte} />;
+  if (compte !== null) corps = <PageCompte key={compte} {...p} id={compte} onRetour={retour} />;
   else if (onglet === 'ventes') corps = <Ventes {...p} />;
   else corps = <ListeComptes {...p} montrees={montrees} vu={vu.current} onSuite={setMontrees} />;
 
@@ -335,8 +341,8 @@ function RangeeCompte({ c, onOuvrir }: { c: CompteRow; onOuvrir: () => void }) {
 
 /* ──────────────────── F-44 to F-46 — her own page ──────────────────── */
 
-function PageCompte(p: ZoneRevendeusesProps & { id: string }) {
-  const { id, comptesUi: ui } = p;
+function PageCompte(p: ZoneRevendeusesProps & { id: string; onRetour: () => void }) {
+  const { id, comptesUi: ui, onRetour: retour } = p;
   /** Which act is asking before it acts. */
   const [question, setQuestion] = useState<null | 'nouveau' | 'couper' | 'rouvrir' | 'oubli'>(null);
   /** Her row, read again for the question that names her number: on its way, or it did not come. */
@@ -354,7 +360,6 @@ function PageCompte(p: ZoneRevendeusesProps & { id: string }) {
   // Drawn from what still fits her state, so no frame shows a stale « Oui ».
   const q = encore ? question : null;
   const vientDeSOuvrir = useGardeTape(q === 'oubli' ? q : null);
-  const retour = (): void => p.onPage({ onglet: p.page.onglet, compte: null });
   const ligne = p.suiviRead.kind === 'ok' ? p.suiviRead.lignes.find((l) => l.accountId === id) : undefined;
   /** REPONSE-PERDUE — her act whose answer was lost, and what the roster read again says of it. */
   const perdue = ui.perdue != null && ui.perdue.acte.endsWith(`:${id}`) ? ui.perdue : null;

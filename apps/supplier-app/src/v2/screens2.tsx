@@ -171,6 +171,7 @@ export function S20Wizard({ st, d, money, heroUri, photos, photosHint, fournisse
     <PageRetour
       titre={tr('publier.titre')}
       sous={tr('publier.etape_sur').replace('{n}', String(w.step + 1)).replace('{total}', String(SECTIONS.length))}
+      etape={w.step}
       onRetour={() => d({ t: 'BACK' })}
       // The four sections, the open one stated. A section already passed
       // opens again in one tap; one ahead opens only if he had reached it and

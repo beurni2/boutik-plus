@@ -5,6 +5,7 @@ import { Icon } from '../v2/components';
 import { Btn, Chip, Field, Meta, Notice, Panel, SectionTitle } from '../ui/r2/kit';
 import { LAYOUT, R, SP, TY, ty } from '../ui/r2/tokens';
 import { useGardeTape } from '../ui/r2/garde-tape';
+import { usePage } from '../ui/haut-de-page';
 import type { CodeRow, SupplierContact } from './service';
 import { codesView, type CodesRead, type CodesUi } from './view';
 import type { Inacheve } from './produits-inacheves';
@@ -125,6 +126,11 @@ function PerdueDite({ etat }: { etat: Perdue['etat'] }) {
 }
 
 export function ZoneFournisseurs(p: ZoneFournisseursProps) {
+  const retour = usePage(
+    p.page === null ? null : `fournisseurs:${p.page === 'nouveau' ? 'nouveau' : p.page.id}`,
+    () => p.onPage(null),
+    p.ui.nouveau !== null,
+  );
   // The live code sits above whichever page is open: it is never lost to a
   // « Retour », and every act everywhere waits for « C'est noté ».
   const carte = p.ui.nouveau === null ? null : (
@@ -143,10 +149,10 @@ export function ZoneFournisseurs(p: ZoneFournisseursProps) {
     </Panel>
   );
   let corps: ReactNode;
-  if (p.page === 'nouveau') corps = <PageAjout {...p} />;
+  if (p.page === 'nouveau') corps = <PageAjout {...p} onRetour={retour} />;
   // Keyed by supplier: an admission that answers while another supplier's page
   // is open swaps the page, and his card must start from the new supplier's.
-  else if (p.page !== null) corps = <PageFournisseur key={p.page.id} {...p} id={p.page.id} />;
+  else if (p.page !== null) corps = <PageFournisseur key={p.page.id} {...p} id={p.page.id} onRetour={retour} />;
   else corps = <ListeFournisseurs {...p} />;
   return (
     <View style={{ marginTop: SP.x4, gap: SP.x4 }}>
@@ -299,10 +305,10 @@ function RangeeFournisseur({ c, contacts, cartesLues, inacheve, onOuvrir }: { c:
 
 /* ──────────────────── F-36 / F-89 — « Ajouter un fournisseur » ──────────────────── */
 
-function PageAjout(p: ZoneFournisseursProps) {
+function PageAjout(p: ZoneFournisseursProps & { onRetour: () => void }) {
   return (
     <>
-      <TeteDePage titre={t('fournisseurs.ajouter')} onRetour={() => p.onPage(null)} />
+      <TeteDePage titre={t('fournisseurs.ajouter')} onRetour={p.onRetour} />
       <Panel style={{ gap: SP.x3, maxWidth: LAYOUT.maxReading }}>
         <Field label={t('operations.code_saisie')} hint={t('operations.code_saisie_aide')} value={p.draft} onChangeText={p.onDraft} />
         {/* What the code he is about to give opens — said before the tap. */}
@@ -336,8 +342,8 @@ function PageAjout(p: ZoneFournisseursProps) {
 
 /* ──────────────────── F-37 to F-41 — one supplier's own page ──────────────────── */
 
-function PageFournisseur(p: ZoneFournisseursProps & { id: string }) {
-  const { id, ui } = p;
+function PageFournisseur(p: ZoneFournisseursProps & { id: string; onRetour: () => void }) {
+  const { id, ui, onRetour: retour } = p;
   /** Which act is asking before it acts: a new code kills the old one, a cut takes his products off sale. */
   const [question, setQuestion] = useState<null | 'couper' | 'changer'>(null);
   /** SECOND-TAP-1 — on a narrow phone « Oui » opens where the first tap was: it waits a moment, « Annuler » never does. */
@@ -352,7 +358,6 @@ function PageFournisseur(p: ZoneFournisseursProps & { id: string }) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ui.busy, ui.nouveau]);
-  const retour = (): void => p.onPage(null);
 
   if (p.read.kind !== 'ok') {
     const vue = codesView(p.read);

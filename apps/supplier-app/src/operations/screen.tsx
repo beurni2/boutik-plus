@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { rafraichirQuandVisible } from '../ui/rafraichir';
 import { ordreLectures } from '../ui/ordre-lectures';
+import { cadreDePage, useSalle } from '../ui/haut-de-page';
 import { noterInacheve, oublierInacheve, produitsInacheves, type Inacheve } from './produits-inacheves';
 import { ScrollView, View, useWindowDimensions } from 'react-native';
 import { t } from '../i18n';
@@ -219,7 +220,7 @@ function PageBureau({ titre, outil, children }: { titre: string; outil?: ReactNo
   const { width } = useWindowDimensions();
   const large = width >= LAYOUT.breakpointDesktop;
   return (
-    <ScrollView contentContainerStyle={{ padding: large ? SP.x8 : SP.x4, paddingBottom: SP.x16 }} showsVerticalScrollIndicator={false}>
+    <ScrollView ref={cadreDePage} contentContainerStyle={{ padding: large ? SP.x8 : SP.x4, paddingBottom: SP.x16 }} showsVerticalScrollIndicator={false}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: SP.x3 }}>
         <PageHead title={titre} wide={large} />
         {outil}
@@ -458,6 +459,7 @@ function SBoard({ zone, versArret, service, opsKey, onBadKeyReset, onOublier, on
     setPerdue(null);
     setPageF(page);
   };
+  useSalle(zone);
   // The menu's « Fournisseurs » lands on the list: leaving the zone closes the
   // page he was on (a live code stays — it is the board's, above every page).
   useEffect(() => {

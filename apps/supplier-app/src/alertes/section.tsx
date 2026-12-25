@@ -38,10 +38,12 @@ const CORPS = ty(TY.dense, R.ink);
 
 type Envoi = 'envoi' | 'echec' | 'sans_cle';
 
-export function SAlertesSera({ page, onPage, visible, onVoirCommande }: {
+export function SAlertesSera({ page, onPage, onRetour, visible, onVoirCommande }: {
   /** The alert whose page is open, by its id; null: the list. */
   page: string | null;
   onPage: (id: string | null) => void;
+  /** He leaves the alert's page; `onPage(null)` is the page that closes by itself. */
+  onRetour: () => void;
   /** False while another page of the room is open: the reads go on, nothing is drawn. */
   visible: boolean;
   onVoirCommande: (orderId: string) => void;
@@ -189,7 +191,7 @@ export function SAlertesSera({ page, onPage, visible, onVoirCommande }: {
         maintenant={maintenant}
         envoi={envois[ouverte.id]}
         sansCle={cle === null}
-        onRetour={() => onPage(null)}
+        onRetour={onRetour}
         onVu={() => void marquerVu(ouverte.id)}
         onVoirCommande={() => onVoirCommande(ouverte.orderId)}
         onCleRefusee={cleRefusee}

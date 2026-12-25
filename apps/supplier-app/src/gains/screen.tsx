@@ -4,7 +4,7 @@ import { t } from '../i18n';
 import { LAYOUT, R, SP, TY, ty } from '../ui/r2/tokens';
 import { Btn, Chip, Field, Ligne, Meta, Notice, PageHead, Panel } from '../ui/r2/kit';
 import { PageRetour } from '../v2/formulaire-r2';
-import { useCouche } from '../ui/retour-web';
+import { cadreDePage, usePage, useSalle } from '../ui/haut-de-page';
 import { formatF } from '../v2/money';
 import {
   clearStoredCleC,
@@ -79,7 +79,7 @@ function PageFinances({ outil, children }: { outil?: ReactNode; children: ReactN
   const { width } = useWindowDimensions();
   const large = width >= LAYOUT.breakpointDesktop;
   return (
-    <ScrollView contentContainerStyle={{ padding: large ? SP.x8 : SP.x4, paddingBottom: SP.x16, gap: SP.x4 }} showsVerticalScrollIndicator={false}>
+    <ScrollView ref={cadreDePage} contentContainerStyle={{ padding: large ? SP.x8 : SP.x4, paddingBottom: SP.x16, gap: SP.x4 }} showsVerticalScrollIndicator={false}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: SP.x3 }}>
         <PageHead title={t('console.nav_finances')} wide={large} />
         {outil}
@@ -156,7 +156,8 @@ function FinancesAvecService({ service, vue, onVoirCommande }: {
   }, [service, cle, recharge]);
 
   // The sale's page is a layer: the browser's Back closes it first.
-  useCouche(ouvert === null ? null : `finance:${ouvert}`, () => setOuvert(null));
+  const retour = usePage(ouvert === null ? null : `finance:${ouvert}`, () => setOuvert(null));
+  useSalle(vue);
   // Switching to the refunds closes the sale's page; so does a new read that
   // no longer holds the sale (he opened it while « Actualiser » was on its way).
   useEffect(() => setOuvert(null), [vue]);
@@ -194,7 +195,7 @@ function FinancesAvecService({ service, vue, onVoirCommande }: {
       <PageVente
         row={vente}
         coursier={coursierDeLaVente(vente.orderId, ventes.board)}
-        onRetour={() => setOuvert(null)}
+        onRetour={retour}
         onVoirCommande={onVoirCommande}
       />
     );

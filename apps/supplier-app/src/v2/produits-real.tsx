@@ -13,7 +13,7 @@ import { chipsProduits, duChoix, memeEnsemble, montreAttribution, TOUS, type Ran
 import { lireFournisseurs } from './lister-pour-choix';
 import { readStoredClePhotos, readStoredOpsKey, resolveOperationsService } from '../operations/service';
 import type { A, S } from './machine';
-import { useCouche } from '../ui/retour-web';
+import { cadreDePage, usePage } from '../ui/haut-de-page';
 import { SAjoutPhotos } from './ajout-photos';
 
 /** CROISSANCE-2 — the lines his products list draws at first, and adds with each « Voir la suite ». */
@@ -88,7 +88,12 @@ export function SProduitsReal({ st, d, supplierId, cache, onKeySaved }: {
    * offer has no entry in `st.products`, and the id-miss guard is not a fiche. */
   const [openOffer, setOpenOffer] = useState<SupplierOfferRow | null>(null);
   // F-57: a product's fiche is a layer — Back returns to his list.
-  useCouche(openOffer === null ? null : `fiche:${openOffer.offerId}`, () => setOpenOffer(null));
+  const retour = usePage(
+    openOffer === null ? null : `fiche:${openOffer.offerId}`,
+    () => setOpenOffer(null),
+    false,
+    read.kind === 'loading' ? null : read.kind === 'ok',
+  );
   /** REPONSE-PERDUE — the product read again after an act's answer was lost,
    *  and which act; and a delete only that read could confirm, said on the
    *  list the fiche closes onto. */
@@ -462,7 +467,7 @@ export function SProduitsReal({ st, d, supplierId, cache, onKeySaved }: {
       <SOffreFiche
         row={openOffer}
         mediaBase={mediaBase}
-        onBack={() => setOpenOffer(null)}
+        onBack={retour}
         {...(service === null || clePhotosManquante ? {} : { onDelete: deleteOpen })}
         {...(service !== null && clePhotosManquante ? { suppressionSansClePhotos: true } : {})}
         {...(opsIci ? { onConfirmStock: confirmOpen, onAttente: attenteOpen, onProlonger: prolongerOpen } : {})}
@@ -652,7 +657,7 @@ function Shell({ d, children, principal = true }: { d: (a: A) => void; children:
   const { width } = useWindowDimensions();
   const large = width >= LAYOUT.breakpointDesktop;
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: large ? SP.x8 : SP.x4, gap: SP.x4 }} showsVerticalScrollIndicator={false}>
+    <ScrollView ref={cadreDePage} style={{ flex: 1 }} contentContainerStyle={{ padding: large ? SP.x8 : SP.x4, gap: SP.x4 }} showsVerticalScrollIndicator={false}>
       <PageHead title={t('nav.tab_produits')} wide={large} />
       {children}
       <View style={{ alignSelf: 'flex-start' }}>

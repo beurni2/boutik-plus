@@ -353,9 +353,11 @@ describe('the steps: the parcel, one amount per order, a confirmation that says 
     const w = brancher([unePlanche()]);
     const screen = await ouvrirOperations();
     await jusquALaConfirmation(screen);
+    const lectures = w.calls.filter((c) => c.path === '/ops/board').length;
     await screen.press('Annuler');
     expect(screen.canPress(DECLARER)).toBe(true);
     expect(w.envois).toEqual([]);
+    expect(w.calls.filter((c) => c.path === '/ops/board').length, 'nothing was sent: the list he read still stands').toBe(lectures);
     screen.unmount();
   }, 20_000);
 });

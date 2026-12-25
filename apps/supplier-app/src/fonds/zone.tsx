@@ -4,7 +4,7 @@ import { t } from '../i18n';
 import { R, SP, TY, ty } from '../ui/r2/tokens';
 import { Btn, Chip, Field, Ligne, Meta, Notice, Panel, SectionTitle } from '../ui/r2/kit';
 import { Choix, ChoixListe } from '../v2/formulaire-r2';
-import { useCouche } from '../ui/retour-web';
+import { usePage } from '../ui/haut-de-page';
 import { ordreLectures } from '../ui/ordre-lectures';
 import { formatF } from '../v2/money';
 import { TeteDePage } from '../operations/fournisseurs';
@@ -156,7 +156,7 @@ function LivreFondsZone({ service, cle, onCleRefusee }: {
   const lu = useRef<LivreFonds | null>(null);
 
   // A page of the room is a layer: the browser's Back closes it first.
-  useCouche(
+  const retour = usePage(
     page === null ? null : page.kind === 'reclamation' ? `fonds:reclamation:${page.orderId}` : `fonds:${page.kind}`,
     () => ouvrirPage(null),
   );
@@ -330,7 +330,6 @@ function LivreFondsZone({ service, cle, onCleRefusee }: {
     );
   }
 
-  const retour = (): void => ouvrirPage(null);
   const ancien = read.kind === 'lecture' && read.perimee === true ? <Notice tone="warning">{t('fournisseur.liste_pas_a_jour')}</Notice> : null;
   /** What the last act answered: a refusal, or what the book read again holds. */
   const refus =

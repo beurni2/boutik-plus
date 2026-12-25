@@ -9,6 +9,7 @@ import { formatF } from '../v2/money';
 import { rafraichirQuandVisible } from '../ui/rafraichir';
 import { ordreLectures } from '../ui/ordre-lectures';
 import { useCouche } from '../ui/retour-web';
+import { usePlace } from '../ui/haut-de-page';
 import { clearStoredCleCoursiers, readStoredCleCoursiers } from '../coursiers/service';
 import { referenceCourte } from '../commandes/view';
 import { resolveColisPerdu, type ColisEnMain, type Montant } from './service';
@@ -89,7 +90,8 @@ function Articles({ colis, tenues }: { colis: ColisEnMain; tenues: boolean }) {
   );
 }
 
-export function SColisPerdu() {
+/** `visible`: false while another page of the room is open; what was read stays, for his way back. */
+export function SColisPerdu({ visible = true }: { visible?: boolean }) {
   const base = process.env.EXPO_PUBLIC_SERA_LOGISTICS_BASE;
   const relie = typeof base === 'string' && base.trim() !== '';
   const [lecture, setLecture] = useState<Lecture>({ kind: 'chargement' });
@@ -149,12 +151,22 @@ export function SColisPerdu() {
     poserIssue(commandId, reponse);
   }, [ordre]);
 
-  const fermer = useCallback((): void => {
+  // The question that says it is final is read from its top; from there on
+  // nothing moves: Séra's answer lands where he pressed.
+  const parLui = usePlace(
+    acte === null ? null : `${acte.colis.orderId}:${acte.etape === 'montants' ? 'montants' : 'suite'}`,
+    false,
+    lecture.kind === 'chargement' ? null : lecture.kind === 'ok',
+  );
+  const fermer = (): void => {
+    parLui();
+    const repondu = lireActe()?.etape === 'issue';
     poserActe(null);
+    if (!repondu) return;
     // Whatever Séra answered, the parcel may no longer stand as he read it.
     ordre.acte();
     void charger();
-  }, [charger, ordre]);
+  };
 
   // A step of a declaration is a page of the room: the browser's Back leaves
   // it as its « Retour » does. While Séra is being asked there is no way back:
@@ -164,13 +176,12 @@ export function SColisPerdu() {
   useCouche(
     acte === null ? null : acte.etape === 'envoi' ? `perdu:${acte.colis.orderId}:envoi:${retenus}` : `perdu:${acte.colis.orderId}`,
     () => {
-      const etape = lireActe()?.etape;
-      if (etape === 'envoi') setRetenus((n) => n + 1);
-      else if (etape === 'issue') fermer();
-      else poserActe(null);
+      if (lireActe()?.etape === 'envoi') setRetenus((n) => n + 1);
+      else fermer();
     },
   );
 
+  if (!visible) return null;
   if (!relie) {
     return (
       <Cadre>
@@ -262,7 +273,7 @@ function PagePerte({ colis, onRetour, children }: { colis: ColisEnMain; onRetour
 
 function Etape({ acte, onActe, onEnvoyer, onFermer }: {
   acte: Acte;
-  onActe: (a: Acte | null) => void;
+  onActe: (a: Acte) => void;
   onEnvoyer: (colis: ColisEnMain, montants: readonly Montant[], commandId: string) => Promise<void>;
   onFermer: () => void;
 }) {
@@ -272,7 +283,7 @@ function Etape({ acte, onActe, onEnvoyer, onFermer }: {
     const tousLus = lus.every((m) => m.amount !== null);
     const unFaux = colis.commandes.some((id) => (acte.saisies[id] ?? '').trim() !== '' && montantTape(acte.saisies[id] ?? '') === null);
     return (
-      <PagePerte colis={colis} onRetour={() => onActe(null)}>
+      <PagePerte colis={colis} onRetour={onFermer}>
         <Text style={CORPS}>{t(colis.finies !== undefined ? 'perdu.montant_sens_reste' : 'perdu.montant_sens')}</Text>
         {colis.commandes.map((orderId) => (
           <Field
@@ -294,7 +305,7 @@ function Etape({ acte, onActe, onEnvoyer, onFermer }: {
               onActe({ etape: 'confirmer', colis, montants: lus.map((m) => ({ orderId: m.orderId, amount: m.amount! })) });
             }}
           />
-          <Btn kind="quiet" label={t('perdu.annuler')} onPress={() => onActe(null)} />
+          <Btn kind="quiet" label={t('perdu.annuler')} onPress={onFermer} />
         </View>
       </PagePerte>
     );
@@ -312,7 +323,7 @@ function Etape({ acte, onActe, onEnvoyer, onFermer }: {
 
   if (acte.etape === 'confirmer') {
     return (
-      <PagePerte colis={colis} onRetour={() => onActe(null)}>
+      <PagePerte colis={colis} onRetour={onFermer}>
         {lignes}
         <Notice tone="warning">{t('perdu.final')}</Notice>
         <Text style={CORPS}>{t(colis.finies !== undefined ? 'perdu.suite_reste' : 'perdu.suite')}</Text>
@@ -324,7 +335,7 @@ function Etape({ acte, onActe, onEnvoyer, onFermer }: {
             // Minted once, here: every send of this declaration carries it.
             onPress={() => { void onEnvoyer(colis, acte.montants, mintCommandId()); }}
           />
-          <Btn kind="quiet" label={t('perdu.annuler')} onPress={() => onActe(null)} />
+          <Btn kind="quiet" label={t('perdu.annuler')} onPress={onFermer} />
         </View>
       </PagePerte>
     );

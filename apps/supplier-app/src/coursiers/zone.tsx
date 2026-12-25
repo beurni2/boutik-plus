@@ -8,7 +8,7 @@ import { Btn, Chip, Field, Meta, Notice, Panel, SectionTitle } from '../ui/r2/ki
 import { LAYOUT, R, SP, TY, ty } from '../ui/r2/tokens';
 import { Onglets } from '../v2/formulaire-r2';
 import { Icon } from '../v2/components';
-import { useCouche } from '../ui/retour-web';
+import { usePage } from '../ui/haut-de-page';
 import { rafraichirQuandVisible } from '../ui/rafraichir';
 import { ordreLectures } from '../ui/ordre-lectures';
 import { mintCommandId } from '../offline/commandId';
@@ -323,7 +323,13 @@ function LivreCoursiers({ cle, relire, onVoirCommande, onCleRefusee, onOublier }
     quitter();
   }, [quitter]);
   // A page is a layer: the browser's Back closes it first.
-  useCouche(page === null ? null : page.kind === 'inscrire' ? 'livraisons:inscrire' : `livraisons:${page.kind}:${page.id}`, fermerPage);
+  const retour = usePage(
+    page === null ? null : page.kind === 'inscrire' ? 'livraisons:inscrire' : `livraisons:${page.kind}:${page.id}`,
+    fermerPage,
+    ui.nouveau !== null,
+    // After an act on a rider the roster is blank until Séra has listed them again.
+    onglet === 'coursiers' && (read.kind === 'chargement' ? null : read.kind === 'ok'),
+  );
   // A rider Séra no longer lists has no page to stay on: back to the list, which says so.
   useEffect(() => {
     if (page?.kind === 'coursier' && read.kind === 'ok' && !read.coursiers.some((c) => c.riderId === page.id)) {
@@ -517,6 +523,7 @@ function LivreCoursiers({ cle, relire, onVoirCommande, onCleRefusee, onOublier }
         visible={libre && (page?.kind === 'course' || (page === null && onglet === 'courses'))}
         ouverte={page?.kind === 'course' ? page.id : null}
         onOuvrir={(id) => ouvrir({ kind: 'course', id })}
+        onRetour={retour}
         onFermer={fermerPage}
         onPartie={() => {
           fermerPage();
@@ -563,7 +570,7 @@ function LivreCoursiers({ cle, relire, onVoirCommande, onCleRefusee, onOublier }
              then the acts, then his removal, each with its own question. ── */}
       {libre && page?.kind === 'coursier' && (
         <>
-          <TeteDePage titre={ligne?.displayName ?? page.id} sous={page.id} onRetour={fermerPage} />
+          <TeteDePage titre={ligne?.displayName ?? page.id} sous={page.id} onRetour={retour} />
           {avisCodes}
           {pasAJour && <Notice tone="warning">{t('fournisseur.liste_pas_a_jour')}</Notice>}
           {ligne === undefined ? (
@@ -600,7 +607,7 @@ function LivreCoursiers({ cle, relire, onVoirCommande, onCleRefusee, onOublier }
       {/* ── Sign up a rider (pack F-55). ── */}
       {libre && page?.kind === 'inscrire' && (
         <>
-          <TeteDePage titre={t('coursiers.inscrire_titre')} onRetour={fermerPage} />
+          <TeteDePage titre={t('coursiers.inscrire_titre')} onRetour={retour} />
           {avisCodes}
           <Panel style={{ gap: SP.x3, maxWidth: LAYOUT.maxReading }}>
             <Field label={t('coursiers.champ_id')} value={nouvelId} onChangeText={setNouvelId} />
@@ -984,7 +991,7 @@ function gardeDe(answer: CoursierAnswer<unknown>): Garde | null {
  * it tells the tab its count and closes the page when Séra no longer lists
  * the course.
  */
-function CoursesDuTableau({ cle, relecture, onVoirCommande, onCleRefusee, visible, ouverte, onOuvrir, onFermer, onPartie, onCompte }: {
+function CoursesDuTableau({ cle, relecture, onVoirCommande, onCleRefusee, visible, ouverte, onOuvrir, onRetour, onFermer, onPartie, onCompte }: {
   cle: string;
   relecture: Relecture | null;
   onVoirCommande: VoirCommande;
@@ -993,6 +1000,8 @@ function CoursesDuTableau({ cle, relecture, onVoirCommande, onCleRefusee, visibl
   /** The course whose page is open, or null for the list. */
   ouverte: string | null;
   onOuvrir: (orderId: string) => void;
+  /** He leaves the page. The two below are the course leaving the board: the list says it. */
+  onRetour: () => void;
   onFermer: () => void;
   onPartie: () => void;
   onCompte: (n: number | undefined) => void;
@@ -1307,7 +1316,7 @@ function CoursesDuTableau({ cle, relecture, onVoirCommande, onCleRefusee, visibl
     const etapeReprise = reprise !== null && reprise.orderId === ouverte ? reprise.etape : null;
     return (
       <View style={{ gap: SP.x4 }}>
-        <TeteDePage titre={reference(ouverte)} sous={c === undefined ? undefined : statut(c)} onRetour={onFermer} />
+        <TeteDePage titre={reference(ouverte)} sous={c === undefined ? undefined : statut(c)} onRetour={onRetour} />
         {pasAJour}
         {avisCarte !== null && <Notice tone="info">{avisCarte}</Notice>}
         {livres.includes(ouverte) && livreDu(ouverte)}

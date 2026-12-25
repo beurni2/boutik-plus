@@ -54,9 +54,47 @@ export const View = host('View');
 export const Text = host('Text');
 export const Image = host('Image');
 export const SafeAreaView = host('SafeAreaView');
-export const ScrollView = host('ScrollView');
 export const TextInput = host('TextInput');
 export const KeyboardAvoidingView = host('KeyboardAvoidingView');
+
+/** What a scroller hands to its `ref`: on the web, the browser's own element
+ *  with React Native's methods on it. `demandes`: every `scrollTo` the app
+ *  asked of it, in order. */
+export interface CadreDefilant {
+  scrollTop: number;
+  scrollTo(o: { readonly y?: number; readonly animated?: boolean }): void;
+  readonly demandes: { readonly y?: number; readonly animated?: boolean }[];
+}
+
+/**
+ * A scroller keeps ONE number, how far down it is, and nothing else. A walk
+ * scrolls by writing it (`test/defilement.ts`); the app reads it and asks
+ * `scrollTo`. A scroller that mounts starts at 0, and keeps its number as
+ * long as it stays mounted, whatever it holds: that is the browser's own
+ * behaviour, and the reason a page can open far below its title.
+ *
+ * ⚠ BOUND: no size, so nothing is clamped to a shorter page, and nothing here
+ * can say what is in sight. A browser also moves the number by itself when
+ * what the scroller holds changes height; that is not copied, it is measured
+ * in a real browser.
+ */
+export const ScrollView: React.FC<AnyProps> = (props) => {
+  const { ref, ...rest } = props;
+  const [cadre] = React.useState<CadreDefilant>(() => {
+    const c: CadreDefilant = {
+      scrollTop: 0,
+      demandes: [],
+      scrollTo(o) {
+        c.demandes.push(o);
+        c.scrollTop = o.y ?? 0;
+      },
+    };
+    return c;
+  });
+  React.useImperativeHandle(ref as React.Ref<CadreDefilant>, () => cadre, [cadre]);
+  return React.createElement('ScrollView', { ...rest, cadre } as never);
+};
+ScrollView.displayName = 'ScrollView';
 
 /**
  * Modal renders its children ONLY when visible — the real one's whole point,

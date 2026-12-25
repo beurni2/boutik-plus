@@ -4,6 +4,7 @@ import { t } from '../i18n';
 import { Btn, Chip, Field, Meta, Notice, Panel, SectionTitle } from '../ui/r2/kit';
 import { LAYOUT, R, SP, TY, ty } from '../ui/r2/tokens';
 import { Onglets } from '../v2/formulaire-r2';
+import { usePlace } from '../ui/haut-de-page';
 import { clearStoredCleCoursiers, readStoredCleCoursiers, resolveCoursiersService } from '../coursiers/service';
 import { clearStoredCleFonds, readStoredCleFonds, resolveFondsService } from '../fonds/service';
 import type { ComptesServicePort } from './dispatch-service';
@@ -158,6 +159,7 @@ function heure(at: number): string {
 }
 
 export function ZoneParametres(p: ZoneParametresProps) {
+  usePlace(null, p.comptesUi.nouveau !== null || p.recupUi.nouveau !== null);
   // The Séra and fund keys are typed in their own rooms and read from the
   // device at EVERY drawing: their rooms, the SOS strip and the lost-parcel
   // section forget a refused key on their own, and the board's minute tick

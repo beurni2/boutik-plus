@@ -71,7 +71,7 @@ async function attendre(s: Screen, fait: () => boolean, quoi: string): Promise<v
 /** The room's hold on the open page, nothing more. */
 function Salle() {
   const [page, setPage] = React.useState<string | null>(null);
-  return <SAlertesSera page={page} onPage={setPage} visible onVoirCommande={() => undefined} />;
+  return <SAlertesSera page={page} onPage={setPage} onRetour={() => setPage(null)} visible onVoirCommande={() => undefined} />;
 }
 
 /** The list, then the cancelled parcel's alert opened on its page. */

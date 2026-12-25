@@ -3,6 +3,45 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-25 · PAGE-EN-HAUT-1 — a page opens at its top, and his list comes back where he left it
+
+**Why.** The founder, 2026-12-24: « now in a new lanes i want to make sure that shop+ and boutik+ are all production ready ». The entry below had seen this and left it. His console draws a list, then the page of one row, in the same scroller, and a scroller keeps its height whatever it holds. Measured in a real browser on the code before this slice (360 × 640, forty rows in each list, a tap on the thirtieth):
+- « Fournisseurs » opened a supplier's page 1 256 px down, « Revendeuses » 664, « Coursiers » 466, « Courses » 326, « Fonds » 736, an alert 378, « À vérifier » 6 860: the name and « Retour » stood above the screen. On « Fournisseurs » and « Revendeuses » the phone's Back then left the console.
+- « Commandes », « Catalogue » and the paid sales opened a page right, and gave the list back at its top: his place (17 342, 6 973 and 5 377 px down) was lost.
+- From far down a room the next one opened far down as well (« Fournisseurs » after « Revendeuses »: 4 477 px). So did two steps of « Lister un produit », « Offre » and « Médias », at their bottom.
+- A one-time code he had just asked for could stand above the screen (« Mot de passe oublié »: 320 px).
+
+**What changed.**
+- *One rule, one file* (`src/ui/haut-de-page.ts`), for every list of the console that opens a page. A page opens at its top. « Retour » and the phone's Back give the list back where he left it. A page that closes by itself (the course has left, the supplier is erased) leaves the list at its top, where what there is to say is said. The page is moved at once, before the browser draws: he never sees a list run past.
+- *Another room*, the other half of « Finances » and each step of « Lister un produit » open at their top.
+- *A one-time code* stands at the head of whatever he looks at: the page, or the list, goes to it once, as it comes. While he reads it and once it is noted, nothing moves under his thumb.
+- *The phone's Back* closes the page of a supplier, of a reseller and of an alert already seen, as it did elsewhere, and stays in the console.
+- *A list that is being read again as he comes back* (a stock just counted, a rider's code just taken back, a parcel just declared lost) has no rows to come back to: he stands at its top, where it says so, and his place comes with the rows, unless he has moved, opened a page or changed tab meanwhile. When the reading fails he stays at the top, where that is said, and nothing pulls him down later.
+- *« Incidents »*: the parcels on the road stay in the room while one of its pages is open, as its other lists did. They were taken down and read again on each « Retour », and what he had left below them moved by thousands of pixels.
+
+**Decided here.**
+- Phase 3a of the redesign had kept « the list coming back scrolled to the top […]: his call if he wants either changed ». With long lists that made him look for his row again after each page, so the list now comes back where he left it. He is told in the report; it goes back with one file.
+- After an act on a rider the list still goes blank until Séra has confirmed it (ACTUALISER-VRAI-1), and the place waits for it. An old row is never shown to keep a height.
+
+**Evidence.**
+- Red first. Run on the code before this slice, 53 of the 61 walks fail; the other eight hold what was right already, or the rule by itself. The walks written for the review's findings were red on the code it read, each for its own reason.
+- Driven on the real screens: 61 walks, on every list that opens a page, by « Retour » and by the phone's Back, and on the whole console by its menu. The stand-in for the scroller is one number: it says where the page was put, never what is in sight. With every test of the app: 279 files, 3 117 tests, all green.
+- What is in sight was measured in a real browser, on the page as a release builds it, at 360 and 1 280 px: 11 lists (page at 0, « Retour » in sight, list back at the very same height), 6 changes of room, 8 codes in sight, the steps of the form, and no flash with the processor slowed six times. « Retour » pressed before the answer of a slow line: a list left at 7 636 px comes back at 7 636. The same with the browser's own holding of the page turned off, which is how an iPhone before iOS 27 behaves (https://caniuse.com/css-overflow-anchor).
+- Broken on purpose, one rule at a time, each anchor matched: 93 of 93 caught.
+- Page sizes, measured the deploy way: the console 558 439 B of the 563 200 he signed (+543); the supplier's page 386 512 of 481 280, the same to the byte.
+- The ONE fresh-context review (read-only, given the order, the rules and the diff): no blocker, 2 majors, 3 minors, handled once and never re-run. The majors were the lists read again as he comes back. Four findings are corrected or walked; the fifth is the second bound below, kept.
+- Two more faults found while finishing, each walked red first: « Incidents » lost his place on a browser that does not hold the page by itself; and the correction itself took a code he was reading back to the top as the riders arrived.
+
+**Known bounds, accepted.**
+- A rider's code that comes after he went back to the list takes the whole desk, from its top; once noted, the list is at its top.
+- « Revendeuses »: her page open, the key refused, a newer key typed in another tab: « Ressaisir la clé » opens her page again, and its « Retour » gives the list's top.
+- Coming back while the list is read again, he can read the top for the seconds the reading takes, then the page goes to his place. A reading that fails, or never comes, ends that.
+- Safari itself was not run.
+
+**Not changed.** The services, message shapes, money, custody, stored records, the texts, the canon pin, dependencies, page limits, floors, workflows. The supplier's page is the same to the byte.
+
+**Release order.** The console page (web-deploy), with the rest of its batch.
+
 ## 2026-12-25 · ACTUALISER-VRAI-1 — what the console says of its own refresh is true
 
 **Why.** The founder, 2026-12-24: « now in a new lanes i want to make sure that shop+ and boutik+ are all production ready ». One sentence stood over most rooms of his console, « La page se met à jour toute seule, chaque minute. ». He decides from those lists who carries what, whose access is open and who is paid back. Measured on the code before this slice:
