@@ -3,7 +3,7 @@
 Find what you see in the first table, then open that guide. Each guide says what sets it off, who acts, and what to do, step by step. Read them once before you need them.
 
 - **Owner of every guide:** the founder. Whatever changes a live service waits for his tap.
-- **Version:** 4 — 2026-12-24 (MOT-DE-PASSE-REVENDEUSE-1).
+- **Version:** 5 — 2026-12-24 (SONNERIE-1).
 
 **How to read them.** Words between « » are the exact words on the founder's console or on the supplier's page. The checks refuse a guide that quotes words the app does not have. Words in **bold** on a path are what you press on GitHub or Cloudflare.
 
@@ -18,6 +18,7 @@ Find what you see in the first table, then open that guide. Each guide says what
 | Everything must stop selling now: nobody can deliver, prices are wrong everywhere, something is odd with the payments | « Paramètres », « Arrêter les ventes », « Arrêter les commandes », then « Oui, tout arrêter ». No buyer gets a new price on Shop+; one who already has hers can still order for 15 minutes. Orders already paid go on: cancel the ones that must not leave, [COMMANDE-BLOQUEE.md](COMMANDE-BLOQUEE.md), section 3, step 2. While it holds, « Vue d'ensemble » says so each time you open it. « Reprendre les commandes », on the same page, ends it. If that page cannot say whether the orders are stopped, or shows no button: [SERVICE-EN-PANNE.md](SERVICE-EN-PANNE.md), section 1 |
 | A new card under « Alertes Séra » | The card says what to do. « J'ai vu » only says that you saw it: nothing is settled by it. [COMMANDE-BLOQUEE.md](COMMANDE-BLOQUEE.md), section 6 |
 | A supplier does not answer, or cannot supply a paid order | [COMMANDE-BLOQUEE.md](COMMANDE-BLOQUEE.md), sections 2 and 3 |
+| A supplier's phone does not ring at a new order | [COMMANDE-BLOQUEE.md](COMMANDE-BLOQUEE.md), section 2 |
 | A parcel is ready and no rider takes it, or the rider does not come back | [COMMANDE-BLOQUEE.md](COMMANDE-BLOQUEE.md), sections 4 and 5 |
 | A code is blocked, the buyer was absent, a parcel is lost | [COMMANDE-BLOQUEE.md](COMMANDE-BLOQUEE.md), section 6 |
 | A refund does not arrive | [COMMANDE-BLOQUEE.md](COMMANDE-BLOQUEE.md), section 7 |
@@ -74,5 +75,5 @@ The Execution Contract (section 5) lists the cases that need a guide. Boutik+ wr
 | **Infrastructure, messages, security** | |
 | R2 evidence unavailable | [PHOTOS.md](PHOTOS.md), section 3. |
 | WhatsApp/SMS provider unavailable | Boutik+ sends no WhatsApp and no SMS. What is urgent shows on the console. |
-| signing-key compromise | [CLES.md](CLES.md). Boutik+ signs nothing; its keys and codes are all there. |
+| signing-key compromise | [CLES.md](CLES.md) holds every key and code. The only thing Boutik+ signs is the ring of the suppliers' phones, with a key its order service makes and keeps by itself. |
 | large number of orders stuck in one state | [COMMANDE-BLOQUEE.md](COMMANDE-BLOQUEE.md), section 8. |

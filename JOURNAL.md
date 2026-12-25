@@ -3,6 +3,52 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-24 · SONNERIE-1 — a new order rings on the supplier's phone, page open or not
+
+**Why.** The founder, 2026-12-24: « now in a new lanes i want to make sure that shop+ and boutik+ are all production ready ». The Build-Spec gives the supplier obligations (§4: « accept order / confirm package ready / fix ») and no clock (B6.1); until now the page alone told of them. A supplier at a market stall learnt of a paid order when they next looked, or when the founder called. The Web North Star's W6 also asks for « installability ».
+
+**What changed.**
+- *The supplier's page.* A card, « Savoir dès qu'une commande arrive »: on Accueil while there is something to do about it, in Aide always. « Me prévenir ici » puts the phone's own question inside the tap, and a yes is enough. The card says what this phone does today: on, blocked and where to allow it, too many phones, a phone that cannot, a refused code, a network that failed with « Réessayer ». « Ne plus me prévenir ici » turns it off; « Me déconnecter ? » says the ring stops too, and stops it.
+- *An iPhone* rings only from its home screen, from iOS 16.4: the card gives the three steps instead of a button, and tells an older one that it cannot.
+- *While the page is open*, a ring makes the list read again at once; a touch on the notification opens « Commandes ».
+- *The page's worker* shows one line, « Nouvelle commande », « Ouvrez Boutik+ pour la voir. », from the catalog's own texts, written in at the build.
+- *The page installs*: a manifest, the name « Boutik+ », an icon « B+ ». The icon was drawn from the page's own display face and brand green by a small script that is not in the repository. The founder's console, built from the same folder, carries them too.
+- *The order service* keeps, for a supplier who asked, at most six phones' addresses. Ten seconds after an order arrives it rings them all, once for the articles of one parcel. It tries again when a maker does not answer, stops after an hour, forgets a phone its maker says is gone, and rings nothing once the order is accepted, refused or cancelled. A code changed, cut or erased silences the phones it opened.
+- *Three doors* on the supplier's code, under the same ceiling as the nine others: `GET /fulfillment/sonnerie` (the public key), `POST /fulfillment/sonnerie`, `POST /fulfillment/sonnerie/arreter`.
+- *Guides.* A supplier's phone that stays silent (COMMANDE-BLOQUEE.md, README.md), what a changed code does to the phones (CLES.md), and what a rollback does to the ring (ROLLBACK.md).
+
+**Decided here.**
+- The web's own ring (Web Push: RFC 8030, RFC 8292) through the phone makers' free services, Google, Apple, Mozilla and Microsoft: no account, no library, no secret to set. The book makes its signing key at the first need.
+- The ring carries nothing: no order, product, name or amount. A maker learns that an address was rung, and when. The service calls those four makers' hosts and no other, and no door ever answers an address back.
+- A ring is a help, never a proof that the order was seen: « À relancer maintenant » and the founder's call do not change.
+- The rows are not outbox rows: an older release would send one to Shop+.
+- A ring leaves after the messages between the apps, in the same wake, and a round starts rings for a bounded time. A maker that never answers can hold the next wake by about seven seconds at most.
+- Chrome's `unsubscribe()` drops whatever the phone holds at that moment, not the address it is asked on. So a page lets an address go only when the phone still holds that same one, and a tab left at the door lets nothing go while another tab holds a code.
+- The words name the browser's buttons, never the technique: « Touchez « Partager » », « Autoriser ».
+
+**Evidence.**
+- Red first, on each side of the seam.
+- The order service: 25 tests of the ring in the book, one on the built service (`sonnerie.e2e`: two articles of one parcel make one ring that carries nothing; a phone turned off and a code cut stay silent; the book holds the phone's address and the key, nothing else of the ring), the front door's ceiling on the three doors.
+- The page, walked with its real controls: 74 cases, on a stand-in of the phone that refuses what a browser refuses. The worker: its proof (`web-offline-shell-proof`) runs it on its own events.
+- One walk crosses the seam (`rendu-fournisseur-sonnerie.e2e`): the real page asks, the real order service rings a maker's stand-in that checks the signature, the worker shows its line, the touch opens the order. The same flow ran once in a real Chromium, on the release build of the page, with a push delivered by the browser.
+- Broken on purpose, one line at a time, each anchor matched: 82 in the order service, 7 at the front door, 26 in the worker and its filler, 134 on the page. Every one is caught, but for one that changes nothing a person can see (a key door that answers without a key: the phone refuses it, and the page says the same thing).
+- Looked at in a browser at 320, 360 and 1280 px in every state: nothing leaves the screen.
+- Page sizes, measured the deploy way: supplier page 385 799 B (gzip) of 481 280 B. The console gains only the catalog's texts.
+- The ONE fresh-context review (read-only, given the order, the rules and the diff): 0 blocker, 2 major, 7 minor, all agreed, handled once and never re-run; 11 walk cases were red first for them. The two: a sentence that said the phone already warned before anyone had asked, and iPhone steps that led nowhere where « Partager » stands in the bar.
+
+**Not proven here, before the pilot.** That a real phone rings: the leg through Google's or Apple's service is theirs. To try with the founder on a low-end Android (battery savers and phones without Google's services may keep it silent) and on an iPhone.
+
+**Known bounds, accepted.**
+- A maker keeps a ring for a phone that was off, for a day: it can show after the order was accepted or the code was cut. It says only « Ouvrez Boutik+ pour la voir. ».
+- The line stays on the phone until it is touched, even once the order was accepted on another one.
+- Two people who sign out and in within the seconds one ask is at the maker's: the second may read « C'est en marche » on a phone that holds nothing, until the page is next opened, which puts it right by itself.
+
+**For the founder, on this release's card (Contract §7.1).** The order service starts saving something new, the phones' addresses: raise its rollback floor to this release, or keep it where it is. ROLLBACK.md says what pauses if it goes back.
+
+**Not changed.** Message shapes, money, custody rules, stock rules, the canon pin, dependencies, page limits, floors, workflows.
+
+**Release order.** The order service first (offer-deploy), then the two pages (web-deploy, fournisseur-web-deploy), each on the founder's tap.
+
 ## 2026-12-24 · SUIVI-VRAI-1 — the console says where an order really is, by one name, with the numbers to call
 
 **Why.** The founder, 2026-12-24: « now in a new lanes i want to make sure that shop+ and boutik+ are all production ready ». His practice guide was walked from end to end on a private copy of the three apps, nothing live touched: orders delivered, refused at the door, cancelled and refunded, a parcel come back, a wrong code five times. The money was right to the franc at every step. His console was not always: it said « En route » for a parcel nobody had collected, named one order three ways, asked him to call people without their number, and went on counting the waiting time of an order that had ended.

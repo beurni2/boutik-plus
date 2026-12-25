@@ -662,6 +662,7 @@ const ROUTES = new Set([
   '/fulfillment/mine', '/offers/mine',
   '/fulfillment/accept', '/fulfillment/refuse', '/fulfillment/ready/challenge', '/fulfillment/ready',
   '/fulfillment/ramassage/verify', '/fulfillment/retour/verify', '/fulfillment/media',
+  '/fulfillment/sonnerie', '/fulfillment/sonnerie/arreter',
   '/offers', '/offers/assets', '/offers/delete', '/offers/media', '/offers/media/video', '/offers/media/thumb',
   '/ops/restauration',
   '/health',
@@ -838,11 +839,12 @@ export default {
   },
 };
 
-/** PLAFONDS-PORTES-1 — the nine doors his personal code opens: the only ones the ceiling counts. */
+/** PLAFONDS-PORTES-1 — the twelve doors his personal code opens: the only ones the ceiling counts. */
 const PORTES_FOURNISSEUR = new Set([
   'GET /fulfillment/mine', 'GET /offers/mine',
   'POST /fulfillment/accept', 'POST /fulfillment/refuse', 'POST /fulfillment/ready/challenge', 'POST /fulfillment/ready',
   'POST /fulfillment/ramassage/verify', 'POST /fulfillment/retour/verify', 'POST /fulfillment/media',
+  'GET /fulfillment/sonnerie', 'POST /fulfillment/sonnerie', 'POST /fulfillment/sonnerie/arreter',
 ]);
 
 /**
@@ -1270,6 +1272,17 @@ async function handle(request: Request, env: Env): Promise<Response> {
     // code, Séra judges it server-side.
     if (request.method === 'POST' && fp === '/fulfillment/retour/verify') {
       return forwardSupplierAct(request, env, '/retour/verify');
+    }
+    // SONNERIE-1 — the supplier's phones: the key a phone subscribes with, a
+    // phone that asks to ring at each new order, and one that stops.
+    if (request.method === 'GET' && fp === '/fulfillment/sonnerie') {
+      return forwardSupplierAct(request, env, '/sonnerie/cle');
+    }
+    if (request.method === 'POST' && fp === '/fulfillment/sonnerie') {
+      return forwardSupplierAct(request, env, '/sonnerie');
+    }
+    if (request.method === 'POST' && fp === '/fulfillment/sonnerie/arreter') {
+      return forwardSupplierAct(request, env, '/sonnerie/arreter');
     }
     // PHOTO-PORTE-2 — his « prêt » photograph, through his own door: the book
     // says whether his code is live BEFORE a byte is read or relayed, and

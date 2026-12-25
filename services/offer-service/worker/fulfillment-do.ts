@@ -28,6 +28,7 @@ import { FOUNDER_001_SUPPLIER_ID, OPAQUE_MEDIA_REF, SERVICE_NAME } from '../src/
 import { resolveOfferStore, type OfferStore } from '../src/offer-store.js';
 import offerRouter from './offer-do.js';
 import { estRestauration, repondreRestauration } from './restauration.js';
+import { fabriquerCle, lireAdresse, passePour, sonnerTelephone, telephoneDit, type CleSonnerie } from './sonnerie.js';
 
 /**
  * ═══════════════════════════════════════════════════════════════════════════
@@ -63,8 +64,6 @@ import { estRestauration, repondreRestauration } from './restauration.js';
  *
  * ═══ WHAT THIS OBJECT DOES NOT DO (scope, named) ═══
  *
- * No acceptance decision, no readiness, no 10-minute aging list, no
- * notification — those are the console/board slices on top of this book. And
  * NOTHING here touches money: `sellerBasePrice` is stored verbatim for
  * display to its own supplier, never recomputed, never summed (Ten Laws #2).
  */
@@ -207,6 +206,44 @@ export interface SupplierContactRecord {
 }
 /** READINESS-RETURN-1 — one outbox row per (order, fact). */
 const PROGRESS_OUTBOX_PREFIX = 'progressoutbox:';
+
+/**
+ * SONNERIE-1 — A NEW ORDER RINGS ON THE SUPPLIER'S PHONE. Three rows, never an
+ * outbox row: a release that does not know the ring would send one to Shop+.
+ *   · `sonnerie:{supplierId}` — the phones that asked to be warned, and the code
+ *     that opened them. A phone rings only while that code is the live one, so
+ *     a code replaced, cut or erased silences it, whichever release did it;
+ *   · `sonner:{supplierId}` — a ring waiting to leave: one per supplier, whatever
+ *     the number of orders;
+ *   · the key every ring is signed with (sonnerie.ts).
+ */
+const SONNERIE_PREFIX = 'sonnerie:';
+const SONNER_PREFIX = 'sonner:';
+const SONNERIE_CLE_KEY = 'sonneriecle';
+const lignesSonnerie = (supplierId: string): string[] => [`${SONNERIE_PREFIX}${supplierId}`, `${SONNER_PREFIX}${supplierId}`];
+interface TelephonesRecord {
+  readonly codeHash: string;
+  readonly adresses: readonly string[];
+}
+interface SonnerieRecord {
+  /** The newest orders it rings for: when none is left to accept, nothing rings. */
+  readonly commandes: readonly string[];
+  /** Asked at, and due at (ms). */
+  readonly depuis: number;
+  readonly du: number;
+  readonly essais: number;
+  /** After a failed try: the phones that did not ring. Absent: every phone. */
+  readonly restants?: readonly string[];
+}
+/** One supplier's phones ring together, and a Worker waits on at most six answers at once (ENVOIS_EN_VOL). */
+const TELEPHONES_MAX = 6;
+/** The articles of a parcel arrive one after the other: one ring for them all. */
+const SONNERIE_GROUPE_MS = 10_000;
+/** Past this a ring is old news: the founder's « À relancer maintenant » has shown the order for 50 minutes. */
+const SONNERIE_ABANDON_MS = 60 * 60 * 1000;
+/** The ring's own reads or writes failed: the next look. */
+const SONNERIE_REPRISE_MS = 60_000;
+const COMMANDES_SONNEES_MAX = 20;
 
 /**
  * The shape Shop+ mints its order ids in (`ord-quote-<uuid>`). It is the only
@@ -1304,6 +1341,14 @@ export class FulfillmentDO {
     for (let i = 0; i < perimes.length; i += STORAGE_BATCH_MAX) {
       await this.state.storage.delete(perimes.slice(i, i + STORAGE_BATCH_MAX));
     }
+    // SONNERIE-1 — last, and never a reason to run the wake again: whatever a
+    // phone maker does, the messages between the apps have left.
+    try {
+      await this.sonner(rappeler);
+    } catch (err) {
+      journalFaute('error', 'sonnerie_echec', undefined, { error: nomDErreur(err) });
+      rappeler(SONNERIE_REPRISE_MS);
+    }
     if (retryIn !== null) {
       // A fact written while this walk was out asked for a wake of its own: the
       // nearer of that wake and this walk's next retry is the one booked.
@@ -1311,6 +1356,123 @@ export class FulfillmentDO {
       const deja = await this.state.storage.getAlarm().catch(() => null);
       if (deja === null || deja > voulu) await this.state.storage.setAlarm(voulu).catch(rearmEchoue(undefined));
     }
+  }
+
+  /** SONNERIE-1 — the ring a new order asks for, or nothing when none of its supplier's phones asked. */
+  private async sonnerieAPoser(supplierId: string, orderId: string): Promise<SonnerieRecord | undefined> {
+    const [telephones, attente] = lignesSonnerie(supplierId) as [string, string];
+    const lus = await this.state.storage.get<unknown>([telephones, attente]);
+    if (!lus.has(telephones)) return undefined;
+    const deja = lus.get(attente) as SonnerieRecord | undefined;
+    const commandes = [...(deja?.commandes ?? []), orderId].slice(-COMMANDES_SONNEES_MAX);
+    // A ring not tried yet takes the order with it, at its own hour. One
+    // already tried starts again: every phone rings for this order.
+    if (deja !== undefined && deja.essais === 0) return { ...deja, commandes };
+    const now = Date.now();
+    return { commandes, depuis: now, du: now + SONNERIE_GROUPE_MS, essais: 0 };
+  }
+
+  /** The rings due, the longest due first, one supplier after another; a round starts them for DEPARTS_MS. */
+  private async sonner(rappeler: (dans: number) => void): Promise<void> {
+    const debut = Date.now();
+    const attentes = [...(await this.state.storage.list<SonnerieRecord>({ prefix: SONNER_PREFIX }))].sort(([, a], [, b]) => a.du - b.du);
+    for (const [cle, { du }] of attentes) {
+      if (du > debut) rappeler(du - debut);
+      else if (Date.now() - debut >= DEPARTS_MS) return rappeler(0);
+      else {
+        const dans = await this.sonnerChez(cle.slice(SONNER_PREFIX.length));
+        if (dans !== undefined) rappeler(dans);
+      }
+    }
+  }
+
+  /** ONE try of one supplier's ring. Answers how long until the next, or nothing when none is needed. */
+  private async sonnerChez(supplierId: string): Promise<number | undefined> {
+    const [cleTelephones, cleAttente] = lignesSonnerie(supplierId) as [string, string];
+    // Read here, not from the list: an order may have joined it while another supplier's phones rang.
+    const row = await this.state.storage.get<SonnerieRecord>(cleAttente);
+    if (row === undefined) return undefined;
+    const tous = await this.telephonesDe(supplierId);
+    const aSonner = row.restants === undefined ? tous : tous.filter((a) => row.restants!.includes(a));
+    // « Nouvelle commande » must be true when it rings: it may be accepted or cancelled by now.
+    const marques = [ACCEPT_PREFIX, ...FINS_DE_ROUTE];
+    const lus = await this.lireParCles(row.commandes.flatMap((id) => [ORDER_PREFIX, ...marques].map((p) => `${p}${id}`)));
+    const aAccepter = row.commandes.filter((id) => lus.has(`${ORDER_PREFIX}${id}`) && !marques.some((p) => lus.has(`${p}${id}`)));
+    if (aSonner.length === 0 || aAccepter.length === 0) {
+      await this.state.storage.delete(cleAttente);
+      return undefined;
+    }
+    const publique = (await this.cleSonnerie()).publique;
+    const passes: string[] = [];
+    for (const adresse of aSonner) passes.push(await this.passe(adresse));
+    const reponses = await Promise.all(aSonner.map((adresse, i) => sonnerTelephone(adresse, passes[i]!, publique)));
+
+    // The book took other calls while the phones rang: what it holds now is judged, never the copy taken out.
+    const ici = await this.state.storage.get<unknown>([cleTelephones, cleAttente]);
+    const partis = aSonner.filter((_, i) => reponses[i] === 404 || reponses[i] === 410);
+    const telephones = ici.get(cleTelephones) as TelephonesRecord | undefined;
+    if (partis.length > 0 && telephones !== undefined) await this.garderTelephones(supplierId, telephones.codeHash, telephones.adresses.filter((a) => !partis.includes(a)));
+    const attente = ici.get(cleAttente) as SonnerieRecord | undefined;
+    if (attente === undefined) return undefined;
+    const now = Date.now();
+    // An order that arrived while they rang: a ring of its own, on every phone.
+    const nouvelles = attente.commandes.filter((id) => !row.commandes.includes(id));
+    if (nouvelles.length > 0) {
+      await this.state.storage.put(cleAttente, { commandes: nouvelles, depuis: now, du: now + SONNERIE_GROUPE_MS, essais: 0 } satisfies SonnerieRecord);
+      return SONNERIE_GROUPE_MS;
+    }
+    const muets = aSonner.flatMap((adresse, i) => {
+      const status = reponses[i];
+      return partis.includes(adresse) || (status !== undefined && status >= 200 && status < 300) ? [] : [{ adresse, status }];
+    });
+    const essais = row.essais + 1;
+    const dans = progressBackoffMs(essais);
+    const abandon = now + dans - row.depuis > SONNERIE_ABANDON_MS;
+    for (const { adresse, status } of muets) {
+      journalFaute(abandon ? 'error' : 'warn', abandon ? 'sonnerie_abandonnee' : 'sonnerie_sans_reponse', aAccepter.at(-1), {
+        telephone: telephoneDit(adresse), attempts: essais, ...(status !== undefined ? { status } : { reason: 'no_answer' }),
+      });
+    }
+    if (muets.length === 0 || abandon) {
+      await this.state.storage.delete(cleAttente);
+      return undefined;
+    }
+    await this.state.storage.put(cleAttente, { ...row, essais, du: now + dans, restants: muets.map((m) => m.adresse) } satisfies SonnerieRecord);
+    return dans;
+  }
+
+  /** The phones that may ring for this supplier: those opened with the live code. Any others are forgotten here. */
+  private async telephonesDe(supplierId: string): Promise<readonly string[]> {
+    const lus = await this.state.storage.get<unknown>([`${SONNERIE_PREFIX}${supplierId}`, `${SUPPLIERCODE_PREFIX}${supplierId}`]);
+    const telephones = lus.get(`${SONNERIE_PREFIX}${supplierId}`) as TelephonesRecord | undefined;
+    if (telephones === undefined) return [];
+    if (telephones.codeHash === (lus.get(`${SUPPLIERCODE_PREFIX}${supplierId}`) as { hash?: string } | undefined)?.hash) return telephones.adresses;
+    await this.state.storage.delete(`${SONNERIE_PREFIX}${supplierId}`);
+    return [];
+  }
+
+  private async garderTelephones(supplierId: string, codeHash: string, adresses: readonly string[]): Promise<void> {
+    const cle = `${SONNERIE_PREFIX}${supplierId}`;
+    if (adresses.length === 0) await this.state.storage.delete(cle);
+    else await this.state.storage.put(cle, { codeHash, adresses } satisfies TelephonesRecord);
+  }
+
+  /** The book's key pair, made at the first need. */
+  private async cleSonnerie(): Promise<CleSonnerie> {
+    const deja = await this.state.storage.get<CleSonnerie>(SONNERIE_CLE_KEY);
+    if (deja !== undefined) return deja;
+    const neuve = await fabriquerCle();
+    // Read again with nothing awaited before the write: two phones that ask together get one key.
+    const gagnante = await this.state.storage.get<CleSonnerie>(SONNERIE_CLE_KEY);
+    if (gagnante !== undefined) return gagnante;
+    await this.state.storage.put(SONNERIE_CLE_KEY, neuve);
+    return neuve;
+  }
+
+  private async passe(adresse: string): Promise<string> {
+    const { jwt, aGarder } = await passePour(adresse, await this.cleSonnerie(), Date.now());
+    if (aGarder !== undefined) await this.state.storage.put(SONNERIE_CLE_KEY, aGarder);
+    return jwt;
   }
 
   /**
@@ -1765,12 +1927,19 @@ export class FulfillmentDO {
       if (existing !== undefined) {
         return Response.json({ ok: true, status: 'duplicate' });
       }
-      // ETIQUETTE-FOURNISSEUR-1 — the order and its supplier's label land together.
-      await this.state.storage.put(
-        record.supplierResolved && typeof record.supplierId === 'string' && record.supplierId !== ''
-          ? { [key]: record, [etiquetteDe(record.supplierId, record.orderId)]: 1 }
-          : { [key]: record },
-      );
+      const attribuee = record.supplierResolved && typeof record.supplierId === 'string' && record.supplierId !== '';
+      const sonnerie = attribuee ? await this.sonnerieAPoser(record.supplierId, record.orderId) : undefined;
+      // ETIQUETTE-FOURNISSEUR-1 — the order and its supplier's label land
+      // together, and with them the ring it asks for (SONNERIE-1).
+      await this.state.storage.put({
+        [key]: record,
+        ...(attribuee ? { [etiquetteDe(record.supplierId, record.orderId)]: 1 } : {}),
+        ...(sonnerie !== undefined ? { [`${SONNER_PREFIX}${record.supplierId}`]: sonnerie } : {}),
+      });
+      if (sonnerie !== undefined) {
+        const deja = await this.state.storage.getAlarm().catch(() => null);
+        if (deja === null || deja > sonnerie.du) await this.state.storage.setAlarm(sonnerie.du).catch(rearmEchoue(record.orderId));
+      }
       return Response.json({ ok: true, status: 'registered' });
     }
 
@@ -2000,8 +2169,9 @@ export class FulfillmentDO {
       const hash = await sha256Hex(code);
       const mintedAt = new Date().toISOString();
       // `hash` is absent on a TOMBSTONE (a revoked supplier) — deleting by an
-      // undefined key would throw, and there is nothing to delete anyway.
-      if (previous.hash !== undefined) await this.state.storage.delete(`${CODEHASH_PREFIX}${previous.hash}`);
+      // undefined key would throw, and there is nothing to delete anyway. The
+      // phones the old code opened fall silent with it (SONNERIE-1).
+      await this.state.storage.delete([...(previous.hash !== undefined ? [`${CODEHASH_PREFIX}${previous.hash}`] : []), ...lignesSonnerie(supplierId)]);
       // The new row carries NO `revokedAt`: minting is what lifts a tombstone,
       // which is exactly what makes « redonner un code » put him back.
       await this.state.storage.put({
@@ -2215,7 +2385,7 @@ export class FulfillmentDO {
        * `/codes` roster both check `revokedAt`. A tombstone that read as an
        * active code would silently reopen the door this act just shut.
        */
-      if (existing.hash !== undefined) await this.state.storage.delete(`${CODEHASH_PREFIX}${existing.hash}`);
+      await this.state.storage.delete([...(existing.hash !== undefined ? [`${CODEHASH_PREFIX}${existing.hash}`] : []), ...lignesSonnerie(supplierId)]);
       await this.state.storage.put(`${SUPPLIERCODE_PREFIX}${supplierId}`, {
         ...(existing.mintedAt === undefined ? {} : { mintedAt: existing.mintedAt }),
         revokedAt: new Date().toISOString(),
@@ -2252,7 +2422,7 @@ export class FulfillmentDO {
         await this.state.storage.delete(carte);
         return Response.json({ ok: true, status: 'carte_effacee' });
       }
-      if (existing.hash !== undefined) await this.state.storage.delete(`${CODEHASH_PREFIX}${existing.hash}`);
+      await this.state.storage.delete([...(existing.hash !== undefined ? [`${CODEHASH_PREFIX}${existing.hash}`] : []), ...lignesSonnerie(supplierId)]);
       // His contact card (name + phone) goes in the SAME delete as his row: one
       // write, so the console can never keep his number for a supplier who is gone.
       await this.state.storage.delete([`${SUPPLIERCODE_PREFIX}${supplierId}`, `${SUPPLIERCONTACT_PREFIX}${supplierId}`]);
@@ -2346,6 +2516,36 @@ export class FulfillmentDO {
       const resolved = await this.resolveCode(body?.['code']);
       if (resolved === null) return Response.json({ ok: false, reason: 'unauthorized' }, { status: 401 });
       return Response.json({ ok: true, supplierId: resolved.supplierId });
+    }
+
+    /**
+     * SONNERIE-1 — THE SUPPLIER'S PHONES. The supplier says yes on their own
+     * phone, under their code: the page reads the key, the browser gives an
+     * address made with it, and the book keeps that address until the supplier
+     * stops it, the code dies or the phone's maker says it is gone. No door
+     * ever answers it: whoever holds a phone's address can try to ring it.
+     */
+    if (request.method === 'POST' && ['/sonnerie/cle', '/sonnerie', '/sonnerie/arreter'].includes(pathname)) {
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+      const resolved = await this.resolveCode(body?.['code']);
+      if (body === null || resolved === null) return Response.json({ ok: false, reason: 'unauthorized' }, { status: 401 });
+      const { publique } = await this.cleSonnerie();
+      if (pathname === '/sonnerie/cle') return Response.json({ ok: true, cle: publique });
+
+      const arret = pathname === '/sonnerie/arreter';
+      if (Object.keys(body).length !== (arret ? 2 : 3) || (!arret && typeof body['cle'] !== 'string')) {
+        return Response.json({ ok: false, reason: 'malformed' }, { status: 400 });
+      }
+      const lue = lireAdresse(body['endpoint']);
+      if ('refus' in lue) return Response.json({ ok: false, reason: lue.refus }, { status: 400 });
+      // A phone rings only for the key it subscribed with: told the present one, it subscribes again.
+      if (!arret && body['cle'] !== publique) return Response.json({ ok: false, reason: 'cle_changee', cle: publique }, { status: 409 });
+      const codeHash = await sha256Hex(codeCanonique(body['code'] as string));
+      const autres = (await this.telephonesDe(resolved.supplierId)).filter((a) => a !== lue.adresse);
+      // Never one pushed out in silence: the seventh phone is told, and one stopped makes room.
+      if (!arret && autres.length >= TELEPHONES_MAX) return Response.json({ ok: false, reason: 'trop_de_telephones' }, { status: 409 });
+      await this.garderTelephones(resolved.supplierId, codeHash, arret ? autres : [...autres, lue.adresse]);
+      return Response.json({ ok: true });
     }
 
     /** THE SUPPLIER'S OWN LIST — the code is the identity; only that
@@ -3869,7 +4069,9 @@ export async function garderLesPhotos(media: MediaPhoto | undefined, refs: reado
 export async function forwardSupplierAct(
   request: Request,
   env: FulfillmentEnv,
-  path: '/mine' | '/accept' | '/refuse' | '/ready/challenge' | '/ready' | '/ramassage/verify' | '/retour/verify',
+  path:
+    | '/mine' | '/accept' | '/refuse' | '/ready/challenge' | '/ready' | '/ramassage/verify' | '/retour/verify'
+    | '/sonnerie/cle' | '/sonnerie' | '/sonnerie/arreter',
 ): Promise<Response> {
   const auth = request.headers.get('Authorization') ?? '';
   const code = auth.startsWith('Bearer ') ? auth.slice('Bearer '.length).trim() : '';

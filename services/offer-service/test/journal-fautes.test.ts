@@ -217,7 +217,8 @@ describe('a fault the platform hands back gives one line, and the act is what it
     const rearmes = source.split('\n').filter((l) => l.includes('.setAlarm('));
     // An act and its messages are one write now: its wake and its failure line live in that one place.
     // MESSAGES-SHOP-ECHELLE — and his alerts' first read of a release, which files old messages again and wakes the walk.
-    expect(rearmes, 'the one write of an act and its messages, alarm, door refusal, return check, the alerts’ first read').toHaveLength(5);
+    // SONNERIE-1 — and a new order, for the ring it asks for.
+    expect(rearmes, 'the one write of an act and its messages, alarm, door refusal, return check, the alerts’ first read, a new order’s ring').toHaveLength(6);
     for (const l of rearmes) expect(l).toContain('.catch(rearmEchoue(');
     expect(source.match(/journalFaute\('error', 'outbox_enqueue_failed', orderId, \{ outbox, error: nomDErreur\(err\) \}\)/g), 'one failure line, in the one write').toHaveLength(1);
     expect(source.match(/journalFaute\('error', 'outbox_enqueue_failed'/g), 'and no other').toHaveLength(1);

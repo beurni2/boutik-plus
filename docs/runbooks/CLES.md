@@ -4,14 +4,14 @@ This page says which keys and codes Boutik+ uses, and how to change one, step by
 
 - **Trigger:** someone may know a key or a code; a phone or a computer that held one is lost, stolen or given away; a reseller forgot their password; two services no longer hold the same key; a key must change.
 - **Owner:** the founder. Only he makes a key, types it, or deletes it.
-- **Version:** 2 — 2026-12-24 (MOT-DE-PASSE-REVENDEUSE-1).
+- **Version:** 3 — 2026-12-24 (SONNERIE-1).
 
 **Rules first.**
 
 - A key is never written in a message, a file, a picture or a page of GitHub. This page gives the names of the keys, never their values. Nobody who asks you for a key needs it, not even to help you.
 - A new key is at least 32 letters and digits, with no space, made by a password manager, and never used before. On Boutik+, a founder's key shorter than 32 characters opens nothing.
 - A **code** (a supplier's, a rider's, a reseller's) is short and given by voice. A **key** is long and is yours, or belongs to a service.
-- Boutik+ signs nothing, so it has no signing key to lose.
+- Boutik+ signs one thing: the ring of the suppliers' phones. Its order service makes that key by itself and shows it nowhere, so there is nothing for you to set, to read or to lose.
 
 The words between « » are the exact words on the console.
 
@@ -19,7 +19,7 @@ The words between « » are the exact words on the console.
 
 ## 1. Someone may know a code, or somebody lost their phone
 
-**A supplier.** Open « Fournisseurs », their name, « Changer son code », then « Oui, un nouveau code ». The old code stops at once. Give the new one by voice. Their orders and products do not change.
+**A supplier.** Open « Fournisseurs », their name, « Changer son code », then « Oui, un nouveau code ». The old code stops at once, and the phones it opened no longer ring for new orders. Give the new one by voice: they type it on the phone they keep, and press « Me prévenir ici » there. Their orders and products do not change.
 
 **A supplier you no longer trust.** « Couper l'accès », then « Oui, couper l'accès »: their page closes and their products leave the sale. Orders already paid are not cancelled: look at them in « Commandes ». « Redonner un code » opens it again.
 

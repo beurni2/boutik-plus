@@ -148,10 +148,11 @@ entrypoint = "PhotoDepot"
 # RESTAURATION_CLE is checked too, with no _NEXT: one run puts it on and takes it off (see RESTAURATION_CLE in worker/index.ts).
 
 # ═══ PLAFONDS-PORTES-1 — ONE CEILING PER CALLER ADDRESS ON THE SUPPLIER'S OWN DOORS ═══
-# (worker/limite.ts has the why.) The eight doors his personal code opens —
-# his orders, his products, accept, refuse, the readiness challenge and its
-# confirmation, the pickup check and the return check — share one count per
-# address, asked before the one order book is reached. The founder's doors
+# (worker/limite.ts has the why.) The twelve doors his personal code opens —
+# his orders, his products, accept, refuse, the readiness challenge, its
+# photograph and its confirmation, the pickup check, the return check and the
+# three that make his phone ring — share one count per address, asked before
+# the one order book is reached. The founder's doors
 # (his own key) have a count of their own per address, on this same binding
 # and at this same ceiling, asked before any key is compared; the machine
 # doors (Shop+'s, over its binding) are never counted here. An IPv6 caller is
@@ -162,7 +163,8 @@ entrypoint = "PhotoDepot"
 # neighbourhood. Counted from the supplier app: his screen re-reads every
 # minute (his orders, plus one products page per 40 products); each accept,
 # refusal or « prêt » is followed by a re-read; a parcel is one accept and one
-# « prêt » per article. One supplier's busiest minute — a parcel of five
+# « prêt » per article; a phone that rings says so once each time his page
+# opens. One supplier's busiest minute — a parcel of five
 # accepted and made ready, a pickup code typed twice, one refresh by hand, a
 # catalogue of a hundred products — is about 27 asks; a supplier watching his
 # screen, 2. A market hall behind one address, ten suppliers in the same

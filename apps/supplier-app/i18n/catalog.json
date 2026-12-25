@@ -9418,5 +9418,125 @@
     "fr": "Vous avez quitté votre espace dans un autre onglet. Entrez votre code pour revenir.",
     "register": "neutral",
     "screenClass": "status"
+  },
+  {
+    "key": "sonnerie.titre",
+    "fr": "Savoir dès qu'une commande arrive",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "sonnerie.promesse",
+    "fr": "Ce téléphone peut vous prévenir, même si Boutik+ est fermé. Il lui faut du réseau.",
+    "register": "neutral",
+    "screenClass": "general"
+  },
+  {
+    "key": "sonnerie.allumer",
+    "fr": "Me prévenir ici",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "sonnerie.question",
+    "fr": "Dites oui à la question du téléphone. Touchez « Autoriser ».",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "sonnerie.allumee",
+    "fr": "C'est en marche : ce téléphone vous prévient à chaque nouvelle commande.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "sonnerie.eteint",
+    "fr": "Un téléphone éteint ne prévient pas. Ouvrez quand même Boutik+ chaque jour.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "sonnerie.eteindre",
+    "fr": "Ne plus me prévenir ici",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "sonnerie.refusee",
+    "fr": "Les notifications sont bloquées ici. Touchez l'icône à gauche de l'adresse, tout en haut. Là, ouvrez « Autorisations », puis « Notifications », et dites oui.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "sonnerie.refusee_installee",
+    "fr": "Les notifications sont bloquées pour Boutik+. Ouvrez les réglages du téléphone, puis « Notifications », puis « Boutik+ ».",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "sonnerie.iphone",
+    "fr": "Sur iPhone, mettez d'abord Boutik+ sur l'écran d'accueil :",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "sonnerie.iphone_1",
+    "fr": "Ouvrez cette page dans Safari. Touchez « Partager » : le carré avec une flèche vers le haut. S'il n'est pas là, touchez d'abord le petit bouton à côté de l'adresse.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "sonnerie.iphone_2",
+    "fr": "Touchez « Sur l'écran d'accueil », puis « Ajouter ».",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "sonnerie.iphone_3",
+    "fr": "Ouvrez Boutik+ par sa nouvelle icône et tapez votre code.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "sonnerie.impossible",
+    "fr": "Ici, ce téléphone ne peut pas vous prévenir. Essayez avec Chrome. Sinon, ouvrez Boutik+ chaque jour.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "sonnerie.impossible_iphone",
+    "fr": "Cet iPhone est trop ancien pour vous prévenir. S'il propose une mise à jour, faites-la. Sinon, ouvrez Boutik+ chaque jour.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "sonnerie.pleine",
+    "fr": "Trop de téléphones sont déjà prévenus pour vous. Sur l'un d'eux, ouvrez « Aide » et touchez « Ne plus me prévenir ici ».",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "sonnerie.echec",
+    "fr": "Ça n'a pas marché. Vérifiez votre réseau, puis réessayez.",
+    "register": "neutral",
+    "screenClass": "status"
+  },
+  {
+    "key": "sonnerie.deconnexion",
+    "fr": "Ce téléphone ne vous préviendra plus des nouvelles commandes.",
+    "register": "neutral",
+    "screenClass": "instruction"
+  },
+  {
+    "key": "sonnerie.notif_titre",
+    "fr": "Nouvelle commande",
+    "register": "neutral",
+    "screenClass": "label"
+  },
+  {
+    "key": "sonnerie.notif_texte",
+    "fr": "Ouvrez Boutik+ pour la voir.",
+    "register": "neutral",
+    "screenClass": "general"
   }
 ]

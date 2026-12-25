@@ -47,6 +47,17 @@ import { runInNewContext } from 'node:vm';
  *     activation (kept verbatim below): it keeps its own shell only, and the
  *     registry outlives it; the next release keeps the rewound shell.
  *
+ * SONNERIE-1 — and it rings it, as the phone maker does, with a push that
+ * carries nothing (bounds in `sonneur`, below):
+ *   · one notification, in the catalog's own two texts, with an icon the page
+ *     ships; then every open page is told, and what the push itself might
+ *     carry is never read;
+ *   · a second order rings again, on the same line;
+ *   · a tap brings the page she last had open to the front, on her orders, or
+ *     opens one, and leaves no older line behind it on a phone that keeps one
+ *     line per order;
+ *   · the writer refuses a catalog that lacks one of the two texts.
+ *
  * What it does NOT claim: how a real browser runs the worker. That was walked
  * in a real Chromium behind a Pages-style redirect (online → offline →
  * reload → deep path → redeploy) and is journalled, not re-run here — this
@@ -54,6 +65,8 @@ import { runInNewContext } from 'node:vm';
  */
 const FIXTURE = resolve('gates/fixtures/web-size-dist');
 const TEMPLATE = resolve('apps/supplier-app/sw.template.js');
+const CATALOG = resolve('apps/supplier-app/i18n/catalog.json');
+const PUBLIC = resolve('apps/supplier-app/public');
 const shell = resolve('scripts/web-offline-shell.mjs');
 const work = mkdtempSync(join(tmpdir(), 'offline-shell-proof-'));
 const failures = [];
@@ -151,6 +164,136 @@ async function runTheWorker(sw, failures) {
   else ok('an HTML page sent under a hashed script name is never kept');
 }
 
+/**
+ * SONNERIE-1 — the phone, for the worker's ring: its notifications and the
+ * pages open in it. BOUNDS, each as a browser has it:
+ *   · `matchAll` hands back windows only when asked for them, and the pages
+ *     this worker does not control only when asked for those too (a page
+ *     opened before the worker took over is one); the last used comes first;
+ *   · a notification shown under a tag already on screen takes its place, in
+ *     silence unless `renotify`; `renotify` with no tag is refused. `empile`
+ *     is the iPhone: tags unknown, one line per ring (WebKit bug 258922);
+ *   · `refuse` is a browser that does not carry the tap out: bringing a page to
+ *     the front, or opening one, is refused;
+ *   · nothing here is instant: what a browser answers later comes later, so a
+ *     worker that does not wait is seen not waiting.
+ */
+function sonneur(sw, { pages = [], empile = false, refuse = false } = {}) {
+  const listeners = {};
+  /** What the phone and its pages saw, in order. */
+  const vu = [];
+  let affichees = [];
+  let alertes = 0;
+  const plusTard = () => new Promise((r) => setTimeout(r, 1));
+  const permis = async () => {
+    await plusTard();
+    if (refuse) throw new Error('InvalidAccessError');
+  };
+  const self = {
+    location: { href: `${ORIGIN}/sw.js` },
+    addEventListener: (type, fn) => void (listeners[type] = fn),
+    registration: {
+      showNotification: async (titre, options = {}) => {
+        await plusTard();
+        if (options.renotify === true && !options.tag) throw new TypeError('renotify without a tag');
+        const meme = empile || !options.tag ? undefined : affichees.find((n) => n.options.tag === options.tag);
+        if (meme === undefined || options.renotify === true) alertes += 1;
+        affichees = affichees.filter((n) => n !== meme);
+        const n = { titre, options, close: () => void (affichees = affichees.filter((x) => x !== n)) };
+        affichees.push(n);
+        vu.push('notification');
+      },
+      getNotifications: async () => {
+        await plusTard();
+        return [...affichees];
+      },
+    },
+    clients: {
+      matchAll: async (o) => {
+        await plusTard();
+        if (o?.type !== 'window') return [];
+        return pages.filter((p) => p.controlee || o.includeUncontrolled === true).map((p) => ({
+          postMessage: (m) => void vu.push(`${p.nom} : ${JSON.stringify(m)}`),
+          focus: async () => {
+            await permis();
+            vu.push(`${p.nom} : devant`);
+          },
+        }));
+      },
+      openWindow: async (url) => {
+        await permis();
+        vu.push(`nouvelle page : ${url}`);
+      },
+    },
+  };
+  runInNewContext(sw, { self, URL, Promise, JSON });
+  /** One event, over once what the worker asked to wait for is over. */
+  const jouer = async (type, event) => {
+    let fini;
+    event.waitUntil = (p) => void (fini = p);
+    listeners[type]?.(event);
+    await fini;
+  };
+  return {
+    vu,
+    affichees: () => affichees,
+    alertes: () => alertes,
+    // The ring carries nothing; a worker that looked inside would be told so.
+    pousser: () => jouer('push', { get data() { throw new Error('the ring was opened: it carries nothing'); } }),
+    toucher: (n) => jouer('notificationclick', { notification: n }),
+  };
+}
+
+async function laSonnerie(sw) {
+  const catalogue = JSON.parse(readFileSync(CATALOG, 'utf8'));
+  const fr = (cle) => catalogue.find((e) => e.key === cle)?.fr;
+  const deux = [{ nom: 'devant', controlee: true }, { nom: 'ancienne', controlee: false }];
+  const egal = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  const dire = (quoi) => JSON.stringify({ sonnerie: quoi });
+
+  const t = sonneur(sw, { pages: deux });
+  await t.pousser();
+  const [n] = t.affichees();
+  if (t.affichees().length !== 1 || n.titre !== fr('sonnerie.notif_titre') || n.options.body !== fr('sonnerie.notif_texte') || n.options.lang !== 'fr') {
+    failures.push(`a ring showed ${JSON.stringify(t.affichees())}, want one notification in the catalog's two texts, in French`);
+  } else ok('a ring that carries nothing shows one notification, in the catalog\'s own words');
+  if (typeof n?.options.icon !== 'string' || !existsSync(join(PUBLIC, new URL(n.options.icon, `${ORIGIN}/sw.js`).pathname))) {
+    failures.push(`the notification's icon (${n?.options.icon}) is no file the page ships`);
+  } else ok('its icon is a file the page ships');
+  if (!egal(t.vu, ['notification', `devant : ${dire('nouvelle')}`, `ancienne : ${dire('nouvelle')}`])) {
+    failures.push(`at a ring the phone and its pages saw ${JSON.stringify(t.vu)}, want the notification first, then every open page told`);
+  } else ok('the notification first, then every open page is told, the one opened before this worker too');
+
+  await t.pousser();
+  if (t.affichees().length !== 1 || t.alertes() !== 2) failures.push(`after a second ring the phone holds ${t.affichees().length} line(s) and rang ${t.alertes()} time(s), want one line, rung twice`);
+  else ok('a second order rings again, on the same line');
+
+  t.vu.length = 0;
+  if (n !== undefined) await t.toucher(t.affichees()[0]);
+  if (t.affichees().length !== 0 || !egal([...t.vu].sort(), [`devant : ${dire('ouvrir')}`, 'devant : devant'].sort())) {
+    failures.push(`a tap left ${t.affichees().length} line(s) and did ${JSON.stringify(t.vu)}, want the page last used told and brought to the front, and it alone`);
+  } else ok('a tap brings the page she last used to the front, on her orders, and opens no other');
+
+  const ferme = sonneur(sw);
+  await ferme.pousser();
+  if (ferme.affichees().length === 1) await ferme.toucher(ferme.affichees()[0]);
+  if (!egal(ferme.vu, ['notification', `nouvelle page : ${ORIGIN}/`])) failures.push(`with no page open, a ring then a tap did ${JSON.stringify(ferme.vu)}, want one page opened at the root`);
+  else ok('with no page open the ring is shown all the same, and a tap opens the page');
+
+  const iphone = sonneur(sw, { empile: true });
+  await iphone.pousser();
+  await iphone.pousser();
+  if (iphone.affichees().length === 2) await iphone.toucher(iphone.affichees()[1]);
+  if (iphone.alertes() !== 2 || iphone.affichees().length !== 0) failures.push(`on a phone that keeps one line per ring, two rings alerted ${iphone.alertes()} time(s) and a tap left ${iphone.affichees().length} line(s)`);
+  else ok('on a phone that keeps one line per ring, one tap answers them all');
+
+  const sourd = sonneur(sw, { pages: deux, refuse: true });
+  await sourd.pousser();
+  await sourd.toucher(sourd.affichees()[0]).catch(() => undefined);
+  if (sourd.affichees().length !== 0) failures.push('a tap the browser did not carry out left its line on the phone');
+  else ok('a tap the browser does not carry out takes its line away all the same');
+}
+
 const read = (dist) => {
   const sw = readFileSync(join(dist, 'sw.js'), 'utf8');
   const version = sw.match(/^const VERSION = '([0-9a-f]+)';$/m)?.[1];
@@ -166,8 +309,8 @@ else {
   const want = ['index.html', '_expo/static/js/web/index-0f1e2d3c.js', SECTION, 'assets/fonts/Fixture.0a1b2c.ttf'];
   if (JSON.stringify(precache) !== JSON.stringify(want)) failures.push(`precache is ${JSON.stringify(precache)}, want ${JSON.stringify(want)}`);
   else ok('the precache is exactly index.html, its script, the section loaded later and the font');
-  if (!/^[0-9a-f]{16}$/.test(version ?? '') || sw.includes('__VERSION__') || sw.includes('__PRECACHE__')) failures.push('the placeholders were not filled');
-  else ok(`both placeholders filled (version ${version})`);
+  if (!/^[0-9a-f]{16}$/.test(version ?? '') || ['__VERSION__', '__PRECACHE__', '__SONNERIE__'].some((ph) => sw.includes(ph))) failures.push('the placeholders were not filled');
+  else ok(`every placeholder filled (version ${version})`);
 
   const b = copy('b');
   run(b);
@@ -175,6 +318,7 @@ else {
   else ok('the same bytes give the same version');
 
   await runTheWorker(sw, failures);
+  await laSonnerie(sw);
 
   const c = copy('c');
   appendFileSync(join(c, '_expo/static/js/web/index-0f1e2d3c.js'), '\n// one changed byte\n');
@@ -319,11 +463,29 @@ async function deuxVersions() {
 await deuxVersions();
 
 const badTemplate = join(work, 'twice.template.js');
-writeFileSync(badTemplate, `${readFileSync(TEMPLATE, 'utf8')}\n// __VERSION__ named twice\n`);
-const d = copy('d');
-const rd = run(d, ['--template', badTemplate]);
-if (rd.status !== 1 || !rd.stderr.includes('not exactly once')) failures.push(`a template naming a placeholder twice was not refused (exit ${rd.status})`);
-else ok('a template that names a placeholder twice is refused');
+for (const ph of ['__VERSION__', '__PRECACHE__', '__SONNERIE__']) {
+  writeFileSync(badTemplate, `${readFileSync(TEMPLATE, 'utf8')}\n// ${ph} named twice\n`);
+  const rd = run(copy(`twice${ph}`), ['--template', badTemplate]);
+  if (rd.status !== 1 || !rd.stderr.includes('not exactly once')) failures.push(`a template naming ${ph} twice was not refused (exit ${rd.status})`);
+  else ok(`a template that names ${ph} twice is refused`);
+}
+
+const muet = join(work, 'muet.catalog.json');
+for (const cle of ['sonnerie.notif_titre', 'sonnerie.notif_texte']) {
+  writeFileSync(muet, JSON.stringify(JSON.parse(readFileSync(CATALOG, 'utf8')).filter((x) => x.key !== cle)));
+  const f = copy(`muet-${cle}`);
+  const rf = run(f, ['--catalog', muet]);
+  if (rf.status !== 1 || !rf.stderr.includes(cle) || existsSync(join(f, 'sw.js'))) failures.push(`a catalog without ${cle} was not refused (exit ${rf.status})`);
+  else ok(`a catalog without ${cle} is refused, and nothing is written`);
+}
+
+// « $& » means something to String.replace: a text goes in as it is written, whatever it holds.
+const dollar = join(work, 'dollar.catalog.json');
+writeFileSync(dollar, JSON.stringify(JSON.parse(readFileSync(CATALOG, 'utf8')).map((x) => (x.key === 'sonnerie.notif_texte' ? { ...x, fr: '1 $& 2' } : x))));
+const g = copy('g');
+const rg = run(g, ['--catalog', dollar]);
+if (rg.status !== 0 || !read(g).sw.includes('"texte":"1 $& 2"')) failures.push(`a text holding « $& » did not go in as written (exit ${rg.status})`);
+else ok('a text goes in as it is written, whatever it holds');
 
 const e = copy('e');
 rmSync(join(e, '_expo/static/js/web/index-0f1e2d3c.js'));
@@ -337,4 +499,4 @@ if (failures.length > 0) {
   for (const f of failures) console.error(`  - ${f}`);
   process.exit(1);
 }
-console.log('web-offline-shell-proof OK — the shell precaches exactly the page, versions by its bytes, keeps the release it replaces, and refuses what it cannot build');
+console.log('web-offline-shell-proof OK — the shell precaches exactly the page, versions by its bytes, keeps the release it replaces, rings for a new order, and refuses what it cannot build');
