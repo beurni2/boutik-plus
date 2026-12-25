@@ -3,6 +3,25 @@ Continuity ledger per CTO charter §6/§6bis. Every entry is evidence-grounded.
 
 Format per entry:
 
+## 2026-12-25 · LOT-4 — the five slices together: every check, and old and new side by side
+
+**Why.** The founder, 2026-12-24: « now in a new lanes i want to make sure that shop+ and boutik+ are all production ready ». The Execution Contract (§4) forbids « assumption of simultaneous upgrade », and a release proves it each time: the order service goes first, so for a while a phone's old page talks to the new service, and a tab left open does so for longer. If the service is ever put back a version, the new pages meet the old one.
+
+**What was run.** The end-to-end walks of each version of the pages, unchanged, on services built from another version:
+- *The pages phones hold today* (`d4c1601`) on this batch's order and photo services: 36 files, 138 tests, all green.
+- *The pages of pull request 58* (`5081f8e`) on the same services: 39 files, 168 tests, all green.
+- *This batch's pages on the order service of pull request 58*, as after a rollback: 44 files, 180 tests, 168 green. The other twelve are the walks of the doors that service does not have (a shop's place, the ring, a page that stopped, the « Vérifié par vous » mark). There the pages say so and leave a way on: the ring « Ça n'a pas marché. » with « Réessayer », a crash screen that promises nothing, no supplier marked, « Pas de réponse, et rien n'a changé. » for a place, and « Créer sans le lieu » for a course.
+- *Forward, back, forward again*, one book kept on the disk: this batch's order service with a phone that rings, a ring waiting to leave and a page that stopped; then the service of pull request 58 on the same records; then this one again. The older one goes on with the orders (one arrives, one is accepted), calls nobody outside, and leaves the four new rows exactly as they were. Back on this one, the stopped page shows and the phone rings. This is what the founder's « keep the floor where it is » would give.
+- *The photo service* built from `5081f8e` and from here is the same file, byte for byte: it has no release to make.
+
+**Corrected.** The full board found one test out of date since ECRAN-ARRETE-1: « one delete names both keys » read the erase of a supplier as two records, and the page that stopped now leaves in that same write. The service was right. The test names the three, puts a stopped page in the book first, and a refused write keeps all three; the erase broken four ways, four caught. That slice had run the tests related to it and not the whole service's: the whole service's tests now run at the end of each slice that touches it.
+
+**The full board**, run once on the batch: every gate green but the tests, for that one test. The task runner had then stopped the app's own suite half way, so it was run whole afterwards: 280 files, 3 121 tests, all green. The order service: 112 files, 1 115 tests, the corrected one run again. The photo service 453, the shared key checks 197. Pages as a release builds them: the console 558 545 B of the 563 200 he signed, the supplier's page 386 571 of 481 280.
+
+**Open, the founder's.** How long an old page must keep working (Contract §4 and §7.1, « across the support window »): no document gives a length, and none is invented here.
+
+**Not changed.** The services, the pages, the texts, the canon pin, dependencies, page limits, floors, workflows.
+
 ## 2026-12-25 · VERIFIE-VU-1 — his console says which suppliers he has checked
 
 **Why.** The founder, 2026-12-24: « now in a new lanes i want to make sure that shop+ and boutik+ are all production ready ». The rule book (Boutik+ Build Spec, provisional suppliers; founder, 2026-12-07) lets him turn on « one active order at a time » « only after every supplier he has already checked is marked verified ». That mark is a list he types on GitHub and a release hands to the order service. No screen said what the service had read: a number typed wrong vouched for somebody else, or for nobody, without a word. And no guide said how to write the list.
